@@ -2,6 +2,7 @@
 from argparse import Namespace
 from contextlib import contextmanager
 from copy import deepcopy
+import os
 from pathlib import Path
 import runpy
 import tempfile
@@ -138,6 +139,7 @@ class Comparison(unittest.TestCase):
                 return {p.name: p.read_bytes() for p in args.capture.iterdir()}
             before = contents()
             result = collect(args)
+            self.assertEqual(result["inventoryLayout"], "separate")
             self.assertEqual(result["inventorySha256"], args.inventory_report_pin)
             self.assertEqual(result["closedPaths"], ["x"])
             self.assertEqual(result["replayedAllInputProofs"], 0)
@@ -155,6 +157,43 @@ class Comparison(unittest.TestCase):
                 self.assertNotEqual(cmd[2], args.capture / "store.db")
             self.assertEqual(worker.call_count, 2)
             self.assertEqual(contents(), before)
+            # A pinned separate summary must not be replayable through the
+            # combined path, even with all the original files copied alongside.
+            combined = Namespace(**dict(vars(args), out=args.out.parent / "combined", capture=None,
+                                        mode="capture"))
+            original = collect(combined)
+            self.assertNotIn("inventoryLayout", original)
+            combined.mode, combined.report_pin = "replay", original["sha256"]
+            self.assertEqual(collect(combined), original)
+            for name in ("formal.json", "formal.jsonl"):
+                (args.capture / name).write_bytes((args.out / name).read_bytes())
+            with self.assertRaisesRegex(ValueError, "wrong formal inventory layout"):
+                collect(Namespace(**dict(vars(args), out=args.capture, capture=None)))
+
+    def test_challenge_reads_the_separate_pair_and_original_store(self):
+        with self.certification() as (collect, args, _, worker, checker):
+            result = collect(args)
+            args.mode, args.producer = "observe", args.out.parent / "seal"
+            batch = dict(policy=args.pin, report=result["sha256"], root=result["root"], commit=result["commit"],
+                         tasks=[dict(id="probe", path="x", inputs=[], changes=["original"])])
+            challenge = runpy.run_path(str(Path(__file__).with_name("challenge-formal-files.py")))
+            observe = challenge["observe"]
+            readers = {name: collect.__globals__[name] for name in ("snapshot", "authenticate", "git_sources")}
+            census = collect.__globals__["CENSUS"]["collect"].__globals__
+            with patch.dict(challenge["FILES"], checker=checker, CENSUS=census), \
+                    patch.dict(observe.__globals__, **readers, _worker=worker):
+                expected = {"probe": [[], [True]]}
+                self.assertEqual(observe(batch, args), expected)
+                with self.assertRaisesRegex(ValueError, "wrong formal inventory layout"):
+                    observe(batch, Namespace(**dict(vars(args), capture=None)))
+                for root in (args.capture, args.out):
+                    with self.assertRaisesRegex(ValueError, "producer seal overlaps"):
+                        observe(batch, Namespace(**dict(vars(args), producer=root / "seal")))
+                args.mode = "judge"
+                self.assertEqual(observe(batch, args), expected)
+                (args.out / "formal.jsonl").write_bytes(b"stale")
+                with self.assertRaisesRegex(ValueError, "changed formal table"):
+                    observe(batch, args)
 
     def test_certify_refuses_changed_pins_and_submitted_evidence(self):
         with self.certification() as (collect, args, verify, worker, checker):
@@ -209,6 +248,12 @@ class Comparison(unittest.TestCase):
             for out in (args.capture, args.capture / "nested", args.repo / "nested", self.after.parent):
                 with self.subTest(out=out), self.assertRaisesRegex(ValueError, "overlaps|new formal"):
                     collect(Namespace(**dict(vars(args), out=out)))
+            if os.name == "nt":
+                for root in (args.capture, args.repo):
+                    alias = Path("\\\\?\\" + str(root))
+                    self.assertTrue(alias.samefile(root))
+                    with self.assertRaisesRegex(ValueError, "overlaps"):
+                        collect(Namespace(**dict(vars(args), out=alias / "nested")))
             alias = args.out.with_suffix(".alias")
             alias.hardlink_to(db)
             with self.assertRaisesRegex(ValueError, "linked or irregular"):
