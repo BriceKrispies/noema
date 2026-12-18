@@ -30,9 +30,17 @@ class Audit(unittest.TestCase):
         self.assertFalse(active_writer([dict(active, level="bytes")], "p"))
         sha = digest(b"")
         key = f"datalog.fixture:{sha}:dir/a.expected"
-        fixture = dict(plugin="elaborator:datalog-fixture", outputs=[dict(id=key)])
-        self.assertEqual(_writer(fixture, sha, "", "dir/a.expected"), key)
-        self.assertIsNone(_writer(fixture, sha, "", "dir/b.expected"))
+        sources = {"dir/a.dl": b"helper(1).", "dir/b.dl": b"helper(2)."}
+        outputs = [dict(id=key), dict(id="datalog.fixture.companion:dir/a.dl"),
+                   dict(id="datalog.program:" + digest(sources["dir/a.dl"]))]
+        read = dict(kind="blob", path="dir/a.dl", gitBlob="blob")
+        fixture = dict(plugin="elaborator:datalog-fixture", outputs=outputs, reads=[read])
+        self.assertEqual(_writer(fixture, sha, "", "dir/a.expected", sources), key)
+        self.assertIsNone(_writer(fixture, sha, "", "dir/b.expected", sources))
+        for bad in (dict(fixture, reads=[]), dict(fixture, reads=[dict(read, path="dir/b.dl")]),
+                    dict(fixture, outputs=outputs[:2]), dict(fixture, outputs=outputs[::2])):
+            self.assertIsNone(_writer(bad, sha, "", "dir/a.expected", sources))
+        self.assertIsNone(_writer(fixture, sha, "", "dir/a.expected", {"dir/a.dl": b"helper(2)."}))
 
     def test_raw_objects_and_utf8_paths(self):
         data = bytes([0, 127, 128, 255])
