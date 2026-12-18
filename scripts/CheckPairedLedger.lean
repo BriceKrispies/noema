@@ -60,6 +60,12 @@ private def withoutKey (s : Side) (k : ObjId) := {s with objects := s.objects.fi
 #guard !verify {ledger with candidate := {ledger.candidate with invariants := [("machine", inv, 0)]}}
 #guard !verify {ledger with original := ledger.candidate}
 #guard !verify {ledger with candidate := {ledger.candidate with callers := []}}
+-- Leave the full object inventory and every other impacted caller intact.
+#guard !verify {ledger with original := {ledger.original with
+  callers := ledger.original.callers.erase "dead"}}
+#guard !verify {ledger with candidate := {ledger.candidate with
+  callers := ledger.candidate.callers.erase "newConsumer"}}
+#guard !ledger.original.callers.contains "newConsumer" && !ledger.candidate.callers.contains "dead"
 
 -- Even an exactly regenerated ledger cannot authorize a different edit or policy.
 #guard !regenerate {plan with changes := plan.changes.tail} old new
@@ -70,6 +76,19 @@ private def withoutKey (s : Side) (k : ObjId) := {s with objects := s.objects.fi
 #guard !regenerate plan old {new with pins := {new.pins with imports := "same-name/different-content"}}
 #guard !regenerate plan old {new with pins := {new.pins with checker := "other"}}
 #guard !regenerate plan old {new with pins := {new.pins with assumptions := "extra"}}
+
+-- The file table is independent of the import pin. An uncovered input
+-- cannot hide in either table, even when the submitted ledger is exact.
+private def withImport (t : Graph.Table) (content : String) : Graph.Table :=
+  let src := Noema.Ingest.sourceOf "repo"
+    ⟨"Lib.lean", "100644", Layer1.blobIdOf content.toUTF8, content.toUTF8.toList⟩
+  {t with files := t.files.insert src.path src}
+private def originalImport := withImport old "def answer := 1"
+private def changedImport := withImport new "def answer := 2"
+#guard derive plan originalImport changedImport = ledger
+#guard !regenerate plan originalImport new
+#guard !regenerate plan old changedImport
+#guard !regenerate plan originalImport changedImport
 
 -- Keep the exact delta fixed while corrupting evidence on *both* sides.
 private def proofPair (o : SemObject) :=
@@ -86,6 +105,24 @@ private def dropped := table ((new.snapshot.erase "proof").erase "statement")
 private def removal : Approval := {plan with changes := plan.changes.take 5 ++
   [⟨"proof", some evidence, none⟩, ⟨"statement", some claim, none⟩] ++ plan.changes.drop 5}
 #guard !regenerate removal old dropped
+
+-- The same valid decision proof under a fresh name needs an approved
+-- move. Even two identical proofs must not collapse onto one destination.
+private def renamed := table ((new.snapshot.erase "proof").insert "renamed" evidence)
+private def renamePlan : Approval := {plan with
+  changes := plan.changes.take 5 ++ [⟨"proof", some evidence, none⟩] ++
+    plan.changes.drop 5 ++ [⟨"renamed", none, some evidence⟩]
+  objects := ("proof", "renamed") :: plan.objects}
+#guard regenerate renamePlan old renamed
+#guard !regenerate {renamePlan with objects := plan.objects} old renamed
+private def twoProofs := table (old.snapshot.insert "proof2" evidence)
+private def mergeProofs : Approval := {renamePlan with
+  trust := twoProofs.pins
+  changes := renamePlan.changes.take 6 ++ [⟨"proof2", some evidence, none⟩] ++
+    renamePlan.changes.drop 6
+  objects := ("proof2", "renamed") :: renamePlan.objects}
+#guard !regenerate mergeProofs twoProofs renamed
+#guard !regenerate {mergeProofs with objects := renamePlan.objects} twoProofs renamed
 
 -- A newly required, unproved obligation cannot disappear behind an empty graph.
 private def extra := table (new.snapshot.insert "unproved" claim)

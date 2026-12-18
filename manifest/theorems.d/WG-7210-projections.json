@@ -1,5 +1,17 @@
 [
   {
+    "id": "Noema.Ingest.PairedLedger.Replayed.files",
+    "statement": "∀ {t : Noema.Ingest.FormalCoverage.Graph.Table} {proofs : Noema.Ingest.PairedLedger.Proofs t} {fuel : Nat} {rows : Noema.Ingest.PairedLedger.Side}, Noema.Ingest.PairedLedger.Replayed t proofs fuel rows → ∀ (path : String) (src : Noema.SourceDecl), t.files.get? path = some src → src.path = path ∧ t.snapshot.get? (Noema.Ingest.sourceId src.repo src.mode src.gitBlob path) = some (Noema.SemObject.source src) ∧ ∃ e, e ∈ t.inventory ∧ e.snd.owner = path ∧ e.snd.kind = Noema.Ingest.FormalCoverage.Kind.reconstruction",
+    "module": "Noema.Ingest.PairedLedger",
+    "intent": "Every listed file has a matching path, a complete source object at its canonical key and a reconstruction role.",
+    "depends_on": [],
+    "axioms": ["propext", "Classical.choice", "Quot.sound"],
+    "assumptions": [
+      "A replay proof for this exact table, proof set, fuel and ledger side."
+    ],
+    "status": "proven"
+  },
+  {
     "id": "Noema.Ingest.PairedLedger.Replayed.claims",
     "statement": "∀ {t : Noema.Ingest.FormalCoverage.Graph.Table} {proofs : Noema.Ingest.PairedLedger.Proofs t} {fuel : Nat} {rows : Noema.Ingest.PairedLedger.Side}, Noema.Ingest.PairedLedger.Replayed t proofs fuel rows → ∀ (k : Noema.ObjId) (p : Noema.PropDecl), t.snapshot.get? k = some (Noema.SemObject.prop p) → Noema.PropExpr.denote t.snapshot.toProgram [] p.stmt",
     "module": "Noema.Ingest.PairedLedger",
