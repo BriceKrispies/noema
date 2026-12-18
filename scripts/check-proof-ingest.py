@@ -4,10 +4,14 @@ From the repository root, build the prerequisites and run the probe with
     lake build noemacli noemaleanindex Noema LeanElab.SharedTheorems
     lake env python scripts/check-proof-ingest.py
 
+Optionally pass --capture-dependencies NEW_PRIVATE_DIR to preserve the fresh
+ingest for challenge-lean-dependencies.py before any mutation or caller probe.
+
 Only the explicit fixture build compiles source. Repository ingestion consumes
 its installed catalog and must discard stale evidence in a populated store.
 """
 from contextlib import ExitStack
+import argparse
 from hashlib import sha256
 import json
 import os
@@ -18,7 +22,8 @@ import tempfile
 
 from check_beq_observations import CUSTOM, check_beq_invalidation, check_beq_observations
 from check_decision_observations import DECISIONS, check_decision_invalidation, check_decision_observations
-from check_lean_impact import EXPORT, FIXTURES, SHARED_THEOREMS, check_impact, check_impact_recovery
+from check_lean_impact import (EXPORT, FIXTURES, SHARED_THEOREMS, SHARED_CONSUMERS,
+                               check_impact, check_impact_recovery, check_observation)
 
 
 def check_equation_families(root):
@@ -418,9 +423,9 @@ def checkSectionCommands : Lean.CoreM Unit := do
     subprocess.run(["lean", "--stdin"], input=source.encode(), cwd=root, env=env, check=True)
 
 
-def check(tmp):
+def check(tmp, capture_dependencies=None):
     with ExitStack() as sessions:
-        check_fixture(tmp, sessions)
+        check_fixture(tmp, sessions, capture_dependencies)
 
 
 def check_logical_records(root, project):
@@ -473,7 +478,7 @@ run_meta do
                    cwd=project, env=env, check=True)
 
 
-def check_fixture(tmp, sessions):
+def check_fixture(tmp, sessions, capture_dependencies=None):
     project = tmp / "example"
     package = project / "Fixture"
     package.mkdir(parents=True)
@@ -700,8 +705,13 @@ def check_fixture(tmp, sessions):
         extra.append(f"Fixture.{side}User")
     run("lake", "build", "Fixture", *extra)
     check_logical_records(root, project)
+    consumers = tmp / "consumers.json"
+    consumers.write_bytes(json.dumps(SHARED_CONSUMERS).encode())
+    observation = tmp / "observations.json"
     run(binaries / ("noema-lean-index" + exe), "--build-catalog", binaries / "lean.catalog",
-        project, project / ".lake/build/lib/lean", system, "Fixture", "--modules", *extra)
+        project, project / ".lake/build/lib/lean", system, "Fixture", "--modules", *extra,
+        "--shared-theorems", observation, consumers)
+    observed_sha = sha256(observation.read_bytes()).hexdigest()
     # Git's physical encoding may differ from the source used in the build.
     header = package / "Header.lean"
     header.write_bytes(header.read_bytes().replace(b"\n", b"\r\n"))
@@ -718,6 +728,16 @@ def check_fixture(tmp, sessions):
         report = json.loads(run(*cli, "ingest", project, "--verify", "--depth", "meaning",
                                 "--json", *flags, rc=1))["result"]
         assert not report["problems"], report
+        if "--inventory" in flags:
+            if capture_dependencies is not None:
+                import runpy
+                challenge = runpy.run_path(str(root / "scripts/challenge-lean-dependencies.py"))
+                challenge["capture"](capture_dependencies, project, binaries, tmp / "proofs.db",
+                                     report, observation, observed_sha)
+            diagnostic = rpc("lean.inspectDependencies", root=report["root"],
+                             path="Fixture/SharedBase.lean", name="sharedFlip")
+            check_observation(project, tmp / "proofs.db", report, diagnostic, observation,
+                              observed_sha, binaries / "lean.catalog")
         levels = {r["path"]: r["level"] for r in report["belowDepth"]}
         return receipt["root"], levels, report.get("entries")
 
@@ -1219,6 +1239,9 @@ def check_fixture(tmp, sessions):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--capture-dependencies", type=Path)
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory() as folder:
-        check(Path(folder))
+        check(Path(folder), args.capture_dependencies)
     print("PASS: kernel replay, recursion, specialization, collections, refusals and invalidation")
