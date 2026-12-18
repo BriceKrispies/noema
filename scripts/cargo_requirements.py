@@ -88,7 +88,7 @@ def _cfg(text, facts):
 
 
 def _context(manifest, doc):
-    _table(doc, "package", "dependencies", "target", "features", "profile", "workspace", "lib")
+    _table(doc, "package", "dependencies", "target", "features", "profile", "workspace", "lib", "bin")
     pkg = _table(doc.get("package"), "name", "version", "edition", "publish", "description")
     _require(type(pkg.get("name")) is str and _NAME.fullmatch(pkg["name"])
              and pkg.get("edition") in ("2018", "2021", "2024")
@@ -96,11 +96,28 @@ def _context(manifest, doc):
              "unsupported package metadata")
     _release(pkg.get("version"))
     _require(doc.get("workspace", {}) == {}, "workspace resolution required")
-    lib = _table(doc.get("lib", {}), "path", "crate-type")
+    lib = _table(doc.get("lib", {}), "name", "path", "crate-type")
+    if "name" in lib:
+        _require(type(lib["name"]) is str and _NAME.fullmatch(lib["name"]) and "-" not in lib["name"],
+                 "unsupported library name")
     if "path" in lib:
         _require(type(lib["path"]) is str and lib["path"].endswith(".rs"), "invalid library path")
         _resolve(manifest, lib["path"])
     _require(lib.get("crate-type", ["lib"]) in (["lib"], ["rlib"]), "unsupported crate type")
+    if "bin" in doc:
+        _require(type(doc["bin"]) is list and doc["bin"], "expected nonempty binary declarations")
+        names, paths = set(), set()
+        if "lib" in doc:
+            paths.add(_resolve(manifest, lib.get("path", "src/lib.rs")).casefold())
+        for binary in doc["bin"]:
+            _table(binary, "name", "path")
+            name, path = binary.get("name"), binary.get("path")
+            _require(type(name) is str and _NAME.fullmatch(name)
+                     and type(path) is str and path.endswith(".rs"), "invalid explicit binary")
+            key, location = name.lower().replace("-", "_"), _resolve(manifest, path).casefold()
+            _require(key not in names and location not in paths, "aliased explicit binary")
+            names.add(key)
+            paths.add(location)
     profile = _table(doc.get("profile", {}), "release")
     level = _table(profile.get("release", {}), "opt-level").get("opt-level", 0)
     _require((type(level) is int and 0 <= level <= 3) or level in ("s", "z"), "unsupported release profile")
@@ -140,19 +157,17 @@ def _rules(manifest, doc, facts):
                                           defaultFeatures=default, features=features)
 
 
-def project(manifest: str, raw: bytes, facts: list, defaults: bool, requested: list[str]) -> dict:
-    """Return feature closure and the ordered, target-filtered direct requirements."""
+def _read(manifest, raw, facts):
     try:
         import tomllib
     except ModuleNotFoundError:
         import tomli as tomllib
 
-    _require(type(raw) is bytes and type(defaults) is bool and type(facts) is list, "invalid manifest inputs")
+    _require(type(raw) is bytes and type(facts) is list, "invalid manifest inputs")
     _require(type(manifest) is str and all(p not in (".", "..") for p in manifest.split("/"))
              and _resolve(manifest, "Cargo.toml") == manifest, "invalid manifest path")
     for part in manifest.split("/"):
         _require(re.fullmatch(r"[A-Za-z0-9_.-]+", part) and not part.endswith("."), "invalid path component")
-    _strings(requested)
     positive = set()
     for pair in facts:
         _require(type(pair) in (list, tuple) and len(pair) == 2 and type(pair[0]) is str, "invalid cfg fact")
@@ -174,7 +189,14 @@ def project(manifest: str, raw: bytes, facts: list, defaults: bool, requested: l
         name = terminal[4:]
         _require(name not in graph, "implicit feature collision")
         graph[name] = [terminal]
-    _require(refs <= graph.keys() | terminals and set(requested) <= graph.keys(), "unknown feature or dependency")
+    _require(refs <= graph.keys() | terminals, "unknown feature or dependency")
+    return doc, rules, graph, terminals
+
+
+def project(manifest: str, raw: bytes, facts: list, defaults: bool, requested: list[str]) -> dict:
+    """Return feature closure and the ordered, target-filtered direct requirements."""
+    _, rules, graph, terminals = _read(manifest, raw, facts)
+    _require(type(defaults) is bool and set(_strings(requested)) <= graph.keys(), "invalid feature choices")
     active = set(requested)
     if defaults and "default" in graph:
         active.add("default")
