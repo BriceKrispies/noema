@@ -96,8 +96,10 @@ def check(work):
     for pair in [("src/a", "Src/b"), ("a", "A/b"), ("ß", "ss"), ("Å/x", "A\u030a/y"),
                  ("ss\u0301.txt", "ß\u0341.txt"), ("x", "x")]:
         refused("path", bridge.layout, [(p, ("100644", blobs["a.txt"])) for p in pair])
-    for bad in ("../x", ".GIT/objects", "x/GIT~1", "AUX.txt", "x:stream", "a."):
+    for bad in ("../x", ".GIT/objects", "x/GIT~1", "AUX.txt", "x:stream", "a.",
+                ".g\u200cit/objects", "nested/\ufeff.GiT\u202c", "src/.gi\u206ft/config"):
         refused("unsafe", bridge.components, bad)
+    assert bridge.components("src/.g\u200citkeep") == ["src", ".g\u200citkeep"]
 
     def replan(entries, **changes):
         manifest = encode(dict(doc, entries=entries))

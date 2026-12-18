@@ -30,6 +30,77 @@ private def read (report : J) : Except String (List Binding × Std.HashMap Bindi
   return (keys.toList,index,.obj [("impactSha256",.str (← field report "impactSha256")),
     ("unindexedLean",.arr files),("unindexedImports",.arr imports)])
 
+/-- Reconstruct the required indexed inputs and declaration closure from
+one compiler inventory before comparing the two impact reports. Equal
+read lists can both lack an import. Catalog has checked each recorded
+blob against this revision's census, including its mode and bytes.
+Unindexed imports stay in the pending report as unresolved evidence. -/
+def checkClosure (modules : Keys) (imports : Std.HashMap String (List String))
+    (traces : Std.HashMap String (List Read))
+    (declarations : Std.HashMap Binding (String × List String))
+    (target : Binding) (report : J) : Except String Unit := do
+  let mut paths : Keys := {}
+  for (path,mn) in modules do
+    if paths.contains mn then throw s!"duplicate indexed module {mn}"
+    paths := paths.insert mn path
+  let mut scopes : Std.HashMap String (Std.HashSet String) := {}
+  for (path,mn) in modules do
+    let some reads := traces[path]? | throw s!"missing compiler trace in {path}"
+    let mut inputs : Std.HashSet String := {}
+    for r in reads do
+      if let .blob file mode blob := r then
+        unless mode.isEmpty || blob.isEmpty do inputs := inputs.insert file
+    -- Grammar.read requires the toolchain before catalog enrichment.
+    -- Catalog.checkInputs reads Lake's configuration before any module.
+    for required in ["lean-toolchain", "lakefile.lean"] do
+      unless inputs.contains required do throw s!"missing compiler input {required} in {path}"
+    let mut scope : Std.HashSet String := {}
+    let mut pending := [mn]
+    while !pending.isEmpty do
+      let m :: rest := pending | break
+      pending := rest
+      if scope.contains m then continue
+      let some source := paths[m]? | continue
+      unless inputs.contains source do throw s!"missing compiler input {source} in {path}"
+      let some deps := imports[m]? | throw s!"missing compiler imports for {m}"
+      scope := scope.insert m
+      pending := deps ++ pending
+    scopes := scopes.insert mn scope
+  -- Resolve edges at their source before traversing them. A matching
+  -- name in a disjoint executable must not create another obligation.
+  let mut owners : Std.HashMap String (List String) := {}
+  for ((mn,n),_) in declarations do
+    owners := owners.insert n (mn :: owners.getD n [])
+  let mut users : Std.HashMap Binding (List Binding) := {}
+  let mut unresolved : Std.HashSet String := {}
+  for (user,(_,refs)) in declarations do
+    let some scope := scopes[user.1]? | throw s!"missing compiler scope for {user.1}"
+    for n in refs do
+      let candidates := owners.getD n []
+      if let [owner] := candidates.filter scope.contains then
+        let key := (owner,n)
+        users := users.insert key (user :: users.getD key [])
+      else if !candidates.isEmpty then
+        -- A missing intermediary and a missing provider read can hide the
+        -- same caller. Only a unique visible owner resolves the reference.
+        -- Defer refusal until this name is reached by the edit.
+        unresolved := unresolved.insert n
+  let (_,rows,_) ← read report
+  let mut seen : Std.HashSet Binding := {}
+  let mut pending := [target]
+  while !pending.isEmpty do
+    let key :: rest := pending | break
+    pending := rest
+    if seen.contains key then continue
+    if unresolved.contains key.2 then throw s!"unresolved indexed caller of {key.2} from {key.1}"
+    let some (kind,_) := declarations[key]? | throw s!"missing compiler declaration {key}"
+    let some row := rows[key]? | throw s!"missing impact obligation {key}"
+    unless (← field row "kind") == kind && paths[key.1]? == some (← field row "path") do
+      throw s!"misbound impact obligation {key}"
+    seen := seen.insert key
+    pending := users.getD key [] ++ pending
+  unless seen.size == rows.size do throw "unexpected impact obligation"
+
 /-- Preserve the names and multiplicity of actual entry effects. Missing
 program evidence stays unknown and cannot stand in for an empty effect list. -/
 private def program (row : J) : Except String (Option (String × List String)) := do
