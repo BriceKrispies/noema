@@ -33,6 +33,7 @@ RELATIONS = {
     "direct-object": ("artifact", "artifact"), "extracted-member": ("artifact", "artifact"),
     "unextracted-member": ("artifact", "artifact"), "discarded-object": ("artifact", "artifact"),
     "selected-provider": ("artifact", "artifact"),
+    "selected-image": ("artifact", "artifact"),
     "include": ("artifact", "source"), "embedded": ("artifact", "source"),
     "uses-compiler": ("artifact", "tool"), "system-include": ("artifact", "external"),
     "launch": ("process", "process"), "load": ("process", "artifact"),
@@ -312,7 +313,7 @@ def _ingest(policy, rpc, role_pin):
     return g, subject, files, root, identity
 
 
-def checked_ingest(raw, doc, rpc, role_pin=None):
+def checked_ingest(raw, doc, rpc, role_pin=None, *, runtime_images=None):
     """Bind imported store facts to the authenticated RPC, even without a role manifest.
 
     Other observers must still replay their own evidence. They cannot add
@@ -356,11 +357,30 @@ def checked_ingest(raw, doc, rpc, role_pin=None):
             relation, parent, child = edge
             require(parent in nodes and child in nodes and RELATIONS.get(relation) ==
                     (nodes[parent]["kind"], nodes[child]["kind"]), "missing endpoint or incorrect relation")
-            if origin == trace:
+            if relation == "selected-image":
+                require(origin == trace and runtime.get("schema") == 4, "unbound selected runtime image")
+            elif origin == trace:
                 require(nodes[parent]["kind"] in ("process", "staged"), "foreign runtime occurrence")
             else:
                 require((relation == "image" and parent == root) if index == 0 else
                         nodes[parent]["kind"] == "artifact", "foreign ownership occurrence")
+    if runtime is not None and "schema" in runtime:
+        from inventory_runtime import replay
+        # Reconstruct rather than trusting an asserted mapping in a re-pinned
+        # graph. Build evidence is supplied by the external link report reader.
+        before = Graph()
+        measured = {key for key, node in nodes.items() if node["kind"] in ("process", "staged", "exit")
+                    or key.startswith("artifact:runtime/")}
+        before.nodes = {key: node for key, node in nodes.items() if key not in measured}
+        before.events = {k: rows for k, rows in observations.items() if k != trace}
+        historical = "registrationsWithoutMapping" in summary.get("runtimeObservation", {})
+        observed = replay(before, runtime, policy, generation=rpc, images=runtime_images, historical=historical)
+        require(encode(observed) == encode(summary.get("runtimeObservation")) and
+                before.events[trace] == observations[trace] and before.nodes.keys() == nodes.keys() and
+                all(encode(before.nodes[key]) == encode(nodes[key]) for key in measured),
+                "different runtime projection")
+    else:
+        require("runtimeObservation" not in summary, "unbound runtime summary")
     _build_crossings(g, observations, policy["exclusions"])
     require(encode(graph["crossings"]) == encode(g.crossings), "different exclusion crossings")
     require(encode([summary[k] for k in ("nodes", "occurrences", "crossingEdges", "runtimeTracePinned")]) ==
@@ -379,7 +399,8 @@ def generation(policy, rpc, images, expected, role_pin=None, *, historical_input
     observed = {}
     if type(trace) is dict and "schema" in trace:
         from inventory_runtime import replay
-        observed["runtimeObservation"] = replay(g, trace, policy, generation=rpc)
+        observed["runtimeObservation"] = replay(g, trace, policy, generation=rpc, images=images,
+                                                historical=historical_inputs)
     elif trace is not None:
         require(type(trace) is dict and set(trace) == {"root", "events", "sha256"} and
                 trace["root"] == rpc["root"], "foreign process trace")

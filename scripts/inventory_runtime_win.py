@@ -6,6 +6,7 @@ tree is debugged. No attach mode, machine-wide trace or raw argv/environment
 log. A failed capture leaves no usable trace. The run, database and private
 temporary tree are retained for review. Requires 64-bit Windows and psutil.
 Use the same --subject BIN SHA256 as the inventory for an external installation.
+Only this mode records a schema-4 installation binding for selected images.
 Optional --recipes JSON maps executable SHA-256 to an ordered list of
 [relative path with / separators, SHA-256] pairs for its private cwd.
 """
@@ -329,6 +330,8 @@ def main():
         observed = observe(invocation(exe, db, repo, args.rev), temporary, log, **options)
     store = committed_store(db, repo.name, args.root)
     body = dict(schema=3, root=args.root, db=str(db), store=store, recipes=plans, **observed)
+    if subject.pin:
+        body.update(schema=4, subject=subject.binding())
     trace = dict(body, sha256=digest(encode(body)))
     # Refuse malformed events and failed roots before publishing the trace.
     # Its independent cross-run bindings are checked again by the inventory.

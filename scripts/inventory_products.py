@@ -12,8 +12,8 @@ from inventory_roles import check_live
 from inventory_store import digest, require
 
 
-def supplement(raw, doc, binaries, owners, role_pin=None, *, rpc):
-    base = checked_ingest(raw, doc, rpc, role_pin)
+def supplement(raw, doc, binaries, owners, role_pin=None, *, rpc, runtime_images=None):
+    base = checked_ingest(raw, doc, rpc, role_pin, runtime_images=runtime_images)
     pin, generation = doc["ownership"]["sha256"], doc["ownership"]["generation"]
     manifest = doc["policy"]["sourceRoles"]
     g = Graph()

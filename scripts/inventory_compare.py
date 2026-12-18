@@ -168,7 +168,7 @@ def link_pins(images):
     return {name: digest(encode(image)) for name, image in images.items()}
 
 
-def _linked_rows(folder, policy):
+def _link_images(folder, policy):
     pins = {k: v for k, v in policy["observers"].items() if k.startswith(LINK_PREFIX)}
     if not pins:
         return {}
@@ -178,6 +178,21 @@ def _linked_rows(folder, policy):
     images = parse(raw)
     require(type(images) is dict and raw == encode(images) and link_pins(images) == pins,
             "unbound link evidence")
+    return images
+
+
+def runtime_images(folder, policy):
+    """Supply the original link preimages only for installation-bound runtime joins."""
+    if (policy.get("runtimeTrace") or {}).get("schema") == 4:
+        return _link_images(folder, policy)
+    return None
+
+
+def _linked_rows(folder, policy):
+    images = _link_images(folder, policy)
+    if not images:
+        return {}
+    pins = policy["observers"]
     rows = {}
     for label, image in images.items():
         for member in image["modules"]:
@@ -480,7 +495,8 @@ def authenticated_inventory(folder, doc, role_pin):
 
 def _verify(folder, doc, role_pin, expected, *, delta_pin=None):
     with authenticated_inventory(folder, doc, role_pin) as (rpc, sources, ids, get):
-        graph = checked_ingest((folder / "ownership.json").read_bytes(), doc, rpc, role_pin)
+        graph = checked_ingest((folder / "ownership.json").read_bytes(), doc, rpc, role_pin,
+                               runtime_images=runtime_images(folder, doc["policy"]))
         projection = inventory_graph_delta.index(graph, doc, rpc, delta_pin) if delta_pin else None
         del graph
         _graph(folder / "obligations.jsonl", doc, ids, rpc, sources, get, expected)

@@ -4,6 +4,8 @@ The independent observer supplies the event stream. Job accounting is a
 second process count. File creation order and an exhaustive launch-time
 walk are different observations. Only an image handle establishes a load.
 Neither a registered tool nor presence in the walk establishes execution.
+Only schema 4 binds the installation observed before and after launch.
+Image identity does not authorize a parent, a command or a loaded library.
 """
 from pathlib import PureWindowsPath
 import re
@@ -114,7 +116,59 @@ def recipes(table):
     return table
 
 
-def replay(g, trace, policy, *, generation=None):
+def _selected_images(g, policy, images):
+    """Join only independently pinned build observations for this installation.
+
+    Link labels identify paths within the authorized bin tree. A matching
+    digest elsewhere, including a staged copy, cannot inherit that identity.
+    """
+    from inventory_link_ownership import append_selection
+    from inventory_ownership import Graph
+
+    pins = {k: v for k, v in policy["observers"].items() if k.startswith("lake-image/")}
+    require(type(images) is dict and {k: digest(encode(v)) for k, v in images.items()} == pins,
+            "unbound runtime link evidence")
+    origins = {k: digest(encode([k, v])) for k, v in images.items()}
+    require({k for k, rows in g.events.items() if rows and rows[0][0] == "image"} == set(origins.values()),
+            "different runtime link origins")
+    if not images:
+        return {}
+    require(policy["target"]["system"] == "Windows" and "lake-image/noema.exe" in images and
+            images["lake-image/noema.exe"]["sha256"] == policy["tools"]["executable"],
+            "wrong runtime link configuration")
+    selected, names = {}, set()
+    for label, image in images.items():
+        name = label.removeprefix("lake-image/")
+        _components([name])
+        require(name.casefold() not in names and image["exe"] == "bin/" + name,
+                "aliased or misplaced runtime link image")
+        names.add(name.casefold())
+        origin = origins[label]
+        rows = g.events[origin]
+        key = "artifact:" + image["exe"]
+
+        def bound(obj):
+            record = image["artifactHashes"][obj.removeprefix("artifact:")]
+            return g.nodes.get(obj) == dict(kind="artifact", content=record["sha256"], trace=record["traceSha256"])
+
+        require(rows[0] == ["image", "generation:" + policy["root"], key] and
+                bound(key) and g.nodes[key]["content"] == image["sha256"],
+                "different runtime link image")
+        selection = Graph()
+        selection.nodes = g.nodes  # append_selection only reads nodes and emits new edges
+        append_selection(selection, origin, image)
+        expected = selection.events.get(origin, [])
+        live = [obj for rel, _, obj in expected if rel == "selected-provider"]
+        kinds = {"direct-object", "extracted-member", "unextracted-member", "discarded-object",
+                 "selected-provider", "initializer"}
+        require([e for e in rows if e[0] in kinds] == expected and all(bound(obj) for obj in live),
+                "different runtime provider membership")
+        if live:
+            selected[name] = (origin, key, image["sha256"])
+    return selected
+
+
+def replay(g, trace, policy, *, generation=None, images=None, historical=False):
     """Project only observed occurrences. Return open edges alongside the graph."""
     from inventory_ownership import Graph
 
@@ -122,9 +176,10 @@ def replay(g, trace, policy, *, generation=None):
     # observation. Never leave its earlier launch or mapping edges behind.
     pending = Graph()
     pending.nodes.update(g.nodes)
-    bound = type(trace) is dict and trace.get("schema") == 3
+    installed = type(trace) is dict and trace.get("schema") == 4
+    bound = installed or type(trace) is dict and trace.get("schema") == 3
     _fields(trace, "schema root observer temporary db events accounting recipes sha256" +
-            (" store" if bound else ""))
+            (" store" if bound else "") + (" subject" if installed else ""))
     if bound:
         store = trace["store"]
         _fields(store, "foundation snapshot rootContent")
@@ -133,15 +188,21 @@ def replay(g, trace, policy, *, generation=None):
                 "runtime store differs from the authenticated generation")
     pin = trace["sha256"]
     require(_sha(pin) and pin not in g.events, "invalid or repeated runtime observation")
-    result = _project(pending, trace, policy)
+    selected = {}
+    if installed:
+        _fields(trace["subject"], "subjectDirectory subjectInstallation")
+        require(not historical and all(_sha(v) and policy["observers"].get(k) == v
+                                       for k, v in trace["subject"].items()), "different runtime installation")
+        selected = _selected_images(g, policy, {} if images is None else images)
+    result = _project(pending, trace, policy, selected, historical)
     g.nodes.update(pending.nodes)
     g.events[pin] = pending.events[pin]
     return result
 
 
-def _project(g, trace, policy):
+def _project(g, trace, policy, selected, historical):
     pin = trace["sha256"]
-    require(type(trace["schema"]) is int and trace["schema"] in (2, 3) and
+    require(type(trace["schema"]) is int and trace["schema"] in (2, 3, 4) and
             trace["root"] == policy["root"] and
             digest(encode({k: v for k, v in trace.items() if k != "sha256"})) == pin,
             "stale, repeated or foreign runtime observation")
@@ -167,7 +228,8 @@ def _project(g, trace, policy):
     require(type(events) is list and events, "missing debug events")
     live, processes, stages, exits, loaded = {}, {}, {}, {}, set()
     current = {}
-    seen, starts, unchecked = set(), set(), []
+    seen, starts, unchecked = {}, set(), []
+    linked, unknown, matched = [], [], set()
     count = 0
     for index, row in enumerate(events):
         require(type(row) is dict and type(row.get("index")) is int and row["index"] == index
@@ -240,8 +302,18 @@ def _project(g, trace, policy):
                     digest(encode(str(path.parent))) == policy["observers"]["subjectDirectory"],
                     "runtime executable outside authorized subject directory")
         target = g.node("artifact", f"runtime/{pin}/{index}", sha, path=str(path))
-        seen.add(sha)
+        seen.setdefault(sha, []).append(index)
         g.append(pin, "runs" if op == "start" else "load", process, target)
+        if path.name not in selected:
+            unknown.append([index, "no selected image"])
+        elif argument(str(path.parent)) != policy["observers"]["subjectDirectory"]:
+            unknown.append([index, "different image location"])
+        else:
+            origin, key, content = selected[path.name]
+            require(content == sha, "loaded bytes differ from selected image")
+            g.append(pin, "selected-image", target, key)
+            linked.append([index, origin, key])
+            matched.add(key)
         if path in staged:
             binding, key = staged[path]
             require(current.get(path) == binding, "stale staging observation for mapped image")
@@ -256,15 +328,22 @@ def _project(g, trace, policy):
     _fields(accounting, "total active")
     require(not live and encode(accounting) == encode(dict(total=len(processes), active=0))
             and 0 in exits, "unfinished or missing descendant process")
-    if trace["schema"] == 3:
+    if trace["schema"] in (3, 4):
         require(exits[0] == 0, "runtime ingest failed")
     # A mapping does not prove a non-image file was read. Preserve each
     # occurrence even if two staged files hashed to identical content.
     present = {key for table in stages.values() for _, key in table.values()}
+    absent = [i for i, sha in enumerate(policy["toolHashes"]) if sha not in seen]
+    evidence = dict(registrationsWithoutMapping=absent) if historical else dict(
+        registrationDigestSightings=[[i, seen[sha]] for i, sha in enumerate(policy["toolHashes"]) if sha in seen],
+        registrationsWithoutDigestSighting=absent, selectedImageOccurrences=linked,
+        unrecognizedImageOccurrences=unknown, parentAuthorizationVerified=False,
+        selectedImagesWithoutMapping=(sorted(key for _, key, _ in selected.values() if key not in matched)
+                                      if trace["schema"] == 4 else None))
     return dict(processes=len(processes), loads=count, staged=len(present), mapped=len(loaded),
                 failures={str(i): code for i, code in exits.items() if code},
                 uncheckedRecipes=unchecked, unobservedRecipes=sorted(plans.keys() - starts),
-                registrationsWithoutMapping=[i for i, sha in enumerate(policy["toolHashes"]) if sha not in seen],
+                **evidence,
                 unobservedReads=sorted(present - loaded),
                 unobserved=["non-image file reads and generated payload derivations",
                             "worker requests, warm reuse, skipped and fallback decisions",
