@@ -78,13 +78,20 @@ private def extend? (env : Environment) (simpLemma : Parser.Parser) (cmd : Synta
   let env := (p.info.collectTokens []).foldl (fun e tk => ext.addEntry e (.token tk)) env
   return ext.addEntry (ext.addEntry env (.kind kind)) (.parser cat kind true p 1000)
 
--- A dependency exports only its checked parser declarations, in import
--- order. Keep the original provider so diamonds never register it twice.
+-- Keep the original provider so diamonds never register it twice. Lean's
+-- private (legacy) importer follows even non-public transitive imports.
+-- A module importer sees only the provider's public closure. The meta flag
+-- changes IR loading, not the visibility of parser declarations.
 private abbrev Rules := Array (String × Array Syntax)
-private abbrev Exports := Std.HashMap String (Option Rules)
+private structure Grammar where
+  isModule : Bool
+  exposed : Rules
+  legacy : Rules
+
+private abbrev Exports := Std.HashMap String (Option Grammar)
 
 private def inventory (initial : Environment) (simpLemma : Parser.Parser) (exports : Exports)
-    (path source : String) : IO (Json × Option Rules) := do
+    (path source : String) : IO (Json × Option Grammar) := do
   let mut env := initial
   let ctx := Parser.mkInputContext source path (normalizeLineEndings := false)
   let (header, first, messages) ← Parser.parseHeader ctx
@@ -98,19 +105,31 @@ private def inventory (initial : Environment) (simpLemma : Parser.Parser) (expor
   for s in header.raw[1].getArgs do commands := commands.push (← span "prelude" s)
   for s in header.raw[2].getArgs do commands := commands.push (← span "import" s)
   let deps := Elab.HeaderSyntax.imports header
+  let modular := Elab.HeaderSyntax.isModule header
   imports := deps.map fun i => Json.str i.module.toString
   let mut installed : Std.HashSet String := {}
   let mut published : Std.HashSet String := {}
+  let mut collected : Std.HashSet String := {}
   let mut visible : Rules := #[]
+  let mut legacy : Rules := #[]
   let mut own := #[]
   for dep in deps do
     let name := dep.module.toString
-    if (initial.getModuleIdx? dep.module).isSome then
+    if let some idx := initial.getModuleIdx? dep.module then
       if exports.contains name then return result commands imports s!"ambiguous grammar provider {name}"
+      if modular && !initial.header.moduleData[idx]?.any (·.isModule) then
+        return result commands imports s!"module cannot import non-module {name}"
       continue
-    let some (some rules) := exports[name]?
+    let some (some provider) := exports[name]?
       | return result commands imports s!"missing or incomplete grammar provider {name}"
+    if modular && !provider.isModule then
+      return result commands imports s!"module cannot import non-module {name}"
     if dep.importAll then return result commands imports s!"unsupported private grammar import {name}"
+    for (owner,decls) in provider.legacy do
+      if !collected.contains owner then
+        legacy := legacy.push (owner,decls)
+        collected := collected.insert owner
+    let rules := if modular then provider.exposed else provider.legacy
     for (owner,decls) in rules do
       if !installed.contains owner then
         for decl in decls do
@@ -135,8 +154,9 @@ private def inventory (initial : Environment) (simpLemma : Parser.Parser) (expor
       return result commands imports s!"ambiguous command at normalized byte {state.pos.byteIdx}"
     commands := commands.push (← span cmd.getKind.toString cmd)
     if [``Parser.Command.syntax, ``Parser.Command.macro, ``Parser.Command.elab].contains cmd.getKind then
-      -- The visibility of module-system declarations needs elaboration.
-      if Elab.HeaderSyntax.isModule header then return result commands imports "unsupported grammar in module scope"
+      -- All three commands use elabSyntax, which makes non-local grammar
+      -- public even outside a public section. extend? rejects scoped and
+      -- local declarations, attributes and unsupported parser components.
       let some extended := extend? env simpLemma cmd
         | return result commands imports s!"unsupported grammar {cmd.getKind} at normalized byte {state.pos.byteIdx}"
       env := extended
@@ -147,8 +167,10 @@ private def inventory (initial : Environment) (simpLemma : Parser.Parser) (expor
     if Parser.isTerminalCommand cmd then
       return result commands imports "unexpected terminal command"
     state := next
-  if !own.isEmpty then visible := visible.push (path,own)
-  return ((result commands imports "").1, some visible)
+  if !own.isEmpty then
+    visible := visible.push (path,own)
+    legacy := legacy.push (path,own)
+  return ((result commands imports "").1, some ⟨modular, visible, legacy⟩)
 
 def main : IO Unit := do
   searchPathRef.set [((← findSysroot) / "lib" / "lean")]
