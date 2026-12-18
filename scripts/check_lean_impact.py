@@ -251,6 +251,18 @@ def check_impact_recovery(declarations, rpc, root, original, inventory):
     # Query a different module without a prior digest. Refusal must come
     # from the damaged record itself, even on the first impact request.
     target = dict(root=root, path="Fixture/ImpactBase.lean", impact="impactSeed")
+    diagnostic = dict(root=root, path=target["path"], name=target["impact"])
+    # Keep the root ID, tree, census and every compiler step intact. Changing
+    # just the prefix must fail before it can narrow the set of checked reads.
+    record = rpc("object.get", id=root)["object"]
+    value = decode(record)
+    fields = fields_of(value, "ingest.Root")
+    assert fields[1] == "" and len(fields[2]) == 40
+    fields[1] = "Fixture"
+    with substitute(root, record, encode(record, value)):
+        for refused in (declarations(target), declarations(diagnostic, "lean.inspectDependencies")):
+            assert refused["error"]["message"] == "wrong ingest subtree", refused
+
     step, = (s for s in entries["Fixture/ImpactJoin.lean"]["steps"]
              if s["plugin"] == "elaborator:lean-compiler-syntax")
     sid = step["id"]
@@ -276,6 +288,5 @@ def check_impact_recovery(declarations, rpc, root, original, inventory):
     with substitute(graph, obj, encode(obj, value)):
         refused = declarations(target)
         assert "stale compiler output " + graph in refused["error"]["message"], refused
-        refused = declarations(dict(root=root, path=target["path"], name=target["impact"]),
-                               "lean.inspectDependencies")
+        refused = declarations(diagnostic, "lean.inspectDependencies")
         assert "stale compiler output " + graph in refused["error"]["message"], refused

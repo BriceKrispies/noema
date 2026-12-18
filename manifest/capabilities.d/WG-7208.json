@@ -13,7 +13,7 @@
       "NoemaDist.Main"
     ],
     "limitations": [
-      "Each Lean compiler step must match its census source, mode and blob, even without a resolved graph. The edit preserves the original read sequence, including repeated reads and directory walks. Only the edited file's blob may change. This comparison cannot establish that the original compiler recorded every input.",
+      "Impact checks bind the subtree path to the Git tree key. Each Lean compiler step must match its census source, mode and blob, even without a resolved graph. The edit preserves the original read sequence, including repeated reads and directory walks. Only the edited file's blob may change. This comparison cannot establish that the original compiler recorded every input.",
       "The direct Nat addend edit cannot add or remove obligations, change a proposition or alter entry effects. These changes are refused. Unindexed imports, missing evidence and unknown dependency roles remain pending.",
       "Replay requires the active draft, its immutable parent, the regenerated main head and the exact single-note child on the ledger branch. It binds the source step, proof receipt, call table and entry for each affected stored program. It establishes no result for an application input.",
       "The Git verifier runs in a private copy of the store. The optional --ledger-db argument retains that entire copy, including its history, in a new file. Without it the verification store is discarded. A stored note cannot authenticate the build that produced a candidate.",

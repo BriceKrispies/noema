@@ -167,6 +167,11 @@ private def inspect (snap : Snapshot) (p : J) (mode : Inspection) :
   let mut unchecked : Std.HashMap String SourceDecl := {}
   let mut missing : Std.HashMap String SourceDecl := {}
   if rootImpact then
+    -- The path controls which reads the census can check. Bind it to the
+    -- Git tree key before trusting the prefix or claiming whole-tree scope.
+    unless Git.isId (r.tree.take 40).toString &&
+        (r.tree.drop 40).toString == (if r.path.isEmpty then "" else ":" ++ r.path) do
+      throw "wrong ingest subtree"
     let tool := (r.tool.drop "ingest.tool:".length).toString
     unless snap.get? r.tool == some (toolValue tool Lean.versionString) do throw "stale ingest toolchain"
     discard <| r.stepIndex
