@@ -97,23 +97,30 @@ run_meta do
   let right := `Fixture.SharedRight
   let equation := `sharedFlip.eq_1
   let witness := `sharedWitness
-  let readTheorem (owner n : Name) : CoreM TheoremVal := do
+  let theoremTable (owner : Name) : CoreM (Std.HashMap Name TheoremVal) := do
     let some i := env.getModuleIdx? owner | throwError "missing fixture {owner}"
     let some md := env.header.moduleData[i.toNat]? | throwError "missing table for {owner}"
-    let #[.thmInfo t] := md.constants.filter (·.name == n)
-      | throwError "expected one theorem {n} in {owner}"
-    return t
+    let mut records : Std.HashMap Name TheoremVal := {}
+    for ci in md.constants do
+      let .thmInfo t := ci | continue
+      if records.contains t.name then throwError "duplicate theorem {t.name} in {owner}"
+      records := records.insert t.name t
+    return records
+  -- Only the sibling branches can share declarations in this diamond.
+  -- Include every common theorem, even additional compiler-generated names.
+  let leftTable ← theoremTable left
+  let rightTable ← theoremTable right
   let mut expected : LeanElab.SharedTheorems.Candidates := {}
-  for n in [equation,witness] do
-    let a ← readTheorem left n
-    let b ← readTheorem right n
+  for (n,a) in leftTable do
+    let some b := rightTable[n]? | continue
     if n == witness && a.value.equal b.value then throwError "indistinguishable proof fixture"
     expected := expected.insert n (Std.HashMap.ofList [(left,.thmInfo a),(right,.thmInfo b)])
-  let law ← readTheorem consumer `sharedJoinLaw
+  let joinTable ← theoremTable consumer
+  let some law := joinTable[`sharedJoinLaw]? | throwError "missing join law"
   unless law.value.getUsedConstants.contains equation do throwError "join did not use the equation"
   let pool ← LeanElab.ImportPool.load #[{module := consumer}]
   -- Count actual private environment finalizations. Left sees just its
-  -- own realization and Right is outside the request. Both names in the
+  -- own realization and Right is outside the request. All names in the
   -- join must share the one environment that the observer examines.
   let loaded ← IO.mkRef (#[] : Array Environment)
   let counted := {pool with environment := fun roots => do
@@ -126,10 +133,11 @@ run_meta do
   unless scope.header.imports == #[{module := consumer}] && batch.size == 2 && isolated.isEmpty do
     throwError "crossed the requested consumer scope"
   let some observations := batch[consumer]? | throwError "missing shared consumer"
+  unless observations.size == expected.size do throwError "wrong number of shared theorems"
   let observe := LeanElab.SharedTheorems.observe
   if let .error why := observe scope consumer expected then
     throwError "refused independent theorem records: {why}"
-  for n in [equation,witness] do
+  for (n,owners) in expected do
     let some obs := observations[n]? | throwError "missing observation for {n}"
     let some idx := scope.getModuleIdxFor? n | throwError "no module index for {n}"
     let some (.thmInfo selected) := scope.find? n (skipRealize := true)
@@ -142,14 +150,14 @@ run_meta do
         selected.value.equal obs.selectedProof.value do
       throwError "wrong module index or selected proof for {n}"
     for (owner,t) in [(first,a),(last,b)] do
-      let original ← readTheorem owner n
+      let some (.thmInfo original) := owners[owner]? | throwError "unexpected owner {owner} for {n}"
       unless original == t && original.type.equal t.type && original.value.equal t.value do
         throwError "changed {owner} record for {n}"
   let some pair := expected[equation]? | throwError "missing equation control inputs"
   if (observe scope consumer (expected.insert equation (pair.erase right))).toOption.isSome then
     throwError "accepted omitted equation owner"
   let some proofs := expected[witness]? | throwError "missing witness control inputs"
-  let other ← readTheorem right witness
+  let some other := rightTable[witness]? | throwError "missing right witness"
   let changed := expected.insert witness (proofs.insert left (.thmInfo other))
   if (observe scope consumer changed).toOption.isSome then throwError "ignored changed nonselected proof"
   if (observe env consumer expected).toOption.isSome then throwError "accepted unrelated import roots"
