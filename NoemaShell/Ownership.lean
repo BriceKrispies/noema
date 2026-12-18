@@ -44,7 +44,7 @@ def plugin : Plugin := {
       fun sv p => pure (asReply (receipt sv p))),
     (sources, "Selected link inputs for image (artifact ID). Requires snapshot, generationContent, baseSnapshot, policySha256, graphSha256.",
       fun sv p => pure (asReply (session sv p false))),
-    (consumers, "Selected link consumers for source (Git path). Requires snapshot, generationContent, baseSnapshot, policySha256, graphSha256.",
+    (consumers, s!"Selected link consumers for source (Git path) or sources (1–{maxConsumerSources} distinct paths, at most {maxConsumerSourceBytes} UTF-8 bytes total). Batch results are in request order and any missing path refuses the batch. Requires snapshot, generationContent, baseSnapshot, policySha256, graphSha256.",
       fun sv p => pure (asReply (session sv p true)))]
 }
 

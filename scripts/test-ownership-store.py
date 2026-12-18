@@ -6,6 +6,7 @@ import runpy
 import shutil
 import sqlite3
 import tempfile
+from types import SimpleNamespace
 import unittest
 
 from inventory_audit import encode
@@ -72,6 +73,48 @@ def fixture(folder):
 
 
 class OwnershipStore(unittest.TestCase):
+    def test_batched_consumer_receipts_preserve_scalar_evidence(self):
+        api = runpy.run_path(str(Path(__file__).with_name("check-ownership-store.py")))
+        queries = api["expected_queries"]
+        pins = {k: digest(k.encode()) for k in ("snapshot", "generationContent", "graphSha256",
+                                                "policySha256", "baseSnapshot")}
+        value = [None, None, None, "commit", "root", None, "generation"]
+        a, b = "artifact:bin/a", "artifact:bin/b"
+        images = [["first", a, "sha-a"], ["second", b, "sha-b"]]
+        names = [f"p/{i:03}" for i in range(257)]
+        rows = [dict(image=a, path=p, ordinals=[0, 1, i + 2]) for i, p in enumerate(reversed(names))]
+        rows += [dict(image=b, path=names[0], ordinals=[0, 2, i]) for i in (3, 4)]
+        args = SimpleNamespace(all_sources=True, source=None)
+        old, scalar, old_names = queries(args, value, images, rows, pins, schema=2)
+        calls, expected, sources = queries(args, value, images, rows, pins, schema=3)
+        self.assertEqual(old_names, names)
+        self.assertEqual(sources, names)
+        self.assertEqual(calls[:2], old[:2])
+        self.assertEqual(old[2:], [("ownership.consumers", dict(pins, source=p)) for p in names])
+        self.assertEqual(calls[2:], [("ownership.consumers", dict(pins, sources=group))
+                                     for group in (names[:256], names[256:])])
+        self.assertEqual(expected[:2] + [r for chunk in expected[2:] for r in chunk["results"]], scalar)
+        self.assertEqual(expected[2]["results"][0], dict(
+            pins, generation="generation", root="root", commit="commit", complete=False,
+            scope="observed selected-provider inputs", paths=rows[-3:]))
+        self.assertNotEqual(digest(encode(old)), digest(encode(calls)))
+        self.assertNotEqual(digest(encode(scalar)), digest(encode(expected)))
+        args.all_sources = False
+        args.source = [names[1]]
+        with self.assertRaisesRegex(ValueError, "unsupported query receipt"):
+            queries(args, value, images, rows, pins, schema=3)
+        args.source *= 2
+        with self.assertRaisesRegex(ValueError, "repeated reverse-query"):
+            queries(args, value, images, rows, pins, schema=2)
+
+    def test_consumer_batch_byte_limit(self):
+        batches = runpy.run_path(str(Path(__file__).with_name("check-ownership-store.py")))["source_batches"]
+        path = "π" * (1 << 19)
+        self.assertEqual(list(batches([path, "x"])), [[path], ["x"]])
+        for invalid in ("", path + "x"):
+            with self.assertRaisesRegex(ValueError, "invalid batch source length"):
+                list(batches([invalid]))
+
     def test_original_image_and_recorder_identities(self):
         check = runpy.run_path(str(Path(__file__).with_name("check-ownership-store.py")))["check_images"]
         recorder = dict(recorderPath="scripts/inventory_cc.py", recorderSha256=digest(b"recorder"))
