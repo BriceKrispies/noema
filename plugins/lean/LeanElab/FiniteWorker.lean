@@ -44,13 +44,17 @@ private def bounded (e : Lean.Expr) (nodes : Nat := 16384) : Bool := Id.run do
       | _ => rest
   return work.isEmpty
 
-private def checkAxioms [Monad m] [MonadExceptOf Blocker m] (env : Environment) (n : Name) : m Unit := do
-  let denied := (Proof.axiomDependencies env n).filter (!Proof.allowed.contains ·)
+private def checkAxioms [Monad m] [MonadExceptOf Blocker m] (audit : Audit) (n : Name) : m Unit := do
+  let assumptions ← match audit.axioms n with
+    | .ok axs => pure axs
+    | .error why => stop "dependency" "invalid-axiom-closure" why n.toString
+  let denied := assumptions.filter (!Proof.allowed.contains ·)
   if let some ax := (denied.qsort Name.lt)[0]? then
     stop "dependency" "disallowed-axiom" s!"{n} depends on an assumption outside the allowed set" ax.toString
 
-private def supported (env : Environment) (d : DefinitionVal) (finite closedRoot : Bool) :
+private def supported (audit : Audit) (d : DefinitionVal) (finite closedRoot : Bool) :
     ExceptT Blocker MetaM Unit := do
+  let env := audit.env
   -- A closed table repeats implicit type arguments at each constructor.
   -- Allow extra source nodes once at the entry point, never per dependency.
   let nodes := if closedRoot then 65536 else 16384
@@ -64,7 +68,7 @@ private def supported (env : Environment) (d : DefinitionVal) (finite closedRoot
   unless bounded d.type && bounded d.value nodes do
     stop "dependency" "expression-limit"
       s!"Definition exceeds depth 1024, 16384 type nodes or {nodes} body nodes" name
-  checkAxioms env d.name
+  checkAxioms audit d.name
   let twin := d.name ++ `_unsafe_rec
   match env.find? twin with
   | none => pure ()
@@ -95,7 +99,7 @@ private def acyclic (ds : Array Noema.Ingest.IngestDecl) : Bool := Id.run do
 
 /-- A closed call or a complete table may consider recursive equations.
 Other scalar functions require a bounded acyclic symbolic program. -/
-private def declarations (root : Name) (finite : Bool) :
+private def declarations (audit : Audit) (root : Name) (finite : Bool) :
     ExceptT Blocker MetaM (List Noema.Ingest.IngestDecl) := do
   let env ← getEnv
   let mut st : NoemaShell.Ingest.St := {pending := [root],seen := {root}}
@@ -118,7 +122,7 @@ private def declarations (root : Name) (finite : Bool) :
         if c.isUnsafe then stop "dependency" "unsafe-constructor" "Unsafe constructor" ctor.toString
         if c.numFields > 128 || !bounded c.type then
           stop "dependency" "layout-limit" "Constructor exceeds field or type bounds" ctor.toString
-    | some (.defnInfo d) => supported env d finite (n == root && finite && !d.type.isForall)
+    | some (.defnInfo d) => supported audit d finite (n == root && finite && !d.type.isForall)
     | _ => stop "dependency" "unsupported-dependency" "Expected an inductive type or definition" n.toString
     st ← Blocker.ingest n {st with pending := rest}
     if st.seen.size > 128 then stop "dependency" "dependency-limit" "More than 128 members" n.toString
@@ -127,10 +131,10 @@ private def declarations (root : Name) (finite : Bool) :
     stop "dependency" "symbolic-recursion" "A symbolic helper cycle remains in the lowered program"
   return st.decls.toList
 
-private def programFor (env : Environment) (d : DefinitionVal) (pre : String) (finite : Bool) :
+private def programFor (audit : Audit) (d : DefinitionVal) (pre : String) (finite : Bool) :
     ExceptT Blocker IO (List (ObjId × SemObject) × Snapshot × String) := do
   let ctx : Lean.Core.Context := {fileName := d.name.toString,fileMap := FileMap.ofString ""}
-  let (result,_) ← (declarations d.name finite).run.run'.toIO ctx {env}
+  let (result,_) ← (declarations audit d.name finite).run.run'.toIO ctx {env := audit.env}
   let decls ← ofExcept result
   let objects ← Blocker.translate pre decls
   let snap := Snapshot.ofList objects
@@ -149,25 +153,26 @@ private def checkedValue (env : Environment) (d : DefinitionVal) (pre : String)
     stop "kernel" "closed-agreement" "Could not reflect the result and certify its equality to the original definition"
   return result
 
-private def lowerData (env : Environment) (d : DefinitionVal) (pre : String) : ExceptT Blocker IO DataVal := do
-  let (objects,snap,id) ← programFor env d pre true
+private def lowerData (audit : Audit) (d : DefinitionVal) (pre : String) : ExceptT Blocker IO DataVal := do
+  let (objects,snap,id) ← programFor audit d pre true
   let some (.defn body) := snap.get? id
     | stop "validation" "missing-entry" "The translated program has no entry point"
   unless body.params == 0 && (body.ty matches .adt ..) do
     stop "validation" "closed-data" "Expected a closed algebraic data value"
-  let result ← checkedValue env d pre snap.toProgram id body.ty
+  let result ← checkedValue audit.env d pre snap.toProgram id body.ty
   let table := DataVal.con dataTy 0 [strD d.name.toString,strD id,
     strD (Hash.contentIdOfBA (.defn body)).hex,bytesD (Fast.encodeDataBA result)]
   return packProgram table objects
 
-private def lower (env : Environment) (d : DefinitionVal) (dom : List String)
+private def lower (audit : Audit) (d : DefinitionVal) (dom : List String)
     (pre : String) : ExceptT Blocker IO DataVal := do
+  let env := audit.env
   let resultTy := dom.foldl (fun t _ => t.bindingBody!) d.type
   -- Reducing a chain of closed string appends in the kernel materializes
   -- every intermediate prefix. Compare such bodies symbolically instead.
   let finite := if resultTy.isConstOf ``String && !(d.value.consumeMData matches .lit (.strVal _))
     then none else (inputs dom).toOption
-  let (objects,snap,id) ← programFor env d pre finite.isSome
+  let (objects,snap,id) ← programFor audit d pre finite.isSome
   let some (.defn body) := snap.get? id
     | stop "validation" "missing-entry" "The translated program has no entry point"
   let prog := snap.toProgram
@@ -303,7 +308,8 @@ private def parametricProjection (env : Environment) (d : DefinitionVal) (pre : 
   discard (Check.checkSnapshot snapshot).toOption
   return packProgram (shape.table name id) objects
 
-private def attempt (env : Environment) (d : DefinitionVal) (pre : String) : ExceptT Blocker IO DataVal := do
+private def attempt (audit : Audit) (d : DefinitionVal) (pre : String) : ExceptT Blocker IO DataVal := do
+  let env := audit.env
   unless env.find? d.name == some (.defnInfo d) do
     stop "eligibility" "declaration-mismatch" "Compiler declaration differs from the environment"
   match d.safety with
@@ -315,16 +321,16 @@ private def attempt (env : Environment) (d : DefinitionVal) (pre : String) : Exc
   if let some program := parametricProjection env d pre then return program
   let mut failure? := none
   if let some dom := domains d then
-    match ← liftM (m := IO) (lower env d dom pre).run with
+    match ← liftM (m := IO) (lower audit d dom pre).run with
     | .ok v => return v
     | .error reason => failure? := some reason
   if !d.type.isForall then
     if let some reason := failure? then throwThe Blocker reason
-    if closedData env d then return ← lowerData env d pre
+    if closedData env d then return ← lowerData audit d pre
     throwThe Blocker (signatureReason env d)
   -- The more general verifier can still certify a function if a previous
   -- strategy failed. Preserve the first applicable failure when all fail.
-  match ← liftM (m := IO) (Enumerated.attempt env d pre).run with
+  match ← liftM (m := IO) (Enumerated.attemptAudited audit d pre).run with
   | .ok v => return v
   | .error reason =>
     if failure?.isNone && reason.code != "enumerated-signature" then failure? := some reason
@@ -347,11 +353,11 @@ private def sourceMember (env : Environment) (ci : ConstantInfo) (derived : Name
   let some owner := env.find? ctor.induct | return false
   return env.getModuleIdxFor? d.name == env.getModuleIdxFor? owner.name && (rangeOf env owner).isSome
 
-private def verifyOne (env : Environment) (ci : ConstantInfo) (pre : String) : ExceptT Blocker IO DataVal := do
+private def verifyOne (audit : Audit) (ci : ConstantInfo) (pre : String) : ExceptT Blocker IO DataVal := do
   match ci with
   | .defnInfo d =>
-    let v ← attempt env d pre
-    checkAxioms env d.name
+    let v ← attempt audit d pre
+    checkAxioms audit d.name
     return v
   | .opaqueInfo _ => stop "eligibility" "opaque-declaration" "An opaque declaration has no unfoldable logical definition"
   | .axiomInfo _ => stop "eligibility" "axiom-declaration" "An assumption has no executable definition"
@@ -362,9 +368,10 @@ private def verifyOne (env : Environment) (ci : ConstantInfo) (pre : String) : E
 /-- Return the original verified programs and one diagnostic per rejected
 source declaration. Only pass derived names replayed against this module
 and environment. Unattributed helpers are checked through their callers. -/
-def diagnose (env : Environment) (defs : Array ConstantInfo) (digest : String)
+def diagnoseAudited (audit : Audit) (defs : Array ConstantInfo) (digest : String)
     (derived : NameSet := {}) :
     IO (Array DataVal × Array DataVal) := do
+  let env := audit.env
   let mut tables := #[]
   let mut blockers := #[]
   let mut seen : NameSet := {}
@@ -375,7 +382,7 @@ def diagnose (env : Environment) (defs : Array ConstantInfo) (digest : String)
     unless !seen.contains ci.name && sourceMember env ci derived do continue
     seen := seen.insert ci.name
     if verbose then IO.eprintln s!"  translating {ci.name}"
-    let checked ← try (verifyOne env ci pre).run catch _ =>
+    let checked ← try (verifyOne audit ci pre).run catch _ =>
       pure (.error ⟨"worker","verification-exception","The verifier raised an exception before producing evidence",""⟩)
     match checked with
     | .ok table => tables := tables.push table
@@ -383,6 +390,10 @@ def diagnose (env : Environment) (defs : Array ConstantInfo) (digest : String)
       if verbose then IO.eprintln s!"  unsupported {ci.name}: {b.code} ({b.detail})"
       blockers := blockers.push (b.record ci.name)
   return (tables,blockers)
+
+def diagnose (env : Environment) (defs : Array ConstantInfo) (digest : String)
+    (derived : NameSet := {}) : IO (Array DataVal × Array DataVal) :=
+  diagnoseAudited (Audit.create env (Audit.roots defs)) defs digest derived
 
 /-- Only programs that survived translation, snapshot checking, reduction
 and Lean kernel equality on all inputs are exported as agreements. -/
