@@ -456,7 +456,7 @@ def linked_nat_step(e, calls, depth=0):
         if "var" in e:
             require(type(e["var"]) is int and e["var"] == depth, "wrong unary natural parameter")
             return "x", "(.var rfl)", "(ev_var rfl)"
-        if "lit" in e and type(e["lit"]) is dict and "int" in e["lit"]:
+        if "lit" in e and type(e["lit"]) is dict and set(e["lit"]) == {"int"}:
             return str(int_constant(e)), ".nat", "ev_lit"
         if "app" in e:
             fn, arg = e["app"]
@@ -484,7 +484,10 @@ def linked_nat_step(e, calls, depth=0):
                     f"(ev_nat_{op} (x := {x}) (y := {y}) {ha} {hb})")
         if "if" in e and type(e["if"]) is list and len(e["if"]) == 3:
             cond, b, a = e["if"]
-            if cond == {"prim": ["int.le", [a, b]]}:
+            # Python equality treats a Boolean index as 0 or 1. Check the
+            # entire duplicated guard before deriving it from the arms.
+            expected = {"prim": ["int.le", [a, b]]}
+            if json.dumps(cond, sort_keys=True) == json.dumps(expected, sort_keys=True):
                 x, hx, ex = linked_nat_step(a, calls, depth)
                 y, hy, ey = linked_nat_step(b, calls, depth)
                 return f"(max {x} {y})", f"(Eval.max {hx} {hy})", f"(ev_nat_max {ex} {ey})"
