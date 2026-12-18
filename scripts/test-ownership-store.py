@@ -10,20 +10,21 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from inventory_audit import encode
+from inventory_audit import encode, parse
+from inventory_compare import REPORT, link_pins
 from inventory_store import apply, digest, history, nat, snapshot_hash, snapshot_view, string
 from ownership_delta import (AUTHOR, GEN, IMAGE, MESSAGE, PATH, _types, additions, projection,
                              selected_providers, verify_delta)
 
 
-def fixture(folder):
+def fixture(folder, *, graph_pin=None, policy_pin=None):
     """Hand-encode one direct input with singleton image and path sequences."""
     before, after = folder / "base.db", folder / "copy.db"
     old = b"\0\0\0"
     ids = {key: digest(old) for key in ("base", "neighbor", "tail")}
     base = snapshot_hash(sorted(ids.items()))
     h = digest(b"pin")
-    header = [h, h, base, "c" * 40, "root", h, h]
+    header = [graph_pin or h, policy_pin or h, base, "c" * 40, "root", h, h]
     image = [h, "artifact:bin", h]
     path = [2, "artifact:o", h, -1, "artifact:o", h, 3, "a", "source:id", h]
     value = header + [[(IMAGE, 0, image + [[(PATH, 0, path)]])]]
@@ -75,7 +76,156 @@ def fixture(folder):
     return before, after, ids, value, sid, history_pin
 
 
+def paired_fixture(root, api, *, legacy=False):
+    """Two real parent/child store pairs. Stub the external source and compiler observations."""
+    repo, binary = root / "repo", root / "bin"
+    repo.mkdir()
+    binary.mkdir()
+    host = binary / "host"
+    host.write_bytes(b"pin")
+    h = digest(b"pin")
+    head = snapshot_hash([(key, digest(b"\0\0\0")) for key in ("base", "neighbor", "tail")])
+    images = {"lake-image/app": {}}
+    graph = encode({})
+    policy = dict(repo=repo.name, repositoryPath=str(repo), files=1, tree="t", commit="c" * 40, root="root",
+                  foundation=head, exclusions=["corpus/", "docs/", "projects/"], excludedCounts={},
+                  assumptions=[], sourceRoles=None, runtimeTrace=None, target={"system": "fixture"},
+                  observers=link_pins(images), environment={"env": h}, checker={"checker": h}, models={"x": h},
+                  tools=dict(executable=h, compiler=h, catalog=h), toolHashes=[h])
+    args = SimpleNamespace(capture=root / "capture-a", out=root / "out-a", other_capture=root / "capture-b",
+                           other_out=root / "out-b", report_pins=[], receipt_pins=[], capture_ids=[], repo=repo,
+                           role_pin=None, subject=None, host_sha256=None, catalog=None, all_sources=not legacy,
+                           source=None, graph_pin=digest(graph), policy_pin=digest(encode(policy)))
+    summary = dict(sha256=args.graph_pin, generation=h)
+    rpc = dict(snapshot=head, revision=2)
+    image_pins = [[h, "artifact:bin", h]]
+    answers = [dict(path="a", image="artifact:bin", ordinals=[0, 2, 3])]
+    for capture, out in ((args.capture, args.out), (args.other_capture, args.other_out)):
+        capture.mkdir()
+        out.mkdir()
+        before, after, ids, value, sid, history_pin = fixture(
+            capture, graph_pin=args.graph_pin, policy_pin=args.policy_pin)
+        before.rename(capture / "store.db")
+        after.rename(out / "store.db")
+        report = dict.fromkeys(REPORT, 0)
+        report.update(captureId=digest(capture.name.encode()), root="root", policy=policy, policySha256=args.policy_pin,
+                      toolHashes=[h], snapshot=head, reportSha256=digest(encode(rpc)), ownership=summary,
+                      graphSha256=digest(b"obligations"), importsSha256=h)
+        if not legacy:
+            report["captureHistorySha256"] = history_pin
+        (capture / "report.json").write_bytes(encode(report))
+        (capture / "response.json").write_bytes(encode(dict(id=1, jsonrpc="2.0", result=rpc)))
+        (capture / "obligations.jsonl").write_bytes(b"obligations")
+        (capture / "ownership.json").write_bytes(graph)
+        (capture / "link-images.json").write_bytes(encode(images))
+        args.report_pins.append(digest(encode(report)))
+        args.capture_ids.append(report["captureId"])
+        extra = additions(value)
+        key = "ownership.generation:" + args.graph_pin
+        revision = dict(rev=3, parents=[2], snapshot=sid, author=AUTHOR, message=MESSAGE,
+                        time=3, verification=[], objects=len(ids) + 4)
+        commit = dict(committed=True, rev=3, revision=revision, next=["rev.diff", "project.markdown", "query.rdeps"])
+        raw = encode(dict(generationObject=key, generationContent=extra[key], complete=False,
+                          baseSnapshot=head, commit=commit))
+        (out / "commit.json").write_bytes(raw)
+        pins = dict(graphSha256=args.graph_pin, policySha256=args.policy_pin, baseSnapshot=head,
+                    generationContent=extra[key], snapshot=sid)
+        schema = 2 if legacy else 3
+        calls, expected, sources = api["expected_queries"](args, value, image_pins, answers, pins, schema=schema)
+        (out / "queries.json").write_bytes(encode(expected))
+        receipt = dict(schema=schema, complete=False, scope="observed selected-provider inputs", **pins,
+                       baseHistorySha256=history_pin, generation=h, commit=policy["commit"], root="root",
+                       sourceReport=args.report_pins[-1], roleAuthority=None, host=h, installation=None,
+                       additions=extra, commitReceipt=digest(raw), queries=digest(encode(expected)),
+                       requests=digest(encode(calls)), sources=sources, images=image_pins, paths=1, reverseQueries=1)
+        (out / "receipt.json").write_bytes(encode(receipt))
+        args.receipt_pins.append(digest(encode(receipt)))
+    subject = SimpleNamespace(binary=binary, exe=host, catalog=None, pin="")
+    stubs = dict(Subject=Mock(select=Mock(return_value=subject)), check_images=Mock(), authenticate=Mock(),
+                 git_sources=Mock(return_value=("t", {"a": None}, {}, {})), catalog_owners=Mock(),
+                 generation=Mock(return_value=(graph, summary)), projection=Mock(return_value=(image_pins, value, answers)),
+                 invoke=Mock(side_effect=AssertionError("offline replay launched a host")))
+    return args, stubs
+
+
 class OwnershipStore(unittest.TestCase):
+    def test_paired_replay_checks_both_stores_and_ordered_pins(self):
+        api = runpy.run_path(str(Path(__file__).with_name("check-ownership-store.py")))
+        compare = api["compare_stores"]
+        for legacy in (False, True):
+            with self.subTest(legacy=legacy), tempfile.TemporaryDirectory() as tmp:
+                args, stubs = paired_fixture(Path(tmp).resolve(), api, legacy=legacy)
+                with patch.dict(compare.__globals__, **stubs):
+                    result = compare(args)
+                    self.assertEqual(stubs["generation"].call_count, 2)
+                    self.assertEqual(stubs["projection"].call_count, 2)
+                    self.assertEqual(result.pop("pairSha256"), digest(encode(result)))
+                    self.assertEqual(result["inputs"], [dict(reportPin=r, captureId=c, receiptPin=p)
+                        for r, c, p in zip(args.report_pins, args.capture_ids, args.receipt_pins, strict=True)])
+                    self.assertEqual(result["historyScope"], "ownership-record-only" if legacy else "capture")
+                    for key in ("complete", "independentProductionVerified", "independentObservationVerified"):
+                        self.assertIs(result[key], False)
+                    for field in ("report_pins", "capture_ids", "receipt_pins"):
+                        for values in ([getattr(args, field)[0]] * 2, list(reversed(getattr(args, field)))):
+                            with self.subTest(field=field, values=values), self.assertRaises(ValueError):
+                                compare(SimpleNamespace(**(vars(args) | {field: values})))
+                    with self.assertRaisesRegex(ValueError, "reused retained directory"):
+                        compare(SimpleNamespace(**(vars(args) | dict(other_out=args.out))))
+                    for name in ("store.db", "queries.json", "commit.json", "receipt.json"):
+                        path = args.other_out / name
+                        saved = path.read_bytes()
+                        path.unlink()
+                        path.hardlink_to(args.out / name)
+                        with self.subTest(name=name), self.assertRaisesRegex(ValueError, "aliased"):
+                            compare(args)
+                        path.unlink()
+                        path.write_bytes(saved)
+                    sidecar = args.other_capture / "store.db-wal"
+                    sidecar.hardlink_to(args.out / "store.db")
+                    with self.assertRaisesRegex(ValueError, "aliased"):
+                        compare(args)
+                    sidecar.unlink()
+                    with closing(sqlite3.connect(args.other_out / "store.db")) as db:
+                        db.execute("UPDATE revisions SET meta='00' WHERE id=3")
+                        db.commit()
+                    with self.assertRaisesRegex(ValueError, "foreign revision"):
+                        compare(args)
+
+    def test_paired_replay_rejects_rebound_and_replaced_components(self):
+        api = runpy.run_path(str(Path(__file__).with_name("check-ownership-store.py")))
+        compare = api["compare_stores"]
+        with tempfile.TemporaryDirectory() as tmp:
+            args, stubs = paired_fixture(Path(tmp).resolve(), api)
+            with patch.dict(compare.__globals__, **stubs):
+                for folder, names in ((args.other_capture, ("ownership.json", "link-images.json", "obligations.jsonl")),
+                                      (args.other_out, ("queries.json", "commit.json", "receipt.json"))):
+                    for name in names:
+                        path = folder / name
+                        data = path.read_bytes()
+                        path.write_bytes(data + b" ")
+                        with self.subTest(name=name), self.assertRaises(ValueError):
+                            compare(args)
+                        path.write_bytes(data)
+                # A different pinned report and its own valid receipt can each replay
+                # in isolation. Changing any content beyond the nonce breaks agreement.
+                report_path, receipt_path = args.other_capture / "report.json", args.other_out / "receipt.json"
+                original = receipt_path.read_bytes()
+                for field in ("host", "baseHistorySha256", "requests", "queries", "snapshot", "generation"):
+                    changed = dict(parse(original), **{field: digest(b"substitute")})
+                    receipt_path.write_bytes(encode(changed))
+                    args.receipt_pins[1] = digest(encode(changed))
+                    with self.subTest(field=field), self.assertRaises(ValueError):
+                        compare(args)
+                receipt_path.write_bytes(original)
+                report = dict(parse(report_path.read_bytes()), importsSha256=digest(b"other imports"))
+                report_path.write_bytes(encode(report))
+                args.report_pins[1] = digest(encode(report))
+                receipt = dict(parse(receipt_path.read_bytes()), sourceReport=args.report_pins[1])
+                receipt_path.write_bytes(encode(receipt))
+                args.receipt_pins[1] = digest(encode(receipt))
+                with self.assertRaisesRegex(ValueError, "different retained ownership evidence"):
+                    compare(args)
+
     def test_translation_uses_the_pinned_inventory_before_rpc(self):
         inputs = runpy.run_path(str(Path(__file__).with_name("prove-lean-translations.py")))["inventory_inputs"]
         with tempfile.TemporaryDirectory() as tmp:
