@@ -3,9 +3,9 @@ import Noema.Git.Pack
 /-!
 # Reading a git repository, pure (WG-6554)
 
-A repository is read through a `Source`: the packs (already loaded, immutable), and three read-only questions
-the shell answers from the `.git` directory, each in the caller's monad `m`: the file of a loose object, a ref
-file, and `packed-refs`.  Nothing here performs I/O; the shell instantiates `m` with `IO` and so needs only read
+A repository is read through a `Source`: immutable packs and read-only questions the shell answers from
+the `.git` directory in the caller's monad `m`: a loose object file, a ref file, `packed-refs`, and optionally
+a fresh pack list after a miss. The shell instantiates `m` with `IO` and needs only read
 authority on the `.git` directory.
 
 * `readObj` returns an object only if its content hashes to the requested name (loose objects, whole pack
@@ -26,6 +26,8 @@ structure Source (m : Type → Type) where
   /-- `<gitdir>/packed-refs`, if there is one. -/
   packedRefs : m (Option ByteArray)
   packs : Array Pack
+  /-- Git can publish a new pack and remove its loose copies after the original packs were loaded. -/
+  refreshPacks : Option (String → m (Array Pack)) := none
 
 /-- Decoded pack entries by (pack number, offset), within a byte budget. -/
 structure Cache where
@@ -85,18 +87,28 @@ def readAt [Monad m] (src : Source m) (resolveRef : String → R m Obj) :
         if c.bytes + r.2.size ≤ cacheBudget then ⟨c.entries.insert (pi, off) r, c.bytes + r.2.size⟩ else c
       pure r
 
-/-- The object named `id`, checked against its name. -/
+private def packedObj [Monad m] (src : Source m) (resolveRef : String → R m Obj)
+    (id : String) (pi off : Nat) : R m Obj := do
+  let (k, c) ← tryCatch (readAt src resolveRef chainFuel pi off) fun e => throw s!"object {id}: refused ({e})"
+  fromExcept (checked id k c)
+
+/-- The object named `id`, checked against its name. A miss permits one fresh pack lookup.
+Pack numbers are local to a listing, so even delta bases must use a separate cache (WG-7178). -/
 def readObj [Monad m] (src : Source m) : Nat → String → R m Obj
   | 0, id => throw s!"object {id}: delta chain too deep"
   | f + 1, id => do
     match findPacked src id with
-    | some (pi, off) =>
-      let (k, c) ← tryCatch (readAt src (readObj src f) chainFuel pi off) fun e => throw s!"object {id}: refused ({e})"
-      fromExcept (checked id k c)
+    | some (pi, off) => packedObj src (readObj src f) id pi off
     | none =>
       match ← liftM (src.readLoose id) with
       | some raw => fromExcept (readLoose id raw)
-      | none => throw s!"object {id}: not found"
+      | none =>
+        let some refresh := src.refreshPacks | throw s!"object {id}: not found"
+        let fresh := { src with packs := ← liftM (refresh id), refreshPacks := none }
+        let some (pi, off) := findPacked fresh id | throw s!"object {id}: not found"
+        fun cache => do
+          let (obj, _) ← (packedObj fresh (readObj fresh f) id pi off).run {}
+          pure (obj, cache)
 
 /-- A ref name that cannot leave the `.git` directory or name something odd is refused. -/
 def validRefName (n : String) : Bool :=
