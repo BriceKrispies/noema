@@ -735,6 +735,28 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
+  "∀ {base : Noema.Snapshot} {t : Noema.Txn} {stored : Noema.Preview}, Noema.Api.Candidate.checkReport base t stored = true → Noema.Api.Candidate.report stored = Noema.Api.Candidate.report (Noema.Txn.preview Noema.Api.verifier base t)",
+  "module": "Noema.Api.Candidate",
+  "intent":
+  "Replay the persisted preview metadata from the parent and transaction, including both impact sets, every obligation and each verdict. The caller checks the result snapshot separately.",
+  "id": "Noema.Api.Candidate.checkReport_sound",
+  "depends_on": ["Noema.Persist.decPreview_enc"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The canonical metadata check succeeded for this parent, transaction and stored preview."]},
+ {"status": "proven",
+  "statement":
+  "∀ {base : Noema.Snapshot} {pr : Noema.Proposal} {info : Noema.RevInfo}, Noema.Api.Candidate.checkStagedReport base pr info = true → info.summary = Noema.Txn.summaryOf (Noema.Txn.preview Noema.Api.verifier base pr.txn).verified",
+  "module": "Noema.Api.Candidate",
+  "intent":
+  "Bind the staged revision's ordered obligation identifiers and statuses to the verdicts replayed from the parent and draft transaction.",
+  "id": "Noema.Api.Candidate.checkStagedReport_sound",
+  "depends_on": ["Noema.Api.Candidate.checkReport_sound"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The draft metadata and staged summary passed the replay check."]},
+ {"status": "proven",
+  "statement":
   "∀ {s fork pending next : Noema.Store} {v : Noema.Verifier} {p : Noema.CommitPolicy} {t : Noema.Txn} {pid rev : Nat}, s.createBranch t.branch t.base = Except.ok fork → Noema.Store.propose v fork { branch := t.branch, base := t.base, extraParents := t.extraParents, ops := t.ops, author := t.author, role := t.role, message := t.message, time := t.time, authorizedChanges := t.authorizedChanges, protectedContracts := t.protectedContracts, requiredProps := t.requiredProps, evidence := t.evidence, draft := true } = Except.ok (pending, pid) → Noema.Txn.commit v p pending t = Except.ok (next, rev) → (∀ (id : Noema.RevId) (r : Noema.Revision), s.getRev id = some r → next.getRev id = some r) ∧ ∀ (b : String) (h : Noema.RevId), s.head b = some h → next.head b = some h",
   "module": "Noema.Api.Candidate",
   "intent":
@@ -8808,6 +8830,18 @@
   ["The binary call is certified in this program with the stated input and output encodings."]},
  {"status": "proven",
   "statement":
+  "∀ {pre : String} {ds : List Noema.Ingest.IngestDecl} {compiler : Noema.Ingest.CallOccurrences.Compiler} {s live : Noema.Snapshot} {rows : List Noema.Ingest.CallOccurrences.Row} {reports : List (List Noema.Ingest.CallArguments.Application)}, (∀ (k : Noema.ObjId) (o : Noema.SemObject), s.get? k = some o → live.get? k = some o) → Noema.Ingest.CallArguments.replay pre ds compiler s rows reports = true → ds ≠ [] ∧ ds.length = rows.length ∧ Noema.Ingest.CallArguments.Paired (Noema.Ingest.CallArguments.Verified pre ds compiler live) (ds.zip rows) reports",
+  "module": "Noema.Ingest.CallArguments",
+  "intent":
+  "Bind every extracted scalar call and operand in order to the live application spine, exact lowered expression and operand route, including repeated targets and generated temporary binders.",
+  "id": "Noema.Ingest.CallArguments.replay_sound",
+  "depends_on":
+  ["Noema.Ingest.CallOccurrences.reconcile_sound", "Noema.forall2_length"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The verifier supplies the extracted declarations and compiler observations. The live snapshot preserves all checked object lookups. Argument provenance begins at the extracted IR."]},
+ {"status": "proven",
+  "statement":
   "∀ {pre : String} {ds : List Noema.Ingest.IngestDecl} {compiler : Noema.Ingest.CallOccurrences.Compiler} {s live : Noema.Snapshot} {rows : List Noema.Ingest.CallOccurrences.Row}, (∀ (k : Noema.ObjId) (o : Noema.SemObject), s.get? k = some o → live.get? k = some o) → Noema.Ingest.CallOccurrences.reconcile pre ds compiler s rows = true → ds ≠ [] ∧ (List.map Noema.Ingest.IngestDecl.name ds).Nodup ∧ List.map Prod.fst compiler = List.map Noema.Ingest.IngestDecl.name ds ∧ Noema.Forall2 (Noema.Ingest.CallOccurrences.Corresponds pre ds compiler live) ds rows",
   "module": "Noema.Ingest.CallOccurrences",
   "intent":
@@ -9963,6 +9997,151 @@
   ["A replay proof for this exact table, proof set, fuel and ledger side."]},
  {"status": "proven",
   "statement":
+  "∀ {a : Noema.Ingest.PairedLedger.Approval} {src : Noema.Ingest.PairedLedger.SourceApproval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.SourceReplay a src old new ledger before after → Noema.Ingest.PairedLedger.Replayed new after a.fuel ledger.candidate",
+  "module": "Noema.Ingest.PairedLedger",
+  "intent":
+  "Recover the candidate snapshot’s certified closure at the approved fuel.",
+  "id": "Noema.Ingest.PairedLedger.SourceReplay.candidate",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["A SourceReplay witness for the two tables, approval, source partition, ledger and proofs."]},
+ {"status": "proven",
+  "statement":
+  "∀ {a : Noema.Ingest.PairedLedger.Approval} {src : Noema.Ingest.PairedLedger.SourceApproval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.SourceReplay a src old new ledger before after → ∀ (e : String × Noema.SourceDecl), e ∈ old.files.toList ++ new.files.toList → e.fst ∈ List.map Noema.SourceDecl.path src.pinned ++ List.map (fun x => x.fst.path) src.edits",
+  "module": "Noema.Ingest.PairedLedger",
+  "intent":
+  "Account for every source path present on either side of the transition.",
+  "id": "Noema.Ingest.PairedLedger.SourceReplay.complete",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["A SourceReplay witness for the two tables, approval, source partition, ledger and proofs."]},
+ {"status": "proven",
+  "statement":
+  "∀ {a : Noema.Ingest.PairedLedger.Approval} {src : Noema.Ingest.PairedLedger.SourceApproval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.SourceReplay a src old new ledger before after → (List.map Noema.SourceDecl.path src.pinned ++ List.map (fun x => x.fst.path) src.edits).Nodup",
+  "module": "Noema.Ingest.PairedLedger",
+  "intent":
+  "Require a disjoint partition of unchanged and explicitly edited source paths.",
+  "id": "Noema.Ingest.PairedLedger.SourceReplay.distinct",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["A SourceReplay witness for the two tables, approval, source partition, ledger and proofs."]},
+ {"status": "proven",
+  "statement":
+  "∀ {a : Noema.Ingest.PairedLedger.Approval} {src : Noema.Ingest.PairedLedger.SourceApproval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.SourceReplay a src old new ledger before after → ∀ (s t : Noema.SourceDecl), (s, t) ∈ src.edits → old.files.get? s.path = some s ∧ new.files.get? s.path = some t ∧ s.path = t.path ∧ s.repo = t.repo ∧ s.mode = t.mode ∧ s.bytes ≠ t.bytes ∧ Noema.Ingest.PairedLedger.sourceKey s ≠ Noema.Ingest.PairedLedger.sourceKey t ∧ List.lookup (Noema.Ingest.PairedLedger.sourceKey s) a.objects = some (Noema.Ingest.PairedLedger.sourceKey t)",
+  "module": "Noema.Ingest.PairedLedger",
+  "intent":
+  "Bind every edited declaration to its exact source pair and approved key transition while preserving path, repository and mode.",
+  "id": "Noema.Ingest.PairedLedger.SourceReplay.edited",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["A SourceReplay witness for the two tables, approval, source partition, ledger and proofs."]},
+ {"status": "proven",
+  "statement":
+  "∀ {a : Noema.Ingest.PairedLedger.Approval} {src : Noema.Ingest.PairedLedger.SourceApproval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.SourceReplay a src old new ledger before after → ∀ (k : Noema.ObjId) (ev : Noema.EvidenceDecl), old.snapshot.get? k = some (Noema.SemObject.evidence ev) → new.snapshot.get? ((List.lookup k a.objects).getD k) = some (Noema.SemObject.evidence ev)",
+  "module": "Noema.Ingest.PairedLedger",
+  "intent":
+  "Preserve each original evidence object at its approved destination.",
+  "id": "Noema.Ingest.PairedLedger.SourceReplay.evidence",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["A SourceReplay witness for the two tables, approval, source partition, ledger and proofs."]},
+ {"status": "proven",
+  "statement":
+  "∀ {a : Noema.Ingest.PairedLedger.Approval} {src : Noema.Ingest.PairedLedger.SourceApproval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.SourceReplay a src old new ledger before after → ledger = Noema.Ingest.PairedLedger.derive a old new",
+  "module": "Noema.Ingest.PairedLedger",
+  "intent":
+  "Recover the entire derived ledger for the approved source transition.",
+  "id": "Noema.Ingest.PairedLedger.SourceReplay.exactLedger",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["A SourceReplay witness for the two tables, approval, source partition, ledger and proofs."]},
+ {"status": "proven",
+  "statement":
+  "∀ {a : Noema.Ingest.PairedLedger.Approval} {src : Noema.Ingest.PairedLedger.SourceApproval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.SourceReplay a src old new ledger before after → ∀ (k : String) (o : Noema.Ingest.FormalCoverage.Obligation), (k, o) ∈ old.inventory → ∃ r, List.lookup ((List.lookup k a.roles).getD k) new.inventory = some r ∧ r.kind = o.kind ∧ r.owner = o.owner ∧ r.statement = o.statement ∧ r.objectId = (List.lookup o.objectId a.objects).getD o.objectId",
+  "module": "Noema.Ingest.PairedLedger",
+  "intent":
+  "Track the kind, owner, statement and relocated object of every original inventory obligation.",
+  "id": "Noema.Ingest.PairedLedger.SourceReplay.inherited",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["A SourceReplay witness for the two tables, approval, source partition, ledger and proofs."]},
+ {"status": "proven",
+  "statement":
+  "∀ {a : Noema.Ingest.PairedLedger.Approval} {src : Noema.Ingest.PairedLedger.SourceApproval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.SourceReplay a src old new ledger before after → a.changes = List.map (fun k => { key := k, original := old.snapshot.get? k, candidate := new.snapshot.get? k }) (Noema.changedIds old.snapshot new.snapshot)",
+  "module": "Noema.Ingest.PairedLedger",
+  "intent":
+  "Identify exactly the objects whose values differ between the two stored snapshots.",
+  "id": "Noema.Ingest.PairedLedger.SourceReplay.intent",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["A SourceReplay witness for the two tables, approval, source partition, ledger and proofs."]},
+ {"status": "proven",
+  "statement":
+  "∀ {a : Noema.Ingest.PairedLedger.Approval} {src : Noema.Ingest.PairedLedger.SourceApproval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.SourceReplay a src old new ledger before after → Noema.Ingest.PairedLedger.SameModels a old new",
+  "module": "Noema.Ingest.PairedLedger",
+  "intent":
+  "Preserve the interpretation of every inherited role under the approved key relation.",
+  "id": "Noema.Ingest.PairedLedger.SourceReplay.models",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["A SourceReplay witness for the two tables, approval, source partition, ledger and proofs."]},
+ {"status": "proven",
+  "statement":
+  "∀ {a : Noema.Ingest.PairedLedger.Approval} {src : Noema.Ingest.PairedLedger.SourceApproval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.SourceReplay a src old new ledger before after → Noema.Ingest.PairedLedger.Replayed old before a.fuel ledger.original",
+  "module": "Noema.Ingest.PairedLedger",
+  "intent":
+  "Recover the original snapshot’s certified closure at the approved fuel.",
+  "id": "Noema.Ingest.PairedLedger.SourceReplay.original",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["A SourceReplay witness for the two tables, approval, source partition, ledger and proofs."]},
+ {"status": "proven",
+  "statement":
+  "∀ {a : Noema.Ingest.PairedLedger.Approval} {src : Noema.Ingest.PairedLedger.SourceApproval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.SourceReplay a src old new ledger before after → ∀ (s : Noema.SourceDecl), s ∈ src.pinned → old.files.get? s.path = some s ∧ new.files.get? s.path = some s",
+  "module": "Noema.Ingest.PairedLedger",
+  "intent": "Find the same unchanged declaration in both file tables.",
+  "id": "Noema.Ingest.PairedLedger.SourceReplay.pinned",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["A SourceReplay witness for the two tables, approval, source partition, ledger and proofs."]},
+ {"status": "proven",
+  "statement":
+  "∀ {a : Noema.Ingest.PairedLedger.Approval} {src : Noema.Ingest.PairedLedger.SourceApproval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new},\n  Noema.Ingest.PairedLedger.SourceReplay a src old new ledger before after →\n    old.pins = a.trust ∧\n      new.pins =\n        let __src := a.trust;\n        { snapshotRoot := (Noema.Hash.snapshotId new.snapshot).hex, tools := __src.tools, imports := __src.imports, environment := __src.environment, target := __src.target, observers := __src.observers, models := __src.models, checker := __src.checker, assumptions := __src.assumptions }",
+  "module": "Noema.Ingest.PairedLedger",
+  "intent":
+  "Bind both trust records and the candidate snapshot digest to the pinned trust context.",
+  "id": "Noema.Ingest.PairedLedger.SourceReplay.trust",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["A SourceReplay witness for the two tables, approval, source partition, ledger and proofs."]},
+ {"status": "proven",
+  "statement":
+  "∀ {a : Noema.Ingest.PairedLedger.Approval} {src : Noema.Ingest.PairedLedger.SourceApproval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {models : Noema.Ingest.PairedLedger.SameModels a old new} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.checkSourcePairs a src old new models ledger before after = true → Noema.Ingest.PairedLedger.SourceReplay a src old new ledger before after",
+  "module": "Noema.Ingest.PairedLedger",
+  "intent":
+  "Replay both closures for the exact approved delta. Preserve the pinned files, trust context, inherited proof objects, role owners and actual role models at the approved keys. Bind each explicitly edited file to its original and candidate declarations and canonical key move.",
+  "id": "Noema.Ingest.PairedLedger.checkSourcePairs_sound",
+  "depends_on":
+  ["Noema.checkDecide_sound",
+   "Noema.reachable_from_init",
+   "Noema.Ingest.FormalCoverage.Graph.score_sound"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The verifier independently authenticates both tables, source interpretations, change intent, key relation and trust pins. It supplies the complete source partition with every imported file pinned and proves equality of each inherited model at its approved destination."]},
+ {"status": "proven",
+  "statement":
   "∀ {a : Noema.Ingest.PairedLedger.Approval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.check a old new ledger before after = true → ∀ {key : Noema.ObjId} {ev : Noema.EvidenceDecl}, old.snapshot.get? key = some (Noema.SemObject.evidence ev) → new.snapshot.get? ((List.lookup key a.objects).getD key) = some (Noema.SemObject.evidence ev)",
   "module": "Noema.Ingest.PairedLedger",
   "intent":
@@ -11041,6 +11220,86 @@
   "Catalogue entry generated by noema-audit from the elaborated type; it has no curated intent.",
   "id": "Noema.Json.quoteInto_eq",
   "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "Noema.KernelMirror.LiteralSyntax.check Noema.KernelMirror.LiteralSyntax.expected = true",
+  "module": "Noema.KernelMirror.Literal",
+  "intent": "Exhibit a literal layout that passes the declaration check.",
+  "id": "Noema.KernelMirror.LiteralSyntax.check_expected",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "Noema.KernelMirror.LiteralSyntax.checkTypeOf Noema.KernelMirror.LiteralSyntax.withTypeOf = true",
+  "module": "Noema.KernelMirror.Literal",
+  "intent":
+  "Exhibit a snapshot satisfying all layout and definition checks for the type projection.",
+  "id": "Noema.KernelMirror.LiteralSyntax.check_withTypeOf",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement": "Noema.KernelMirror.LiteralSyntax.litDecl = Noema.Meta.litDecl",
+  "module": "Noema.KernelMirror.Literal",
+  "intent":
+  "Fix the constructor names, order, arities and payload types to the existing reflection layout.",
+  "id": "Noema.KernelMirror.LiteralSyntax.decl_eq_meta",
+  "depends_on": [],
+  "axioms": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (d : Noema.DataVal) (l : Noema.Lit), Noema.KernelMirror.LiteralSyntax.decode d = some l ↔ Noema.KernelMirror.LiteralSyntax.encode l = d",
+  "module": "Noema.KernelMirror.Literal",
+  "intent":
+  "Recover every source literal exactly and reject every data tree outside the canonical image.",
+  "id": "Noema.KernelMirror.LiteralSyntax.decode_iff",
+  "depends_on":
+  ["Noema.Ingest.TypePackage.decode_iff", "Noema.Meta.unquote_quoteLit"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (live : Noema.Snapshot) (key : Noema.ObjId) (l : Noema.Lit), Noema.KernelMirror.LiteralSyntax.read? live key = some l ↔ Noema.KernelMirror.LiteralSyntax.check live = true ∧ live.get? key = some (Noema.SemObject.value { ty := Noema.KernelMirror.LiteralSyntax.ty, val := Noema.KernelMirror.LiteralSyntax.encode l })",
+  "module": "Noema.KernelMirror.Literal",
+  "intent":
+  "Tie successful denotation to the declared type and exact value object at the requested key in the checked snapshot.",
+  "id": "Noema.KernelMirror.LiteralSyntax.read_iff",
+  "depends_on": ["Noema.KernelMirror.LiteralSyntax.decode_iff"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {live : Noema.Snapshot}, Noema.KernelMirror.LiteralSyntax.checkTypeOf live = true → ∀ (l : Noema.Lit), Noema.run live.toProgram 10 (Noema.applyConfig (Noema.Expr.ref \"kernel.Lit.ty\" []) (Noema.KernelMirror.LiteralSyntax.encode l).toValue) = (Noema.Outcome.value (Noema.KernelMirror.TypeSyntax.encode l.ty).toValue, 10)",
+  "module": "Noema.KernelMirror.Literal",
+  "intent":
+  "Prove that calling the checked live definition on any encoded literal returns its source type in the writable type representation in ten reference-machine steps.",
+  "id": "Noema.KernelMirror.LiteralSyntax.run_typeOf",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {live : Noema.Snapshot}, Noema.KernelMirror.LiteralSyntax.check live = true → ∀ (l : Noema.Lit), Noema.ValTy live.toProgram (Noema.KernelMirror.LiteralSyntax.encode l).toValue Noema.KernelMirror.LiteralSyntax.ty",
+  "module": "Noema.KernelMirror.Literal",
+  "intent":
+  "Type every canonical representation against the checked live literal declaration.",
+  "id": "Noema.KernelMirror.LiteralSyntax.typed",
+  "depends_on":
+  ["Noema.Ingest.TypePackage.type_lookup", "Noema.DataVal.checkWith_sound"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "Noema.KernelMirror.LiteralSyntax.withTypeOf.toProgram.WellTyped",
+  "module": "Noema.KernelMirror.Literal",
+  "intent":
+  "Show that the concrete type projection package passes the ordinary kernel type checker.",
+  "id": "Noema.KernelMirror.LiteralSyntax.withTypeOf_wellTyped",
+  "depends_on": ["Noema.Check.checkSnapshot_ok"],
   "axioms": ["propext", "Classical.choice", "Quot.sound"],
   "assumptions": []},
  {"status": "proven",
