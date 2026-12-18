@@ -11,9 +11,22 @@ import subprocess
 from inventory_audit import authenticate, git_sources
 from check_lean_axioms import AXIOM_FIXTURES, AXIOM_PROBE, check_axiom_receipts
 from inventory_receipts import _data_parts
-from inventory_store import Reader, digest, encode, fields_of, snapshot
+from inventory_store import Reader, digest, encode, fields_of, require, snapshot
 
 SHARED_CONSUMERS = ["Fixture.SharedJoin", "Fixture.SharedLeft", "Fixture.SharedReverse"]
+
+
+def check_native_headers(raw, pin, native):
+    """The join and reverse fixtures have the same external closure."""
+    require(digest(raw) == pin, "wrong header capture")
+    doc = json.loads(raw)
+    project = {"Fixture.SharedBase", "Fixture.SharedLeft", "Fixture.SharedRight",
+               "Fixture.Untrusted", "Fixture.SharedJoin"}
+    order = [h["module"] for h in native if h["module"] in project]
+    join, = (c for c in doc["consumers"] if c["module"] == "Fixture.SharedJoin")
+    require(set(order) == project and order == join["privateProjectOrder"], "wrong native project order")
+    external = sorted((h for h in native if h["module"] not in project), key=lambda h: h["module"])
+    require(external and doc["externalImports"] == external, "different native external imports")
 
 
 def check_observation(project, db, inventory, diagnostic, observation, pin, catalog):
@@ -25,6 +38,21 @@ def check_observation(project, db, inventory, diagnostic, observation, pin, cata
     with closing(sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True)) as conn:
         (foundation,), = conn.execute("SELECT snapshot_id FROM revisions WHERE id=1")
     raw, wire = observation.read_bytes(), catalog.read_bytes()
+    native = json.loads((project.parent / "impact-imports.json").read_bytes())
+    check_native_headers(raw, pin, native)
+    # A repeated edge preserves the entire DFS order and every selected
+    # theorem. Only the separately exported native headers can detect it
+    # once the modified observation has been given a fresh digest.
+    altered = json.loads(raw)
+    header = next(h for h in altered["externalImports"] if h["imports"])
+    header["imports"].append(header["imports"][-1])
+    forged = encode(altered)
+    try:
+        check_native_headers(forged, digest(forged), native)
+    except ValueError as exc:
+        assert str(exc) == "different native external imports", exc
+    else:
+        raise AssertionError("accepted a repeated external import")
     assert digest(wire) in inventory["toolHashes"]
     check_binary = retrieve_binary(project, commit, inventory["root"], sources, db)
     with snapshot(db, 2, inventory["snapshot"], foundation) as (ids, get):
@@ -37,7 +65,6 @@ def check_observation(project, db, inventory, diagnostic, observation, pin, cata
         result = join_shared_theorems(**params)
         assert result["diagnostic"] == diagnostic and result["diagnosticOnly"] is True
         assert result["schema"] == "lean.sharedTheoremJoin.v2"
-        assert json.loads(raw)["externalImports"]  # The fixture imports the Lean prelude.
         join, isolated, reverse = result["consumers"]
         assert [r["module"] for r in result["consumers"]] == SHARED_CONSUMERS and not isolated["theorems"]
         records = {t["name"]: t for t in join["theorems"]}
@@ -71,7 +98,7 @@ def check_observation(project, db, inventory, diagnostic, observation, pin, cata
                 assert first["recordSha256"] != last["recordSha256"]
             edge, = (e for e in row["edges"] if e["caller"] == caller)
             assert edge["body"] is True and edge["type"] is False and edge["family"] is False
-        for case in ("stale", "omitted", "owner", "role", "selection", "proof", "header", "order"):
+        for case in ("stale", "omitted", "owner", "role", "selection", "proof", "header", "order", "isolated"):
             changed = {}
             if case == "stale":
                 changed["observation_sha256"] = "0" * 64
@@ -88,6 +115,10 @@ def check_observation(project, db, inventory, diagnostic, observation, pin, cata
                     doc["externalImports"].pop()
                 elif case == "order":
                     doc["consumers"][0]["privateProjectOrder"].reverse()
+                elif case == "isolated":
+                    # No collision or theorem row can reveal this missing dependency.
+                    left, = (c for c in doc["consumers"] if c["module"] == "Fixture.SharedLeft")
+                    left["privateProjectOrder"].remove("Fixture.SharedBase")
                 elif case == "omitted":
                     rows.remove(witness)
                 elif case == "owner":
@@ -203,6 +234,17 @@ run_meta do
   let consumer := `Fixture.SharedJoin
   let left := `Fixture.SharedLeft
   let right := `Fixture.SharedRight
+  -- Restrict the probe's native import table to the join's dependencies.
+  -- Walk backwards so each importer precedes all its imported modules.
+  let mut needed : Std.HashSet Name := {consumer}
+  let mut headers := #[]
+  for (mn, md) in (env.header.moduleNames.zip env.header.moduleData).reverse do
+    unless needed.contains mn do continue
+    for i in md.imports do needed := needed.insert i.module
+    headers := headers.push (Json.mkObj [("module", toJson mn.toString),
+      ("imports", toJson (md.imports.map fun i => i.module.toString))])
+  unless headers.size == needed.size do throwError "incomplete native import table"
+  IO.FS.writeFile "../impact-imports.json" (Json.arr headers.reverse).compress
   let equation := `sharedFlip.eq_1
   let witness := `sharedWitness
   let theoremTable (owner : Name) : CoreM (Std.HashMap Name TheoremVal) := do
