@@ -1,6 +1,7 @@
 module
 public import Lean.Environment
 import all Lean.Environment
+import Lean.Replay
 
 /-! Read each compiled artifact once during the catalog worker's lifetime.
 Only the immutable module data are shared. Each kernel replay receives
@@ -9,9 +10,76 @@ No environment extensions or project initializers are executed. -/
 namespace LeanElab.ImportPool
 open Lean
 
+-- Index slots, never selected proofs or assumption results. Include every
+-- kind so an earlier axiom cannot disappear behind a selected theorem.
+private abbrev Owners := Std.HashMap Name (List (Name × Nat))
+
+private def indexOwners (modules : Array (Name × ModuleData)) : Except String Owners := do
+  let mut seen : NameHashSet := {}
+  let mut owners := {}
+  for (mn,md) in modules do
+    unless !seen.contains mn && md.constNames.size == md.constants.size do
+      throw s!"invalid pooled module: {mn}"
+    seen := seen.insert mn
+    for n in md.constNames, ci in md.constants, j in [:md.constants.size] do
+      unless ci.name == n do throw s!"mislabeled pooled constant: {mn}.{n}"
+      owners := Std.HashMap.insert owners n ((mn,j) :: owners.getD n [])
+  return owners
+
+/-- Only the pool can pair an owner index with its private environment.
+Replay adds local declarations without changing the imported tables.
+The unindexed constructor always uses the reference audit. -/
+public structure Scope where
+  private mk ::
+  private state : Environment × Option (Std.HashMap Name (List (Name × Nat)))
+
+public def Scope.env (s : Scope) : Environment := s.state.1
+
+public def Scope.unindexed (env : Environment) : Scope := ⟨env,none⟩
+
+public def Scope.replay (s : Scope) (decls : Std.HashMap Name ConstantInfo) : IO Scope := do
+  let checked ← s.env.toKernelEnv.replay decls
+  return ⟨Environment.ofKernelEnv checked,s.state.2⟩
+
+/-- Read the actual records from the current private tables in reverse
+import order. The pool's order and module indices need not match this scope. -/
+public def Scope.records? (s : Scope) (wanted : NameHashSet) :
+    Option (Except String (Std.HashMap Name (List (Nat × ConstantInfo)))) :=
+  s.state.2.map fun owners => do
+    let env := s.env
+    let mut records := {}
+    for n in wanted.toList do
+      let mut copies := []
+      for (mn,j) in owners.getD n [] do
+        let some idx := env.getModuleIdx? mn | continue
+        let i := idx.toNat
+        let some md := env.header.moduleData[i]? | throw s!"missing owner module {mn}"
+        let some ci := md.constants[j]? | throw s!"missing owner record {mn}.{n}"
+        unless env.header.moduleNames[i]? == some mn && md.constNames[j]? == some n && ci.name == n do
+          throw s!"stale owner record {mn}.{n}"
+        copies := (i,ci) :: copies
+      unless copies.isEmpty do
+        records := Std.HashMap.insert records n (copies.mergeSort fun a b => a.1 >= b.1)
+    return records
+
 public structure Pool where
   modules : Array (Name × ModuleData)
   environment : Array Import → IO Environment
+  scopedEnvironment : Array Import → IO Scope
+
+/-- Allocate once per catalog module. Share only successful loads of its
+exact ordered header, including importAll, isExported and isMeta. -/
+public def Pool.moduleLoader (pool : Pool) (imports : Array Import) :
+    IO (Array Import → IO Scope) := do
+  let cached ← IO.mkRef (none : Option Scope)
+  return fun requested => do
+    unless requested == imports do throw (IO.userError "unexpected module imports")
+    if let some scope ← cached.get then return scope
+    let scope ← pool.scopedEnvironment requested
+    unless scope.env.header.imports == requested && !scope.env.header.isModule do
+      throw (IO.userError "wrong private module scope")
+    cached.set (some scope)
+    return scope
 
 /-- At the private import level Lean follows every edge and loads all
 data and IR, even for non-exported imports. Revisit the edges in header
@@ -39,8 +107,15 @@ public def load (roots : Array Import) : IO Pool := withImporting do
         let some md := m.mainModule? | throw (IO.userError s!"missing data for {name}")
         pending := md.imports.toList.map (fun i => (i.module,false)) ++ (name,true) :: pending
     finalizeImport localState imports {} (leakEnv := false) (loadExts := false)
+  -- Keep the index lazy for callers that only need ordinary environments.
+  -- Both closures capture the very same immutable imported module tables.
+  let owners := Thunk.mk fun _ => indexOwners modules
+  let scopedEnvironment := fun (imports : Array Import) => do
+    let index ← IO.ofExcept owners.get
+    let env ← environment imports
+    return Scope.mk (env,some index)
   -- The worker is a single-use process. Individual environments must never
   -- free the compacted regions owned by the common pool.
-  return ⟨modules,environment⟩
+  return ⟨modules,environment,scopedEnvironment⟩
 
 end LeanElab.ImportPool
