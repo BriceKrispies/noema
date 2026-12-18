@@ -4,6 +4,7 @@ import NoemaShell.Ignore
 import Noema.Ingest.Repo
 import Noema.Ingest.Steps
 import NoemaShell.GitDir
+import NoemaShell.CheckoutFold
 import NoemaShell.Telemetry
 /-!
 # Repository ingest in the shell (WG-6539)
@@ -510,14 +511,19 @@ abbrev RegisteredWriters := List WriterSpec
 
 /-- A blob may have parsed under a different imported grammar in an older
 tree. Only this root's successful steps can supply a writer for this path.
-This compatibility path also diagnoses edits against Git. Inventory and
-writers-only checkout use the checked, projected calls instead. -/
+This diagnostic path deliberately projects live values so edits can be
+compared against Git. Inventory and checkout require pinned outputs. -/
 private def namedRootWriter (writers : RegisteredWriters) (snap : Snapshot) (root : RootRec) :
     Snapshot → String → String → Option (String × Except String ByteArray) := Id.run do
   let mut active : Std.HashMap (String × String) (List ObjId) := {}
   for sid in root.steps do
-    let some step := (snap.get? sid).bind StepRec.ofObject | continue
+    let some obj := snap.get? sid | continue
+    let some step := StepRec.ofObject obj | continue
+    unless sid == step.id && step.toValue == obj && toolId step.tool == root.tool do
+      return fun _ _ _ => some ("root", .error s!"invalid writer step '{sid}'")
     if step.level != "bytes" && !step.outputs.isEmpty then
+      if active.contains (step.path,step.name) then
+        return fun _ _ _ => some ("root", .error s!"ambiguous writer step '{sid}'")
       active := active.insert (step.path,step.name) (step.outputs.map Prod.fst)
   return fun store path sha =>
     let full := if root.path.isEmpty then path else root.path ++ "/" ++ path
@@ -775,77 +781,210 @@ def idListing (snap : Snapshot) (what : String) : Except String (List (String ×
       (snap.entries.filter (·.1.startsWith "ingest.head:")).map (·.1)))
   | w => throw s!"unknown listing '{w}' (all, closure, roots)"
 
-/-- Write the files of a checkout. The directory must be absent or empty: nothing is overwritten or removed. -/
-def writeCheckout (dir : System.FilePath) (files : List (String × String × List UInt8)) : IO Unit := do
-  if (← dir.pathExists) then
-    if !(← dir.isDir) || !(← dir.readDir).isEmpty then
-      throw (IO.userError s!"checkout: {dir} exists and is not empty")
-  IO.FS.createDirAll dir
-  for (p, _, bs) in files do
-    let full := dir / p
-    if let some par := full.parent then IO.FS.createDirAll par
-    IO.FS.writeBinFile full (ByteArray.mk bs.toArray)
+/-- A checkout must be representable without interpreting a component as
+a device, stream, administrative directory or normalization alias. -/
+private def safeComponent (s : String) : Bool := Id.run do
+  if s.isEmpty || s.endsWith "." || s.endsWith " " ||
+      s.toList.any (fun c => c.toNat < 32 || "<>:\"/\\|?*".contains c) then return false
+  let lower := checkoutFold s
+  let stem := ((lower.splitOn ".").headD "").trimAsciiEnd.toString
+  if [".git", "git~1"].contains lower || ["con","prn","aux","nul","clock$","conin$","conout$"].contains stem then
+    return false
+  if stem.length == 4 && (stem.startsWith "com" || stem.startsWith "lpt") &&
+      "0123456789¹²³".contains (stem.drop 3).toString.front then return false
+  return true
 
-/-- Two census paths that a case-insensitive file system cannot hold side by side, if any. Refused on every platform,
-so a checkout never depends on the host. -/
-def caseCollision (c : CensusDecl) : Option (String × String) := Id.run do
-  let mut seen : Std.HashMap String String := {}
-  for e in c.entries do
-    let k := e.path.toLower
-    if let some other := seen[k]? then return some (other, e.path)
-    seen := seen.insert k e.path
-  return none
+private structure CheckoutPlan where
+  dirs : Array (Nat × String) := #[]
+  leaves : Array (Nat × String) := #[]
+
+/-- Index even intermediate directories by their folded name. A shared
+directory has to be spelled identically, and a file can never be a parent. -/
+private def pathPlan (paths : List String) : Except (String × String) CheckoutPlan := do
+  let mut seen : Std.HashMap (Nat × String) (String × Option Nat) := {}
+  let mut plan : CheckoutPlan := {}
+  for path in paths do
+    let mut parent := 0
+    let parts := path.splitOn "/"
+    for name in parts, i in [:parts.length] do
+      let key := (parent, checkoutFold name)
+      let file := i + 1 == parts.length
+      if let some (old, child) := seen[key]? then
+        let some index := child | throw (old, path)
+        if file || old != name then throw (old, path)
+        parent := index
+      else if file then
+        seen := seen.insert key (path, none)
+        plan := {plan with leaves := plan.leaves.push (parent, name)}
+      else
+        plan := {plan with dirs := plan.dirs.push (parent, name)}
+        parent := plan.dirs.size
+        seen := seen.insert key (name, some parent)
+  return plan
+
+def caseCollision (c : CensusDecl) : Option (String × String) :=
+  match pathPlan (c.entries.map (·.path)) with
+  | .ok _ => none
+  | .error pair => some pair
+
+@[extern "noema_publish_checkout"]
+private opaque publishCheckout (target stage : @& String) (dirs files : @& Array (Nat × String))
+    (modes : @& ByteArray) (payloads : @& Array ByteArray) : IO Unit
+
+private def destination (dir : System.FilePath) : IO String := do
+  let cwd ← IO.currentDir
+  let abs := (cwd / dir).normalize.toString
+  let sep := System.FilePath.pathSeparator.toString
+  let drive :: parts := abs.splitOn sep | throw (IO.userError "checkout: invalid destination")
+  let localDrive := if System.Platform.isWindows then
+      drive.length == 2 && drive.front.isAlpha && drive.endsWith ":"
+    else drive.isEmpty
+  let parts := parts.filter (· != ".")
+  unless localDrive && !parts.isEmpty && parts.all safeComponent do
+    throw (IO.userError "checkout: expected a local destination without aliases or parent traversal")
+  return sep.intercalate (drive :: parts)
+
+/-- Every writer has succeeded and every path and mode has been checked
+before the first filesystem mutation. Keep the rendered bytes packed. -/
+def writeCheckout (dir : System.FilePath) (files : List (String × String × ByteArray)) : IO Unit := do
+  let target ← destination dir
+  let plan ← IO.ofExcept ((pathPlan (files.map Prod.fst)).mapError fun (a,b) =>
+    s!"checkout: path collision between '{a}' and '{b}'")
+  let mut modes := ByteArray.empty
+  let mut payloads := #[]
+  for (path, mode, bytes) in files do
+    unless safePath path && (path.splitOn "/").all safeComponent do
+      throw (IO.userError s!"unsafe checkout path: {path}")
+    unless mode == "100644" || mode == "100755" do
+      throw (IO.userError s!"checkout: unsupported mode {mode} at '{path}'")
+    if System.Platform.isWindows && mode == "100755" then
+      throw (IO.userError s!"checkout: cannot preserve executable mode on Windows at '{path}'")
+    modes := modes.push (if mode == "100755" then 1 else 0)
+    payloads := payloads.push bytes
+  let stage := ".noema-" ++ ((Hash.sha256HexBA (← IO.getRandomBytes 16)).take 24).toString
+  publishCheckout target stage plan.dirs plan.leaves modes payloads
+
+private def exactFields (j : J) (names : List String) : Except String Unit := do
+  let .obj fields := j | throw "checkout: expected an object"
+  unless (fields.map Prod.fst).mergeSort (· < ·) == names.mergeSort (· < ·) do
+    throw "checkout: missing, duplicate or unexpected selection field"
+
+private def requiredString (j : J) (name : String) : Except String String := do
+  let some value := param? j name | throw s!"checkout: invalid '{name}'"
+  return value
+
+/-- A release selection is pinned by the authority that determined the
+required inputs, independently of the untrusted manifest. Check the entire
+pin before parsing. Look up just the named root, tool, steps and outputs.
+No census or source object is opened on this path. -/
+private def selectedCalls (writers : RegisteredWriters) (sv : Server) (tree raw pin : String) :
+    IO (List WriterCall) := do
+  unless Hash.sha256HexBA raw.toUTF8 == pin do throw (IO.userError "checkout: selection digest mismatch")
+  let selection ← IO.ofExcept (parse raw)
+  let some rev := sv.api.store.head Noema.Store.mainBranch >>= sv.api.store.getRev
+    | throw (IO.userError "checkout: no current revision")
+  let snap := rev.snapshot
+  let reader := Hash.sha256HexBA (← IO.FS.readBinFile (← IO.appPath))
+  IO.ofExcept do
+    exactFields selection ["snapshot", "root", "rootContent", "toolHashes", "entries"]
+    let rid ← requiredString selection "root"
+    let some obj := snap.get? rid | throw "checkout: missing selected root"
+    let some r := RootRec.ofObject obj | throw "checkout: invalid selected root"
+    unless (← requiredString selection "snapshot") == rev.snapId.hex && r.tree == tree &&
+        (← requiredString selection "rootContent") == contentHex obj && obj == r.toValue &&
+        (tree.drop 40).toString == (if r.path.isEmpty then "" else ":" ++ r.path) do
+      throw "checkout: selection does not match the pinned generation"
+    let some (.arr hashes) := selection.get? "toolHashes" | throw "checkout: invalid tool list"
+    let hashes ← hashes.mapM fun value => do
+      let .str s := value | throw "checkout: invalid tool digest"
+      return s
+    unless hashes.head? == some reader do throw "checkout: wrong generation reader"
+    let tool := if hashes.length == 1 then reader else Hash.sha256HexBA ("\n".intercalate hashes).toUTF8
+    unless rid == rootId r.repo tree tool && r.tool == toolId tool &&
+        snap.get? r.tool == some (toolValue tool Lean.versionString) do throw "checkout: wrong generation tool"
+    let some (.arr entries) := selection.get? "entries" | throw "checkout: missing selected inputs"
+    if entries.isEmpty then throw "checkout: empty selection"
+    let members := Std.HashSet.ofList r.steps
+    let base := if r.path.isEmpty then "" else r.path ++ "/"
+    entries.mapM fun row => do
+      exactFields row ["path", "mode", "gitBlob", "sha256", "writer", "step"]
+      let path ← requiredString row "path"
+      let fullPath := base ++ path
+      let subject : WriterSubject := ⟨path, ← requiredString row "mode", ← requiredString row "gitBlob",
+        ← requiredString row "sha256"⟩
+      let name ← requiredString row "writer"
+      let matchesName := writers.filter fun
+        | .step n _ => n == name
+        | .independent w => "independent:" ++ w.name == name
+      let [writer] := matchesName | throw s!"{path}: missing or ambiguous writer"
+      match writer with
+      | .step _ write =>
+        let sid ← requiredString row "step"
+        unless members.contains sid do throw s!"{path}: foreign writer step"
+        let some stepObj := snap.get? sid | throw s!"{path}: missing selected step"
+        let some s := StepRec.ofObject stepObj | throw s!"{path}: invalid selected step"
+        unless s.id == sid && s.toValue == stepObj && s.name == name && s.path == fullPath &&
+            s.tool == tool && s.mode == subject.mode && s.blob == subject.blob &&
+            ["syntax","semantics","meaning"].contains s.level && !s.outputs.isEmpty do
+          throw s!"{path}: wrong selected step"
+        let inputs ← writerView genesisSnap snap (s.outputs.map fun (i,cid) => (i, some cid))
+        return {subject, fullPath, name, inputs, write}
+      | .independent _ => throw s!"{path}: independent writer has no root-bound receipt"
+
+private def printCalls (dir : String) (calls : List WriterCall) : IO J := do
+  let rendered ← calls.mapM fun call => do
+    let path := call.subject.path
+    let bytes ← IO.ofExcept (call.render.mapError fun why => s!"{path}: {why}")
+    return (path, call.subject.mode, bytes)
+  writeCheckout (System.FilePath.mk dir) rendered
+  return .obj [("dir", .str dir), ("files", .num rendered.length),
+    ("modesCertified", .bool (!System.Platform.isWindows))]
 
 def checkoutH (tools : List IngestTool) (writers : RegisteredWriters) (sv : Server) (p : J) :
-    IO (Except (Int × String × J) J) := do
+    IO (Except (Int × String × J) J) := ioErr do
+  let .obj fields := p | throw (IO.userError "checkout expects an object")
+  let names := fields.map Prod.fst
+  unless names.eraseDups == names do throw (IO.userError "duplicate checkout parameter")
+  unless names.all (["commit","dir","root","path","writersOnly","selection","selectionSha256","certifyModes"].contains ·) do
+    throw (IO.userError "unknown checkout parameter")
+  let k ← IO.ofExcept (requiredString p "commit")
+  let dir ← IO.ofExcept (requiredString p "dir")
+  if let some value := p.get? "writersOnly" then
+    let .bool _ := value | throw (IO.userError "writersOnly must be a boolean")
+  if let some value := p.get? "certifyModes" then
+    let .bool cert := value | throw (IO.userError "certifyModes must be a boolean")
+    if cert && System.Platform.isWindows then
+      throw (IO.userError "checkout: cannot certify Unix modes on Windows")
+  if (p.get? "selection").isSome || (p.get? "selectionSha256").isSome then
+    if (p.get? "root").isSome || (p.get? "path").isSome then
+      throw (IO.userError "checkout: selection requires an exact stored tree key")
+    let raw ← IO.ofExcept (requiredString p "selection")
+    let pin ← IO.ofExcept (requiredString p "selectionSha256")
+    let calls ← selectedCalls writers sv k raw pin
+    let .obj receipt ← printCalls dir calls | throw (IO.userError "invalid checkout receipt")
+    return .obj ([("sourceTree", .str k), ("selectionSha256", .str pin)] ++ receipt)
+  for field in ["root","path"] do
+    if (p.get? field).isSome && (param? p field).isNone then throw (IO.userError s!"invalid checkout {field}")
+  if (p.get? "path").isSome && (p.get? "root").isNone then throw (IO.userError "checkout: path requires root")
   let snap := (headSnapshot sv).getD Snapshot.empty
-  match param? p "commit", param? p "dir" with
-  | some k, some dir =>
-    ioErr do
-      let .obj fields := p | throw (IO.userError "checkout expects an object")
-      let names := fields.map Prod.fst
-      unless names.eraseDups == names do throw (IO.userError "duplicate checkout parameter")
-      let only ← match p.get? "writersOnly" with
-        | none => pure false
-        | some (.bool b) => pure b
-        | _ => throw (IO.userError "writersOnly must be a boolean")
-      let key ← keyOf p k
-      -- Two toolchains may have produced the same census. Collapsing those
-      -- roots before checking provenance would silently pick a writer.
-      let selected := if only then (roots snap).filter (fun (_, r) => r.tree.startsWith key)
-        else rootsOfKey snap key
-      match selected with
-      | [(rid, r)] =>
-        let some (.census c) := snap.get? r.census | throw (IO.userError s!"missing census for '{k}'")
-        if let some (a, b) := caseCollision c then
-          throw (IO.userError s!"checkout: '{a}' and '{b}' differ only in case")
-        let projected ← if only then do
-          let tool ← toolSha tools r.path (c.entries.map (·.path))
-          let calls ← IO.ofExcept (projectWriters genesisSnap snap writers rid tool Lean.versionString r c)
-          pure (some calls)
-        else pure none
-        let writer := if only then none else some (rootWriter writers snap r)
-        let rendered ← c.entries.mapM fun entry => do
-          let path := entry.path
-          unless safePath path do throw (IO.userError s!"unsafe checkout path: {path}")
-          if let some calls := projected then
-            let some call := calls[path]? | throw (IO.userError s!"{path}: missing exact source writer")
-            let printed ← IO.ofExcept (call.render.mapError fun why => s!"{path}: {why}")
-            return (path, call.subject.mode, printed.toList)
-          let some write := writer | throw (IO.userError s!"{path}: missing writer plan")
-          let some (.source s) := snap.get? entry.source | throw (IO.userError s!"{path}: missing source")
-          unless s.path == path do throw (IO.userError s!"{path}: source is for {s.path}")
-          match write snap path s.sha256 with
-          | some (.ok printed) =>
-            if Hash.sha256HexBA printed != s.sha256 then throw (IO.userError s!"{path}: writer output has the wrong digest")
-            return (path, s.mode, printed.toList)
-          | some (.error why) => throw (IO.userError s!"{path}: {why}")
-          | none => return (path, s.mode, s.bytes)
-        writeCheckout (System.FilePath.mk dir) rendered
-        pure (.obj [("tree", .str c.tree), ("dir", .str dir), ("files", .num rendered.length)])
-      | [] => throw (IO.userError s!"no census for '{k}': ingest it first")
-      | _ => throw (IO.userError s!"'{k}' names more than one ingest root")
-  | _, _ => pure (errOf eParams "checkout.print: 'commit' and 'dir' are required")
+  let key ← keyOf p k
+  let candidates := (roots snap).filter (fun (_, r) => r.tree.startsWith key)
+  let exact := candidates.filter (fun (_, r) => r.tree == key)
+  let selected := if exact.isEmpty && key.length < 40 then candidates else exact
+  match selected with
+  | [(rid, r)] =>
+    let some (.census c) := snap.get? r.census | throw (IO.userError s!"missing census for '{k}'")
+    if let some (a, b) := caseCollision c then
+      throw (IO.userError s!"checkout: path collision between '{a}' and '{b}'")
+    let tool ← toolSha tools r.path (c.entries.map (·.path))
+    let projected ← IO.ofExcept (projectWriters genesisSnap snap writers rid tool Lean.versionString r c)
+    let calls ← c.entries.mapM fun entry => do
+      let some call := projected[entry.path]? | throw (IO.userError s!"{entry.path}: missing exact source writer")
+      return call
+    let .obj receipt ← printCalls dir calls | throw (IO.userError "invalid checkout receipt")
+    return .obj (("tree", .str c.tree) :: receipt)
+  | [] => throw (IO.userError s!"no census for '{k}': ingest it first")
+  | _ => throw (IO.userError s!"'{k}' names more than one ingest root")
 
 def methods (cs : List Claimer) (extraWriters : List IndependentWriter := []) (formats : List SourceFormat := [])
     (es : List SourceElaborator := []) (tools : List IngestTool := []) : List ShellMethod :=
@@ -861,7 +1000,7 @@ def methods (cs : List Claimer) (extraWriters : List IndependentWriter := []) (f
     fun sv p => statusH sv p),
   ("ingest.verify", "Check the census, modes, blobs and stored bytes against the repository. Params: root, rev, path, depth (bytes, syntax, semantics, meaning), allowShallow (directories exempt from the depth check). With inventory=true, require the full repository and current tools and return each source, writer, reader trace and output. No path or allowShallow permitted. Levels summarize stored reader claims. Verification reruns writers but does not rerun elaborators or certify formal coverage.",
     fun sv p => verifyH tools writers cs formats es sv p),
-  ("checkout.print", "Print a stored tree to an absent or empty directory. Set writersOnly to require a unique root, matching toolchain and exact writers restricted to declared objects. Params: commit (a tree key or prefix; with root, a revision), root, path, dir, writersOnly.",
+  ("checkout.print", "Publish exact writer output to an absent or empty directory under an existing parent. Params: commit (a tree key or prefix; with root, a revision), root, path, dir, writersOnly (always enforced), certifyModes. For a subset use an exact tree key, selection (JSON text) and an independent selectionSha256 pin.",
     fun sv p => checkoutH tools writers sv p)]
 
 /-- Run one method through the RPC loop and print its result (`--json`: the whole response line). -/
@@ -960,18 +1099,39 @@ def cliIngest (h : Rpc.Hooks) (sv : Server) (args : List String) : IO UInt32 := 
       cliCall h sv m (.obj base) f.json
     | none, _ => do IO.eprintln "usage: noema ingest <root> [--rev R] [--path P] [--plan | --verify [--depth LEVEL] [--allow-shallow DIR]...] [--json]\n       noema ingest <root> --verify --inventory [--rev R] [--depth LEVEL] [--json]\n       noema ingest --ids all|closure|roots"; pure 2
 
+/-- Keep checkout flags separate from ingest options. A duplicate cannot
+silently replace an earlier root, selection or pin. -/
+private def checkoutFlags : List String → List String → List (String × String) →
+    Except String (List String × List (String × String))
+  | [], pos, opts => return (pos.reverse, opts)
+  | arg :: rest, pos, opts => do
+    if !arg.startsWith "--" then return ← checkoutFlags rest (arg :: pos) opts
+    if (opts.lookup arg).isSome then throw s!"duplicate checkout flag {arg}"
+    if ["--writers-only", "--certify-modes", "--json"].contains arg then
+      return ← checkoutFlags rest pos ((arg, "") :: opts)
+    unless ["--root", "--path", "--selection", "--selection-sha256"].contains arg do
+      throw s!"unknown checkout option {arg}"
+    let value :: rest := rest | throw s!"missing value for {arg}"
+    if value.startsWith "--" || value.isEmpty then throw s!"missing value for {arg}"
+    checkoutFlags rest pos ((arg, value) :: opts)
+
 /-- `noema checkout <rev> <dir>`. -/
 def cliCheckout (h : Rpc.Hooks) (sv : Server) (args : List String) : IO UInt32 := do
-  let only := args.contains "--writers-only"
-  match parseFlags (args.filter (· != "--writers-only")) {} with
+  match checkoutFlags args [] [] with
   | .error e => do IO.eprintln s!"noema checkout: {e}"; pure 2
-  | .ok {inventory := true, ..} => do IO.eprintln "--inventory requires ingest --verify"; pure 2
-  | .ok f =>
-    match f.positional with
-    | [rev, dir] => cliCall h sv "checkout.print" (.obj ([("commit", .str rev), ("dir", .str dir),
-        ("writersOnly", .bool only)] ++ (match f.repoRoot with | some r => [("root", .str r)] | none => []) ++
-        (match f.path with | some r => [("path", .str r)] | none => []))) f.json
-    | _ => do IO.eprintln "usage: noema checkout <tree-or-rev> <dir> [--root REPO [--path P]] [--writers-only] [--json]"; pure 2
+  | .ok ([rev, dir], opts) =>
+    let mut fields : List (String × J) := [("commit", .str rev), ("dir", .str dir),
+      ("writersOnly", .bool true), ("certifyModes", .bool (opts.lookup "--certify-modes").isSome)]
+    for (flag, name) in [("--root","root"), ("--path","path"), ("--selection-sha256","selectionSha256")] do
+      if let some value := opts.lookup flag then fields := (name, .str value) :: fields
+    if let some file := opts.lookup "--selection" then
+      let some raw := String.fromUTF8? (← IO.FS.readBinFile file)
+        | IO.eprintln "noema checkout: selection must be UTF-8"; return 2
+      fields := ("selection", .str raw) :: fields
+    cliCall h sv "checkout.print" (.obj fields) (opts.lookup "--json").isSome
+  | _ => do
+    IO.eprintln "usage: noema checkout <tree-or-rev> <dir> [--root REPO [--path P] | --selection FILE --selection-sha256 HEX] [--writers-only] [--certify-modes] [--json]"
+    pure 2
 
 /-- `noema census [--commit C] [--json]`. -/
 def cliCensus (h : Rpc.Hooks) (sv : Server) (args : List String) : IO UInt32 := do
