@@ -1321,19 +1321,14 @@ private def proofHelper (env : Environment) (d : DefinitionVal) : Bool := Id.run
 /-- Replay a module against precisely its imports. The kernel rejects
 unresolved or ill-typed dependencies. No module declaration may already be
 present in that environment, even as a duplicate theorem. -/
-private def replayIn (md : ModuleData) (selected : Array ConstantInfo) (base : Environment) : IO Unit := do
+private def replayIn (md : ModuleData) (base : Environment) : IO Environment := do
   let mut decls : Std.HashMap Name ConstantInfo := {}
   for ci in md.constants do
     if ci.isUnsafe || ci.isPartial then continue
     if decls.contains ci.name || (base.find? ci.name).isSome then
       throw (IO.userError s!"duplicate declaration before kernel replay: {ci.name}")
     decls := decls.insert ci.name ci
-  let checked ← base.toKernelEnv.replay decls
-  for ci in selected do
-    -- Replay explicitly skips unsafe and partial definitions. Only retain a
-    -- declaration after checking the exact body and type in the fresh kernel.
-    unless !ci.isUnsafe && !ci.isPartial && checked.find? ci.name == some ci do
-      throw (IO.userError s!"kernel declaration differs: {ci.name}")
+  return Environment.ofKernelEnv (← base.toKernelEnv.replay decls)
 
 /-- Archive the selected definitions and theorems as a shared term DAG.
 Other declarations remain named references, including unselected local
@@ -1344,6 +1339,17 @@ private def exportProofs (env : Environment) (defs : Array ConstantInfo) : IO Da
   let mut recursors : NameMap NameSet := {}
   for n in [``Nat,``Char.ofNat,``String.ofList] do external := external.insert n
   for ci in defs do
+    -- Replay skips unsafe and partial definitions. Check the actual record
+    -- that dumpConstant will look up, including theorem binder annotations
+    -- and names that ordinary expression equality can ignore.
+    let some actual := env.find? ci.name (skipRealize := true) |
+      throw (IO.userError s!"missing kernel declaration: {ci.name}")
+    unless !ci.isUnsafe && !ci.isPartial && actual == ci do
+      throw (IO.userError s!"kernel declaration differs: {ci.name}")
+    if let .thmInfo t := ci then
+      let .thmInfo u := actual | throw (IO.userError s!"missing kernel theorem: {ci.name}")
+      unless t.type.equal u.type && t.value.equal u.value do
+        throw (IO.userError s!"kernel theorem differs: {ci.name}")
     if let .recInfo rv := ci then
       for n in rv.all do
         recursors := recursors.insert n ((recursors.getD n {}).insert ci.name)
@@ -1457,6 +1463,7 @@ every ordinary source definition. Derived operations can also carry
 independent executable evidence. -/
 private def familyModule (env : Environment) (mn : Name) (defs : Array ConstantInfo)
     (helpers embedded proofMatchers : NameSet) (links : Std.HashMap String DataVal) (extended : Bool)
+    (assumptions : NameMap (Array Name))
     (derived : NameSet := {}) :
     Option (NameMap Nat) := do
   let owner ← env.getModuleIdx? mn
@@ -1514,7 +1521,8 @@ private def familyModule (env : Environment) (mn : Name) (defs : Array ConstantI
       | _ => none
     guard (tag == 14 || (tag == 10 || tag == 11) == links.contains ci.name.toString)
     guard (!ci.isUnsafe && !ci.isPartial && env.find? ci.name == some ci &&
-      env.getModuleIdxFor? ci.name == some owner && (axiomDependencies env ci.name).all allowed.contains)
+      env.getModuleIdxFor? ci.name == some owner &&
+      (assumptions.find? ci.name).any (·.all allowed.contains))
     tags := NameMap.insert tags ci.name tag
   guard (relevant && (hasData || links.isEmpty))
   return tags
@@ -1611,9 +1619,15 @@ def certify (load : Array Import → IO Environment) (env : Environment) (mn : N
   if covered && extended then
     for ci in defs do
       if ← proofMatcher env ci then proofMatchers := proofMatchers.insert ci.name
+  -- The catalog union can select a different proof of an imported theorem
+  -- even when it resolves every local name correctly. Audit and export
+  -- from the same kernel replay against this module's exact imports.
+  let checked ← if defs.isEmpty then pure env else replayIn md (← load md.imports)
+  let assumptions ← axiomIndex checked <| defs.filterMap fun ci =>
+    if ci.isUnsafe || ci.isPartial then none else some ci.name
   let logical := if covered && (links.isEmpty ||
       (extended && (fieldPrograms env (Hash.sha256HexBA src.toUTF8) verified).isSome)) then
-      familyModule env mn defs helpers embedded proofMatchers links extended derived else none
+      familyModule env mn defs helpers embedded proofMatchers links extended assumptions derived else none
   let hasHelpers := covered && theoremOnly && links.isEmpty &&
     defs.any (· matches .defnInfo _) && defs.all (fun ci => match ci with
       | .thmInfo _ => true
@@ -1629,7 +1643,7 @@ def certify (load : Array Import → IO Environment) (env : Environment) (mn : N
             NoemaShell.Ingest.registeredMatcher env d.name)
       | _ => false) && coveredMatchers m links.keys
   let hasDerived := defs.any fun ci => derived.contains ci.name &&
-    (axiomDependencies env ci.name).all allowed.contains
+    (assumptions.find? ci.name).any (·.all allowed.contains)
   let mut proofs := #[]
   let mut selected := #[]
   let mut terms := DataVal.con termsTy 0 [natD 0, bytesD ByteArray.empty]
@@ -1649,7 +1663,7 @@ def certify (load : Array Import → IO Environment) (env : Environment) (mn : N
             pure 1
         | _ => continue
       unless env.find? ci.name == some ci && env.getModuleIdxFor? ci.name == some owner do continue
-      let axioms := axiomDependencies env ci.name
+      let some axioms := assumptions.find? ci.name | continue
       unless axioms.all allowed.contains do continue
       let deps := SourceSeq.pack ((axioms.qsort Name.lt).map (fun n => strD n.toString))
       let members := if tag == 1 || tag == 10 || tag == 11 || tag == 14 then links.getD ci.name.toString (SourceSeq.pack #[]) else SourceSeq.pack #[]
@@ -1657,8 +1671,7 @@ def certify (load : Array Import → IO Environment) (env : Environment) (mn : N
       proofs := proofs.push (.con rowTy tag [strD ci.name.toString, strD (toString ci.type), deps, members])
       selected := selected.push ci
     if selected.isEmpty then return none
-    replayIn md selected (← load md.imports)
-    terms ← exportProofs env selected
+    terms ← exportProofs checked selected
   let imports := SourceSeq.pack (md.imports.map Header.importD)
   let schema := if hasDerived then (if logical.isSome then derivedFamilyTy else derivedTy)
     else if selected.size != defs.size then moduleTy
