@@ -8,6 +8,15 @@ probe = runpy.run_path(str(Path(__file__).with_name("challenge-lean-dependencies
 
 
 class DependencyChallenge(unittest.TestCase):
+    def test_omitted_proof_is_not_an_empty_assumption_set(self):
+        module = "Fixture.AxiomKnot"
+        row = dict(name="knotClean", type="True", axioms=[])
+        proof = dict(module=module, checked=1, matches=[row])
+        self.assertEqual(probe["receipts"](module, dict(proofs=[proof])), {"Jn": [], "Jt": None})
+        for changed in (dict(module="other"), dict(checked=True), dict(checked=2, matches=[row, row])):
+            with self.assertRaises(ValueError):
+                probe["receipts"](module, dict(proofs=[proof | changed]))
+
     def test_refusal_class(self):
         call = dict(method=probe["STRICT"], params=dict(impact="symbol"))
         envelope = dict(id=1, jsonrpc="2.0")
