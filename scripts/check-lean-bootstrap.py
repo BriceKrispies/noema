@@ -24,9 +24,9 @@ def check(tmp):
     env.pop("LEAN_PATH", None)
     env["PATH"] = str(system / "bin") + os.pathsep + env["PATH"]
 
-    def run(*cmd, rc=0):
+    def run(*cmd, rc=0, error=None):
         p = subprocess.run(cmd, cwd=project, env=env, capture_output=True)
-        if p.returncode != rc:
+        if p.returncode != rc or (error and error not in p.stderr + p.stdout):
             raise AssertionError((cmd, p.returncode, p.stdout[-1800:], p.stderr[-700:]))
         return p.stdout
 
@@ -55,8 +55,45 @@ def check(tmp):
         shutil.copy2(BIN / (name + EXE), tools)
     cli = tools / ("noema" + EXE)
     db = tmp / "baseline.db"
-    run(tools / ("noema-lean-index" + EXE), "--build-catalog", tools / "lean.catalog",
-        project, project / ".lake/build/lib/lean", system, "Fixture")
+    lib = project / ".lake/build/lib/lean"
+    index = tools / ("noema-lean-index" + EXE)
+    catalog = tools / "lean.catalog"
+    run(index, "--build-catalog", catalog, project, lib, system, "Fixture")
+
+    # An identical file at a different path cannot stand in for the source
+    # named by a local build trace, even when its name is a matching suffix.
+    table = tmp / "sources.json"
+
+    def check_binding(declared, error=None):
+        table.write_text(json.dumps([["Fixture", declared]]), encoding="utf8")
+        dest = tmp / ("refused.catalog" if error else "bound.catalog")
+        run(index, "--build-catalog", dest, project, lib, system, "Fixture", "--sources", table,
+            rc=1 if error else 0, error=error)
+        if error:
+            assert not dest.exists()
+        else:
+            assert dest.read_bytes() == catalog.read_bytes()
+
+    trace = lib / "Fixture.trace"
+    original = trace.read_bytes()
+    mismatch = b"missing, ambiguous or stale source in build trace"
+    with tempfile.TemporaryDirectory(dir=project) as folder:
+        alias = Path(folder) / path
+        alias.write_bytes(source)
+        check_binding(path)
+        check_binding(alias.relative_to(project).as_posix(), mismatch)
+        try:
+            data = json.loads(original)
+            row, = [r for r in data["inputs"] if Path(r[0]).name == path]
+            row[0] = str(alias.resolve())
+            trace.write_text(json.dumps(data), encoding="utf8")
+            check_binding(path, mismatch)
+            # Keep every real input and output hash, changing only provenance.
+            trace.write_text(json.dumps(dict(json.loads(original), synthetic=True)), encoding="utf8")
+            check_binding(path, b"synthetic build trace")
+        finally:
+            trace.write_bytes(original)
+
     receipt = json.loads(run(cli, "--db", db, "ingest", project))
     root = receipt["root"]
     target = dict(root=root, path=path, name="Example.pending")
