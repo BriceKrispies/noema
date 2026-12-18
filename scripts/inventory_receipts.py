@@ -27,8 +27,8 @@ BASES = ("lean.proof.ReplayedModule", "lean.proof.ReplayedDerivations",
          "lean.proof.CheckedDerivedFamily")
 
 
-def _data_hash(root, *, prefix=b""):
-    """Hash a nested value, optionally including its canonical object header."""
+def _data_parts(root):
+    """Encode the canonical data header and body without copying the body."""
     table, body = {}, bytearray()
 
     def constructor(ty, tag, arity):
@@ -64,6 +64,12 @@ def _data_hash(root, *, prefix=b""):
     node(root)
     header = b"\x01" + nat(len(table))
     header += b"".join(string(t) + nat(k) + nat(n) for t, k, n in table)
+    return header, body
+
+
+def _data_hash(root, *, prefix=b""):
+    """Hash a nested value, optionally including its canonical object header."""
+    header, body = _data_parts(root)
     h = sha256(prefix)
     h.update(header)
     h.update(body)
@@ -179,7 +185,22 @@ def _observations(rows, outer, recorded, linked, prefix, read):
 
 def read_receipts(path, file, steps, ids, get, compiler, sources):
     """Return declaration records, actual graph, command flag, axioms and linked names."""
-    from inventory_lean import compare_graph, graph_rows
+    from inventory_lean import compare_graph
+
+    recorded, actual, commands, used, links, proof = stored_receipts(path, steps, ids, get, compiler, sources)
+    if not proof:
+        if actual and file.get("receiptId"):
+            file["blockers"].append("lean/stored-mismatch/receiptId")
+        return {}, actual, False, [], []
+    require(proof == file.get("receiptId"), "receipt differs from pinned compiler catalog")
+    if file["blockers"] or compare_graph(file, actual):
+        return {}, actual, False, [], []
+    return recorded, actual, commands, used, links
+
+
+def stored_receipts(path, steps, ids, get, compiler, sources):
+    """Reopen stored compiler evidence. This alone cannot attest to a catalog match."""
+    from inventory_lean import graph_rows
 
     outputs, seen = {}, False
     for step in steps:
@@ -205,20 +226,17 @@ def read_receipts(path, file, steps, ids, get, compiler, sources):
     require(len(graphs) <= 1 and len(receipts) == len(proofs) <= len(graphs)
             and (not calls or proofs), "ambiguous or incomplete compiler records")
     if not graphs:
-        return {}, None, False, [], []
+        return {}, None, False, [], [], None
     graph, = graphs
     p, sha, version, model = fields_of(_hashed(graph, GRAPH, read), "lean.graph.SourceModule")
     require((p, sha, version) == (path, digest(sources[path]), compiler), "wrong compiler graph owner")
     actual = dict(graph_rows(model), path=p, sha256=sha)
     if not proofs:
-        if file.get("receiptId"):
-            file["blockers"].append("lean/stored-mismatch/receiptId")
-        return {}, actual, False, [], []
+        return {}, actual, False, [], [], None
     proof, = proofs
     receipt, = receipts
     require(receipt == SOURCE + sha + ":" + path and Reader(read(receipt)).value("lean.proof.Source")
             == [path, sha, proof, graph, ids[graph]], "wrong proof source link")
-    require(proof == file.get("receiptId"), "receipt differs from pinned compiler catalog")
     value = _hashed(proof, PROOF, read)
     schema, fields, observations = _unwrap(value)
     module, version, lf, is_module, imports, rows, terms, graph_hash, commands = fields
@@ -269,6 +287,4 @@ def read_receipts(path, file, steps, ids, get, compiler, sources):
             "wrong derivation schema")
     require(not helpers or not linked, "executable proof helper")
     _observations(observations, value[0], recorded, linked, prefix, read)
-    if file["blockers"] or compare_graph(file, actual):
-        return {}, actual, False, [], []
-    return recorded, actual, commands, sorted(used), sorted(linked)
+    return recorded, actual, commands, sorted(used), sorted(linked), proof

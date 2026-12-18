@@ -89,18 +89,35 @@ def _commands(sources, lean, result, pin):
         file["commands"] = command_spans(data, commands)
 
 
+def _token_digest(tokens):
+    return digest(json.dumps(tokens, separators=(",", ":")).encode())
+
+
 def command_spans(data, commands):
     """Map disjoint, scalar-aligned spans from Lean's LF text into Git bytes."""
     cr = [m.start() - i for i, m in enumerate(re.finditer(b"\r\n", data))]
     result, last = [], 0
-    for kind, start, end in commands:
+
+    def physical(i):
+        n = i + bisect_left(cr, i)
+        require(n == len(data) or data[n] & 0xc0 != 0x80, "Lean command splits a Unicode scalar")
+        return n
+
+    for kind, start, end, *extra in commands:
         require(type(kind) is str and kind and type(start) is type(end) is int and
                 last <= start < end <= len(data) - len(cr), "invalid Lean command span")
-        a, b = start + bisect_left(cr, start), end + bisect_left(cr, end)
-        require(all(i == len(data) or data[i] & 0xc0 != 0x80 for i in (a, b)),
-                "Lean command splits a Unicode scalar")
-        result.append(dict(kind=kind, startByte=a, endByte=b,
-                           normalizedStart=start, normalizedEnd=end))
+        row = dict(kind=kind, startByte=physical(start), endByte=physical(end),
+                   normalizedStart=start, normalizedEnd=end)
+        if extra:
+            tokens, = extra
+            leaves, prev = [], start
+            for ident, a, b in tokens:
+                require(type(ident) is bool and type(a) is type(b) is int and prev <= a <= b <= end,
+                        "invalid Lean token extent")
+                leaves.append((ident, physical(a), physical(b)))
+                prev = b
+            row["tokensSha256"] = _token_digest(leaves)
+        result.append(row)
         last = end
     return result
 
@@ -108,6 +125,11 @@ def command_spans(data, commands):
 def _check_coordinates(source, commands):
     spans = command_spans(source, ((c["kind"], c["normalizedStart"], c["normalizedEnd"])
                                    for c in commands))
+    for expected, row in zip(spans, commands):
+        if "tokensSha256" in row:
+            pin = row["tokensSha256"]
+            require(type(pin) is str and re.fullmatch("[0-9a-f]{64}", pin), "invalid Lean token digest")
+            expected["tokensSha256"] = pin
     require(spans == commands and all(type(c[k]) is int for c in commands
                                       for k in ("startByte", "endByte")),
             "inconsistent Lean command coordinates")
@@ -181,6 +203,7 @@ def check_command_tree(source, commands, compiler, kinds, packed):
         nonlocal cursor, pos
         kind, pending = branch(expected)
         start = end = None
+        leaves = []
         while pending:
             k, form = divmod(r.number(), 4)
             require(k < len(kinds) and form != 3, "unknown or missing Lean syntax node")
@@ -195,16 +218,20 @@ def check_command_tree(source, commands, compiler, kinds, packed):
                 if start is None:
                     start = pos
                 end = pos + len(data)
+                leaves.append((kinds[k] == "ident", pos, end))
             else:
                 require(k == 0, "invalid Lean trivia")
             pos += len(data)
         if kind == "Lean.Parser.Command.eoi":
-            require(expected == kind and start == end == len(source), "misplaced Lean end marker")
+            require(expected == kind and leaves == [(False, len(source), len(source))],
+                    "misplaced Lean end marker")
             return
         require(cursor < len(commands), "extra stored Lean command")
         row = commands[cursor]
         require((label or kind, start, end) == (row["kind"], row["startByte"], row["endByte"]),
                 f"stored Lean command differs at index {cursor}")
+        require(row.get("tokensSha256") == _token_digest(leaves),
+                f"stored Lean tokens differ at index {cursor}")
         cursor += 1
 
     require(kinds[0] == "Lean.Parser.Module.module" and branch(kinds[0])[1] == 2 and

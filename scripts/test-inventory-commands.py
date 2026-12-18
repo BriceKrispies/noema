@@ -3,14 +3,19 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
 
 from formal_scoring import _roles
 from inventory_audit import encode
 from inventory_compare import _graph
-from inventory_evidence import inventory
-from inventory_lean import _commands, command_bindings, command_owner, command_spans
+from inventory_evidence import inventory, key_of, rank_blockers, root_key
+from inventory_lean import _commands, command_bindings, command_owner, command_spans, graph_rows
+from inventory_receipts import GRAPH, PROOF, SOURCE, _data_hash, _data_parts
 from inventory_store import digest, nat, string
+
+
+def value(node):
+    header, body = _data_parts(node)
+    return b"\x0e\x07" + string(node[0]) + nat(0) + header + body
 
 
 class Commands(unittest.TestCase):
@@ -55,17 +60,23 @@ class Commands(unittest.TestCase):
                 branch(0, branch(1, branch(2), branch(2, branch(3, leaf(4, b"prelude"))), branch(2)),
                        branch(2, branch(5, token(b"\r\n", b"#check"), token(b" ", b"Nat", 7)),
                               branch(8, token(b"\r\n", b"")))))
-        commands = command_spans(src, [("prelude", 0, 7), (kinds[5], 8, 18)])
+        commands = command_spans(src, [("prelude", 0, 7, [(False, 0, 7)]),
+                                       (kinds[5], 8, 18, [(False, 8, 14), (True, 15, 18)])])
         key = "lean.grammar.source:" + digest(src)
         step = dict(plugin="elaborator:lean-compiler-syntax", outputs=[dict(id=key, content="cid")])
 
         def owner(raw=tree, rows=commands, steps=(step,), blockers=()):
             file = dict(commands=rows, blockers=blockers)
-            with patch("inventory_lean.Reader.value", return_value=(kinds, raw)):
-                return command_owner(src, file, steps, {key: "cid"}, lambda _: b"", "test")
+            data = value(("lean.grammar.Syntax", 0, [kinds, raw]))
+            return command_owner(src, file, steps, {key: "cid"}, lambda _: data, "test")
 
         self.assertEqual(owner(), (key, None))
+        original = branch(5, token(b"\r\n", b"#check"), token(b" ", b"Nat", 7))
+        opaque = branch(5, token(b"\r\n", b"#check Nat"))
+        hidden = branch(5, token(b"\r\n", b""), token(b"#check Nat", b""))
         for obj, problem in (owner(tree + b"\0"), owner(tree.replace(b"Nat", b"Int")),
+                             owner(tree.replace(original, opaque)), owner(tree.replace(original, hidden)),
+                             owner(tree.replace(leaf(7, b"Nat"), leaf(4, b"Nat"))),
                              owner(rows=commands[:1]), owner(rows=[commands[0], dict(commands[1], kind="x")]),
                              owner(rows=command_spans(src, [("prelude", 0, 7), (kinds[5], 8, 17)])),
                              owner(steps=[]), owner(steps=[step, step]),
@@ -74,37 +85,82 @@ class Commands(unittest.TestCase):
             self.assertTrue(problem)
 
         path = "Test.lean"
-        ids = {key: "cid", "src": "git", "step": "reader"}
         step.update(id="step", content="reader", reads=[])
         entry = dict(path=path, steps=[step], source="src", sourceContent="git",
                      sha256=digest(src), level="syntax", writer=step["plugin"], exactWrite=True)
         report = dict(entries=[entry], files=1, leanVersion="test")
         source_row = dict(owner=path, kind="source", statement=f"Git source [0,{len(src)}) {digest(src)}",
                           reason="source proof")
-        file = dict(path=path, module="Test", imports=[], sha256=digest(src),
-                    declarations=[], commands=commands, blockers=[])
-        hidden = dict(name="helper", range=[], kind=1, unsafe=False, typeUses=[], uses=[])
-
-        def get(_):
-            return b""
-
-        for raw, declarations, target, covered in ((tree, [], key, 1), (tree, [hidden], key, 0),
-                                                   (tree + b"\0", [], None, 0)):
-            file["declarations"] = declarations
-            with patch("inventory_lean.Reader.value", return_value=(kinds, raw)), \
-                    patch("inventory_receipts.read_receipts", return_value=({}, file, True, [], [])), \
-                    TemporaryDirectory() as folder:
+        helper = ("lean.graph.Declaration", 1, ["helper", False, 0, 0, [], [], []])
+        sha = digest(src)
+        for raw, declarations, target, flag, covered in (
+                (tree, [], key, True, 1), (tree, [helper], key, True, 0),
+                (tree + b"\0", [], None, True, 0), (tree, [], key, False, 0),
+                (tree, [], key, None, 0)):
+            model = ("lean.graph.Module", 0, ["Test", [], declarations])
+            module = ("lean.graph.SourceModule", 0, [path, sha, "test", model])
+            graph_id = GRAPH + _data_hash(module)
+            objects = {key: value(("lean.grammar.Syntax", 0, [kinds, raw])), graph_id: value(module)}
+            proof_id = None
+            if flag is not None:
+                proof = ("lean.proof.ReplayedModule", 0, [
+                    "Test", "test", digest(src.replace(b"\r\n", b"\n")), False, [], [],
+                    ("lean.proof.KernelTerms", 0, [0, b""]), _data_hash(model), flag])
+                proof_id = PROOF + _data_hash(proof)
+                objects[proof_id] = value(proof)
+                objects[SOURCE + sha + ":" + path] = value((
+                    "lean.proof.Source", 0, [path, sha, proof_id, graph_id, digest(objects[graph_id])]))
+            ids = {k: digest(v) for k, v in objects.items()}
+            step["outputs"] = [dict(id=k, content=v) for k, v in ids.items()]
+            ids.update(src="git", step="reader")
+            get = objects.__getitem__
+            file = dict(graph_rows(model), path=path, sha256=sha, receiptId=proof_id,
+                        commands=commands, blockers=[])
+            with TemporaryDirectory() as folder:
                 items, summary = inventory(report, {path: src}, {path: file}, [], [source_row], ids, get)
-                self.assertEqual(summary["evidence"]["reportedCommandCoverage"], 1)
+                self.assertEqual(summary["evidence"]["reportedCommandCoverage"], int(bool(flag)))
                 self.assertEqual(summary["evidence"]["reconciledCommandCoverage"], covered)
                 _, _, bindings = _roles(report, {path: src}, items, ids, get)
                 self.assertEqual([v for role, v in bindings.values() if role == "command"], [target] * 2)
-                data = b"".join(encode(dict(key=k, **items[k])) + b"\n" for k in sorted(items))
                 graph = Path(folder) / "obligations.jsonl"
-                graph.write_bytes(data)
-                doc = dict(summary, graphSha256=digest(data), policy=dict(observers={}),
-                           paths={path: dict(open=len(items), sourceProofs=[], agreements=[])})
-                _graph(graph, doc, ids, report, {path: src}, get)
+
+                def verify():
+                    data = b"".join(encode(dict(key=k, **items[k])) + b"\n" for k in sorted(items))
+                    graph.write_bytes(data)
+                    doc = dict(summary, graphSha256=digest(data), policy=dict(observers={}),
+                               blockers=rank_blockers(items, [path]),
+                               paths={path: dict(open=len(items), sourceProofs=[], agreements=[])})
+                    _graph(graph, doc, ids, report, {path: src}, get)
+
+                def remove(kind, statement):
+                    k = key_of(path, kind, statement)
+                    del items[k]
+                    items[root_key(path)]["deps"].remove(k)
+                    summary["obligations"] -= 1
+                    summary["obligationsByKind"][kind] -= 1
+                    if not summary["obligationsByKind"][kind]:
+                        del summary["obligationsByKind"][kind]
+
+                verify()
+                if not flag:
+                    remove("source", "complete command ownership")
+                    summary["evidence"].update(reportedCommandCoverage=1, reconciledCommandCoverage=1)
+                    with self.assertRaisesRegex(ValueError, "missing Lean command blocker"):
+                        verify()
+                elif declarations:
+                    details = items[key_of(path, "source", "declaration helper")]["details"]
+                    details["compiler"]["range"] = [2, 0, 2, 6]
+                    with self.assertRaisesRegex(ValueError, "differ from compiler graph"):
+                        verify()
+                    remove("source", "declaration helper")
+                    remove("source", "command origin helper")
+                    remove("allInputs", "behavior helper")
+                    remove("source", "complete command ownership")
+                    summary["evidence"]["reconciledCommandCoverage"] = 1
+                    for counter in ("declarations", "withoutSourceRange", "unresolvedCommandOrigins"):
+                        del summary["evidence"][counter]
+                    with self.assertRaisesRegex(ValueError, "stored Lean member"):
+                        verify()
 
     def test_parser_state_is_file_local(self):
         repo = Path(__file__).resolve().parents[1]
@@ -119,6 +175,7 @@ class Commands(unittest.TestCase):
                   b"@[inline] private def foo := parseThis% Nat\n"
                   b"attribute [simp] foo\n#check foo\n")
         sources = {"First.lean": decl + use + b"def localStep := 0\n", "Next.lean": use,
+                   "Tokens.lean": b"prelude\r\n#check Nat\r\n",
                    "Grammar.lean": syntax, "Scoped.lean": b'local syntax "item" : term\ndef x := item\n',
                    "Duplicate.lean": decl + decl + use, path: (repo / path).read_bytes()}
         result = {p: dict(commands=[], blockers=[]) for p in sources}
@@ -130,6 +187,8 @@ class Commands(unittest.TestCase):
         self.assertEqual(last["normalizedStart"], len(decl.replace(b"\r\n", b"\n")))
         self.assertEqual(first["startByte"], 0)
         self.assertTrue(result["Next.lean"]["blockers"])
+        self.assertEqual(result["Tokens.lean"]["commands"][1]["tokensSha256"],
+                         digest(encode([[False, 9, 15], [True, 16, 19]])))
         roots = result["Grammar.lean"]["commands"]
         self.assertEqual([syntax[c["startByte"]:c["endByte"]] for c in roots], syntax.splitlines())
         for path in ("Scoped.lean", "Duplicate.lean"):
