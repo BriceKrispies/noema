@@ -201,6 +201,42 @@ def checkReboundEvidence : Except String Unit := do
     throw "accepted changed proof provenance"
 
 #guard checkReboundEvidence.toOption.isSome
+
+-- Hold every qualified name fixed while changing effects, proof pins or
+-- coverage. Both a legitimately refreshed proof and another module's
+-- declaration of the same spelling must survive the join.
+def checkReboundImpact : Except String Unit := do
+  let ids := ({} : Std.HashMap String String).insert "graph" "graph"
+    |>.insert "old" "new" |>.insert "f" "f"
+  let row := fun (mn kind receipt : String) (program : Json.J) => Json.J.obj
+    [("module",.str mn),("name",.str "f"),("kind",.str kind),("path",.str (mn ++ ".lean")),
+     ("typeHash",.str "1"),("graph",.str "graph"),("storedProgram",program),
+     ("checkedMember",.str receipt)]
+  let effects := fun (xs : List String) => Json.J.obj
+    [("id",.str "f"),("entryEffects",.arr (xs.map Json.J.str))]
+  let scope := fun (xs : List Json.J) => Json.J.obj
+    [("impactSha256",.str "pin"),("unindexedLean",.arr []),("unindexedImports",.arr []),
+     ("wholeTreeTraceChecked",.bool true),("affectedDeclarations",.arr xs)]
+  let target := row "A" "definition" "graph" (effects [])
+  let caller := row "B" "definition" "graph"
+  let proof := row "C" "theorem"
+  let io := caller (effects ["host.read"])
+  let prev := scope [target,io,proof "old" .null]
+  let check := fun xs => RebindImpact.pair ids ("A","f") prev (scope xs)
+  let law := proof "new" .null
+  let _ ← check [law,target,io]
+  for (rows,reason) in [
+      ([target,law],"removed caller"), ([target,io],"removed proof"),
+      ([target,io,law,law],"duplicate impacted"),
+      ([target,io,law,row "D" "definition" "graph" .null],"introduced impact"),
+      ([target,io,proof "old" .null],"unmapped checked member"),
+      ([target,caller .null,law],"changed program or effect coverage"),
+      ([target,caller (effects []),law],"changed entry effects"),
+      ([target,caller (effects ["host.write"]),law],"changed entry effects")] do
+    let .error why := check rows | throw s!"accepted {reason}"
+    unless why.startsWith reason do throw s!"unexpected rejection for {reason}: {why}"
+
+#guard checkReboundImpact.toOption.isSome
 """
 
 
@@ -212,6 +248,7 @@ import LeanElab.Structural
 import LeanElab.ProofWorker
 import LeanElab.Coverage
 import LeanElab.RebindEvidence
+import LeanElab.RebindImpact
 open LeanElab Noema Noema.Layer1
 
 def chainTy : Ty := .adt "Chain" []
