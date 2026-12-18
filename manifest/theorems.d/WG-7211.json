@@ -191,5 +191,62 @@
       "Classical.choice",
       "Quot.sound"
     ]
+  },
+  {
+    "id": "Noema.Ingest.nat_unary_body",
+    "statement": "∀ (pre name x : String) (sg : Noema.Ingest.Sig) (term : Noema.Ingest.IngestTerm) (f : Nat → Nat), (∀ (n : Nat), Noema.Ingest.NatMeaning (fun y => if y = x then some n else none) term (f n)) → ∃ e, Noema.Ingest.IngestDecl.toObject pre sg (Noema.Ingest.IngestDecl.func name [] [(x, Noema.Ingest.IngestTy.nat)] Noema.Ingest.IngestTy.nat term) = Except.ok (Noema.Ingest.objId pre name, Noema.SemObject.defn { params := 0, ty := Noema.Ty.int.arrow [] Noema.Ty.int, body := Noema.Expr.fn Noema.Ty.int [] Noema.Ty.int e }) ∧ ∀ (P : Noema.Program) (n : Nat) (self : Noema.Value), Noema.Parallel.Ev P [Noema.Ingest.natValue n, self] (Noema.Expr.substTy [] e) (Noema.Ingest.natValue (f n))",
+    "intent": "Expose the lowered unary Nat body and its evaluation for every input and every value in the self slot.",
+    "module": "Noema.Ingest.NatFunction",
+    "depends_on": [
+      "Noema.Ingest.nat_translation"
+    ],
+    "assumptions": [
+      "NatMeaning establishes the given function for every input under the single parameter binding. Its variable rule excludes reads of $a."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  {
+    "id": "Noema.Ingest.ApplicationTransport.unaryNatHead",
+    "statement": "∀ {ds : List Noema.Ingest.IngestDecl} {name u : String} {term : Noema.Ingest.IngestTerm} {g : Nat → Nat} {s : Noema.Ingest.ApplicationTransport.Side}, Noema.Ingest.LiveLink.checkLowering s.pre ds s.slice s.live (Noema.Ingest.objId s.pre name) = true → s.unaryNatTyped name = true → Noema.Ingest.IngestDecl.func name [] [(u, Noema.Ingest.IngestTy.nat)] Noema.Ingest.IngestTy.nat term ∈ ds → (∀ (n : Nat), Noema.Ingest.NatMeaning (fun z => if z = u then some n else none) term (g n)) → Noema.Ingest.ApplicationTransport.Head s name (Noema.Ingest.LogicalRelation.Code.nat.arrow Noema.Ingest.LogicalRelation.Code.nat) g",
+    "intent": "Derive the all-input logical relation for a unary Nat declaration at its actual live key.",
+    "module": "Noema.Ingest.ApplicationTransport",
+    "depends_on": [
+      "Noema.Ingest.nat_unary_body",
+      "Noema.Ingest.LiveLink.lowering",
+      "Noema.Check.infer_sound"
+    ],
+    "assumptions": [
+      "The supplied group contains the specified unary declaration. Live lowering and unary body typing pass, and NatMeaning relates the exact arithmetic term to the source function for every natural input."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  {
+    "id": "Noema.Ingest.ApplicationTransport.unaryNatCallers",
+    "statement": "∀ {ds : List Noema.Ingest.IngestDecl} {compiler : Noema.Ingest.CallOccurrences.Compiler} {name : String} {old new : Noema.Ingest.ApplicationTransport.Side} {caller u : String} {term : Noema.Ingest.IngestTerm} {g : Nat → Nat} {n : Nat}, Noema.Ingest.ApplicationTransport.checkCallers ds compiler caller name old new [Noema.Lit.int (Int.ofNat n)] Noema.Ty.int = true → old.unaryNatTyped name = true → new.unaryNatTyped name = true → Noema.Ingest.IngestDecl.func name [] [(u, Noema.Ingest.IngestTy.nat)] Noema.Ingest.IngestTy.nat term ∈ ds → (∀ (i : Nat), Noema.Ingest.NatMeaning (fun z => if z = u then some i else none) term (g i)) → Noema.Ingest.Application.Returns old.live.toProgram (Noema.Ingest.LiveLink.config (Noema.Ingest.objId old.pre caller) [] []) (Noema.Ingest.natValue (g n)) ∧ Noema.Ingest.Application.Returns new.live.toProgram (Noema.Ingest.LiveLink.config (Noema.Ingest.objId new.pre caller) [] []) (Noema.Ingest.natValue (g n)) ∧ Noema.Rewrite.XObsEq old.live.toProgram new.live.toProgram (Noema.Ingest.LiveLink.config (Noema.Ingest.objId old.pre caller) [] []) (Noema.Ingest.LiveLink.config (Noema.Ingest.objId new.pre caller) [] [])",
+    "intent": "Derive both stored caller results and observational equivalence from one unary Nat source proof and the two checked lowerings.",
+    "module": "Noema.Ingest.ApplicationTransport",
+    "depends_on": [
+      "Noema.Ingest.ApplicationTransport.unaryNatHead",
+      "Noema.Ingest.ApplicationTransport.directCallers"
+    ],
+    "assumptions": [
+      "The verifier fixes the shared group, source function, compiler observations and live endpoints. Both nullary callers pass checkCallers at one shared natural literal. Both unary heads type-check and the shared declaration satisfies NatMeaning on every natural input."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
   }
 ]
