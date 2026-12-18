@@ -527,7 +527,9 @@ LEAN_EXPORT lean_obj_res noema_sandbox_cleanup(lean_obj_arg w) {
 static int acl_traverse_dirs(const WCHAR *path, PSID sid) {
   HANDLE m = CreateMutexW(NULL, FALSE, L"Local\\Noema.Sandbox.AclEdit.v1");
   if (!m) return fail("ACL edit lock");
+  uint64_t wait = noema_tel_cbegin("wait.sync");
   DWORD r = WaitForSingleObject(m, 300000);
+  noema_tel_cend(wait);
   if (r != WAIT_OBJECT_0 && r != WAIT_ABANDONED) { CloseHandle(m); return failc("ACL edit lock timed out", r); }
   PACL old = NULL, nw = NULL; PSECURITY_DESCRIPTOR sd = NULL; int ok = 0;
   DWORD rc = GetNamedSecurityInfoW(path, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, &old, NULL, &sd);
@@ -904,14 +906,31 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
   resumed = 1;
 
   { uint64_t tc = noema_tel_cbegin("sandbox.child");
+    uint64_t wp = noema_tel_cbegin("wait.child");
     DWORD wr_ = WaitForSingleObject(proc, wall > 0xFFFFFFF0ull ? 0xFFFFFFF0u : (DWORD)wall);
+    noema_tel_cend(wp);
     if (wr_ == WAIT_TIMEOUT) { timed_out = 1; TerminateJobObject(job, 1); WaitForSingleObject(proc, 5000); }
     GetExitCodeProcess(proc, &exitcode);
     TerminateJobObject(job, 1); /* kill anything left; pipes then reach EOF */
     /* every process of the job is gone, so the pipes reach end of file once drained; output not drained in time is
        refused as incomplete, never read while a reader may still be writing it */
+    uint64_t pipes = noema_tel_cbegin("wait.pipe");
     if (WaitForSingleObject(th_out, 60000) != WAIT_OBJECT_0) ro.failed = 2;
     if (WaitForSingleObject(th_err, 60000) != WAIT_OBJECT_0) re.failed = 2;
+    noema_tel_cend(pipes);
+    /* OS accounting includes descendants even when no child runtime adapter
+       exists. Keep it on the parent span, separate from per-process gauges. */
+    if (tc) {
+      JOBOBJECT_BASIC_AND_IO_ACCOUNTING_INFORMATION stats;
+      if (QueryInformationJobObject(job, JobObjectBasicAndIoAccountingInformation,
+                                    &stats, sizeof stats, NULL)) {
+        noema_tel_cattr_num("job.user_ns", (uint64_t)stats.BasicInfo.TotalUserTime.QuadPart * 100);
+        noema_tel_cattr_num("job.kernel_ns", (uint64_t)stats.BasicInfo.TotalKernelTime.QuadPart * 100);
+        noema_tel_cattr_num("job.processes", stats.BasicInfo.TotalProcesses);
+        noema_tel_cattr_num("job.read_bytes", stats.IoInfo.ReadTransferCount);
+        noema_tel_cattr_num("job.write_bytes", stats.IoInfo.WriteTransferCount);
+      }
+    }
     noema_tel_cend(tc); }
   { DWORD code; ULONG_PTR key; LPOVERLAPPED ov;
     while (GetQueuedCompletionStatus(port, &code, &key, &ov, 0)) {

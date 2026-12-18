@@ -331,7 +331,7 @@ def main (args : List String) : IO UInt32 := do
   let c := parseArgs args {}
   let c := match c.rest with
     | "telemetry" :: run :: rest =>
-      let src := if rest.isEmpty then ["-e", "? telemetry_run(R,S,E). ? telemetry_phase(R,P,Ms). ? telemetry_test(R,L,T,Ms,E)."] else rest
+      let src := if rest.isEmpty then ["-e", "? telemetry_run(R,S,E). ? telemetry_accounting(R,Wall,Ops,Leaves,Wait,Gap,Missing). ? telemetry_phase(R,P,Ms). ? telemetry_test(R,L,T,Ms,E)."] else rest
       { c with runs := run :: c.runs, rest := "datalog" :: src }
     | _ => c
   match c.rest with

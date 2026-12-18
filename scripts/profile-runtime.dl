@@ -1,0 +1,26 @@
+% noema-query telemetry RUN scripts/profile-runtime.dl
+% Keep observation identities in aggregates. Times below can overlap.
+stack_kind(F,K) :- telemetry_stack(_,F,_,_,_,K,_).
+stack_hits(F,K,N) :- stack_kind(F,K), N = count I : (telemetry_stack(_,F,I,_,_,K,_)).
+wait_kind(F,K) :- telemetry_wait(_,F,_,K,_,"closed").
+wait_calls(F,K,N,T) :- wait_kind(F,K), N = count I : (telemetry_wait(_,F,I,K,_,"closed")), T = sum X,I : (telemetry_wait(_,F,I,K,X,"closed")).
+repeat_kind(Op,K) :- telemetry_repeat(_,Op,K,_,_,_).
+repeated(Op,K,Keys,Calls,Ns) :- repeat_kind(Op,K), Keys = count V : (telemetry_repeat(_,Op,K,V,_,_)), Calls = sum C,V : (telemetry_repeat(_,Op,K,V,C,_)), Ns = sum X,V : (telemetry_repeat(_,Op,K,V,_,X)).
+cost(F,N,T,D,S) :- telemetry_span(_,F,_,_,_,N,T,D,S,"closed"), D > 1000000000.
+unfinished(F,N,T) :- telemetry_span(_,F,_,_,_,N,T,_,_,"truncated").
+resources(F,N,L) :- telemetry_gauge(_,F,N,L,_), N = "proc.cpu_ns".
+resources(F,N,L) :- telemetry_gauge(_,F,N,L,_), N = "proc.read_bytes".
+resources(F,N,L) :- telemetry_gauge(_,F,N,L,_), N = "proc.write_bytes".
+resources(F,N,L) :- telemetry_gauge(_,F,N,L,_), N = "alloc.calls".
+
+? telemetry_run(R,Status,Exit).
+? telemetry_accounting(R,Wall,Ops,Leaves,WaitOnly,Gap,Missing).
+? telemetry_process(R,F,N,P,E,T).
+? telemetry_coverage(R,F,C,U,O,D,B).
+? stack_hits(F,K,N).
+? wait_calls(F,K,N,T).
+? repeated(Op,K,Keys,Calls,Ns).
+? telemetry_allocation(R,F,K,Bytes).
+? resources(F,N,L).
+? cost(F,N,T,D,S).
+? unfinished(F,N,T).

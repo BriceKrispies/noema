@@ -558,7 +558,7 @@ private def projectFrontend (args : List String) : IO UInt32 :=
       ("agreement/driver.mjs",include_str "agreement/driver.mjs"),
       ("project/syntax.cjs",include_str "project/syntax.cjs"),("pins.json",include_str "pins.json"),
       ("export/checked.cjs",include_str "export/checked.cjs"),
-      ("export/tsexport.cjs",include_str "export/tsexport.cjs"),("export/telemetry.cjs",include_str "export/telemetry.cjs")]
+      ("export/tsexport.cjs",include_str "export/tsexport.cjs"),("export/telemetry.cjs",include_str "../../runtime/telemetry/node.cjs")]
     IO.FS.createDirAll (dir / "project")
     IO.FS.createDirAll (dir / "export")
     IO.FS.createDirAll (dir / "agreement")

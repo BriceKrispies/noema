@@ -84,7 +84,8 @@ def buildNative (repo : System.FilePath) (src : String) (ensure : Bool := true) 
   let el ← ExceptT.lift (Telemetry.span "native.elaborate" (run (pfx / "bin" / "lean.exe").toString #["-c", "Main.c", "Main.lean"] (some dir)
     #[("LEAN_PATH", some leanPath)]))
   if el.exitCode != 0 then throw ⟨"elaborate", outText el⟩
-  let args := #["-O2", "-o", "prog.exe", "Main.c"] ++ (runtimeLibs repo).toArray.map (·.toString)
+  let args := #["-O2", "-o", "prog.exe", "Main.c", "-Wl,--wrap=lean_alloc_object",
+      "-Wl,--wrap=lean_alloc_small_object_core"] ++ (runtimeLibs repo).toArray.map (·.toString)
   let lk ← ExceptT.lift (Telemetry.span "native.link" (run (pfx / "bin" / "leanc.exe").toString args (some dir)))
   if lk.exitCode != 0 then throw ⟨"link", outText lk⟩
   unless ← exe.pathExists do throw ⟨"link", "leanc reported success but produced no prog.exe"⟩

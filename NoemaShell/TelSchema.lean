@@ -22,6 +22,7 @@ def records : List Rec := [
   ⟨"b", "span begin", "`{\"k\":\"b\",\"id\":ID,\"p\":PARENT,\"n\":NAME,\"t\":T,\"tid\":TID}`", "a span opened on thread `tid`; `p` is the id of the enclosing span on the same thread, `0` at top level"⟩,
   ⟨"e", "span end", "`{\"k\":\"e\",\"id\":ID,\"t\":T,\"tid\":TID}`", "the span `id` closed"⟩,
   ⟨"c", "counter", "`{\"k\":\"c\",\"n\":NAME,\"v\":VALUE,\"t\":T,\"tid\":TID}`", "a counter event adding `v` to `NAME`"⟩,
+  ⟨"stack", "runtime stack", "`{\"k\":\"stack\",\"n\":KIND,\"tid\":TID,\"t\":T,\"frames\":[FRAME,...]}`", "leaf first. A frame is a symbol label or an executable RVA. For allocation samples v is estimated bytes."⟩,
   ⟨"sample", "native sample", "`{\"k\":\"sample\",\"rva\":RVA,\"tid\":TID,\"t\":T}`", "the observed thread's function start relative to the executable, 0 outside it or 1 for an unknown start"⟩,
   ⟨"symbol", "native symbol", "`{\"k\":\"symbol\",\"rva\":RVA,\"n\":NAME}`", "the executable's name for an observed function start, resolved when recording ends"⟩,
   ⟨"drop", "drop", "`{\"k\":\"drop\",\"tid\":TID,\"n\":COUNT}`", "`COUNT` records of thread `TID` were dropped (`tid` 0: threads that found no ring slot)"⟩,

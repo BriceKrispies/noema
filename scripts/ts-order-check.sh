@@ -19,7 +19,7 @@ for v in plan reverse all; do
   mkdir -p "$WORK/$v"; cp "$OUT"/plan.json "$OUT"/toolchain-u*.json "$WORK/$v/"; cp "$OUT"/export-*.tsx1.retry.tsv "$WORK/$v/" 2>/dev/null || true
   flag=""; [ "$v" = reverse ] && flag="--check-reverse"; [ "$v" = all ] && flag="--check-all"
   NOEMA_WALL_MS=1800000 NOEMA_LAUNCHER_TELEMETRY="" .lake/build/bin/noema-sandbox-demo.exe 'C:\Program Files\nodejs\node.exe' \
-    --grant-tree-r "$(w "$ROOT")" --grant-r "$(w "$PWD/plugins/typescript/export")" --grant-r "$TSL" --grant-w "$(w "$WORK/$v")" \
+    --grant-tree-r "$(w "$ROOT")" --grant-r "$(w "$PWD/plugins/typescript/export")" --grant-r "$(w "$PWD/runtime/telemetry")" --grant-r "$TSL" --grant-w "$(w "$WORK/$v")" \
     --mem 6000000000 --cpu 1800000 --wall 1800000 -- --preserve-symlinks --preserve-symlinks-main \
     "$(w "$PWD/plugins/typescript/export/tsexport.cjs")" --tslib "$TSL" --project "$(w "$PROJECT/tsconfig.json")" \
     --plan "$(w "$WORK/$v/plan.json")" --unit "$UNITS" --out-dir "$(w "$WORK/$v")" --toolchain-dir "$(w "$WORK/$v")" $flag | tr -d '\r' | tee "$WORK/$v.log" | grep -a EXIT
