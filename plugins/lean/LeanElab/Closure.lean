@@ -78,6 +78,15 @@ def visibleModules (imports : Std.HashMap String (List String))
         if imports.contains s then queue := queue.push s
   return seen
 
+private def reverseImports (imports : Std.HashMap String (List String)) :
+    Std.HashMap String (List String) := Id.run do
+  let mut clients : Std.HashMap String (List String) := {}
+  for (m, _) in imports do clients := clients.insert m []
+  for (m, deps) in imports do
+    for dep in deps do
+      if let some prev := clients[dep]? then clients := clients.insert dep (m :: prev)
+  return clients
+
 def describe (graph : DataVal) (p : J)
     (sources : Std.HashMap String SourceInfo := {}) : Except String J := do
   let .con _ 0 [.lit (.str version),roots,modules] := graph | throw "invalid graph"
@@ -151,20 +160,31 @@ def describe (graph : DataVal) (p : J)
         pure m
     let mut queue := #[(start,n)]
     let mut seen : Std.HashSet Binding := {(start,n)}
+    let mut clients : Std.HashMap String (List String) := {}
+    let mut audience : Std.HashMap String (Std.HashSet String) := {}
     for i in [:count+1] do
       let some dep := queue[i]? | break
       -- An external reference can seed a query but is not a declaration in this graph.
       if signatures.contains dep then affected := affected.push dep
       let ms := owners.getD dep.2 []
+      -- A declaration need not reference itself. Reject a second owner
+      -- visible alongside this binding even if the importing module never
+      -- uses the name. Keep disjoint executables and unrelated names apart.
+      if ms.length > 1 then
+        if clients.isEmpty then clients := reverseImports imports
+        for m in ms do
+          unless audience.contains m do audience := audience.insert m (visibleModules clients m)
+        let selected := audience.getD dep.1 {}
+        for m in ms do
+          if m == dep.1 then continue
+          for caller in audience.getD m {} do
+            if selected.contains caller then throw s!"multiple visible definitions of {dep.2} in {caller}"
       for user in users.getD dep.2 [] do
-        -- Check even self-edges and edges into a previously visited diamond.
         if !ms.isEmpty then
           if !visible.contains user.1 then
             visible := visible.insert user.1 (visibleModules imports user.1)
           let scope := visible.getD user.1 {}
           unless scope.contains dep.1 do continue
-          if ms.any (fun m => m != dep.1 && scope.contains m) then
-            throw s!"multiple visible definitions of {dep.2} in {user.1}"
         unless seen.contains user do
           seen := seen.insert user
           queue := queue.push user
