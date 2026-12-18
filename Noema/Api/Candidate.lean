@@ -1,4 +1,5 @@
 import Noema.Api.Handle
+import Noema.Persist.Codec
 
 /-!
 An installed rule can construct one new body for one existing definition.
@@ -7,6 +8,37 @@ draft and the isolated revision are returned together or neither is returned.
 -/
 namespace Noema.Api.Candidate
 open Noema.Json
+
+/-- Compare the entire preview report, including obligations and the two
+separate impact sets that are projected together in the public JSON. The
+caller checks the result snapshot against the staged revision separately. -/
+def report (p : Preview) : Preview := {p with result := Snapshot.empty}
+
+def checkReport (base : Snapshot) (t : Txn) (stored : Preview) : Bool :=
+  Persist.encPreview (report stored) == Persist.encPreview (report (Txn.preview verifier base t))
+
+/-- Equality uses the lossless persistence encoding, not a digest or the
+abbreviated rendering of a proposal returned by the RPC interface. -/
+theorem checkReport_sound {base : Snapshot} {t : Txn} {stored : Preview}
+    (h : checkReport base t stored = true) :
+    report stored = report (Txn.preview verifier base t) := by
+  unfold checkReport at h
+  have eq := eq_of_beq h
+  have decoded := Persist.decPreview_enc (report stored) []
+  rw [eq, Persist.decPreview_enc] at decoded
+  exact (congrArg Prod.fst (Option.some.inj decoded)).symm
+
+/-- The revision stores a second view of the verdicts. Match every key and
+status, in commit order, against the draft whose metadata we replay. -/
+def checkStagedReport (base : Snapshot) (pr : Proposal) (info : RevInfo) : Bool :=
+  checkReport base pr.txn pr.preview && decide (info.summary = Txn.summaryOf pr.preview.verified)
+
+theorem checkStagedReport_sound {base : Snapshot} {pr : Proposal} {info : RevInfo}
+    (h : checkStagedReport base pr info = true) :
+    info.summary = Txn.summaryOf (Txn.preview verifier base pr.txn).verified := by
+  obtain ⟨replayed, matched⟩ := Bool.and_eq_true_iff.mp h
+  have verdicts := congrArg Preview.verified (checkReport_sound replayed)
+  exact (of_decide_eq_true matched).trans (congrArg Txn.summaryOf verdicts)
 
 structure Intent where
   base : RevId

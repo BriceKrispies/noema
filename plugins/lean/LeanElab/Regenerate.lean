@@ -42,6 +42,8 @@ private def recover (s : Store) (p : J) : Except String Edit := do
       t.extraParents.isEmpty && t.protectedContracts.isEmpty && t.requiredProps.isEmpty &&
       t.evidence.isEmpty do throw "stale or inactive draft"
   let [.put target (.defn after)] := t.ops | throw "expected one definition edit"
+  unless Api.Candidate.checkStagedReport parent.snapshot pr staged.info do
+    throw "stored preview or revision summary differs from parent replay"
   unless t.authorizedChanges == [target] && staged.snapshot.get? target == some (.defn after) &&
       diffIdx parent.snapshot staged.snapshot == ⟨[],[],[target]⟩ && pr.preview.diff == ⟨[],[],[target]⟩ &&
       pr.preview.problems.isEmpty && diffIdx pr.preview.result staged.snapshot == ⟨[],[],[]⟩ do
