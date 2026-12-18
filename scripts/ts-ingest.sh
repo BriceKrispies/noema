@@ -6,8 +6,8 @@
 #   kinds    the node-kind tables of the grammars (nsyn-export kinds)
 #   toolchain the TypeScript compiler the repository declares (plugins/typescript/export/toolchain.cjs, WG-6726)
 #   bundle   layer 1: every tracked file parsed by its grammar (nsyn-export bundle)
-#   plan     the build units of the project (tsexport.cjs --units-out, WG-6725, WG-6733: every tsconfig*.json of PROJECT and of
-#            each workspace package inside it, and every project reference, with the files each includes) and the programs
+#   plan     the build units of the project (tsexport.cjs --units-out, WG-6725, WG-6733, NM-52: the project's tsconfig.json,
+#            every tracked tsconfig*.json under PROJECT and every project reference, with the files each includes) and the programs
 #            the language-neutral planner makes of them (noema units plan, WG-6772, docs/design/build-units.md): each file is
 #            offered to the units that include it, the most specific first, falling back level by level
 #   then, for each unit (the most specific first):
@@ -127,7 +127,7 @@ NOEMA_WALL_MS=120000 NOEMA_LAUNCHER_TELEMETRY="" .lake/build/bin/noema-sandbox-d
   --grant-tree-r "$(w "$ROOT")" --grant-r "$(w "$PWD/plugins/typescript/export")" --grant-r "${TSUSE%\\lib}" --grant-w "$(w "$OUT")" \
   --mem 2000000000 --cpu 120000 --wall 120000 -- --preserve-symlinks --preserve-symlinks-main \
   "$(w "$PWD/plugins/typescript/export/tsexport.cjs")" --tslib "$TSUSE" --project "$(w "$PROJECT/tsconfig.json")" \
-  --repo "$(w "$ROOT")" --units-out "$(w "$OUT/units.tsv")" $(tel 00-plan) | tr -d '\r' | grep -v '^EXIT' > "$OUT/units.txt"
+  --repo "$(w "$ROOT")" --tracked "$(w "$OUT/files.txt")" --units-out "$(w "$OUT/units.tsv")" $(tel 00-plan) | tr -d '\r' | grep -v '^EXIT' > "$OUT/units.txt"
 "$NOEMA_CLI" units plan "$(w "$OUT/units.tsv")" "$(w "$OUT/plan.json")" | tr -d '\r' | tee "$OUT/plan.txt"
 te
 NPROG=$(grep -c '^PROGRAM ' "$OUT/plan.txt" || true)
