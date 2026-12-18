@@ -159,7 +159,19 @@ def encode (pool : ImportPool.Pool) (req : Request) (pin : String) (catalog : By
   let project := Std.HashSet.ofList (modules.toList.map Prod.fst)
   let batch ← pool.observeSharedTheorems project (Std.HashSet.ofList consumers.toList) (allKinds := true)
   let mut results := #[]
+  let mut external : Std.HashSet Name := {}
   for consumer in consumers do
+    -- The project graph may end at an external import and resume at a
+    -- project module below it. Bind the importer's actual project order
+    -- even for consumers without any visible collision.
+    let mut order := #[]
+    for owner in ← pool.privateOrder #[{module := consumer}] do
+      if project.contains owner then
+        order := order.push (Json.str owner.toString)
+      else if !external.contains owner then
+        if names.contains owner.toString then throw (IO.userError s!"ambiguous imported module {owner}")
+        names := names.insert owner.toString owner
+        external := external.insert owner
     let some entries := batch[consumer]? | throw (IO.userError s!"missing observations for {consumer}")
     let sorted := entries.toArray.qsort fun a b => a.1.toString < b.1.toString
     let mut rows := #[]
@@ -169,11 +181,22 @@ def encode (pool : ImportPool.Pool) (req : Request) (pin : String) (catalog : By
         throw (IO.userError s!"ambiguous shared theorem {n} in {consumer}")
       previous := some n.toString
       rows := rows.push (← IO.ofExcept (theoremJson obs))
-    results := results.push (Json.mkObj [("module",.str consumer.toString),("theorems",.arr rows)])
-  let report := Json.mkObj [("schema",.str "lean.sharedTheorems.v1"),("diagnosticOnly",.bool true),
+    results := results.push (Json.mkObj [("module",.str consumer.toString),("privateProjectOrder",.arr order),
+      ("theorems",.arr rows)])
+  -- Store each reachable external header once. Only the table is sorted.
+  -- The private importer follows every edge in header order, including repeats.
+  let mut headers : Array (String × Json) := #[]
+  for (mn,md) in pool.modules do
+    if external.contains mn then
+      let imports := md.imports.map fun i => Json.str i.module.toString
+      headers := headers.push (mn.toString,Json.mkObj [("module",.str mn.toString),("imports",.arr imports)])
+  unless headers.size == external.size do throw (IO.userError "incomplete external import table")
+  let ordered := headers.qsort fun a b => a.1 < b.1
+  let report := Json.mkObj [("schema",.str "lean.sharedTheorems.v2"),("diagnosticOnly",.bool true),
     ("compiler",.str Lean.versionString),("toolchain",.str pin),
     ("catalogSha256",.str (Noema.Hash.sha256HexBA catalog)),
-    ("modules",.arr (modules.map Prod.snd)),("consumers",.arr results)]
+    ("modules",.arr (modules.map Prod.snd)),("externalImports",.arr (ordered.map Prod.snd)),
+    ("consumers",.arr results)]
   return report.compress.toUTF8
 
 end LeanElab.SharedExport

@@ -30,7 +30,7 @@
     "limitations": [
       "Discovery covers names with multiple visible theorem records in the supplied project set. The observer rejects additional owners for a discovered name.",
       "The catalog builder can emit a separate diagnostic for named consumers with --shared-theorems NEW-OUTPUT.json CONSUMERS.json. It rejects visible non-theorem collisions in the project and unsupported expression metadata.",
-      "scripts/inspect-shared-theorems.py checks the observation against a separately pinned, history-bound inventory, a full-root diagnostic and the catalog. The compiler observation remains a trusted input. Missing receipts remain explicit.",
+      "scripts/inspect-shared-theorems.py checks a v2 observation against a separately pinned, history-bound inventory, a full-root diagnostic and the catalog. Private project order and external import headers come from the trusted compiler observation. Stored caller edges retain their indexed scope. Missing receipts remain explicit.",
       "The report binds the catalog bytes, compiler, sources and proof records. It does not establish generator provenance, certify proofs, resolve stored impact or authorize an edit."
     ]
   },

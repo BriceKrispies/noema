@@ -36,6 +36,8 @@ def check_observation(project, db, inventory, diagnostic, observation, pin, cata
                       consumers=SHARED_CONSUMERS, inventory=inventory, sources=sources, ids=ids, get=get)
         result = join_shared_theorems(**params)
         assert result["diagnostic"] == diagnostic and result["diagnosticOnly"] is True
+        assert result["schema"] == "lean.sharedTheoremJoin.v2"
+        assert json.loads(raw)["externalImports"]  # The fixture imports the Lean prelude.
         join, isolated, reverse = result["consumers"]
         assert [r["module"] for r in result["consumers"]] == SHARED_CONSUMERS and not isolated["theorems"]
         records = {t["name"]: t for t in join["theorems"]}
@@ -69,7 +71,7 @@ def check_observation(project, db, inventory, diagnostic, observation, pin, cata
                 assert first["recordSha256"] != last["recordSha256"]
             edge, = (e for e in row["edges"] if e["caller"] == caller)
             assert edge["body"] is True and edge["type"] is False and edge["family"] is False
-        for case in ("stale", "omitted", "owner", "role", "selection", "proof"):
+        for case in ("stale", "omitted", "owner", "role", "selection", "proof", "header", "order"):
             changed = {}
             if case == "stale":
                 changed["observation_sha256"] = "0" * 64
@@ -82,7 +84,11 @@ def check_observation(project, db, inventory, diagnostic, observation, pin, cata
                 doc = json.loads(raw)
                 rows = doc["consumers"][0]["theorems"]
                 witness, = (r for r in rows if r["name"] == "sharedWitness")
-                if case == "omitted":
+                if case == "header":
+                    doc["externalImports"].pop()
+                elif case == "order":
+                    doc["consumers"][0]["privateProjectOrder"].reverse()
+                elif case == "omitted":
                     rows.remove(witness)
                 elif case == "owner":
                     witness["realizations"].reverse()
