@@ -22,6 +22,7 @@ inspection commands skip default recording so reading a run cannot evict it.
 noema runs list
 noema-query telemetry RUN
 noema-query telemetry RUN scripts/profile-tests.dl
+noema-query telemetry RUN scripts/profile-runtime.dl
 noema-query telemetry RUN -e 'slow(T,M) :- telemetry_test(_,_,T,M,_), M > 2000. ? slow(T,M).'
 noema-query datalog --run BEFORE --run AFTER -e 'slower(A,B,T,X,Y) :- telemetry_test(A,_,T,X,0), telemetry_test(B,_,T,Y,0), Y > X. ? slower(A,B,T,X,Y).'
 noema-query --db store.db --repo project datalog --run RUN -e 'observed(K,F) :- telemetry_attr(_,_,_,"path",F), construct(K,_,F,_,_). ? observed(K,F).'
@@ -43,6 +44,12 @@ conclusions about a particular checkout. Trace data never enters the checker.
 | `telemetry_count` | run, file, counter, sum |
 | `telemetry_coverage` | run, file, covered ns, uncovered ns, open spans, dropped records, bad lines |
 | `telemetry_sample` | run, file, thread, time ns, function RVA, resolution, symbol |
+| `telemetry_stack` | run, file, sample index, thread, time ns, kind, weight |
+| `telemetry_frame` | run, file, sample index, depth (leaf is 0), label |
+| `telemetry_allocation` | run, file, requested or sample-estimate, bytes |
+| `telemetry_wait` | run, file, span id, kind, elapsed ns, closed/truncated |
+| `telemetry_repeat` | run, operation, key, value, closed call count, elapsed sum ns |
+| `telemetry_accounting` | run, observed ns, operations ns, leaf ns, wait-only ns, gap ns, traces without clock |
 | `telemetry_group` | run, file, test group |
 | `telemetry_revision` | run, file, driver-supplied Git revision |
 | `telemetry_test` | run, lane, test group, elapsed ms, exit code |
@@ -66,6 +73,52 @@ Addresses outside the executable are `outside-image`. The counter
 `sampling.missed` reports collection failures and capacity limits.
 Samples indicate where a thread was observed. Counts cannot establish
 exact durations, call counts or execution of an unobserved branch.
+
+### Runtime observations and wall accounting (WG-7235)
+
+`noema runs show RUN` and `noema-query telemetry RUN` report the observed
+interval from the earliest trace epoch to the last timestamped event.
+Within this window, operations + wait-only + gap = elapsed. Each term
+counts overlapping processes and threads once. Closed operations exclude
+process, stage, phase, test and sandbox launch/child envelopes and non-leaf
+roots. Leaf time is the subset in childless operations. Wait-only is the
+union of explicit waits outside those operations. Truncated spans supply
+no coverage. Traces without an epoch are counted and excluded. Check for
+clock skew and compare the window to an independent stopwatch. Time
+before the first recorder and after the last flush is outside this window.
+
+```sh
+noema-query telemetry RUN -e '? telemetry_accounting(R,Wall,Ops,Leaves,WaitOnly,Gap,Missing).'
+noema-query telemetry RUN -e 'caller(F,I,A,B) :- telemetry_stack(R,F,I,_,_,"cpu",_), telemetry_frame(R,F,I,0,A), telemetry_frame(R,F,I,1,B). ? caller(F,I,A,B).'
+noema-query telemetry RUN -e 'hot(Op,K,V,N,T) :- telemetry_repeat(_,Op,K,V,N,T), N > 5. ? hot(Op,K,V,N,T).'
+```
+
+* Native Windows x64 stacks follow unwind information for known images.
+  CPU means the thread's CPU clock advanced since the last check. Idle
+  samples give context when it did not advance. Neither identifies an
+  exact blocking interval. Unknown frames and missing symbols survive.
+  The syntax exporter takes cooperative Rust stacks at span boundaries
+  (`boundary`), which are biased toward those boundaries.
+* The sandbox records mutex, child and pipe waits for any tool, plus
+  job-wide user and kernel CPU, process count and transferred bytes on
+  `sandbox.child` when available. These totals include descendants.
+  Read and write spans have kind `io-call` and include CPU and scheduling.
+  A Node sync file read also records `thread.cpu_ns` where available.
+  The difference is an upper bound on blocking, subject to clock resolution.
+* Linked Lean object allocation calls and Rust exporter allocator requests
+  have cumulative byte and call gauges. These omit foreign heaps and do
+  not measure retained memory. The shared Node adapter
+  (`node --require ./runtime/telemetry/node.cjs` in a run, or embedded by
+  the launcher) uses in-process V8 CPU and heap sampling. Allocation stack
+  weights estimate bytes. GC samples and delivered `gc.events` and
+  `gc.elapsed_ns` counters can be incomplete during synchronous work.
+  Check `profile.windows`, `profile.checkpoint_ns` and `profile.unavailable`.
+  A hard kill can lose the active window. Other stack weights carry no
+  duration. Set `NOEMA_SAMPLE_MS=0` to disable stack sampling.
+* Repetitions group closed spans by operation and the first available
+  digest, path, key, unit, file or definition within the run. The elapsed
+  sum includes overlap. Check configuration and effects before reusing work.
+  External programs without an adapter expose only host observations.
 
 ## Run journal (WG-6760)
 
@@ -193,6 +246,7 @@ Schema version 1: one JSON object per line.
 | span begin | `{"k":"b","id":ID,"p":PARENT,"n":NAME,"t":T,"tid":TID}` | a span opened on thread `tid`; `p` is the id of the enclosing span on the same thread, `0` at top level |
 | span end | `{"k":"e","id":ID,"t":T,"tid":TID}` | the span `id` closed |
 | counter | `{"k":"c","n":NAME,"v":VALUE,"t":T,"tid":TID}` | a counter event adding `v` to `NAME` |
+| runtime stack | `{"k":"stack","n":KIND,"tid":TID,"t":T,"frames":[FRAME,...]}` | leaf first. A frame is a symbol label or an executable RVA. For allocation samples v is estimated bytes. |
 | native sample | `{"k":"sample","rva":RVA,"tid":TID,"t":T}` | the observed thread's function start relative to the executable, 0 outside it or 1 for an unknown start |
 | native symbol | `{"k":"symbol","rva":RVA,"n":NAME}` | the executable's name for an observed function start, resolved when recording ends |
 | drop | `{"k":"drop","tid":TID,"n":COUNT}` | `COUNT` records of thread `TID` were dropped (`tid` 0: threads that found no ring slot) |

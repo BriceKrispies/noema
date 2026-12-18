@@ -3,7 +3,8 @@ open Lake DSL System
 
 package noema where
   -- Attach the journal to every Lake executable, including future plugin roots.
-  moreLinkArgs := #["-Wl,--wrap=lean_run_main", "-Wl,--wrap=lean_io_mark_end_initialization"]
+  moreLinkArgs := #["-Wl,--wrap=lean_run_main", "-Wl,--wrap=lean_io_mark_end_initialization",
+                    "-Wl,--wrap=lean_alloc_object", "-Wl,--wrap=lean_alloc_small_object_core"]
   -- Proof integrity: refuse `sorry` warnings as errors at build time.
   moreLeanArgs := #["-DwarningAsError=true"]
 
