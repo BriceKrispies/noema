@@ -25,7 +25,7 @@ PROFILES = {"literalExclusions": "elaborator:repository-ignore", "stableLean": C
 
 
 def _syntax(src, report, grammar="operator-terms"):
-    require(grammar in {"operator-terms", "toml", "json"}, "unsupported syntax contract")
+    require(grammar in {"operator-terms", "toml", "json", "rust"}, "unsupported syntax contract")
     require(digest(SYNTAX.read_bytes()) in report["toolHashes"], "unbound syntax worker")
     proc = subprocess.run([SYNTAX, "serve"], input=f"{grammar} {len(src)}\n".encode() + src,
                           capture_output=True, check=True)

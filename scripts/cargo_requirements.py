@@ -47,7 +47,7 @@ def _resolve(manifest, relative):
     return "/".join(stack)
 
 
-def _cfg(text, facts):
+def _cfg(text, facts, *, features=None):
     _require(text.startswith("cfg(") and text.endswith(")"), "expected a cfg predicate")
     tokens = re.findall(r'"[A-Za-z0-9_.-]*"|[A-Za-z0-9_]+|[^ \t]', text[4:-1])
     tokens.reverse()
@@ -59,11 +59,15 @@ def _cfg(text, facts):
         key = tokens.pop()
         if key in _FLAGS:
             return (key, None) in facts
-        if key in _KEYED:
+        if key in _KEYED or key == "feature":
             take("=")
             literal = tokens.pop()
             _require(len(literal) >= 2 and literal.startswith('"') and literal.endswith('"'), "expected cfg string")
-            return (key, literal[1:-1]) in facts
+            value = literal[1:-1]
+            if key == "feature":
+                _require(features is not None and value in features[0], "missing cfg feature provenance")
+                return value in features[1]
+            return (key, value) in facts
         _require(key in ("not", "any", "all"), "unsupported cfg predicate")
         take("(")
         if key == "not":
@@ -257,4 +261,6 @@ def production(raw: bytes, query: dict, info: dict, features: list) -> dict:
     _require(sorted(query["facts"]) == sorted(facts), "Cargo target configuration mismatch")
     actual = project(query["manifest"], raw, facts, query["defaults"], query["requested"])
     _require(sorted(_strings(features)) == actual["features"], "Cargo root features differ")
-    return dict(target=host, **actual)
+    version, = [obs["stdout"].splitlines() for obs in info["outputs"].values()
+                if obs["success"] is True and "host: " + host in obs["stdout"].splitlines()]
+    return dict(target=host, compilerVersion=version, **actual)

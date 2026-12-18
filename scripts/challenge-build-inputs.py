@@ -66,6 +66,7 @@ def main():
     for name in ("repo", "out", "policy", "lean", "cargo", "producer", "batch"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--reviewer", type=Path)
+    parser.add_argument("--rustc", type=Path)
     parser.add_argument("--pins", nargs="+", required=True)
     args = parser.parse_args()
     args.cargo = args.cargo.resolve(strict=True)

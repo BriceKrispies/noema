@@ -7,7 +7,8 @@ switch and requested root features. An optional registry map associates exact
 source IDs with absolute directories containing local crate archives.
 For a production build include binaries [{"selection":0,"name":"nsyn-export"}],
 the manifest in targetManifests, its Cargo.lock in other, all native rustc
-cfg facts in the indexed selection, and --repo at preparation. The standard
+cfg facts in the indexed selection, and --repo at preparation. Use the trusted
+toolchain binaries directly. --rustc defaults to cargo's sibling rustc. The standard
 registry/cache/<id> and registry/src/<id> layout is required. Freeze the resulting
 policy hash outside the evidence directory before running check. This is a
 partial build-input witness, never a closure verdict. Only use trusted tools.
@@ -20,9 +21,10 @@ import subprocess
 import sys
 
 import cargo_archives
+import cargo_items
 import cargo_requirements
 import cargo_targets
-from cargo_observer import compare, observe_binary, tomllib
+from cargo_observer import compare, native_probe, observe_binary, tomllib
 from inventory_products import supplement
 from formal_replay import HERE, LIB, TEXT, SYNTAX as SYNTAX_EXE, _syntax, run_worker
 from inventory_audit import authenticate, encode, git_sources, parse, verified_result
@@ -45,7 +47,8 @@ def checker(lean, cargo):
                 cargo=_digest(cargo), toml=parser_files, scripts={p.name: _digest(p) for p in
                 (Path(__file__), HERE / "check-formal-files.py", HERE / "BuildReplay.lean",
                  HERE / "cargo_observer.py", HERE / "cargo_lock.py", HERE / "cargo_archives.py",
-                 HERE / "cargo_products.py", HERE / "inventory_products.py", HERE / "inventory_ownership.py",
+                 HERE / "cargo_products.py", HERE / "cargo_items.py", HERE / "formal_replay.py",
+                 HERE / "inventory_products.py", HERE / "inventory_ownership.py",
                  HERE / "inventory_artifacts.py", HERE / "InventoryArtifacts.lean",
                  HERE / "cargo_requirements.py", HERE / "cargo_targets.py", HERE / "challenge-build-inputs.py",
                  HERE / "challenge-formal-files.py", HERE / "check-blind-lean.py")})
@@ -156,7 +159,13 @@ def binaries(args, plan, regular, registries):
                            registries, args.lean) for b in plan.get("binaries", [])]
 
 
-def rust_owners(observed, rpc, regular, ids, get):
+def _rustc(args):
+    cargo = args.cargo.resolve(strict=True)
+    compiler = getattr(args, "rustc", None) or cargo.with_name("rustc" + cargo.suffix)
+    return compiler.resolve(strict=True)
+
+
+def rust_owners(observed, rpc, regular, ids, get, probe):
     if not observed:
         return []
     worker = _digest(SYNTAX_EXE)
@@ -170,7 +179,7 @@ def rust_owners(observed, rpc, regular, ids, get):
         kinds.append(kind if named == "1" else "")
     require(kinds and _digest(SYNTAX_EXE) == worker, "missing or changed Rust syntax worker")
     entries = {e["path"]: e for e in rpc["entries"]}
-    owners = []
+    owners, trees = {}, {}
     for path in sorted({s["path"] for b in observed for s in b["sources"] if s["path"].endswith(".rs")}):
         entry = entries[path]
         tree = "syn.tree:rust:" + digest(regular[path])
@@ -178,10 +187,16 @@ def rust_owners(observed, rpc, regular, ids, get):
         require([o["id"] for o in step["outputs"]] == ["syn.EncodedTree", tree],
                 "unowned Rust syntax " + path)
         raw, = Reader(get(tree, ids[tree])).value("syn.EncodedTree")
-        owners.append(dict(path=path, mode=entry["mode"], source=entry["source"], tree=tree,
-                           content=ids[tree], grammarSha256=digest(data),
-                           declarations=cargo_targets.declarations(raw, regular[path], kinds)))
-    return owners
+        require(raw.hex() == _syntax(regular[path], rpc, "rust"), "stale Rust syntax tree " + path)
+        trees[path] = cargo_targets.syntax_tree(raw, regular[path], kinds)
+        owners[path] = dict(path=path, mode=entry["mode"], source=entry["source"], tree=tree,
+                            content=ids[tree], grammarSha256=digest(data), configurations=[])
+    require(_digest(SYNTAX_EXE) == worker, "Rust syntax worker changed during replay")
+    for binary in observed:
+        binding = digest(encode(binary))
+        for path, projection in cargo_items.select(binary, regular, trees, probe).items():
+            owners[path]["configurations"].append(dict(binarySha256=binding, **projection))
+    return list(owners.values())
 
 
 def check(args, policy):
@@ -212,7 +227,11 @@ def check(args, policy):
         observed_bins = binaries(args, plan, regular, policy["registries"])
         require([digest(encode(b)) for b in observed_bins] == policy.get("binaryPins", []),
                 "production Cargo observation changed")
-        owners = rust_owners(observed_bins, rpc, regular, ids, get)
+        probe = None
+        if observed_bins:
+            probe = native_probe(_rustc(args), policy["rustc"]["sha256"])
+            require(encode(probe) == encode(policy["rustc"]), "changed native compiler configuration")
+        owners = rust_owners(observed_bins, rpc, regular, ids, get, probe)
     result, = run_worker([batch], "BuildReplay.lean")
     require(type(result) is dict and result["lock"] == plan["lock"]
             and result["documents"] == plan["other"]
@@ -242,13 +261,14 @@ def check(args, policy):
                 productOwnership=ownership,
                 commit=base["commit"], snapshot=doc["snapshot"], requestSha256=digest(encode(batch)),
                 documents=paths(plan), localMetadata=observed, lockGraphs=graphs, directRequirements=configs,
-                targets=products, binaries=observed_bins, rustOwners=owners,
+                targets=products, binaries=observed_bins, rustOwners=owners, rustc=probe,
                 rules=["NoemaDist.CargoProof.check_sound", "NoemaDist.CargoProof.checkLock_sound",
                        "NoemaDist.StructuredProof.check_sound", "NoemaDist.CargoProof.syntaxCheck_sound",
                        "DataFormats.CargoRequirements.check_sound", "DataFormats.CargoRequirements.activation_sound",
                        "DataFormats.CargoTargets.check_sound"],
-                scope="Typed inputs and pinned build observations. Rust item ranges include inactive syntax. "
-                      "Compiler provenance, linking, execution and behavior remain unproved.")
+                scope="Rust source items are classified by native cfg before macro expansion. "
+                      "Transitive feature resolution, compiler provenance, linking, execution and behavior "
+                      "remain unproved.")
 
 
 def main():
@@ -258,6 +278,7 @@ def main():
         sub = modes.add_parser(mode)
         for name in ("lean", "cargo", "policy", "out"):
             sub.add_argument("--" + name, type=Path, required=True)
+        sub.add_argument("--rustc", type=Path)
         if mode == "prepare":
             sub.add_argument("--repo", type=Path)
             sub.add_argument("--selection", type=Path, required=True)
@@ -284,6 +305,8 @@ def main():
             tree, files, regular, _ = git_sources(args.repo.resolve(), base["commit"], base["exclusions"])
             require(tree == base["tree"] and all(m in ("100644", "100755") for m, _ in files.values()),
                     "wrong or nonregular build tree")
+            rustc = _rustc(args)
+            policy["rustc"] = native_probe(rustc, _digest(rustc))
             policy["binaryPins"] = [digest(encode(b)) for b in binaries(args, plan, regular, registries)]
         result = dict(pin=FILES["write_new"](args.policy, policy), selected=selected, root=doc["root"])
     else:

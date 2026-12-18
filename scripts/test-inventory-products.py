@@ -30,6 +30,7 @@ class Products(unittest.TestCase):
                            sha256=self.sha, traceSha256=self.sha, inputs=records),
                            units={"bin": dict(role="target", products={"exe": self.sha}, dependencies=["lib"]),
                                   "lib": dict(role="host", outputs={"header": self.sha}, dependencies=[])})
+        self.owner["configurations"] = [dict(binarySha256=digest(encode(self.binary)))]
 
     def test_join(self):
         data = supplement(self.base, self.doc, [self.binary], [self.owner])
@@ -49,6 +50,8 @@ class Products(unittest.TestCase):
                 (dict(self.doc, snapshot="candidate"), [self.binary], [self.owner]),
                 (dict(self.doc, toolHashes=[other]), [self.binary], [self.owner]),
                 (self.doc, [self.binary], []), (self.doc, [self.binary], [dict(self.owner, content=other)]),
+                (self.doc, [self.binary], [dict(self.owner, configurations=[])]),
+                (self.doc, [self.binary], [dict(self.owner, configurations=[dict(binarySha256=other)])]),
                 (self.doc, [self.binary, self.binary], [self.owner]),
                 (self.doc, [stale], [self.owner]), (self.doc, [detached], [self.owner])]:
             with self.subTest(binaries=len(binaries)), self.assertRaises(ValueError):
