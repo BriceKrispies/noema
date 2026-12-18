@@ -54,6 +54,7 @@ import Noema.Ingest.CallComposition
 import Noema.Ingest.FieldSemantics
 import Noema.Ingest.LinkedProgram
 import Noema.Ingest.LiveLink
+import Noema.Ingest.PairedLedger
 import Noema.Ingest.LiveBytes
 import Noema.Ingest.ScalarCoverage
 import Noema.Ingest.LogicalRelation
