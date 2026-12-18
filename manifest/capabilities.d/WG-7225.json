@@ -8,5 +8,19 @@
     "limitations": [
       "An external verifier must independently enumerate configurations, units, roles and bindings. The theorem does not prove completeness of the production inventory."
     ]
+  },
+  {
+    "capability": "Compare the ordered targets of scalar references in elaborated Lean bodies with the exact live lowering. Retain both route lists and expand each use in a census that already binds every declaration to its own unit and object.",
+    "status": "partial",
+    "modules": [
+      "Noema.Ingest.CallOccurrences",
+      "Noema.Ingest.UnitCensus",
+      "LeanElab.CallOccurrences"
+    ],
+    "limitations": [
+      "The observer checks the frontend domain against constants in each original body and refuses nested lambdas. Only constants from Lean's Init modules may be omitted. The observer does not establish closure completeness, count calls erased before elaboration or model indirect calls.",
+      "Matching targets by ordinal does not prove argument provenance through normalization. The verifier supplies the compiler observation, unit assignments and base obligations. Each translated declaration needs an all-input or explicit unsupported base obligation.",
+      "The live transport requires canonical object pins. Unpinned natural arithmetic replay remains diagnostic. Occurrence correspondence alone gives no unit or execution credit."
+    ]
   }
 ]
