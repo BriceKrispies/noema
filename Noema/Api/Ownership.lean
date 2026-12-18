@@ -259,6 +259,8 @@ def imageValue (nodes : Nodes) (root origin image expected : String) (es : Array
   let mut live : Std.HashSet String := {}
   for e in es, i in [:es.size] do
     let some (a,b) := linkSorts e.rel | throw s!"unsupported link relation '{e.rel}'"
+    if e.src.startsWith "artifact:runtime/" || e.dst.startsWith "artifact:runtime/" then
+      throw "runtime occurrence in build evidence"
     unless e.index == i && e.src.startsWith a && e.dst.startsWith b &&
         nodes.contains e.src && nodes.contains e.dst && (i == 0 || e.rel != "image") do
       throw "wrong link occurrence or endpoint"
