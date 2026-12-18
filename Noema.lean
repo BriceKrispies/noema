@@ -114,6 +114,7 @@ import Noema.Backend.Host
 import Noema.Backend.Scalar
 import Noema.Backend.ConstCode
 import Noema.Backend.LeanGen
+import Noema.Compile.LoweringReplay
 import Noema.Rewrite.Subst
 import Noema.Rewrite.Rel
 import Noema.Rewrite.Sim
