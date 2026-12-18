@@ -126,6 +126,59 @@ def checkAmbiguousImpact : Except String Unit := do
   if (query #[valid,b,c]).toOption.isSome then throw "accepted shadowed imports"
 
 #guard checkAmbiguousImpact.toOption.isSome
+
+-- A new numeral can split a shared expression in the Lean export. Follow
+-- indices through that split, keeping the sibling theorem and all its pins.
+def checkReboundEvidence : Except String Unit := do
+  let ids := ({} : Std.HashMap String String).insert "lean.eval.old.inc" "lean.eval.new.inc"
+  let seq := fun (xs : Array String) => SourceSeq.pack (xs.map strD)
+  let empty := seq #[]
+  let scalar := fun (key carrier : String) => DataVal.con Finite.symbolicTy 0
+    [strD "inc",strD key,seq #["Nat",carrier],strD "digest"]
+  let original := scalar "lean.eval.old.inc" "Nat"
+  RebindEvidence.checkCall ids original (scalar "lean.eval.new.inc" "Nat")
+  if (RebindEvidence.checkCall ids original (scalar "lean.eval.new.inc" "Int")).toOption.isSome then
+    throw "accepted a changed scalar carrier"
+  let structural := fun (key carrier : String) =>
+    let g : Structural.Layout := ⟨[0,1],#[⟨carrier,[],[]⟩,⟨"Nat",[],[]⟩]⟩
+    DataVal.con Structural.tableTy 0 [strD "inc",strD key,g.encode (seq #[key]),strD "digest"]
+  let old := structural "lean.eval.old.inc" "Nat"
+  RebindEvidence.checkCall ids old (structural "lean.eval.new.inc" "Nat")
+  if (RebindEvidence.checkCall ids old (structural "lean.eval.new.inc" "Int")).toOption.isSome then
+    throw "accepted a changed structural carrier"
+  let probe := fun (split changeProof : Bool) =>
+    let name := fun (n : Nat) (s : String) => Json.J.obj
+      [("in",.num n),("str",.obj [("pre",.num 0),("str",.str s)])]
+    let lit := fun (i : Nat) (s : String) => Json.J.obj [("ie",.num i),("natVal",.str s)]
+    let decl := fun (kind : String) (n i : Nat) => Json.J.obj [(kind,
+      .obj [("name",.num n),("type",.num 0),("value",.num i)])]
+    let rows := [name 1 "inc",name 2 "stable",lit 0 "0",lit 1 (if split then "2" else "1"),
+      decl "def" 1 1] ++ (if split then [lit 2 "1"] else []) ++
+      [decl "thm" 2 (if split && !changeProof then 2 else 1)]
+    let text := String.join (rows.map fun j => j.render ++ "\n")
+    DataVal.con Proof.termsTy 0 [natD rows.length,bytesD text.toUTF8]
+  let row := fun (t : String) (ax : Array String) (k : Nat) => DataVal.con Proof.proofTy k
+    [strD "stable",strD t,seq ax,empty]
+  let accepted := #["propext","Quot.sound"]
+  let sibling := row "stable statement" accepted 0
+  let receipt := fun (member archive : DataVal) (covered : Bool) =>
+    DataVal.con Proof.moduleTy 0 [strD "M",strD "version",strD "source",.lit (.bool false),empty,
+      SourceSeq.pack #[.con Proof.proofTy 1 [strD "inc",strD "Nat → Nat",empty,empty],member],
+      archive,strD "graph",.lit (.bool covered)]
+  let a := receipt sibling (probe false false) true
+  let compare := RebindEvidence.checkProof ids Snapshot.empty (some "inc") a
+  compare (receipt sibling (probe true false) true)
+  if (compare a).toOption.isSome then throw "accepted unchanged target archive"
+  for bad in [row "another statement" accepted 0,row "stable statement" accepted.reverse 0,
+      row "stable statement" #["propext"] 0,row "stable statement" accepted 1] do
+    if (compare (receipt bad (probe true false) true)).toOption.isSome then
+      throw "accepted changed proof metadata"
+  if (compare (receipt sibling (probe true true) true)).toOption.isSome then
+    throw "accepted a changed sibling proof"
+  if (compare (receipt sibling (probe true false) false)).toOption.isSome then
+    throw "accepted changed proof provenance"
+
+#guard checkReboundEvidence.toOption.isSome
 """
 
 
@@ -136,6 +189,7 @@ def check_descent(root):
 import LeanElab.Structural
 import LeanElab.ProofWorker
 import LeanElab.Coverage
+import LeanElab.RebindEvidence
 open LeanElab Noema Noema.Layer1
 
 def chainTy : Ty := .adt "Chain" []
