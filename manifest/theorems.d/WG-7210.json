@@ -1,5 +1,32 @@
 [
   {
+    "id": "Noema.Ingest.PairedLedger.check_evidence",
+    "statement": "∀ {a : Noema.Ingest.PairedLedger.Approval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.check a old new ledger before after = true → ∀ {key : Noema.ObjId} {ev : Noema.EvidenceDecl}, old.snapshot.get? key = some (Noema.SemObject.evidence ev) → new.snapshot.get? ((List.lookup key a.objects).getD key) = some (Noema.SemObject.evidence ev)",
+    "intent": "Preserve each original evidence object at its approved destination even when another proof establishes the same proposition.",
+    "depends_on": [],
+    "module": "Noema.Ingest.PairedLedger",
+    "axioms": ["propext", "Classical.choice", "Quot.sound"],
+    "assumptions": [
+      "The verifier supplies authenticated snapshots and the approved key relation independently of the submitted ledger."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.PairedLedger.check_file",
+    "statement": "∀ {a : Noema.Ingest.PairedLedger.Approval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.check a old new ledger before after = true → ∀ {path : String} {src : Noema.SourceDecl}, old.files.get? path = some src → new.files.get? path = some src",
+    "intent": "Preserve the exact contents and provenance of every original file at the same path in the candidate table.",
+    "depends_on": [
+      "Noema.Ingest.PairedLedger.check_sound",
+      "Noema.Ingest.PairedLedger.Replayed.files"
+    ],
+    "module": "Noema.Ingest.PairedLedger",
+    "axioms": ["propext", "Classical.choice", "Quot.sound"],
+    "assumptions": [
+      "The verifier supplies complete, authenticated source tables. No collision-resistance assumption is required."
+    ],
+    "status": "proven"
+  },
+  {
     "id": "Noema.Ingest.PairedLedger.check_sound",
     "statement": "∀ {a : Noema.Ingest.PairedLedger.Approval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.check a old new ledger before after = true → ledger = Noema.Ingest.PairedLedger.derive a old new ∧ Noema.Ingest.PairedLedger.Replayed old before a.fuel ledger.original ∧ Noema.Ingest.PairedLedger.Replayed new after a.fuel ledger.candidate",
     "intent": "Both sides contain every live object, prove each proposition in its own program, establish runtime-enforced invariants for reachable states at the given fuel and replay all required external roles.",
