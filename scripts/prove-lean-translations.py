@@ -4,14 +4,16 @@ Run from a clean, trusted checkout after building noemacli. Pass a check-blind-l
 batch, its SQLite store and a new output directory. The universal proofs use no sampled inputs.
 Example: python scripts/prove-lean-translations.py batch.json --db project.db --out proofs --allow-build
 
-For list traversals, a mapped arithmetic callback, or signed quotient and
-remainder calls, add --extraction --snapshot HASH --foundation HASH. These
+For unary Nat arithmetic, list traversals, a mapped arithmetic callback, or
+signed quotient and remainder calls, add --extraction --snapshot HASH --foundation HASH. These
 require a fresh linear store. Check kernel encodings against independently
 rehashable bytes, evaluate the quoted closed IR, and prove the result for all
 live snapshots with the same checked transitive dependencies. Replay proves
 the result or resumable exhaustion at every fuel. The wire theorem requires a
 replayed source receipt and table and a successful decoding of the exact
-encoded source argument. A prepared call may refuse at execution or result validation.
+encoded source argument. Unary symbolic Nat calls derive preparation and
+result validation from the exact table and declaration for every natural.
+A bounded run may still refuse. Unpinned Nat proofs are diagnostic only.
 Separately, the first pinned input for each linked declaration must succeed
 through the catalog and match the Lean source by kernel equality. The mapped
 helper is also checked on all captured natural adders, after its first
@@ -118,8 +120,27 @@ def record_domain(t):
     return None
 
 
-def linked_task(t):
-    return t["domain"] in ("List Nat", "List UInt8", "Int")
+def linked_task(t, pinned=False):
+    return t["domain"] in ("List Nat", "List UInt8", "Int") or (
+        pinned and t["domain"] == "Nat" and t["result"] == "Nat")
+
+
+def linked_batch(batch, pinned):
+    if not pinned and not any(map(linked_task, batch["tasks"])):
+        return False
+    require(all(linked_task(t, pinned) for t in batch["tasks"]),
+            "separate linked and legacy extraction batches")
+    return True
+
+
+def check_nat_table(task, entry, content, table):
+    # The machine's integer type erases the distinction between Nat and Int.
+    # Reconstruct the same complete table as the independent Lean target.
+    require(task["domain"] == task["result"] == "Nat"
+            and entry == "lean.eval." + task["sha256"] + "." + task["name"]
+            and table == ("lean.checked.ScalarBody", 0,
+                          [task["name"], entry, ["Nat", "Nat"], content]),
+            "expected an exact unary natural scalar table")
 
 
 def catalog_call(task, report, row, args):
@@ -130,6 +151,9 @@ def catalog_call(task, report, row, args):
             and definition["name"] == task["name"] and definition["executableAgreement"] is True,
             "missing bound executable receipt")
     prefix = "lean.eval." + task["sha256"] + "."
+    if task["domain"] == "Nat":
+        require(row.get("agreement") == "kernelDefEq" and row.get("domains") == ["Nat"]
+                and row.get("returns") == "Nat", "wrong natural application carrier")
     binding = row.get("applicationBinding")
     require(type(binding) is dict and set(binding) == {"step", "proof", "table", "entry", "inputs"}
             and binding["entry"] == prefix + task["name"]
@@ -168,8 +192,10 @@ def authenticate_call(task, binding, steps, ids, read, records):
     require(fields[0] == task["module"] and fields[2] == sha, "different application module")
     links, = (row[2][3] for row in fields[5] if row[2][0] == task["name"])
     _program(task["name"], links, {binding["table"]}, "lean.eval." + sha + ".", members, read)
-    require(_hashed(binding["table"], CALL, read)[2][1] == binding["entry"],
-            "application table selected a different entry")
+    table = _hashed(binding["table"], CALL, read)
+    require(table[2][1] == binding["entry"], "application table selected a different entry")
+    if task["domain"] == "Nat":
+        check_nat_table(task, binding["entry"], ids[binding["entry"]], table)
     linked = dict(fields_of(item, "lean.proof.ProgramMember") for item in links)
     pending, reached = [binding["entry"]], set()
     while pending:
@@ -310,7 +336,16 @@ def linked_evidence(t, records, ids, args, out, variable, binders, body, canonic
     checks = []
     objects = [(oid, f"(key{i}, SemObject.defn decl{i})") for i, oid in enumerate(ids)]
     values = [(oid, f"(.defn decl{i})") for i, oid in enumerate(ids)]
-    if dom == "Int":
+    if dom == "Nat":
+        extra = "[]"
+        roots = "by simp [LiveLink.argRoots, LiveLink.valueRoots, natValue]"
+        inp = "natValue"
+        source = f"Call extracted {name} [.nat x] (.nat ({src} x))"
+        code = f"""by
+  unfold {src}
+  refine .func rfl rfl rfl ?_
+  exact {ir_term(body)}"""
+    elif dom == "Int":
         extra = "[]"
         roots = "by simp [LiveLink.argRoots, LiveLink.valueRoots]"
         inp = "(fun x : Int => Value.lit (.int x))"
@@ -1284,7 +1319,7 @@ def render_linked(batch, records, canonical):
     still have to typecheck even if a suggested proof is wrong.
     """
     import linked_obligations
-    require(all(map(linked_task, batch["tasks"])), "expected linked extraction")
+    linked_batch(batch, True)
     prologue, replay, required = linked_obligations.emit(batch, records, canonical)
     require(required and replay and prologue, "missing independent replay")
     modules = {t["module"] for t in batch["tasks"]} | {
@@ -1405,8 +1440,7 @@ def check_import(root, path, out, expected):
 
 
 def verify(batch, records, extraction=False, canonical=None, catalog_calls=None):
-    if extraction and any(map(linked_task, batch["tasks"])):
-        require(all(map(linked_task, batch["tasks"])), "separate linked and legacy extraction batches")
+    if extraction and linked_batch(batch, canonical is not None):
         require(canonical is not None and set(canonical) == set(records), "missing canonical store evidence")
     if canonical is not None:
         require(extraction, "expected linked extraction")
@@ -1425,10 +1459,10 @@ def verify(batch, records, extraction=False, canonical=None, catalog_calls=None)
             source += (f"theorem {name} : _root_.{task['name']} {base.source_arg(task['domain'], argument)}"
                        f" = {base.source_arg(task['result'], result)} := rfl\n#print axioms {name}\n").encode()
             names.append(name)
-    return check_source(batch, source, names, extraction)
+    return check_source(batch, source, names, extraction, linked=canonical is not None)
 
 
-def check_source(batch, source, names, extraction=False):
+def check_source(batch, source, names, extraction=False, *, linked=False):
     """Check generated declarations and their complete axiom report in a pinned clean build."""
     modules = {t["module"] for t in batch["tasks"]}
     library = {"Noema.Parallel.BigStep", "Noema.Api.Codec"}
@@ -1437,7 +1471,7 @@ def check_source(batch, source, names, extraction=False):
         library.update({"NoemaShell.Ingest", "Noema.Core.Arr"})
         paths += ("Noema/Ingest/CallComposition.lean", "Noema/Ingest/NatEvaluation.lean",
                   "plugins/lean/LeanElab/ExtractNat.lean")
-    if extraction and any(map(linked_task, batch["tasks"])):
+    if extraction and (linked or any(map(linked_task, batch["tasks"]))):
         library.update({"LeanElab.Catalog", "Noema.Incr.Local", "Noema.Graph.SnapshotFacts", "Noema.Graph.Canon",
                         "Noema.Core.Safety", "Noema.Ingest.IR", "Noema.Ingest.FormalCoverage"})
         paths += ("Noema/Ingest/LinkedProgram.lean", "Noema/Ingest/LiveLink.lean",
@@ -1552,7 +1586,7 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--inventory", type=Path, help="previously verified formal inventory report.json")
     parser.add_argument("--inventory-pin", help="independently recorded inventory report SHA-256")
-    parser.add_argument("--snapshot", help="independent snapshot hash for recursive or signed extraction")
+    parser.add_argument("--snapshot", help="independent snapshot hash for linked extraction, including unary Nat")
     parser.add_argument("--foundation", help="independent foundation hash for the fresh store")
     parser.add_argument("--extraction", action="store_true",
                         help="prove the pinned frontend's IR, exact lowering and linked execution")
@@ -1566,14 +1600,13 @@ def main():
     base.validate(batch)
     require(bool(args.inventory) == bool(args.inventory_pin), "pin the inventory report independently")
     catalog_calls = None
-    if args.extraction and any(map(linked_task, batch["tasks"])):
-        require(all(map(linked_task, batch["tasks"])), "separate linked and legacy extraction batches")
+    if args.extraction and linked_batch(batch, bool(args.snapshot or args.foundation)):
+        require(args.snapshot and args.foundation, "pin --snapshot and --foundation for linked extraction")
         catalog_calls = {}
     records, revision = retrieve(batch, args.db, catalog_calls)
     canonical, targets = None, None
     if catalog_calls is not None:
         import inventory_store
-        require(args.snapshot and args.foundation, "pin --snapshot and --foundation for linked extraction")
         with inventory_store.snapshot(args.db, revision, args.snapshot, args.foundation) as (ids, read):
             require(batch["root"] in ids, "missing ingest root in authenticated store")
             steps = set(inventory_store.Reader(read(batch["root"])).value("ingest.Root")[5])
@@ -1587,6 +1620,8 @@ def main():
     else:
         require(not args.snapshot and not args.foundation and not args.inventory, "snapshot pins require linked extraction")
     source, report = verify(batch, records, args.extraction, canonical, catalog_calls)
+    if canonical is None and any(t["domain"] == "Nat" for t in batch["tasks"]):
+        report.update(diagnosticOnly=True, scope="Diagnostic arithmetic replay without live store, receipt or table pins.")
     if canonical is not None:
         report.update(snapshot=args.snapshot, foundation=args.foundation,
                       catalogCalls=[dict(id=t["id"], input=t["inputs"][0], **catalog_calls[t["id"]],
