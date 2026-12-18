@@ -84,6 +84,15 @@ theorem isolation {s fork pending next : Store} {v : Verifier} {p : CommitPolicy
       rw [Txn.branch_isolation hc hb]
       exact (Store.createBranch_other hf hb).trans hh
 
+/-- Stable record shared by staging and read-only replay of a draft. -/
+def record (rule : Rule) (i : Intent) (after : SemObject) (binding : J) : J :=
+  .obj [("method",.str rule.name),("base",.num i.base),("snapshot",.str i.snapshot),
+    ("root",.str i.root),("rootContent",.str i.rootContent),("target",.str i.target),
+    ("targetContent",.str i.targetContent),("newContent",.str (Hash.contentIdOfBA after).hex),
+    ("branch",.str i.branch),("intent",.str i.intent),("role",.str "agent"),
+    ("authorizedChanges",strs [i.target]),("rule",i.rule),("binding",binding),
+    ("promotionAuthorized",.bool false)]
+
 /-- Use the existing agent role. Consent to change one definition only
 applies to the fresh branch. The main head and every pre-existing branch
 are outside the operation's write set. -/
@@ -106,12 +115,7 @@ def run (rule : Rule) (st : ApiState) (p : J) : R (ApiState × J) := do
   let (body,binding) ← (rule.construct snap i before).mapError fun msg => (eRejected,msg,.null)
   let after := SemObject.defn { before with body }
   if Hash.sameContent (.defn before) after then fail eRejected "unchanged definition"
-  let record := J.obj [("method",.str rule.name),("base",.num i.base),("snapshot",.str i.snapshot),
-    ("root",.str i.root),("rootContent",.str i.rootContent),("target",.str i.target),
-    ("targetContent",.str i.targetContent),("newContent",.str (Hash.contentIdOfBA after).hex),
-    ("branch",.str i.branch),("intent",.str i.intent),("role",.str "agent"),
-    ("authorizedChanges",strs [i.target]),("rule",i.rule),("binding",binding),
-    ("promotionAuthorized",.bool false)]
+  let record := record rule i after binding
   let txn : Txn := {
     branch := i.branch, base := i.base, ops := [.put i.target after],
     author := "agent", role := "agent", time := s.clock, authorizedChanges := [i.target],

@@ -250,7 +250,7 @@ private def synthesize (report : J) (mn name original : String) (binding : Bindi
   throw "no supported synthesis from this declaration's attached evidence"
 
 private def select (snap : Snapshot) (root path name : String) (expected : Option J) :
-    Except String (SourceDecl × String × J × J × Binding) := do
+    Except String (SourceDecl × String × J × J × Binding × ValueDecl) := do
   let (src,syntaxValue) ← pinned snap root path
   if let some expected := expected then
     let .str sha := expected | throw "sourceSha256 must be a string"
@@ -268,15 +268,26 @@ private def select (snap : Snapshot) (root path name : String) (expected : Optio
   let some (.arr span) := decl.get? "range" | throw "missing compiler declaration range"
   let bytes := src.bytes.toByteArray
   let binding ← locate syntaxValue bytes name (.arr span)
-  return (src,mn,decl,report,binding)
+  return (src,mn,decl,report,binding,syntaxValue)
 
 /-- A typed edit must additionally select a unique replayed executable. -/
 def checkedTarget (snap : Snapshot) (root path name sha : String) :
     Except String (String × J × J × String) := do
-  let (_,mn,decl,report,_) ← select snap root path name (some (.str sha))
+  let (_,mn,decl,report,_,_) ← select snap root path name (some (.str sha))
   let some row ← evidence report "checkedDefinitions" mn name | throw "missing checked definition"
   let some impact := Repo.param? report "impactSha256" | throw "missing impact identity"
   return (mn,decl,row,impact)
+
+/-- Recover the scalar change from the two executable objects. Neither
+the source span nor replacement text is accepted from the client. -/
+def regenerate (snap : Snapshot) (root path name sha : String) (before after : DefDecl) :
+    Except String ValueDecl := do
+  let ⟨0,.arrow .int [] .int,.fn .int [] .int (.prim .intAdd [.var 0,.lit (.int (.ofNat old))])⟩ := before
+    | throw "unsupported original body"
+  let ⟨0,.arrow .int [] .int,.fn .int [] .int (.prim .intAdd [.var 0,.lit (.int (.ofNat new))])⟩ := after
+    | throw "unsupported edited body"
+  let (_,_,_,_,binding,v) ← select snap root path name (some (.str sha))
+  Grammar.replaceNatAddend v binding.rhs.lo binding.rhs.hi binding.identifiers old new
 
 /-- Preview a half-open RHS splice in the selected snapshot. The compiler
 graph provides the declaration and its range. The grammar supplies the body
@@ -289,7 +300,7 @@ def preview (snap : Snapshot) (p : J) : Except String J := do
   let some root := Repo.param? p "root" | throw "root is required"
   let some path := Repo.param? p "path" | throw "path is required"
   let some name := Repo.param? p "name" | throw "name is required"
-  let (src,mn,decl,report,binding) ← select snap root path name (p.get? "sourceSha256")
+  let (src,mn,decl,report,binding,_) ← select snap root path name (p.get? "sourceSha256")
   let bytes := src.bytes.toByteArray
   let rhs := binding.rhs
   let original := rhs.text bytes

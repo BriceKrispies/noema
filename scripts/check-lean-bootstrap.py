@@ -35,22 +35,26 @@ def check(tmp):
     run(*git, "init", "-q")
     shutil.copy2(ROOT / "lean-toolchain", project)
     (project / "lakefile.lean").write_bytes(
-        b"import Lake\nopen Lake DSL\npackage exampleProject\nlean_lib Fixture\n")
+        b"import Lake\nopen Lake DSL\npackage exampleProject\nlean_lib Fixture\nlean_lib Consumer\n")
     source = ("-- λ physical bytes\r\nnamespace Example\r\n"
               "def pending : Nat := Nat.rec (motive := fun _ => Nat) 0 (fun _ n => n + 1) 4\r\n"
               "def caller : Nat := pending + 1\r\n"
               "theorem sanity : pending = 4 := rfl\r\n"
               "def answer : Nat := 40 + 2 -- retain me\r\n"
-              "def inc (x : Nat) := x + 1\r\n"
+              "def inc (x : Nat) := x  +   1 -- retain λ too\r\n"
+              "def twice (x : Nat) := inc (inc x)\r\n"
               "def applyOne (f : Nat → Nat) := f 1\r\n"
               "@[inline] def flag : Bool := true\r\n"
               "end Example\r\n").encode()
     path = "Fixture.lean"
     (project / path).write_bytes(source)
-    run(*git, "add", path, "lean-toolchain", "lakefile.lean")
+    consumer = (b"import Fixture\ndef callerOfInc (x : Nat) := Example.inc x + 1\n"
+                b"theorem bound : Example.inc 0 < 3 := by decide\n")
+    (project / "Consumer.lean").write_bytes(consumer)
+    run(*git, "add", path, "Consumer.lean", "lean-toolchain", "lakefile.lean")
     run(*git, "commit", "-qm", "Initial trusted fixture")
     initial = run(*git, "rev-parse", "HEAD")
-    run("lake", "build", "Fixture")
+    run("lake", "build", "Consumer")
     for name in ("noema", "noema-lean-index"):
         shutil.copy2(BIN / (name + EXE), tools)
     cli = tools / ("noema" + EXE)
@@ -58,16 +62,16 @@ def check(tmp):
     lib = project / ".lake/build/lib/lean"
     index = tools / ("noema-lean-index" + EXE)
     catalog = tools / "lean.catalog"
-    run(index, "--build-catalog", catalog, project, lib, system, "Fixture")
+    run(index, "--build-catalog", catalog, project, lib, system, "Consumer")
 
     # An identical file at a different path cannot stand in for the source
     # named by a local build trace, even when its name is a matching suffix.
     table = tmp / "sources.json"
 
     def check_binding(declared, error=None):
-        table.write_text(json.dumps([["Fixture", declared]]), encoding="utf8")
+        table.write_text(json.dumps([["Fixture", declared], ["Consumer", "Consumer.lean"]]), encoding="utf8")
         dest = tmp / ("refused.catalog" if error else "bound.catalog")
-        run(index, "--build-catalog", dest, project, lib, system, "Fixture", "--sources", table,
+        run(index, "--build-catalog", dest, project, lib, system, "Consumer", "--sources", table,
             rc=1 if error else 0, error=error)
         if error:
             assert not dest.exists()
@@ -156,7 +160,7 @@ def check(tmp):
     preview = tmp / "proposal.json"
     out = tmp / "new"
     command = [sys.executable, ROOT / "scripts/verify-lean-proposal.py", "--repo", project,
-               "--noema", cli, "--db", db, "--proposal", preview, "--root-module", "Fixture",
+               "--noema", cli, "--db", db, "--proposal", preview, "--root-module", "Consumer",
                "--allow-build", "--out", out]
     preview.write_text(json.dumps(dict(proposal, startByte=a + 1)), encoding="utf8")
     assert not json.loads(run(*command, rc=1))["ok"] and not out.exists()
@@ -238,6 +242,58 @@ def check(tmp):
     assert json.loads(draft["message"].split("/", 2)[2]) == staged["change"]
     assert not draft["approvals"]
     assert rpc("object.get", rev=staged["rev"], id=entry)["contentId"] == staged["change"]["newContent"]
+    # WG-7207. Render from the typed draft, including the original trivia.
+    # The verifier reopens the copied store, regenerates without a splice,
+    # builds from scratch and compares the entire newly ingested inventory.
+    pins = {k: staged[k] for k in ("rev", "proposal")}
+    generated = rpc("lean.regenerateEdit", **pins)
+    written = generated["source"].encode()
+    assert written == source.replace(b"x  +   1 --", b"x  +   2 --")
+    assert generated["candidateSha256"] == hashlib.sha256(written).hexdigest()
+    assert not generated["verified"]
+    rpc("lean.regenerateEdit", **(pins | {"rev": parent["rev"]}), fail=True)
+    rpc("lean.regenerateEdit", **(pins | {"proposal": other}), fail=True)
+    rpc("lean.regenerateEdit", **pins, replacement="x + 2", fail=True)
+    rpc("lean.rebindEdit", **pins, after=root, fail=True)
+    typed = command[:-2].copy()
+    typed[typed.index("--proposal")] = "--staged"
+    preview.write_text(json.dumps(staged | {"change": staged["change"] | {"newContent": "bad"}}), encoding="utf8")
+    assert not json.loads(run(*typed, rc=1))["ok"]
+    preview.write_text(json.dumps(staged), encoding="utf8")
+    rebuilt = json.loads(run(*typed))
+    relation = rebuilt["relation"]
+    assert rebuilt["ok"] and not rebuilt["accepted"] and not relation["promotionAuthorized"]
+    rows = relation["identities"]
+    identities = {row["old"]: row for row in rows}
+    assert len(identities) == len({row["new"] for row in rows}) == len(rows)
+    old_key, new_key = [hashlib.sha256(s.replace(b"\r\n", b"\n")).hexdigest() for s in (source, written)]
+    assert relation["normalizedSha256"] == old_key and relation["candidateNormalizedSha256"] == new_key
+    assert identities[root]["new"] == rebuilt["after"]["root"]
+    assert relation["target"] == identities[entry]["new"] == entry.replace(old_key, new_key)
+    assert identities[entry]["newContent"] == staged["change"]["newContent"]
+    for step in fixture["steps"]:
+        if step["plugin"] != "elaborator:lean-compiler-syntax":
+            continue
+        for output in step["outputs"]:
+            key = output["id"]
+            assert key in identities
+            if key.startswith("lean.eval."):
+                assert identities[key]["new"] == key.replace(old_key, new_key) != key
+    sibling = identities[f"lean.eval.{old_key}.Example.answer"]
+    assert sibling["oldContent"] == sibling["newContent"] and sibling["old"] != sibling["new"]
+    imported = identities[f"lean.eval.{hashlib.sha256(consumer).hexdigest()}.Example.inc"]
+    assert imported["old"] == imported["new"] and imported["newContent"] == staged["change"]["newContent"]
+    assert imported["oldContent"] == before["contentId"]
+    assert any(k.startswith("lean.calls:") and identities[k]["new"] != k for k in identities)
+    assert any(k.startswith("lean.proof.source:") and identities[k]["new"] != k for k in identities)
+    assert (project / path).read_bytes() == source and rpc("rev.get") == parent
+    # An imported proof is a real elaboration gate. A candidate invalidating
+    # that proof must never produce a successful relation or alter the parent.
+    invalid = rpc(method, **(stage | {"branch": "candidate/invalid", "rule": rule | {"to": 3}}))
+    preview.write_text(json.dumps(invalid), encoding="utf8")
+    failure = json.loads(run(*typed, rc=1))
+    assert not failure["ok"] and "Consumer.lean" in failure["error"] and "relation" not in failure
+    assert not failure["accepted"] and rpc("rev.get") == parent
     expr = {"app": [{"ref": [entry, []]}, {"lit": {"int": 11}}]}
     for rev, value in ((parent["rev"], 12), (staged["rev"], 13)):
         assert rpc("expr.eval", rev=rev, expr=expr)["result"] == {"outcome": "value", "value": {"int": value}}
@@ -250,6 +306,7 @@ def check(tmp):
     rpc("merge", source="alias", target="main", fail=True)
     child = rpc("txn.commit", branch="alias", ops=[])["rev"]
     rpc("proposal.reject", proposal=staged["proposal"])
+    rpc("lean.regenerateEdit", **pins, fail=True)
     rpc("merge", source="alias", target="main", fail=True)
     rpc("rev.rollback", target=child, fail=True)
     assert "isolated" in rpc("deploy.create", name="test", machine="unused", rev=child, fail=True)["message"]
