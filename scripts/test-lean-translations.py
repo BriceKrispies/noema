@@ -833,19 +833,26 @@ example : True := by
   have preparedAll := Expected_x.prepared slice pin
   have invokedAll := Expected_x.invocation slice pin
   fail_if_success have := Expected_x.invocation stale pin
-  fail_if_success have : ∃ arg body, extracted =
-    [.func "Probe.polynomial" [] [(arg, .int)] .int body] := Expected_x.irSignature
-  fail_if_success have : (n : Nat) → LeanElab.Finite.prepare slice table [Api.encValue (input n)] =
-    .ok (some ⟨key0, [input (n+1)], .int, none⟩) := preparedAll
-  fail_if_success have : (n : Nat) → LeanElab.Finite.invoke slice table [Api.encValue (input n)] =
-    .error "checked call exceeded the execution bound" := invokedAll
-  fail_if_success have : (n : Nat) → LeanElab.Finite.invoke slice table [Api.encValue (input n)] =
+  -- Elaborate the hostile propositions outside fail_if_success. Only a
+  -- failure to supply the claimed proof can count as a rejection.
+  let wrongTy : Prop := ∃ arg body, extracted =
+    [.func "Probe.polynomial" [] [(arg, .int)] .int body]
+  let wrongArgs : Prop := (n : Nat) → LeanElab.Finite.prepare slice table [Api.encValue (input n)] =
+    .ok (some ⟨key0, [input (n+1)], .int, none⟩)
+  let allRefused : Prop := (n : Nat) → LeanElab.Finite.invoke slice table [Api.encValue (input n)] =
+    .error "checked call exceeded the execution bound"
+  let wrongResult : Prop := (n : Nat) → LeanElab.Finite.invoke slice table [Api.encValue (input n)] =
     (match LeanElab.BoundedEval.run slice.toProgram (intended n) with
     | none => .error "checked call exceeded the execution bound"
     | some _ => .ok (.obj [("args", .arr [Api.encValue (input n)]),
-        ("result", Api.encValue (output (Probe.polynomial n + 1)))])) := invokedAll
-  fail_if_success have : (n : Int) → Application.Returns slice.toProgram (intended n.toNat)
-    (output (Probe.polynomial n.toNat)) := Expected_x.allFuel slice pin
+        ("result", Api.encValue (output (Probe.polynomial n + 1)))]))
+  let wrongDomain : Prop := (n : Int) → Application.Returns slice.toProgram (intended n.toNat)
+    (output (Probe.polynomial n.toNat))
+  fail_if_success have : wrongTy := Expected_x.irSignature
+  fail_if_success have : wrongArgs := preparedAll
+  fail_if_success have : allRefused := invokedAll
+  fail_if_success have : wrongResult := invokedAll
+  fail_if_success have : wrongDomain := Expected_x.allFuel slice pin
   exact True.intro
 """.encode()
         env = dict(os.environ, LEAN_PATH=str(tr.base.REPO / ".lake/build/lib/lean"))
