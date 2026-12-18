@@ -292,13 +292,22 @@ denied). The result is about the recorded stream only; it says nothing about the
 `Noema/Evidence/Obligation.lean`). The proof text is untrusted input to the pinned Lean elaborator
 and kernel; the result is `proven` only if all of the following hold.
 
-**Isolation.** `lean.exe` of the toolchain pinned by `lean-toolchain` (path, SHA-256 and `--version`
-recorded in the result) runs through `Sandbox.launch`: AppContainer without capabilities, no
-network, Job Object with memory/CPU/wall limits, an environment of `LOCALAPPDATA`, `SystemRoot` and
-`LEAN_PATH` only. Read grants: the toolchain's `lib/lean` and Noema's `.lake/build/lib/lean`.
-Write grant: only the fresh directory `out/evidence/<nonce>` holding the input file. The four
-runtime DLLs are staged, never granted. (This added an `env` list to `SandboxConfig`; the names
-`LOCALAPPDATA` and `SystemRoot` stay reserved.)
+**Isolation.** `Sandbox.launch` runs the pinned Lean checker in an AppContainer with no network
+and a Job Object with memory, CPU and wall limits. The result records the path, SHA-256 and
+`--version` of the `lean.exe` selected by `lean-toolchain`. The four runtime DLLs are staged.
+The sandbox reserves `LOCALAPPDATA` and `SystemRoot` and sets `NOEMA_JOURNAL=off`. The checker
+adds only `LEAN_PATH` to this environment.
+Only the fresh `out/evidence/<nonce>` directory receives a per-launch write grant.
+
+**Library access (WG-7197).** Single and batch checks carry the staged toolchain capability and
+a mode `R` tree capability for the resolved `.lake/build/lib/lean` directory. Both grant read and
+execute access without write access. The checker reads the current build through `LEAN_PATH`.
+Reusing the tree grant avoids propagating permissions through the build on every launch.
+The launcher checks the completed grant record and root ACL on reuse and reapplies a missing
+grant. The grant persists between checks. Before moving or repurposing the build tree, stop
+checks and run `noema-sandbox-demo --tree-revoke DIR` with the resolved directory shown by
+`--tree-list`. A move can preserve ACLs associated with the old path. A later check requests
+the grant again.
 
 **Batches (WG-6266).** `ProofCheck.checkMany` checks several obligations in one sandboxed process, the
 driver `noema-lean-batch` (`NoemaShell/LeanBatch.lean`): it imports `Lean` and `Noema` once and
