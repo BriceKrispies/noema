@@ -40,7 +40,8 @@ private def plan : Approval := ⟨old.pins, [
   [("a", "merged"), ("b", "merged")], [], 100⟩
 
 private def ledger := derive plan old new
-private def verify (l : Ledger) := check plan old new l [] []
+private def verify (l : Ledger) :=
+  checkWithModels plan old new (by intro k b h; cases h) l [] []
 private def regenerate (a : Approval) (s t : Graph.Table) :=
   check a s t (derive a s t) [] []
 
@@ -230,13 +231,23 @@ private def schema? (k : String) : Option TypeDecl := do
 private def schema (k : String) (h : (schema? k).isSome := by decide) : TypeDecl :=
   (schema? k).get h
 
-private def snapshot (n : UInt8) : Snapshot :=
-  Snapshot.empty
+-- Keep the interpreted value separate from the file byte. Every candidate
+-- must supply actual evidence for its own reader and stored value.
+private structure Interpretation where
+  read : SourceDecl → Option ValueDecl
+  output : UInt8 → UInt8
+  agrees : ∀ n, read (src n) = some (number (output n))
+  base : Snapshot := Snapshot.empty
+
+private def faithful : Interpretation := {read := readNumber, output := id, agrees := fun _ => rfl}
+
+private def snapshot (n : UInt8) (v : Interpretation := faithful) : Snapshot :=
+  v.base
     |>.insert tFile (.type (schema tFile))
     |>.insert tNode (.type (schema tNode))
     |>.insert tNodes (.type (schema tNodes))
     |>.insert syntaxId (syntaxObj (src n) n)
-    |>.insert "number" (.value (number n))
+    |>.insert "number" (.value (number (v.output n)))
     |>.insert libId (syntaxObj lib 4)
     |>.insert "libNumber" (.value (number 4))
     |>.insert (sourceKey lib) (.source lib)
@@ -270,10 +281,10 @@ private def rows (candidate : Bool) (read : SourceDecl → Option ValueDecl := r
   ("write", ⟨syntaxId, ⟨"byte", "print token", .writer "byte" "v1", []⟩, []⟩)]
 
 private def table (n : UInt8) (imports : String) (candidate : Bool)
-    (links : Links := normal candidate) : Graph.Table :=
-  ⟨⟨(Hash.snapshotId (snapshot n)).hex, "fixture", imports, "pure", "byte", "fixture",
-    "byte-v1", "kernel", "none"⟩, snapshot n,
-    (OMap.empty.insert "lib" lib).insert "byte" (src n), rows candidate readNumber links⟩
+    (links : Links := normal candidate) (v : Interpretation := faithful) : Graph.Table :=
+  ⟨⟨(Hash.snapshotId (snapshot n v)).hex, "fixture", imports, "pure", "byte", "fixture",
+    "byte-v1", "kernel", "none"⟩, snapshot n v,
+    (OMap.empty.insert "lib" lib).insert "byte" (src n), rows candidate v.read links⟩
 
 private theorem original (path : String) (n : UInt8) :
     sourceObject "fixture" "100644" path (bytes n) = .source (source path n) := by
@@ -285,18 +296,19 @@ private theorem original (path : String) (n : UInt8) :
   rw [same]
   rfl
 
-private theorem checked (n : UInt8) (imports : String) (candidate : Bool) (links : Links) (k : String)
-    (b : Graph.Binding) (mem : (k, b) ∈ (table n imports candidate links).rows) :
-    Accurate (table n imports candidate links).reference b.objectId b.subject := by
-  have file : (table n imports candidate links).reference.files.get? "byte" = some (src n) := by
+private theorem checked (n : UInt8) (imports : String) (candidate : Bool) (links : Links)
+    (v : Interpretation) (k : String)
+    (b : Graph.Binding) (mem : (k, b) ∈ (table n imports candidate links v).rows) :
+    Accurate (table n imports candidate links v).reference b.objectId b.subject := by
+  have file : (table n imports candidate links v).reference.files.get? "byte" = some (src n) := by
     simp only [Graph.Table.reference, table, OMap.get?_eq_lookup, OMap.toList_insert,
       lookup_insertL_self]
-  have imported : (table n imports candidate links).reference.files.get? "lib" = some lib := by
+  have imported : (table n imports candidate links v).reference.files.get? "lib" = some lib := by
     simp only [Graph.Table.reference, table, OMap.get?_eq_lookup, OMap.toList_insert]
     rw [lookup_insertL_ne _ (by decide), lookup_insertL_self]
-  have live : (snapshot n).get? (sourceKey (src n)) = some (.source (src n)) :=
+  have live : (snapshot n v).get? (sourceKey (src n)) = some (.source (src n)) :=
     Snapshot.get?_insert_self ..
-  have pinned : (snapshot n).get? (sourceKey lib) = some (.source lib) := by
+  have pinned : (snapshot n v).get? (sourceKey lib) = some (.source lib) := by
     have ne : sourceKey lib ≠ sourceKey (src n) := by
       intro h
       have last := congrArg (fun s => s.toList.reverse.head?) h
@@ -325,19 +337,20 @@ private theorem checked (n : UInt8) (imports : String) (candidate : Bool) (links
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · exact rfl
   · exact rfl
-  · exact ⟨number n, rfl, rfl, rfl⟩
+  · exact ⟨number (v.output n), v.agrees n, rfl, rfl⟩
   · exact ⟨rfl, by decide, by decide, tree (src n) n, ⟨head (src n), tokenD 0 (bytes n)⟩,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private def proofs (n : UInt8) (imports : String) (candidate : Bool)
-    (links : Links := normal candidate) : Proofs (table n imports candidate links) :=
-  (table n imports candidate links).rows.attach.filterMap fun row => do
+    (links : Links := normal candidate) (v : Interpretation := faithful) :
+    Proofs (table n imports candidate links v) :=
+  (table n imports candidate links v).rows.attach.filterMap fun row => do
     let k := row.val.1
-    let claim ← (table n imports candidate links).inventory.lookup k
-    let obj ← (snapshot n).get? row.val.2.objectId
-    let w : Graph.Witness (table n imports candidate links) :=
-      ⟨k, ⟨row.val.2, row.property⟩, checked n imports candidate links k⟩
-    return (k, ⟨(table n imports candidate links).pins, claim, obj, w⟩)
+    let claim ← (table n imports candidate links v).inventory.lookup k
+    let obj ← (snapshot n v).get? row.val.2.objectId
+    let w : Graph.Witness (table n imports candidate links v) :=
+      ⟨k, ⟨row.val.2, row.property⟩, checked n imports candidate links v k⟩
+    return (k, ⟨(table n imports candidate links v).pins, claim, obj, w⟩)
 
 private def old := table 7 "fixed" false
 private def new := table 8 "fixed" true
@@ -355,14 +368,20 @@ private def after := proofs 8 "fixed" true
 
 -- Both readers use the same model, even under the deliberately crossed
 -- relation. Owner and target object identity must independently rule it out.
-private theorem models (a : Approval) (imports : String)
-    (moves : a.roles = plan.roles ∨ a.roles = crossed) (links : Links := normal true) :
-    SameModels a old (table 8 imports true links) := by
+private theorem modelsAt (a : Approval) (t : Graph.Table) (links : Links)
+    (moves : a.roles = plan.roles ∨ a.roles = crossed)
+    (ht : t.rows = rows true readNumber links) : SameModels a old t := by
   intro k b mem
+  rw [ht]
   simp only [old, table, rows, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at mem
   rcases mem with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
     ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
   all_goals rcases moves with h | h <;> rw [h] <;> exact ⟨_, rfl, rfl⟩
+
+private theorem models (a : Approval) (imports : String)
+    (moves : a.roles = plan.roles ∨ a.roles = crossed) (links : Links := normal true) :
+    SameModels a old (table 8 imports true links) :=
+  modelsAt a _ links moves rfl
 
 private def replay (a : Approval) (p : SourceApproval) (same : a.roles = plan.roles := by rfl) :=
   checkSourcePairs a p old new (models a "fixed" (.inl same)) (derive a old new) before after
@@ -447,15 +466,48 @@ private def substitute {t : Graph.Table} (ps : Proofs t) (k other : String) : Pr
 private def constantReader (_ : SourceDecl) := some (number 8)
 private def substituted := {new with rows := rows true constantReader}
 #guard substituted.inventory = new.inventory
-example : ¬ SameModels plan old substituted := by
+private theorem substituted_model (a : Approval) (t : Graph.Table)
+    (lookup : t.rows.lookup ((a.roles.lookup "read.old").getD "read.old") =
+      some (reader true constantReader)) : ¬ SameModels a old t := by
   intro h
   obtain ⟨c, atKey, eq⟩ := h "read.old" (reader false readNumber)
-    (by simp [old, table, rows, localRead])
-  change some (reader true constantReader) = some c at atKey
+    (by simp [old, table, rows, localRead, faithful])
+  rw [lookup] at atKey
   cases Option.some.inj atKey
   have different := congrArg (fun r => match r with
     | Role.data read => read (src 7)
     | _ => none) eq
   exact (by decide : some (number 8) ≠ some (number 7)) different
+
+example : ¬ SameModels plan old substituted := substituted_model plan substituted rfl
+
+-- Ordinary edits keep both sources fixed and still recheck all seven
+-- inherited roles, including the two approved key changes.
+private def extraDef := SemObject.defn ⟨0, .bool, .lit (.bool true)⟩
+private def extended := {faithful with base := Snapshot.empty.insert "added" extraDef}
+private def ordinary := table 7 "fixed" true (normal true) extended
+private def addition := {plan with objects := [], changes := [⟨"added", none, some extraDef⟩]}
+private def ordinaryCheck :=
+  checkWithModels addition old ordinary (modelsAt addition ordinary (normal true) (.inl rfl) rfl)
+    (derive addition old ordinary) before
+private def ordinaryProofs := proofs 7 "fixed" true (normal true) extended
+#guard ordinaryCheck ordinaryProofs
+#guard !ordinaryCheck (ordinaryProofs.filter fun e => e.1 != "read.new")
+
+-- Same bytes, trust pins and role descriptions. Only the integer changes.
+-- The replacement reader has genuine witnesses under its own semantics.
+-- The lower-level replay succeeds, yet no proof can authorize the stronger call.
+private def forced : Interpretation :=
+  {read := constantReader, output := fun _ => 8, agrees := fun _ => rfl}
+private def rebound := table 7 "fixed" true (normal true) forced
+private def reboundProofs := proofs 7 "fixed" true (normal true) forced
+private def valueOnly := {plan with objects := [], changes := plan.changes.take 1}
+private def valueLedger := derive valueOnly old rebound
+#guard rebound.inventory = ordinary.inventory
+#guard check valueOnly old rebound valueLedger before reboundProofs
+example : ¬ ∃ m : SameModels valueOnly old rebound,
+    checkWithModels valueOnly old rebound m valueLedger before reboundProofs = true := by
+  rintro ⟨m, _⟩
+  exact substituted_model valueOnly rebound rfl m
 
 end SourcePairControls
