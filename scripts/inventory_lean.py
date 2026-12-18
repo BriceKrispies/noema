@@ -58,8 +58,12 @@ def compare_graph(expected, actual):
             if json.dumps(expected[k], sort_keys=True) != json.dumps(actual.get(k), sort_keys=True)]
 
 
-def _commands(sources, lean, result, pin):
-    """Run one parser process without enabling a project search path."""
+def _commands(sources, lean, result, pin, owners=None):
+    """Run one isolated parser in catalog dependency order.
+
+    Names are assigned by the pinned module table, never by searching a
+    checkout for an import. A file outside that table cannot supply syntax.
+    """
     worker = Path(__file__).resolve().with_name("InventoryLean.lean")
     lean = Path(lean).resolve(strict=True)
     root = lean.parent.parent
@@ -67,13 +71,15 @@ def _commands(sources, lean, result, pin):
     for key in ("LEAN_PATH", "LEAN_SRC_PATH", "LEAN_PLUGIN_PATH"):
         env.pop(key, None)
     requests = {}
-    for path, file in result.items():
+    providers = {path: name for name, path in (owners or {}).items() if path in result}
+    for path in dict.fromkeys([*providers, *result]):
+        file = result[path]
         try:
             text = sources[path].decode().replace("\r\n", "\n")
         except UnicodeDecodeError:
             file["blockers"].append("lean/invalid-utf8")
             continue
-        requests[path] = json.dumps([path, text], ensure_ascii=False).encode() + b"\n"
+        requests[path] = json.dumps([path, text, providers.get(path, "")], ensure_ascii=False).encode() + b"\n"
     output = subprocess.run([lean, "--run", worker], cwd=worker.parent, env=env,
                             input=b"".join(requests.values()), capture_output=True, check=True)
     version, *rows = output.stdout.splitlines()
@@ -401,9 +407,7 @@ def _check_extras(extras, sources, blockers):
             blockers.append("lean/unknown-compiler-input")
 
 
-def _catalog(sources, catalog, catalog_sha256, result, pin):
-    from inventory_receipts import receipt_id
-
+def _catalog_rows(sources, catalog, catalog_sha256, pin):
     raw = Path(catalog).read_bytes()
     require(digest(raw) == catalog_sha256, "catalog digest mismatch")
     compiler, config, rows = fields_of(_decode(raw), "Catalog")
@@ -412,13 +416,24 @@ def _catalog(sources, catalog, catalog_sha256, result, pin):
     require("lakefile.lean" in sources and _text_hash(sources["lakefile.lean"]) == config,
             "catalog lakefile mismatch")
     require(type(rows) is list and rows, "empty compiler catalog")
-    owners, paths = {}, set()
+    owners, paths, providers = {}, set(), {}
     for row in rows:
-        module, path, *_ = fields_of(row, "Entry")
-        require(module and path and module not in owners and path not in paths,
+        module, path, sha, *_ = fields_of(row, "Entry")
+        require(type(module) is str and module and type(path) is str and path
+                and module not in owners and path not in paths,
                 "duplicate or missing catalog module or path")
         owners[module] = path
         paths.add(path)
+        # A stale row still participates in catalog reconciliation, but
+        # cannot lend its module identity to syntax in another Git blob.
+        if path in sources and _text_hash(sources[path]) == sha:
+            providers[module] = path
+    return rows, owners, providers
+
+
+def _catalog(sources, rows, owners, result):
+    from inventory_receipts import receipt_id
+
     # The trusted build records local imports before importers. Reject
     # transitive stale inputs even if the current module's own hash matches.
     live = set()
@@ -455,7 +470,7 @@ def _catalog(sources, catalog, catalog_sha256, result, pin):
         if not problems:
             live.add(module)
         file["blockers"].extend(problems)
-    for path in result.keys() - paths:
+    for path in result.keys() - set(owners.values()):
         result[path]["blockers"].append("lean/outside-compiler-catalog")
 
 
@@ -471,9 +486,16 @@ def read_inventory(sources, catalog, catalog_sha256, lean):
     if not result:
         return result
     pin = sources.get("lean-toolchain", b"").decode().strip()
-    _commands(sources, lean, result, pin)
     try:
-        _catalog(sources, catalog, catalog_sha256, result, pin)
+        rows, owners, providers = _catalog_rows(sources, catalog, catalog_sha256, pin)
+    except (OSError, ValueError, TypeError, RecursionError) as exc:
+        _commands(sources, lean, result, pin)
+        for file in result.values():
+            file["blockers"].append("lean/invalid-catalog/" + str(exc))
+        return result
+    _commands(sources, lean, result, pin, providers)
+    try:
+        _catalog(sources, rows, owners, result)
     except (OSError, ValueError, TypeError, RecursionError) as exc:
         for file in result.values():
             file["blockers"].append("lean/invalid-catalog/" + str(exc))
