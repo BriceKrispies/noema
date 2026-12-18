@@ -12,7 +12,7 @@ from inventory_compare import _graph
 from inventory_evidence import inventory, key_of, rank_blockers, root_key
 from inventory_lean import (_commands, catalog_roles_pin, command_bindings, command_owner,
                             command_spans, family_origins, graph_rows)
-from inventory_receipts import GRAPH, PROOF, SOURCE, _data_hash, _data_parts
+from inventory_receipts import GRAPH, PROOF, SOURCE, _data_hash, _data_parts, checked_rows
 from inventory_store import digest, nat, string
 
 
@@ -27,6 +27,46 @@ def role_table(graph, rows):
 
 
 class Commands(unittest.TestCase):
+    def test_private_proof_helper_receipts(self):
+        schema = "lean.proof.TheoremsWithMatchAuxiliaries"
+        theorem = ("law", 0, [1, 0, 1, 17])
+        helper = ("_private.Test.0.law.match_1", 1, [])
+
+        def check(*members, commands=True, link=False, omit=False, receipt=schema):
+            declarations, rows = [], []
+            for name, tag, span in members:
+                declarations.append(("lean.graph.Declaration", 2 - tag,
+                                     [name, False, 1, 2, span, [], []]))
+                rows.append(("lean.proof.CheckedDeclaration", tag,
+                             [name, "True", [], ["program"] if link and tag == 1 else []]))
+            model = ("lean.graph.Module", 0, ["Test", [], declarations])
+            if omit:
+                rows.pop()
+            terms = ("lean.proof.KernelTerms", 0, [len(rows), b"{}\n" * len(rows)])
+            fields = ["Test", "test", "source", False, [], rows, terms, _data_hash(model), commands]
+            return checked_rows(receipt, fields, graph_rows(model))
+
+        self.assertEqual(set(check(theorem, helper)), {theorem[0], helper[0]})
+        for name in ("_private.Test.0.«law.with.dots».α₁", "«_private».Test.0.«match #2»"):
+            self.assertIn(name, check((name, 1, []), theorem))
+        for name in ("law.match_1", "Test._private.0.law", "_privateFake.Test.0.law",
+                     "«_private.Test».law", "_private..law", "_private.Test.", "_private.«broken",
+                     "_private.Test.0.1law", "_private.Test.0.bad name"):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "private and have no source range"):
+                check(theorem, helper, (name, 1, []))
+        with self.assertRaisesRegex(ValueError, "private and have no source range"):
+            check(theorem, (helper[0], 1, theorem[2]))
+        with self.assertRaisesRegex(ValueError, "invalid proof membership"):
+            check(theorem, (helper[0], True, []))
+        for members in ((), (theorem,), (helper,)):
+            with self.subTest(members=members), self.assertRaisesRegex(ValueError, "both theorem and proof helper"):
+                check(*members)
+        for change in (dict(commands=False), dict(omit=True), dict(link=True)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                check(theorem, helper, **change)
+        # Ordinary checked definitions can have a public source declaration.
+        self.assertIn("publicDef", check(("publicDef", 1, theorem[2]), receipt="lean.proof.ReplayedModule"))
+
     def test_position(self):
         source = "αβ\r\ndef ℕx := 0\r\nend".encode()
         commands = command_spans(source, [("def", 5, 18), ("end", 19, 22)])
