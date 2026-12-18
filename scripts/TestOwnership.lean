@@ -1,8 +1,17 @@
 import NoemaShell.Ownership
 import NoemaShell.Rpc
 
-/-! WG-7194 integration control. Run with lean --run scripts/TestOwnership.lean
-against the built stack. This synthetic observation is not release evidence. -/
+/-! WG-7194 integration control for the combined stack. RPC dispatch calls
+native telemetry, so the interpreter alone cannot execute this control.
+On Windows run these commands from the repository root after scripts/test.sh.
+Use a fresh output directory outside the repository in place of OUT.
+
+    lake env lean -DwarningAsError=true -c OUT/controller.c scripts/TestOwnership.lean
+    lake env leanc -O1 -o OUT/controller.exe OUT/controller.c .lake/build/lib/noema_NoemaShell.a .lake/build/lib/noema_Noema.a .lake/build/lib/noemasqlite.a -lbcrypt -ladvapi32 -luserenv -lpsapi -lws2_32 -lole32 -lshell32
+    OUT/controller.exe
+
+The synthetic observation exercises both directions and the exact transaction
+delta. Release coverage requires independent production observations. -/
 open Noema Noema.Api Noema.Api.Ownership Noema.Ingest Noema.Json NoemaShell
 
 private def h (s : String) := Hash.sha256HexBA s.toUTF8
