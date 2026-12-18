@@ -68,6 +68,12 @@ structure SandboxConfig where
   network : Network := .none
   deriving Repr
 
+/-- Launcher's observation of the suspended child. Birth is a Windows FILETIME. -/
+structure ProcessIdentity where
+  pid : Nat
+  birth : Nat
+  deriving BEq, Repr
+
 structure SandboxResult where
   exitCode : UInt32
   timedOut : Bool
@@ -82,6 +88,7 @@ structure SandboxResult where
   kernelMs : Option Nat := none
   peakMemBytes : Option Nat := none
   wallMs : Option Nat := none
+  replayProcess : Option ProcessIdentity := none
   deriving Repr
 
 @[extern "noema_sandbox_launch"]
@@ -90,7 +97,7 @@ private opaque launchRaw (exe : @& String) (args : @& Array String) (stdin : @& 
     (maxProcs : UInt64) (treeRel : @& Array String) (treeSrc : @& Array String) (exeRel : @& String) (stageCap : @& String)
     (profile : @& String) (temp : Bool) (treeRoot : @& String) (image : @& ByteArray) : IO (Array String)
 -- the result array: [exitCode, timedOut, memoryHit, cpuHit, stdout, stderr, userMs, kernelMs, peakMemBytes, wallMs,
--- output]; the four figures are "?" when the job could not be queried, and `output` is "" when stdout and stderr are
+-- output, replayPid, replayBirth]; the four figures are "?" when the job could not be queried, and `output` is "" when stdout and stderr are
 -- whole, else what went wrong (then both are empty)
 
 /-- The name of the refusal of a run whose output could not be kept whole (WG-6742). -/
@@ -110,14 +117,18 @@ private def launchImpl (exe : String) (args : List String) (stdin : String) (cfg
     cfg.wallTimeoutMs.toUInt64 paths modes cfg.stage.toArray
     ((if cfg.env.any (·.1 == "NOEMA_JOURNAL") then cfg.env else ("NOEMA_JOURNAL", "off") :: cfg.env).toArray.map fun (k, v) => k ++ "=" ++ v) cfg.maxProcs.toUInt64
     (cfg.tree.toArray.map (·.1)) (cfg.tree.toArray.map (·.2)) cfg.exeRel cfg.stageCap cfg.profile cfg.temp cfg.treeRoot image)
-  if h : r.size = 11 then
+  if h : r.size = 13 then
     let problem := r[10]'(by omega)
     unless problem.isEmpty do
       throw (IO.userError s!"{outputLimitName}: the program's output was not kept whole ({problem}); refused, exit {r[0]'(by omega)}, wallMs {r[9]'(by omega)}")
+    let replayProcess ← if image.isEmpty then pure none else do
+      let some pid := (r[11]'(by omega)).toNat? | throw (IO.userError "sandbox.replay.missing-pid")
+      let some birth := (r[12]'(by omega)).toNat? | throw (IO.userError "sandbox.replay.missing-birth")
+      pure (some ({ pid, birth } : ProcessIdentity))
     pure { exitCode := (r[0].foldl (fun n c => n * 10 + (c.toNat - 48)) 0).toUInt32, timedOut := r[1] == "1", memoryLimitHit := r[2] == "1"
            cpuLimitHit := r[3] == "1", stdout := r[4], stderr := r[5],
            userMs := (r[6]'(by omega)).toNat?, kernelMs := (r[7]'(by omega)).toNat?,
-           peakMemBytes := (r[8]'(by omega)).toNat?, wallMs := (r[9]'(by omega)).toNat? }
+           peakMemBytes := (r[8]'(by omega)).toNat?, wallMs := (r[9]'(by omega)).toNat?, replayProcess }
   else throw (IO.userError "sandbox: malformed launcher result; refusing")
 
 /-- Run `exe` in the sandbox.  A run whose stdout or stderr cannot be kept whole (more than 256 MiB, or not drained
@@ -158,20 +169,29 @@ namespace Stages
 open Noema.Hash (sha256HexBA)
 open Noema.Persist (hexStrBA unhexCandidate)
 
-/-- A frozen observer identity for an ordinary, unlinked runtime file. The
-observer resolves the final path and reports an alias separately. -/
+/-- The final path and the volume/file ID of the opened handle. The host
+must reject links, alternate names, reparse points and multiple hard links. -/
 structure Read where
   path : String
+  volume : UInt64
+  fileId : String
   sha256 : String
   deriving BEq, Repr
 
 structure Tool where
   sha256 : String
   reads : List Read
+  deriving BEq, Repr
 
-/-- Pins come from the supervisor, independently of the images and their
-output. The reader and writers must be linked into the renderer. -/
+inductive Role where
+  | renderer | builder | product | comparator
+  deriving BEq, Repr
+
+/-- Supervisor-authenticated pins. The runtime inventory is independent of
+the per-image read sequences. The renderer includes the reader and writers. -/
 structure Policy where
+  authority : String
+  runtime : List Read
   renderer : Tool
   builder : Tool
   product : Tool
@@ -179,102 +199,193 @@ structure Policy where
   generation : String
   verification : String
   reference : String
+  deriving BEq, Repr
+
+def Policy.tool (p : Policy) : Role → Tool
+  | .renderer => p.renderer
+  | .builder => p.builder
+  | .product => p.product
+  | .comparator => p.comparator
+
+/-- Sent to the collector before launch. The authenticated history must
+repeat this whole challenge, including every role's pins. -/
+structure Challenge where
+  policy : Policy
+  runId : String
+  role : Role
+  sid : String
+  inputDigest : String
+  deriving BEq, Repr
 
 inductive Access where
-  | start (image : String)
+  /-- The SID read from the child token, independently of the arm request. -/
+  | start (image tokenSid : String)
   | read (file : Read)
   | stdin (digest : String)
   | stdout (digest : String)
+  | stderr (digest : String)
   | exit (code : UInt32)
   | refused (reason : String)
   | child (image : String)
   | network (address : String)
   | alias (path : String)
   | write (path : String)
+  | undeclared (resource : String)
   deriving BEq, Repr
 
+/-- Each event belongs to this one process lifetime. The collector must
+report any other process or unsupported access as a forbidden event. -/
 structure History where
-  sid : String
+  challenge : Challenge
+  process : ProcessIdentity
   events : List Access
   complete : Bool := false
+  lost : Nat := 0
 
-/-- Trusted host observer. Arm before creating the child, then drain and
-archive its history (including denials) after teardown. The child has no
-channel for supplying a history. AppContainer alone is insufficient. -/
-abbrev Observer := String → IO (IO History)
+structure Receipt where
+  history : History
+  authenticator : ByteArray
 
-private def validDigest (s : String) : Bool :=
-  s.utf8ByteSize == 64 && (unhexCandidate s).isSome
+/-- The supervisor provides its own trust anchor and verifiers separately
+from the collector. The history seal must cover all fields of the history. -/
+structure Supervisor where
+  authority : String
+  verifyPolicy : Policy → IO Bool
+  verifyReceipt : Receipt → IO Bool
 
-private def validTool (t : Tool) : Bool :=
-  validDigest t.sha256 && t.reads.all fun r =>
-    !r.path.isEmpty && !r.path.contains '\x00' && validDigest r.sha256
+/-- The observer arms before creation, then drains and archives the entire
+history (including denials) after teardown. It cannot authorize its own data. -/
+abbrev Observer := Challenge → IO (IO Receipt)
 
-/-- Require a complete history tied to the fresh SID. Each pipe is reported
-as a whole-stream digest. Reads are compared in order, preserving repetitions. -/
-def check (tool : Tool) (sid input : String) (r : SandboxResult) (h : History) : Except String Unit := do
-  unless validTool tool do throw "sandbox.replay.invalid-tool"
-  unless h.complete && !sid.isEmpty && h.sid == sid do throw "sandbox.replay.incomplete-history"
+private def validHex (n : Nat) (s : String) : Bool :=
+  s.utf8ByteSize == n && (unhexCandidate s).isSome
+
+private def validDigest := validHex 64
+
+/-- A deliberately narrow canonical spelling of a local drive path. The
+collector must establish the final identity by handle independently. -/
+private def localFile (s : String) : Bool :=
+  match s.toList with
+  | drive :: ':' :: '\\' :: rest =>
+    'A' ≤ drive && drive ≤ 'Z' && ((String.ofList rest).splitOn "\\").all fun part =>
+      !part.isEmpty && !part.endsWith "." && !part.endsWith " " &&
+      part.toList.all fun c => c.toNat ≥ 32 && !"<>:\"/|?*".toList.contains c
+  | _ => false
+
+private def validSid (s : String) : Bool :=
+  match s.splitOn "-" with
+  | "S" :: "1" :: "15" :: "2" :: tail =>
+    tail.length == 7 && tail.all fun part =>
+      match part.toNat? with
+      | some n => n ≤ 4294967295 && toString n == part
+      | none => false
+  | _ => false
+
+/-- A read pin cannot individually authorize a file. The frozen inventory
+must name the same physical file, canonical path and bytes exactly once. -/
+def validatePolicy (authority : String) (p : Policy) : Except String Unit := do
+  unless validDigest authority && p.authority == authority do throw "sandbox.replay.authority"
+  let tools := [p.renderer, p.builder, p.product, p.comparator]
+  let pins := tools.map (·.sha256) ++ [p.generation, p.verification, p.reference]
+  unless pins.all validDigest && pins.eraseDups == pins do throw "sandbox.replay.role-pins"
+  let ids := p.runtime.map fun f => (f.volume, f.fileId)
+  let paths := p.runtime.map fun f => f.path.toLower
+  unless ids.eraseDups == ids && paths.eraseDups == paths do throw "sandbox.replay.runtime-alias"
+  for file in p.runtime do
+    unless localFile file.path && validHex 32 file.fileId &&
+        validDigest file.sha256 && !pins.contains file.sha256 do throw "sandbox.replay.runtime-identity"
+  for tool in tools do
+    unless tool.reads.all (p.runtime.contains ·) do throw "sandbox.replay.unauthorized-read"
+
+/-- Distinct AppContainer profiles for all roles within one run. -/
+def validateLaunch (c : Challenge) (prior : List History) : Except String Unit := do
+  unless validHex 32 c.runId && validSid c.sid do throw "sandbox.replay.invalid-launch"
+  let order : List Role := [.renderer, .builder, .product, .comparator]
+  unless order[prior.length]? == some c.role &&
+      prior.map (·.challenge.role) == order.take prior.length do throw "sandbox.replay.stage-order"
+  let sids := c.sid :: prior.map (·.challenge.sid)
+  unless sids.eraseDups == sids do throw "sandbox.replay.shared-sid"
+  unless prior.all (fun h => h.challenge.policy == c.policy && h.challenge.runId == c.runId) do
+    throw "sandbox.replay.mixed-run"
+
+/-- Structural validation only. A successful comparison is usable after the
+independent supervisor has authenticated the complete receipt. -/
+def check (authority : String) (c : Challenge) (prior : List History) (input : String)
+    (r : SandboxResult) (h : History) : Except String Unit := do
+  validatePolicy authority c.policy
+  validateLaunch c prior
+  unless c.inputDigest == sha256HexBA input.toUTF8 do throw "sandbox.replay.input-mismatch"
+  unless h.challenge == c do throw "sandbox.replay.challenge-mismatch"
+  unless h.complete && h.lost == 0 do throw "sandbox.replay.incomplete-history"
+  unless r.replayProcess == some h.process && h.process.pid > 0 && h.process.birth > 0 &&
+      !prior.any (fun old => old.process == h.process) do throw "sandbox.replay.process-identity"
+  let tool := c.policy.tool c.role
   for a in h.events do
     match a with
-    | .refused _ | .child _ | .network _ | .alias _ | .write _ =>
+    | .refused _ | .child _ | .network _ | .alias _ | .write _ | .undeclared _ =>
       throw s!"sandbox.replay.forbidden-access {reprStr a}"
     | _ => pure ()
   let reads := h.events.filterMap fun | .read f => some f | _ => none
   unless reads == tool.reads do throw "sandbox.replay.read-history"
   let events := h.events.filter fun | .read _ => false | _ => true
-  unless h.events.head? == some (.start tool.sha256) && h.events.getLast? == some (.exit r.exitCode) &&
-      events == [.start tool.sha256, .stdin (sha256HexBA input.toUTF8),
-        .stdout (sha256HexBA r.stdout.toUTF8), .exit r.exitCode] do throw "sandbox.replay.process-history"
+  unless h.events.head? == some (.start tool.sha256 c.sid) && h.events.getLast? == some (.exit r.exitCode) &&
+      events == [.start tool.sha256 c.sid, .stdin c.inputDigest,
+        .stdout (sha256HexBA r.stdout.toUTF8), .stderr (sha256HexBA r.stderr.toUTF8),
+        .exit r.exitCode] do throw "sandbox.replay.process-history"
   unless r.exitCode == 0 && !r.timedOut && !r.memoryLimitHit && !r.cpuLimitHit && r.stderr.isEmpty do
     throw "sandbox.replay.abnormal-exit"
 
 private def pinned (name pin : String) (data : ByteArray) : IO Unit := do
   unless data.size > 0 && sha256HexBA data == pin do throw (IO.userError s!"sandbox.replay.pin {name}")
 
-private def step (arm : Observer) (tool : Tool) (image : ByteArray) (inputs : List ByteArray) :
-    IO (ByteArray × History) := do
+private def step (supervisor : Supervisor) (arm : Observer) (policy : Policy) (runId : String)
+    (prior : List Receipt) (role : Role) (image : ByteArray) (inputs : List ByteArray) :
+    IO (ByteArray × Receipt) := do
   let profile := "noema.run." ++ hexStrBA (← IO.getRandomBytes 16)
   let sid ← profileSid profile
   let input := String.join (inputs.map fun b => hexStrBA b ++ "\n")
-  let finish ← arm sid
+  let challenge : Challenge := { policy, runId, role, sid, inputDigest := sha256HexBA input.toUTF8 }
+  let previous := prior.map (·.history)
+  IO.ofExcept (validateLaunch challenge previous)
+  pinned "stage-image" (policy.tool role).sha256 image
+  let finish ← arm challenge
   let result ← try
       launchImpl "replay.exe" [] input { profile } image
     catch e =>
       let _ ← finish
       throw e
-  let history ← finish
-  IO.ofExcept (check tool sid input result history)
+  let receipt ← finish
+  unless !receipt.authenticator.isEmpty && (← supervisor.verifyReceipt receipt) do
+    throw (IO.userError "sandbox.replay.unauthenticated-receipt")
+  IO.ofExcept (check supervisor.authority challenge previous input result receipt.history)
   let some bytes := unhexCandidate result.stdout
     | throw (IO.userError "sandbox.replay.invalid-output")
-  return (bytes, history)
+  return (bytes, receipt)
 
-/-- A narrow four-process protocol for self-contained tools, with no host
-paths, arguments, inherited environment, temp, persistent capabilities or
-children. Stdin has one lower-case hex line per input. Stdout is a single
-hex value without a newline. Only the comparator receives the reference.
-The executable is always the current builder's output. -/
-def run (observer : Option Observer) (p : Policy)
+/-- Four self-contained images, ordered hex lines on stdin and one hex value
+on stdout. Only the comparator receives the reference. The product is the
+current builder's output. Both verifiers belong to the trusted supervisor. -/
+def run (observer : Option Observer) (supervisor : Supervisor) (p : Policy)
     (renderer builder comparator generation verification reference : ByteArray) :
-    IO (List History) := do
+    IO (List Receipt) := do
   let some arm := observer | throw (IO.userError "sandbox.replay.observer-required")
-  let tools := [p.renderer, p.builder, p.product, p.comparator]
-  unless tools.all validTool do throw (IO.userError "sandbox.replay.invalid-tool")
-  let keys := tools.map (·.sha256)
-  unless keys.eraseDups == keys do throw (IO.userError "sandbox.replay.shared-image")
+  IO.ofExcept (validatePolicy supervisor.authority p)
+  unless ← supervisor.verifyPolicy p do throw (IO.userError "sandbox.replay.unauthenticated-policy")
   pinned "renderer" p.renderer.sha256 renderer
   pinned "builder" p.builder.sha256 builder
   pinned "comparator" p.comparator.sha256 comparator
   pinned "generation" p.generation generation
   pinned "verification" p.verification verification
   pinned "reference" p.reference reference
-  let (source, renderHistory) ← step arm p.renderer renderer [generation]
-  let (product, buildHistory) ← step arm p.builder builder [source]
-  pinned "product" p.product.sha256 product
-  let (observed, runHistory) ← step arm p.product product [verification]
-  let (answer, compareHistory) ← step arm p.comparator comparator [source, product, observed, reference]
+  let runId := hexStrBA (← IO.getRandomBytes 16)
+  let launchStage := step supervisor arm p runId
+  let (source, rendered) ← launchStage [] .renderer renderer [generation]
+  let (product, built) ← launchStage [rendered] .builder builder [source]
+  let (observed, ran) ← launchStage [rendered, built] .product product [verification]
+  let (answer, compared) ← launchStage [rendered, built, ran] .comparator comparator
+    [source, product, observed, reference]
   unless answer == "equal".toUTF8 do throw (IO.userError "sandbox.replay.comparison")
-  return [renderHistory, buildHistory, runHistory, compareHistory]
+  return [rendered, built, ran, compared]
 
 end Stages
 
