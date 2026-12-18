@@ -8,8 +8,10 @@ closure from authenticated objects before attaching any compiler selections.
 The observation supplies the external import graph, private project order,
 and compiler owners of references outside the project. Even a unique
 external owner remains a compiler observation without a local proof receipt.
-Caller edges retain the indexed diagnostic's scope even when a compiler
-selection reaches additional project modules through an external import.
+The indexed diagnostic remains unchanged. privateImpact also follows project
+callers across observed external imports. It lists the consumer scopes without
+direct compiler observations and any missing headers. External declaration
+bodies remain outside both traversals.
 
 Reads the Git blobs and captured database directly. Does not run the subject
 or import its modules. Checks consistency with those inputs only. No proof,
