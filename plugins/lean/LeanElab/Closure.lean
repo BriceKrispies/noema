@@ -91,15 +91,22 @@ private def reverseImports (imports : Std.HashMap String (List String)) :
 caller never mentions the conflicting import. Only names with multiple
 owners can collide, and a diamond visits a shared owner just once. -/
 private def checkScope (caller : String) (scope : Std.HashSet String)
-    (shared : Std.HashMap String (List String)) : Except String Unit := do
+    (shared : Std.HashMap String (List String)) (diagnostic : Bool)
+    (conflicts : Std.HashSet Binding) : Except String (Std.HashSet Binding) := do
   let mut found : Std.HashSet String := {}
+  let mut conflicts := conflicts
   for m in scope do
     for n in shared.getD m [] do
-      if found.contains n then throw s!"multiple visible definitions of {n} in {caller}"
+      if found.contains n then
+        unless diagnostic do throw s!"multiple visible definitions of {n} in {caller}"
+        conflicts := conflicts.insert (caller,n)
       found := found.insert n
+  return conflicts
 
-def describe (graph : DataVal) (p : J)
-    (sources : Std.HashMap String SourceInfo := {}) : Except String J := do
+private def moduleNames (ms : List String) : J := .arr ((ms.mergeSort (· ≤ ·)).map J.str)
+
+private def describeCore (graph : DataVal) (p : J)
+    (sources : Std.HashMap String SourceInfo) (diagnostic : Bool) : Except String J := do
   let .con _ 0 [.lit (.str version),roots,modules] := graph | throw "invalid graph"
   let name := Repo.param? p "name"
   let uses := Repo.param? p "uses"
@@ -123,7 +130,7 @@ def describe (graph : DataVal) (p : J)
     imports := imports.insert mn imported
     report := report.push (J.obj [("module",.str mn),("declarations",.num entries.length),
       ("imports",.arr (imported.map J.str))])
-    let selected := mod.all (· == mn) && [mod,name,uses,typeUses].any Option.isSome
+    let selected := !diagnostic && mod.all (· == mn) && [mod,name,uses,typeUses].any Option.isSome
     if !selected && impact.isNone then continue
     let roles ← readRoles sources[mn]?
     let recorded := (sources[mn]?.bind (·.roles)).isSome
@@ -161,6 +168,8 @@ def describe (graph : DataVal) (p : J)
         ("typeUses",.arr (ts.map J.str)),("uses",.arr (refs.map J.str))])
   let mut affected : Array Binding := #[]
   let mut visible : Std.HashMap String (Std.HashSet String) := {}
+  let mut conflicts : Std.HashSet Binding := {}
+  let mut target := J.null
   if let some n := impact then
     let start ← match owners.getD n [] with
       | [] => do
@@ -173,6 +182,8 @@ def describe (graph : DataVal) (p : J)
       | ms => do
         let some m := mod.filter ms.contains | throw s!"ambiguous declaration {n}, select its module"
         pure m
+    if diagnostic then
+      target := .obj [("name",.str n),("module",if start.isEmpty then .null else .str start)]
     let mut queue := #[(start,n)]
     let mut seen : Std.HashSet Binding := {(start,n)}
     let mut clients : Std.HashMap String (List String) := {}
@@ -193,7 +204,9 @@ def describe (graph : DataVal) (p : J)
         for m in ms do
           if m == dep.1 then continue
           for caller in audience.getD m {} do
-            if selected.contains caller then throw s!"multiple visible definitions of {dep.2} in {caller}"
+            if selected.contains caller then
+              unless diagnostic do throw s!"multiple visible definitions of {dep.2} in {caller}"
+              conflicts := conflicts.insert (caller,dep.2)
       for user in users.getD dep.2 [] do
         if !ms.isEmpty then
           if !visible.contains user.1 then
@@ -218,36 +231,46 @@ def describe (graph : DataVal) (p : J)
     if !visible.contains id.1 then visible := visible.insert id.1 (visibleModules imports id.1)
     let scope := visible.getD id.1 {}
     unless shared.isEmpty || checkedScopes.contains id.1 do
-      checkScope id.1 scope shared
+      conflicts ← checkScope id.1 scope shared diagnostic conflicts
       checkedScopes := checkedScopes.insert id.1
     let info := sources[id.1]?
     let mut deps := #[]
     let mut unresolved := false
     for n in sig.refs do
       let candidates := (owners.getD n []).filter scope.contains
+      let roles := [("type",J.bool (sig.types.contains n)),
+        ("body",(sig.roles.map fun r => J.bool (r.body.contains n)).getD .null),
+        ("family",(sig.roles.map fun r => J.bool (r.family.contains n)).getD .null)]
+      if diagnostic then
+        unless candidates matches [_] do unresolved := true
+        deps := deps.push (J.obj ([("name",.str n),("ownerCandidates",moduleNames candidates)] ++ roles))
+        continue
       let owner ← match candidates with
         | [] => pure none
         | [m] => pure (some m)
         | _ => throw s!"multiple visible definitions of {n} in {id.1}"
       let graph := owner.bind (fun m => sources[m]?) |>.map (·.link)
       if owner.isNone then unresolved := true
-      deps := deps.push (J.obj [("name",.str n),("module",(owner.map J.str).getD .null),
-        ("graph",(graph.map J.str).getD .null),("type",.bool (sig.types.contains n)),
-        ("body",(sig.roles.map fun r => J.bool (r.body.contains n)).getD .null),
-        ("family",(sig.roles.map fun r => J.bool (r.family.contains n)).getD .null)])
+      deps := deps.push (J.obj ([("name",.str n),("module",(owner.map J.str).getD .null),
+        ("graph",(graph.map J.str).getD .null)] ++ roles))
+    let binding := [("module",J.str id.1),("name",J.str id.2)]
+    let mut unknown := #[]
+    if sig.roles.isNone then unknown := unknown.push (J.str "dependencyRoles")
+    if unresolved then unknown := unknown.push (J.str "dependencyOwner")
+    if info.isNone then unknown := unknown.push (J.str "sourceBinding")
+    if diagnostic then
+      declarations := declarations.push (J.obj (binding ++ [("kind",.str sig.kind),("unsafe",.bool sig.isUnsafe),
+        ("path",(info.map fun s => J.str s.path).getD .null),("dependencies",.arr deps.toList),
+        ("unknown",.arr unknown.toList)]))
+      continue
     let span ← (← rowsOf sig.range).mapM fun v => do
       let .lit (.int i) := v | throw "invalid source range"
       pure (J.num i)
     let check := info.bind fun s => if s.members.contains id.2 then s.proof else none
     let program := info.bind (fun s => s.programs[id.2]?)
-    let mut unknown := #[]
-    if sig.roles.isNone then unknown := unknown.push (J.str "dependencyRoles")
-    if unresolved then unknown := unknown.push (J.str "dependencyOwner")
-    if info.isNone then unknown := unknown.push (J.str "sourceBinding")
     if check.isNone then unknown := unknown.push (J.str "checkedMember")
     if program.isNone && (sig.kind == "definition" || sig.kind == "opaque") then
       unknown := unknown.push (J.str "storedProgramAndEffects")
-    let binding := [("module",J.str id.1),("name",J.str id.2)]
     declarations := declarations.push (J.obj (binding ++ [("kind",.str sig.kind),("unsafe",.bool sig.isUnsafe),
       ("path",(info.map fun s => J.str s.path).getD .null),
       ("graph",(info.map fun s => J.str s.link).getD .null),
@@ -264,12 +287,33 @@ def describe (graph : DataVal) (p : J)
     if sig.kind == "theorem" then
       proofNames := proofNames.push (J.str id.2)
       proofs := proofs.push (J.obj binding)
+  if diagnostic then
+    let mut ambiguous := #[]
+    for (caller,n) in conflicts.toList.mergeSort (fun a b => a.1 < b.1 || (a.1 == b.1 && a.2 ≤ b.2)) do
+      if !visible.contains caller then visible := visible.insert caller (visibleModules imports caller)
+      let scope := visible.getD caller {}
+      ambiguous := ambiguous.push (J.obj [("scope",.str caller),("name",.str n),
+        ("ownerCandidates",moduleNames ((owners.getD n []).filter scope.contains))])
+    return .obj [("scope",.str "conservativeIndexedDependencies"),("target",target),
+      ("possibleDeclarations",.arr declarations.toList),("ambiguousOwners",.arr ambiguous.toList),
+      ("unindexedImports",moduleNames unindexed.toList)]
   return .obj [("compiler",.str version),("roots",.arr ((← strings roots).map J.str)),
                ("modules",.num report.size),("declarations",.num count),
                ("inventory",if p.get? "inventory" matches some (.bool true) then .arr report.toList else .null),
                ("matches",.arr rows.toList),("unindexedImports",.arr ((unindexed.toList.mergeSort (· ≤ ·)).map J.str)),
                ("affectedDeclarations",.arr declarations.toList),
                ("affectedTheorems",.arr proofNames.toList),("affectedProofs",.arr proofs.toList)]
+
+def describe (graph : DataVal) (p : J)
+    (sources : Std.HashMap String SourceInfo := {}) : Except String J :=
+  describeCore graph p sources false
+
+/-- The diagnostic follows every possible reverse edge in the indexed scopes.
+Only a separate entry point can request it, never a flag on an impact query. -/
+def inspectDependencies (graph : DataVal) (p : J)
+    (sources : Std.HashMap String SourceInfo := {}) : Except String J := do
+  unless (Repo.param? p "impact").isSome do throw "missing inspection target"
+  describeCore graph p sources true
 
 private def ingest (p : J) : IO (Except (Int × String × J) J) := Repo.ioErr do
   let some (.arr xs) := p.get? "roots" | throw (IO.userError "roots must be an array of compiled module names")
