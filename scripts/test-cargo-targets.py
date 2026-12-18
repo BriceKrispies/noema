@@ -1,8 +1,11 @@
 """Run with python -B scripts/test-cargo-targets.py (WG-7171)."""
 import unittest
+from copy import deepcopy
 
+import cargo_items
 import cargo_requirements
-from cargo_targets import project, verify
+from cargo_targets import project, syntax_tree, verify
+from inventory_store import nat, string
 
 MANIFEST = "pkg/Cargo.toml"
 PKG = b'[package]\nname="my-tool"\nversion="0.1.0"\nedition="2021"\n'
@@ -62,6 +65,96 @@ class CargoTargets(unittest.TestCase):
                       b'[[bin]]\nname="other"\npath="alt.rs"\n'):
             with self.subTest(extra=extra), self.assertRaises(ValueError):
                 project(files("src/main.rs", "src/lib.rs", "alt.rs"), MANIFEST, PKG + extra)
+
+
+def syntax(*children):
+    """Small lossless NSYN fixture. Production independently replays the parser."""
+    source, kinds = bytearray(), [""]
+
+    def node(item):
+        if isinstance(item, str):
+            data = item.encode()
+            source.extend(data)
+            return nat(2) + nat(len(data)) + data
+        kind, *parts = item
+        kinds.append(kind)
+        return nat((len(kinds) - 1) * 4 + 1) + nat(len(parts)) + b"".join(map(node, parts))
+
+    body = node(("source_file", *children))
+    raw = (b"NSYN" + nat(1) + string("rust") + string("pin") + nat(14) + nat(len(kinds))
+           + nat(0) + nat(len(source)) + body)
+    return bytes(source), syntax_tree(raw, source, kinds)
+
+
+class ItemSelection(unittest.TestCase):
+    def setUp(self):
+        self.entry, self.child = "pkg/src/main.rs", "pkg/src/outer/child.rs"
+        self.sources = {MANIFEST: PKG + b'[features]\nextra = []\n'}
+        self.trees = {}
+        self.probe = dict(target="native", version="host: native\n", facts=[["windows", None]])
+        self.binary = dict(manifest=MANIFEST, target=dict(path=self.entry), root="root",
+                           selection=dict(manifest=MANIFEST, facts=[["windows", None]], defaults=True, requested=[]),
+                           configuration=dict(target="native", compilerVersion=["host: native"], features=[],
+                                              activatedDependencies=[], requirements=[]),
+                           units={"root": dict(features=[], declaredFeatures=["extra"])},
+                           sources=[dict(path=self.entry), dict(path=self.child)])
+        self.external = ("mod_item", "mod ", ("identifier", "child"), ";")
+        self.outer = ("mod_item", "mod ", ("identifier", "outer"),
+                      ("declaration_list", "{", self.external, "}"))
+        self.put(self.entry, self.outer)
+        self.fn = ("function_item", "fn ", ("identifier", "f"), "() {}")
+        inline = ("mod_item", "mod ", ("identifier", "sys"), ("declaration_list", "{", self.fn, "}"))
+        self.put(self.child, ("attribute_item", "#[cfg(all(windows, not(feature=\"extra\")))]"),
+                 inline, ("attribute_item", "#[cfg(not(windows))]"), inline)
+
+    def put(self, path, *items):
+        self.sources[path], self.trees[path] = syntax(*items)
+
+    def select(self):
+        return cargo_items.select(self.binary, self.sources, self.trees, self.probe)
+
+    def test_cfg_selection_and_nested_module_ownership(self):
+        rows = self.select()[self.child]["declarations"]
+        self.assertEqual([r["active"] for r in rows], [True, True, False, False])
+        self.assertEqual(rows[1]["module"], ["outer", "child", "sys"])
+        self.assertEqual((rows[1]["name"], rows[1]["parentStart"]), ("f", rows[0]["start"]))
+        self.binary["selection"]["requested"] = ["extra"]
+        self.binary["configuration"]["features"] = ["extra"]
+        self.binary["units"]["root"]["features"] = ["extra"]
+        self.assertFalse(any(row["active"] for row in self.select()[self.child]["declarations"]))
+
+    def test_reject_candidate_flags_and_missing_feature_provenance(self):
+        for field, change in (("selection", dict(facts=[["unix", None]])),
+                              ("configuration", dict(target="different")),
+                              ("configuration", dict(compilerVersion=["host: other"])),
+                              ("configuration", dict(features=["extra"])),
+                              ("units", dict(root=dict(features=[], declaredFeatures=[])))):
+            candidate = deepcopy(self.binary)
+            candidate[field].update(change)
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                cargo_items.select(candidate, self.sources, self.trees, self.probe)
+        for attr in ('#[cfg(feature="unbound")]', '#[cfg(any(windows, injected))]',
+                     '#[cfg_attr(windows, path="other.rs")]', '#[path="other.rs"]',
+                     '#[cfg(not(windows, unix))]', '#[custom]'):
+            self.put(self.child, ("attribute_item", attr), self.fn)
+            with self.subTest(attr=attr), self.assertRaises(ValueError):
+                self.select()
+
+    def test_refuse_missing_extra_ambiguous_and_macro_modules(self):
+        for children in ((), (self.outer, self.outer), (("macro_invocation", "make_module!{}"),),
+                         (("inner_attribute_item", "#![cfg(unix)]"), self.outer)):
+            self.put(self.entry, *children)
+            with self.subTest(children=children), self.assertRaises(ValueError):
+                self.select()
+        self.put(self.entry, self.outer)
+        self.sources["pkg/src/outer/child/mod.rs"] = b""
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            self.select()
+        del self.sources["pkg/src/outer/child/mod.rs"]
+        del self.trees[self.child]
+        self.binary["sources"].pop()
+        with self.assertRaisesRegex(ValueError, "unobserved"):
+            self.select()
 
 
 if __name__ == "__main__":

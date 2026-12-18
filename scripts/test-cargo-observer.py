@@ -79,6 +79,31 @@ class CargoObserver(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "configuration-free"):
                 observer._private_tree()
 
+    def test_native_cfg_probe_rejects_unpinned_compiler_and_ignores_ambient_flags(self):
+        rustc = self.cargo.with_name("rustc.exe")
+        rustc.write_bytes(b"compiler")
+        version = b"rustc 1.0\nhost: x86_64-unknown-linux-gnu\n"
+        cfg = (b'unix\ntarget_os="linux"\ntarget_arch="x86_64"\ntarget_vendor="unknown"\n'
+               b'target_env="gnu"\ntarget_pointer_width="64"\n')
+        calls = []
+
+        def run(args, *, env, **kwargs):
+            self.assertEqual(args[0], rustc)
+            self.assertFalse(set(env) & {"RUSTFLAGS", "CARGO_BUILD_TARGET", "RUSTC_WRAPPER"})
+            calls.append(args[1:])
+            return subprocess.CompletedProcess(args, 0, version if args[1:] == ["-vV"] else cfg, b"")
+
+        with patch.object(observer, "_private_tree", side_effect=tempfile.TemporaryDirectory), \
+                patch.object(observer.subprocess, "run", run), \
+                patch.dict(os.environ, RUSTFLAGS="--cfg windows", CARGO_BUILD_TARGET="other", RUSTC_WRAPPER="fake"):
+            with self.assertRaisesRegex(ValueError, "pin mismatch"):
+                observer.native_probe(rustc, self.pin)
+            self.assertFalse(calls)
+            probe = observer.native_probe(rustc, digest(b"compiler"))
+        self.assertEqual(calls, [["-vV"], ["--print", "cfg"]])
+        self.assertIn(["unix", None], probe["facts"])
+        self.assertNotIn(["windows", None], probe["facts"])
+
     def test_pin_and_missing_library_stop_before_launch(self):
         self.cargo.write_bytes(b"changed")
         with self.assertRaisesRegex(ValueError, "pin"):
