@@ -338,9 +338,13 @@ private def replay (a : Approval) (p : SourceApproval) (same : a.roles = plan.ro
 #guard !replay {plan with objects := []} permit
 #guard !replay {plan with changes := plan.changes.tail} permit
 #guard !replay plan ⟨[], permit.edits⟩
+#guard !replay plan ⟨[lib, lib], permit.edits⟩
+#guard !replay plan ⟨[lib, source "extra" 4], permit.edits⟩
 #guard !replay plan ⟨[source "lib" 5], permit.edits⟩
 #guard !replay plan ⟨[lib, src 7], permit.edits⟩
+#guard !replay plan ⟨[lib], [(src 8, src 7)]⟩
 #guard !replay plan ⟨[lib], permit.edits ++ permit.edits⟩
+#guard !replay plan ⟨[lib], [(src 7, {src 8 with gitBlob := (src 7).gitBlob})]⟩
 #guard !replay plan ⟨[lib], [(src 7, {src 8 with bytes := [9]})]⟩
 #guard !replay plan ⟨[lib], [({src 7 with bytes := [6]}, src 8)]⟩
 private def wrongPlan := {plan with roles := crossed}
@@ -351,6 +355,25 @@ private def submit := checkSourcePairs plan permit old new (models plan "fixed" 
 #guard !submit (before.filter fun e => e.1 != "write") after
 #guard !submit before (after.filter fun e => e.1 != "read.new")
 #guard !submit before (after.filter fun e => e.1 != "lib.new")
+#guard !submit (before ++ before.take 1) after
+#guard !submit before (after ++ after.take 1)
+
+-- Keep the exact derived ledger, every key, and each live proof payload.
+-- Even an unchanged library writer belongs to the candidate context.
+private def amend (key : String)
+    (f : Certificate (Graph.Witness new) → Certificate (Graph.Witness new)) : Proofs new :=
+  after.map fun (k, c) => (k, if k == key then f c else c)
+#guard !submit before (amend "lib.write" fun c => {c with pins := old.pins})
+#guard !submit before (amend "read.new" fun c =>
+  {c with pins := {c.pins with checker := "other"}})
+#guard !submit before (amend "read.new" fun c =>
+  {c with pins := {c.pins with assumptions := "extra"}})
+#guard !submit before (amend "read.new" fun c => {c with stored := .value (number 7)})
+-- Both library proofs remain present. Removing one edge from the submitted
+-- claim must fail even if every remaining edge has a current certificate.
+#guard !submit before (amend "read.new" fun c =>
+  {c with obligation := {c.obligation with deps := ["lib.write"]}})
+
 -- Preserve the entire key list, claims, pins and stored values. Only the
 -- witness at the local reader is taken from another valid role on this side.
 private def substitute {t : Graph.Table} (ps : Proofs t) (k other : String) : Proofs t :=
