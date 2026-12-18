@@ -97,7 +97,7 @@ private def localText (root : FilePath) (rel : String) : IO (Option String) := d
     if (← file.symlinkMetadata).type == .symlink then throw (IO.userError s!"linked source {rel}")
   return some (← IO.FS.readFile file)
 
-private def source (root file : FilePath) (mn : Name) (declared : Option String) :
+private def source (root file : FilePath) (mn : Name) (isModule : Bool) (declared : Option String) :
     IO (String × String × String × DataVal) := do
   let trace ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile (file.withExtension "trace")))
   unless (← IO.ofExcept (trace.getObjVal? "synthetic")) == .bool false do
@@ -105,6 +105,7 @@ private def source (root file : FilePath) (mn : Name) (declared : Option String)
   let outputs ← IO.ofExcept (trace.getObjVal? "outputs")
   let os ← IO.ofExcept ((← IO.ofExcept (outputs.getObjVal? "o")).getArr?)
   let modular ← IO.ofExcept ((← IO.ofExcept (outputs.getObjVal? "m")).getBool?)
+  unless modular == isModule do throw (IO.userError s!"{mn}: module kind differs from compiled data")
   -- The private importer consumes the split module, not just its public part.
   let parts := if modular then #["olean", "olean.server", "olean.private"] else #["olean"]
   unless os.size == parts.size do throw (IO.userError s!"{mn}: incomplete module outputs")
@@ -200,7 +201,7 @@ def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 :
   for (mn,md,file) in ordered do
     let declared := owners[mn.toString]?
     if mapped && declared.isNone then throw (IO.userError s!"{mn}: missing source mapping")
-    let (path,sha,txt,other) ← source root file mn declared
+    let (path,sha,txt,other) ← source root file mn md.isModule declared
     localNames := localNames.insert mn
     let defs := md.constants.qsort fun a b => Name.quickLt a.name b.name
     let imps := md.imports.map (fun i => strD i.module.toString)

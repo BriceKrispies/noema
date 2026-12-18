@@ -133,6 +133,33 @@ def _summary(doc, rpc):
                 (row["blob"], row["mode"], row["level"], row["exactWrite"]), "file verdict mismatch")
 
 
+LINK_PREFIX = "lake-image/"
+
+
+def link_pins(images):
+    return {name: digest(encode(image)) for name, image in images.items()}
+
+
+def _linked_rows(folder, policy):
+    pins = {k: v for k, v in policy["observers"].items() if k.startswith(LINK_PREFIX)}
+    if not pins:
+        return {}
+    path = folder / "link-images.json"
+    require(not path.is_symlink(), "aliased link evidence")
+    raw = path.read_bytes()
+    images = parse(raw)
+    require(type(images) is dict and raw == encode(images) and link_pins(images) == pins,
+            "unbound link evidence")
+    rows = {}
+    for label, image in images.items():
+        for member in image["modules"]:
+            statement = f"linked module {label} {member['module']}"
+            require(statement not in rows, "duplicate linked module")
+            rows[statement] = (pins[label], member)
+    require(rows, "empty link evidence")
+    return rows
+
+
 def _graph(path, doc, ids, rpc):
     """Stream the graph, retaining only the data needed for closure and evidence counts."""
     by_owner, items, kinds = defaultdict(set), {}, Counter()
@@ -142,6 +169,9 @@ def _graph(path, doc, ids, rpc):
     counts = Counter(recordedSourceProofs=0, recordedAgreements=0)
     readers = {key_of(row["path"], "buildDependency", "reader " + step["plugin"]): step
                for row in rpc["entries"] for step in row["steps"]}
+    linked = _linked_rows(path.parent, doc["policy"])
+    graphs = {row["path"]: [o["id"] for step in row["steps"] for o in step.get("outputs", [])
+                            if o["id"].startswith("lean.resolved:")] for row in rpc["entries"]}
     last = ""
     h = sha256()
     with path.open("rb") as stream:
@@ -157,6 +187,12 @@ def _graph(path, doc, ids, rpc):
                     "invalid, duplicate or unordered obligation")
             last = key
             require(ids[item["objectId"]] == item["content"], "stale obligation object")
+            if kind == "buildDependency" and statement.startswith("linked module "):
+                require(statement in linked and graphs[owner] == [item["objectId"]],
+                        "unbound linked module")
+                pin, member = linked.pop(statement)
+                require(item["details"]["observationSha256"] == pin and
+                        encode(member) == encode(item["details"]["member"]), "mismatched linked module")
             if key in readers:
                 step = readers.pop(key)
                 require(item["objectId"] == step["id"] and
@@ -193,6 +229,7 @@ def _graph(path, doc, ids, rpc):
                         agreements[owner].append(name)
     require(h.hexdigest() == doc["graphSha256"], "graph digest mismatch")
     require(not readers, "missing reader obligation")
+    require(not linked, "missing linked module obligation")
     require(len(items) == doc["obligations"] and encode(dict(kinds)) == encode(doc["obligationsByKind"]),
             "graph totals mismatch")
     for owner, row in doc["paths"].items():

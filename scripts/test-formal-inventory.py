@@ -173,9 +173,11 @@ class Audit(unittest.TestCase):
         # Identical file hashes do not make two owners interchangeable.
         path = "src/Driver.lean"
         graph = "lean.resolved:x"
-        file = dict(module="Driver", path=path, sha256="same", commands=[], imports=[],
+        file = dict(module="Driver", path=path, sha256="same", lakeHash="abc", commands=[], imports=[],
                     declarations=[], blockers=["lean/syntax/unparsed command"])
-        images = {"lake-image/app": dict(modules=[dict(module="Driver", symbol="initialize_Driver")])}
+        artifact = dict(sourcePath="/build/" + path, sourceLakeHash="abc")
+        member = dict(module="Driver", symbol="initialize_Driver", generatedC={"path": "ir/Driver.c"})
+        images = {"lake-image/app": dict(modules=[member], artifactHashes={"ir/Driver.c": artifact})}
         output = dict(id=graph, content="x")
         step = dict(plugin="elaborator:lean-compiler-syntax", outputs=[output], reads=[], id="worker")
         entry = dict(path=path, source="file", steps=[step], exactWrite=True, level="semantics")
@@ -195,9 +197,13 @@ class Audit(unittest.TestCase):
                       dict(file, imports=["Missing"]), dict(file, module="Other")):
             with self.assertRaisesRegex(ValueError, "stale stored compiler graph"):
                 run(stale)
+        for tamper in (dict(sourceLakeHash="stale"), dict(sourcePath="Driver.lean")):
+            with patch.dict(artifact, tamper), self.assertRaisesRegex(ValueError, "compiler source disagree"):
+                run(file)
         for names in ([], ["Other"], ["Driver", "Driver"]):
             with self.assertRaises(ValueError):
-                run(file, {"image": dict(modules=[dict(module=n) for n in names])})
+                run(file, {"image": dict(images["lake-image/app"],
+                                         modules=[dict(member, module=n) for n in names])})
         file["blockers"] = ["lean/unverified-compiler-import/Missing"]
         with self.assertRaisesRegex(ValueError, "stale stored compiler graph"):
             run(file)

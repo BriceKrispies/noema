@@ -72,6 +72,20 @@ class Comparison(unittest.TestCase):
                 patch.object(comparison, "git_sources", return_value=git):
             return comparison.bundles(self.before, self.after, self.pins, True)
 
+    def test_link_evidence_requires_complete_membership(self):
+        images = {"lake-image/test": {"modules": [{"module": "App.Main"}]}}
+        pins = comparison.link_pins(images)
+        policy = dict(self.policy, observers=pins)
+        path = self.before.parent / "link-images.json"
+        path.write_bytes(encode(images))
+        self.assertEqual(len(comparison._linked_rows(path.parent, policy)), 1)
+        with self.assertRaisesRegex(ValueError, "missing linked module obligation"):
+            comparison._graph(path.with_name("obligations.jsonl"), dict(self.data, policy=policy),
+                              {"s": self.cid}, self.rpc)
+        path.write_bytes(encode({"lake-image/test": {"modules": []}}))
+        with self.assertRaisesRegex(ValueError, "unbound link evidence"):
+            comparison._linked_rows(path.parent, policy)
+
     def test_independent_captures_and_tampering(self):
         self.assertTrue(self.compare()["identical"])
         original = self.pins[1]

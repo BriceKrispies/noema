@@ -91,6 +91,10 @@ def check(tmp):
             # Keep every real input and output hash, changing only provenance.
             trace.write_text(json.dumps(dict(json.loads(original), synthetic=True)), encoding="utf8")
             check_binding(path, b"synthetic build trace")
+            data = json.loads(original)
+            data["outputs"]["m"] = not data["outputs"]["m"]
+            trace.write_text(json.dumps(data), encoding="utf8")
+            check_binding(path, b"module kind differs from compiled data")
         finally:
             trace.write_bytes(original)
 

@@ -1,4 +1,5 @@
 import Lean
+import Lake.Build.Trace
 
 /-! Read command boundaries from Git text with the toolchain's parser.
 Never load the project's modules or execute its commands. A parse failure
@@ -51,4 +52,4 @@ def main : IO Unit := do
       | throw (IO.userError "invalid inventory input")
     let row ← try inventory env path source
       catch e => pure (Json.arr #[.str path, .arr #[], .arr #[], .str e.toString])
-    IO.println row.compress
+    IO.println (Json.arr #[.str (Lake.Hash.ofText source).hex, row]).compress

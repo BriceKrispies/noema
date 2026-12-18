@@ -24,7 +24,7 @@ def visible_paths(path, modules, expected):
     return seen
 
 
-def linked_modules(images, modules):
+def linked_modules(images, modules, expected):
     """Resolve each observed module to one compiler owner, independent of source layout."""
     by_path = defaultdict(list)
     for label, image in sorted(images.items()):
@@ -35,7 +35,13 @@ def linked_modules(images, modules):
             require(name not in seen and name in modules,
                     f"{label}: missing or duplicate compiler owner for {name}")
             seen.add(name)
-            by_path[modules[name]].append((label, pin, member))
+            owner = modules[name]
+            generated = image["artifactHashes"][member["generatedC"]["path"]]
+            source = generated["sourcePath"].replace("\\", "/")
+            require((source == owner or source.endswith("/" + owner)) and
+                    generated["sourceLakeHash"] == expected[owner]["lakeHash"],
+                    f"{label}: generated C and compiler source disagree for {owner}")
+            by_path[owner].append((label, pin, member))
         require(seen, f"{label}: empty linked module inventory")
     return by_path
 
@@ -58,7 +64,7 @@ def lean_rows(sources, expected, entries, ids, get, compiler, emit, assumptions,
             owners[d["name"]].append(path)
             if needs_behavior(d):
                 executable.add((path, d["name"]))
-    linked = linked_modules(images, modules) if images else {}
+    linked = linked_modules(images, modules, expected) if images else {}
     for path, file in sorted(expected.items()):
         deps = {modules[m] for m in file["imports"] if m in modules}
         visible = visible_paths(path, modules, expected)

@@ -29,7 +29,7 @@ from inventory_evidence import inventory
 from inventory_lean import read_inventory
 from inventory_link import observe_link
 from inventory_native import enumerate_native, _digest, _llvm
-from inventory_compare import bundles, compare
+from inventory_compare import LINK_PREFIX, bundles, compare, link_pins
 from inventory_regions import enumerate_regions
 
 
@@ -53,13 +53,15 @@ def bindings(lean):
             Path(shutil.which("lean")).resolve(strict=True) == lean, "mixed Lean installations")
     library = sysroot / "lib" / "lean"
     imports = list(library.rglob("*.olean")) + list(library.rglob("*.olean.private"))
+    imports.extend(library.rglob("*.olean.server"))
+    imports.extend(library.rglob("*.ir.sig"))
     imports.extend(library.rglob("*.ir"))
     imports.extend((sysroot / "bin").glob("*.dll"))
     imports.extend((sysroot / "lib").glob("*.so*"))
     imports.extend((sysroot / "lib").glob("*.dylib"))
     require((library / "Lean.olean") in imports, "missing Lean library")
     library_digest = digest(encode({p.relative_to(sysroot).as_posix(): _digest(p) for p in imports}))
-    scripts = [Path(__file__), HERE / "InventoryLean.lean", *HERE.glob("inventory_*.py")]
+    scripts = [Path(__file__), HERE / "InventoryLean.lean", HERE / "InventoryArtifacts.lean", *HERE.glob("inventory_*.py")]
     observers = {"python": Path(sys.executable), "git": Path(shutil.which("git"))}
     for name in ("llvm-nm", "llvm-readobj"):
         observers[name] = _llvm(name)
@@ -87,10 +89,7 @@ def preflight(repo, commit):
     return plan["result"]
 
 
-LINK_PREFIX = "lake-image/"
-
-
-def link_observations(names):
+def link_observations(names, lean=None):
     """Only explicitly selected executables from the trusted build, never from Git."""
     require(not names or EXE.name in names, "linked inventory must include the ingest executable")
     keys = set()
@@ -105,11 +104,10 @@ def link_observations(names):
                 path.is_file() and not path.is_symlink(), "untrusted image path")
         require(not any(path.samefile(BINARY / k[len(LINK_PREFIX):]) for k in images), "aliased images")
         images[LINK_PREFIX + name] = observe_link(path)
+    if images:
+        from inventory_artifacts import bind_artifacts
+        bind_artifacts(BINARY.parent.resolve(strict=True), images, lean)
     return images
-
-
-def link_pins(images):
-    return {name: digest(encode(image)) for name, image in images.items()}
 
 
 def anchor(policy, lean, repo):
@@ -119,7 +117,7 @@ def anchor(policy, lean, repo):
             and len(set(assumptions)) == len(assumptions), "invalid assumptions")
     require(str(repo) == policy["repositoryPath"] and repo.name == policy["repo"], "wrong repository")
     images = link_observations([key[len(LINK_PREFIX):] for key in policy["observers"]
-                                if key.startswith(LINK_PREFIX)])
+                                if key.startswith(LINK_PREFIX)], lean)
     bound = bindings(lean)
     bound["observers"].update(link_pins(images))
     for name, actual in bound.items():
@@ -144,7 +142,7 @@ def prepare(args):
                   exclusions=excluded, files=len(files), excludedCounts=skipped,
                   root=plan["root"], toolHashes=plan["toolHashes"], foundation=args.foundation,
                   assumptions=sorted(args.assumption), **bindings(args.lean))
-    policy["observers"].update(link_pins(link_observations(args.link_image)))
+    policy["observers"].update(link_pins(link_observations(args.link_image, args.lean)))
     anchor(policy, args.lean, repo)
     data = encode(policy)
     with args.policy.open("xb") as out:
@@ -210,6 +208,14 @@ def collect(args, policy):
             "unexpected response head")
     require(report["toolHashes"] == policy["toolHashes"] and report["root"] == policy["root"],
             "unbound compiler inputs")
+    if images:
+        observed = folder / "link-images.json"
+        if previous:
+            require(not observed.is_symlink() and observed.read_bytes() == encode(images),
+                    "link evidence changed since capture")
+        else:
+            with observed.open("xb") as out:
+                out.write(encode(images))
     expected = read_inventory(sources, CATALOG, policy["tools"]["catalog"], args.lean)
     with snapshot(folder / "store.db", 2, head, policy["foundation"]) as (ids, get):
         by_path = authenticate(report, repo=repo.name, commit=commit, tree=tree, files=files,
