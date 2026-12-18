@@ -1,0 +1,127 @@
+import Noema.Api.Handle
+
+/-!
+An installed rule can construct one new body for one existing definition.
+The API owns all policy, branch, transaction and persistence decisions. The
+draft and the isolated revision are returned together or neither is returned.
+-/
+namespace Noema.Api.Candidate
+open Noema.Json
+
+structure Intent where
+  base : RevId
+  snapshot : String
+  root : ObjId
+  rootContent : String
+  target : ObjId
+  targetContent : String
+  branch : String
+  intent : String
+  rule : J
+
+/-- The installed rule authenticates the target's membership in its root.
+It can supply neither arbitrary operations nor a role, approvals or evidence. -/
+structure Rule where
+  name : String
+  summary : String
+  construct : Snapshot → Intent → DefDecl → Except String (Expr × J)
+
+def fields (p : J) (allowed : List String) : Except String Unit := do
+  let .obj kvs := p | throw "expected an object"
+  let keys := kvs.map Prod.fst
+  unless keys.length == allowed.length && keys.eraseDups.length == keys.length &&
+      keys.all allowed.contains do throw "missing, duplicate or unknown field"
+
+private def read (p : J) : R (Intent × Bool) := do
+  liftD (fields p ["mode","base","snapshot","root","rootContent","target","targetContent",
+    "branch","intent","authorizedChanges","rule"])
+  let mode ← pStr p "mode"
+  unless mode == "preview" || mode == "stage" do fail eParams "expected preview or stage"
+  let some base := (← param p "base").getNat? | fail eParams "expected a base revision"
+  let target ← pStr p "target"
+  let .arr [.str only] ← param p "authorizedChanges" | fail eRejected "authorize exactly one target"
+  unless only == target do fail eRejected "target outside isolated edit scope"
+  let intent ← pStr p "intent"
+  let branch ← pStr p "branch"
+  unless !intent.trimAscii.isEmpty && branch.startsWith "candidate/" &&
+      !(branch.drop "candidate/".length).isEmpty && !branch.contains '\x00' do
+    fail eParams "expected an intent and a fresh candidate/ branch"
+  return (⟨base, ← pStr p "snapshot", ← pStr p "root", ← pStr p "rootContent", target,
+    ← pStr p "targetContent", branch, intent, ← param p "rule"⟩, mode == "stage")
+
+private def checked (x : Except Rejection α) : R α :=
+  x.mapError fun why => (eRejected, "isolated edit rejected", encRejection why)
+
+/-- Across the three store operations, every old revision and every
+pre-existing branch is preserved. No assumption on the plugin is needed. -/
+theorem isolation {s fork pending next : Store} {v : Verifier} {p : CommitPolicy}
+    {t : Txn} {pid rev : Nat}
+    (hf : s.createBranch t.branch t.base = .ok fork)
+    (hp : fork.propose v { t with draft := true } = .ok (pending,pid))
+    (hc : Txn.commit v p pending t = .ok (next,rev)) :
+    (∀ id r, s.getRev id = some r → next.getRev id = some r) ∧
+    (∀ b h, s.head b = some h → next.head b = some h) := by
+  have fresh : (s.head t.branch).isSome = false := by
+    unfold Store.createBranch at hf
+    split at hf
+    · contradiction
+    · simp_all only [Bool.not_eq_true]
+  unfold Store.propose at hp
+  split at hp
+  · contradiction
+  · simp only [Except.ok.injEq, Prod.mk.injEq] at hp
+    obtain ⟨rfl,_⟩ := hp
+    constructor
+    · intro id r hr
+      apply Txn.commit_immutable hc
+      change fork.getRev id = some r
+      simpa only [Store.getRev, Store.createBranch_revs hf] using hr
+    · intro b h hh
+      have hb : b ≠ t.branch := by
+        intro eq
+        rw [← eq, hh] at fresh
+        contradiction
+      rw [Txn.branch_isolation hc hb]
+      exact (Store.createBranch_other hf hb).trans hh
+
+/-- Use the existing agent role. Consent to change one definition only
+applies to the fresh branch. The main head and every pre-existing branch
+are outside the operation's write set. -/
+def run (rule : Rule) (st : ApiState) (p : J) : R (ApiState × J) := do
+  let (i,stage) ← read p
+  let s := st.store
+  unless s.head Store.mainBranch == some i.base && i.base > 1 do fail eRejected "stale or genesis base"
+  let some parent := s.getRev i.base | fail eNotFound "unknown parent"
+  unless parent.snapId.hex == i.snapshot do fail eRejected "stale snapshot identity"
+  unless st.policy.writable "agent" i.target && (genesisSnapshot.get? i.target).isNone do
+    fail eRejected "unauthorized definition"
+  let fork ← checked (s.createBranch i.branch i.base)
+  if (s.findProposal s.nextProposal).isSome then fail eRejected "ambiguous proposal id"
+  let snap := parent.snapshot
+  let some root := snap.get? i.root | fail eNotFound "unknown root"
+  let some (.defn before) := snap.get? i.target | fail eRejected "expected a stored definition"
+  unless (Hash.contentIdOfBA root).hex == i.rootContent &&
+      (Hash.contentIdOfBA (.defn before)).hex == i.targetContent do
+    fail eRejected "stale root or target identity"
+  let (body,binding) ← (rule.construct snap i before).mapError fun msg => (eRejected,msg,.null)
+  let after := SemObject.defn { before with body }
+  if Hash.sameContent (.defn before) after then fail eRejected "unchanged definition"
+  let record := J.obj [("method",.str rule.name),("base",.num i.base),("snapshot",.str i.snapshot),
+    ("root",.str i.root),("rootContent",.str i.rootContent),("target",.str i.target),
+    ("targetContent",.str i.targetContent),("newContent",.str (Hash.contentIdOfBA after).hex),
+    ("branch",.str i.branch),("intent",.str i.intent),("role",.str "agent"),
+    ("authorizedChanges",strs [i.target]),("rule",i.rule),("binding",binding),
+    ("promotionAuthorized",.bool false)]
+  let txn : Txn := {
+    branch := i.branch, base := i.base, ops := [.put i.target after],
+    author := "agent", role := "agent", time := s.clock, authorizedChanges := [i.target],
+    message := candidateMarker s.revs.length ++ record.render }
+  let (pending,pid) ← checked (fork.propose verifier { txn with draft := true })
+  let some pr := pending.findProposal pid | fail eRejected "missing draft"
+  let report := [("change",record),("preview",encPreview pr.preview)]
+  if !stage then return (st,.obj (("state",.str "preview") :: report))
+  let (next,rev) ← checked (Txn.commit verifier st.policy pending txn)
+  return ({ st with store := next }, .obj ([("state",.str "pending"),("proposal",.num pid),
+    ("rev",.num rev),("verified",.bool false)] ++ report))
+
+end Noema.Api.Candidate
