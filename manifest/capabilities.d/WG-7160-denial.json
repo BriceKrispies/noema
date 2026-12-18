@@ -1,0 +1,15 @@
+[
+  {
+    "capability": "Prove denial at the first effect boundary, including exact kernel and replay traces, protected machine and handler state, the model host and shell dispatch. Derive the linked result for stored literal forwarders and show a typed console write under empty grants.",
+    "status": "implemented",
+    "modules": [
+      "Noema.Sim.Denial",
+      "NoemaShell.Denial"
+    ],
+    "limitations": [
+      "The guarded kernel handler applies the existing authority decision to the first suspension. No rollback of previously performed effects is inferred.",
+      "The stored proof requires a live unary forwarding definition, a successful lowering, eight or more kernel steps and a positive reference round budget. The console contract has a concrete snapshot and lowering witness.",
+      "The shell equations cover one invocation of performV, directly or through bindV. Native literal conversion is proved. Recursive conversion of compound arguments, code generation, operating system behavior and separate invocations remain outside the result."
+    ]
+  }
+]

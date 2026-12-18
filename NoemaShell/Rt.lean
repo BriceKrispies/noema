@@ -86,14 +86,20 @@ def NV.asArr : NV → Option (Array NV)
 /-- Native values for the generic array primitives (`Noema.arrStep`). -/
 def NV.ops : ValOps NV := ⟨NV.lit, NV.asLit, NV.arr, NV.asArr⟩
 
-/-- Back to the reference machine's value; `tys` is the program's type table. -/
-partial def NV.toIR (tys : Array TypeId) : NV → IRValue
+/-- Recursive conversion for compound values, including their nested literals. -/
+private partial def NV.toIRRec (tys : Array TypeId) : NV → IRValue
   | .lit l => .lit l
-  | .clo f env => .clo f (env.map (NV.toIR tys))
-  | .arr es => .arr (es.map (NV.toIR tys))
+  | .clo f env => .clo f (env.map (NV.toIRRec tys))
+  | .arr es => .arr (es.map (NV.toIRRec tys))
   | v => match v.con? with
-    | some (k, t, fs) => .con (tys.getD t "?") k (fs.map (NV.toIR tys))
+    | some (k, t, fs) => .con (tys.getD t "?") k (fs.map (NV.toIRRec tys))
     | none => .lit .unit
+
+/-- Back to the reference machine's value using the program's type table.
+Top-level literals need neither recursion nor a table lookup. -/
+def NV.toIR (tys : Array TypeId) : NV → IRValue
+  | .lit l => .lit l
+  | v => v.toIRRec tys
 
 /-- Type id string to table index. -/
 def tyIndex (tys : Array TypeId) : Std.HashMap TypeId Nat :=

@@ -1,0 +1,238 @@
+[
+  {
+    "id": "Noema.Denial.drive_denied",
+    "statement": "∀ {σ : Type} {P : Noema.Program} {fuel n : Nat} {c : Noema.Config} {k : List Noema.Frame} {eff : Noema.Authority.EffectiveAuthority} {op : Noema.EffId} {arg : Noema.Value} {why : String}, Noema.run P fuel c = (Noema.Outcome.request op arg k, n) → Noema.Authority.authorize eff op arg = Noema.Authority.Decision.deny why → ∀ (allowed : Noema.Handler σ) (s : σ), Noema.drive P (Noema.Denial.guarded eff allowed) s fuel c = { outcome := Noema.DriveOutcome.aborted why, trace := [Noema.Event.request op arg, Noema.Event.abort why], steps := n, hstate := s } ∧ ∀ (extra : List Noema.HandlerResult), Noema.driveReplay P (Noema.HandlerResult.abort why :: extra) fuel c = { outcome := Noema.DriveOutcome.aborted why, trace := [Noema.Event.request op arg, Noema.Event.abort why], steps := n, hstate := extra }",
+    "intent": "A policy denial at the first suspension aborts the kernel drive with the original handler state, exact request and reason, and the suspension step count. Replay consumes just the abort.",
+    "module": "Noema.Sim.Denial",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Denial.transition_denied",
+    "statement": "∀ {σ : Type} {P : Noema.Program} {M : Noema.MachineDecl} {t : Noema.TransitionDecl} {fuel n : Nat} {st param : Noema.Value} {name : String} {k : List Noema.Frame} {eff : Noema.Authority.EffectiveAuthority} {op : Noema.EffId} {arg : Noema.Value} {why : String}, List.find? (fun x => x.name == name) M.transitions = some t → Noema.evalGuard P fuel t.guard st param = Except.ok true → Noema.run P fuel (Noema.applyConfig2 t.update st param) = (Noema.Outcome.request op arg k, n) → Noema.Authority.authorize eff op arg = Noema.Authority.Decision.deny why → ∀ (allowed : Noema.Handler σ) (s : σ), Noema.applyTransition P M fuel (Noema.Denial.guarded eff allowed) s st name param = { state := st, hstate := s, trace := [Noema.Event.request op arg, Noema.Event.abort why], verdict := Noema.Verdict.rejected (Noema.RejectReason.updateAborted why) }",
+    "intent": "Preserve both the guarded machine state and handler state when the first effect of a selected update is denied after a successful guard.",
+    "module": "Noema.Sim.Denial",
+    "depends_on": [
+      "Noema.Denial.drive_denied"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Denial.refRun_denied",
+    "statement": "∀ {prog : Noema.Compile.IRProgram} {fuel : Nat} {c : Noema.Compile.IRConfig} {k : List Noema.Compile.IRFrame} {eff : Noema.Authority.EffectiveAuthority} {op : Noema.EffId} {arg : Noema.Compile.IRValue} {why : String}, (Noema.Compile.irRun prog fuel c).fst = Noema.Compile.IROutcome.request op arg k → Noema.Authority.authorize eff op (Noema.Backend.irToKernel arg) = Noema.Authority.Decision.deny why → ∀ (rounds : Nat) (h : Noema.Backend.RefHost), Noema.Backend.hostPlan eff op arg = Except.error (Noema.Backend.RunOutcome.denied op why) ∧ Noema.Backend.refRun prog eff fuel (rounds + 1) h c = (Noema.Backend.RunOutcome.denied op why, h)",
+    "intent": "A denied first IR request produces a planning error and a terminal denial with the entire reference host unchanged.",
+    "module": "Noema.Sim.Denial",
+    "depends_on": [
+      "Noema.Backend.irDrive_eq"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Denial.stored_request",
+    "statement": "∀ {snap : Noema.Snapshot} {key : Noema.DefId} {op : Noema.EffId} {sig : Noema.EffDecl}, snap.get? key = some (Noema.SemObject.defn (Noema.Denial.forward op sig)) → ∀ (arg : Noema.Value) (extra : Nat), Noema.run snap.toProgram (8 + extra) (Noema.applyConfig (Noema.Expr.ref key []) arg) = (Noema.Outcome.request op arg [], 8)",
+    "intent": "Read a unary forwarder at a live key and derive its first suspension for every caller value with at least eight steps.",
+    "module": "Noema.Sim.Denial",
+    "depends_on": [
+      "Noema.run_add"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Denial.stored_denied",
+    "statement": "∀ {snap : Noema.Snapshot} {key : Noema.DefId} {op : Noema.EffId} {sig : Noema.EffDecl} {prog : Noema.Compile.IRProgram} {eff : Noema.Authority.EffectiveAuthority} {arg : Noema.Lit} {why : String}, snap.get? key = some (Noema.SemObject.defn (Noema.Denial.forward op sig)) → Noema.Compile.lower snap (Noema.Expr.ref key []) = Except.ok prog → Noema.Authority.authorize eff op (Noema.Value.lit arg) = Noema.Authority.Decision.deny why → Noema.Denial.StoredDenial snap key prog eff op arg why",
+    "intent": "Carry a denied literal argument through one successful lowering of the live definition, kernel execution, replay, host planning and the reference loop.",
+    "module": "Noema.Sim.Denial",
+    "depends_on": [
+      "Noema.Denial.stored_request",
+      "Noema.Denial.drive_denied",
+      "Noema.Denial.refRun_denied",
+      "Noema.Compile.lower_sound",
+      "Noema.Compile.irRun_sim"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Denial.stored_console_denied",
+    "statement": "∀ {snap : Noema.Snapshot} {key : Noema.DefId} {prog : Noema.Compile.IRProgram}, snap.get? key = some (Noema.SemObject.defn (Noema.Denial.forward Noema.Authority.Kind.consoleWrite.op Noema.Authority.Kind.consoleWrite.decl)) → snap.get? Noema.Authority.Kind.consoleWrite.op = some (Noema.SemObject.effect Noema.Authority.Kind.consoleWrite.decl) → Noema.Compile.lower snap (Noema.Expr.ref key []) = Except.ok prog → ∀ (requested permitted : Noema.Authority.Policy) (text : String), Noema.HasType snap.toProgram [] [] (Noema.Denial.forward Noema.Authority.Kind.consoleWrite.op Noema.Authority.Kind.consoleWrite.decl).body (Noema.Ty.str.arrow [Noema.Authority.Kind.consoleWrite.op] Noema.Ty.unit) ∧ Noema.ConfigTy snap.toProgram [Noema.Authority.Kind.consoleWrite.op] (Noema.applyConfig (Noema.Expr.ref key []) (Noema.Value.lit (Noema.Lit.str text))) Noema.Ty.unit ∧ Noema.Denial.StoredDenial snap key prog { requested := requested, permitted := permitted, granted := [] } Noema.Authority.Kind.consoleWrite.op (Noema.Lit.str text) \"not authorized by requested, permitted and granted authority\"",
+    "intent": "For every caller string, type the stored console forwarder and application and prove the precise denial under empty grants.",
+    "module": "Noema.Sim.Denial",
+    "depends_on": [
+      "Noema.Denial.stored_denied",
+      "Noema.applyConfig_typed",
+      "Noema.Authority.effective_nil_granted",
+      "Noema.Authority.Kind.op_isHost",
+      "Noema.Authority.Kind.ofOp_op"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Denial.console_contract",
+    "statement": "∃ snap key prog, snap.get? key = some (Noema.SemObject.defn (Noema.Denial.forward Noema.Authority.Kind.consoleWrite.op Noema.Authority.Kind.consoleWrite.decl)) ∧ snap.get? Noema.Authority.Kind.consoleWrite.op = some (Noema.SemObject.effect Noema.Authority.Kind.consoleWrite.decl) ∧ Noema.Compile.lower snap (Noema.Expr.ref key []) = Except.ok prog",
+    "intent": "Witness a snapshot, definition key and lowered IR program satisfying the stored console proof premises.",
+    "module": "Noema.Sim.Denial",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "NoemaShell.Rt.performV_denied",
+    "statement": "∀ (ctx : NoemaShell.Rt.RtCtx) (op : Noema.EffId) (v : NoemaShell.Rt.NV) {why : String}, Noema.Authority.authorize ctx.authority op (Noema.Backend.irToKernel (NoemaShell.Rt.NV.toIR ctx.tys v)) = Noema.Authority.Decision.deny why → NoemaShell.Rt.performV op v ctx = throw (Noema.Backend.RunOutcome.denied op why)",
+    "intent": "Show that the actual shell dispatch is the denial action when authority rejects the converted request.",
+    "module": "NoemaShell.Denial",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "NoemaShell.Rt.performV_denied_bind",
+    "statement": "∀ {α : Type} (ctx : NoemaShell.Rt.RtCtx) (op : Noema.EffId) (v : NoemaShell.Rt.NV) {why : String}, Noema.Authority.authorize ctx.authority op (Noema.Backend.irToKernel (NoemaShell.Rt.NV.toIR ctx.tys v)) = Noema.Authority.Decision.deny why → ∀ (next : NoemaShell.Rt.NV → NoemaShell.Rt.RtM α), (NoemaShell.Rt.performV op v >>= next) ctx = throw (Noema.Backend.RunOutcome.denied op why)",
+    "intent": "Exclude any effect in the success continuation of a rejected shell request.",
+    "module": "NoemaShell.Denial",
+    "depends_on": [
+      "NoemaShell.Rt.performV_denied"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "NoemaShell.Rt.performV_no_grants",
+    "statement": "∀ {α : Type} (ctx : NoemaShell.Rt.RtCtx), ctx.authority.granted = [] → ∀ (op : Noema.EffId) (v : NoemaShell.Rt.NV) (next : NoemaShell.Rt.NV → NoemaShell.Rt.RtM α), ∃ why, Noema.Authority.authorize ctx.authority op (Noema.Backend.irToKernel (NoemaShell.Rt.NV.toIR ctx.tys v)) = Noema.Authority.Decision.deny why ∧ (NoemaShell.Rt.performV op v >>= next) ctx = throw (Noema.Backend.RunOutcome.denied op why)",
+    "intent": "Empty grants force shell denial for every converted request and success continuation.",
+    "module": "NoemaShell.Denial",
+    "depends_on": [
+      "NoemaShell.Rt.performV_denied_bind",
+      "Noema.Authority.authorize_sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "NoemaShell.Rt.stored_denied_dispatch",
+    "statement": "∀ {α : Type} {snap : Noema.Snapshot} {key : Noema.DefId} {prog : Noema.Compile.IRProgram} {op : Noema.EffId} {arg : Noema.Lit} {why : String} (ctx : NoemaShell.Rt.RtCtx) (v : NoemaShell.Rt.NV), Noema.Denial.StoredDenial snap key prog ctx.authority op arg why → NoemaShell.Rt.NV.toIR ctx.tys v = Noema.Compile.IRValue.lit arg → ∀ (next : NoemaShell.Rt.NV → NoemaShell.Rt.RtM α), (NoemaShell.Rt.performV op v >>= next) ctx = throw (Noema.Backend.RunOutcome.denied op why)",
+    "intent": "Link a stored literal denial to the exact shell exception given conversion to that same literal.",
+    "module": "NoemaShell.Denial",
+    "depends_on": [
+      "Noema.Denial.StoredDenial.decision",
+      "NoemaShell.Rt.performV_denied_bind"
+    ],
+    "assumptions": [
+      "This generic dispatch result requires conversion to the specified literal. NoemaShell.Rt.toIR_lit supplies the proof for native literals."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Denial.StoredDenial.source",
+    "statement": "∀ {snap : Noema.Snapshot} {key : Noema.DefId} {prog : Noema.Compile.IRProgram} {eff : Noema.Authority.EffectiveAuthority} {op : Noema.EffId} {arg : Noema.Lit} {why : String}, Noema.Denial.StoredDenial snap key prog eff op arg why → ∀ (extra : Nat), Noema.run snap.toProgram (8 + extra) (Noema.applyConfig (Noema.Expr.ref key []) (Noema.Value.lit arg)) = (Noema.Outcome.request op (Noema.Value.lit arg) [], 8)",
+    "intent": "Recover the exact source suspension from a stored denial witness.",
+    "module": "Noema.Sim.Denial",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Denial.StoredDenial.stopped",
+    "statement": "∀ {snap : Noema.Snapshot} {key : Noema.DefId} {prog : Noema.Compile.IRProgram} {eff : Noema.Authority.EffectiveAuthority} {op : Noema.EffId} {arg : Noema.Lit} {why : String}, Noema.Denial.StoredDenial snap key prog eff op arg why → ∀ {σ : Type} (allowed : Noema.Handler σ) (s : σ) (extra : Nat), Noema.drive snap.toProgram (Noema.Denial.guarded eff allowed) s (8 + extra) (Noema.applyConfig (Noema.Expr.ref key []) (Noema.Value.lit arg)) = { outcome := Noema.DriveOutcome.aborted why, trace := [Noema.Event.request op (Noema.Value.lit arg), Noema.Event.abort why], steps := 8, hstate := s }",
+    "intent": "Recover the terminal kernel trace, step count and unchanged handler state from a stored denial witness.",
+    "module": "Noema.Sim.Denial",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Denial.StoredDenial.replay",
+    "statement": "∀ {snap : Noema.Snapshot} {key : Noema.DefId} {prog : Noema.Compile.IRProgram} {eff : Noema.Authority.EffectiveAuthority} {op : Noema.EffId} {arg : Noema.Lit} {why : String}, Noema.Denial.StoredDenial snap key prog eff op arg why → ∀ (extra : Nat) (tail : List Noema.HandlerResult), Noema.driveReplay snap.toProgram (Noema.HandlerResult.abort why :: tail) (8 + extra) (Noema.applyConfig (Noema.Expr.ref key []) (Noema.Value.lit arg)) = { outcome := Noema.DriveOutcome.aborted why, trace := [Noema.Event.request op (Noema.Value.lit arg), Noema.Event.abort why], steps := 8, hstate := tail }",
+    "intent": "Recover the exact replay trace and unused response suffix from a stored denial witness.",
+    "module": "Noema.Sim.Denial",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Denial.StoredDenial.lowered",
+    "statement": "∀ {snap : Noema.Snapshot} {key : Noema.DefId} {prog : Noema.Compile.IRProgram} {eff : Noema.Authority.EffectiveAuthority} {op : Noema.EffId} {arg : Noema.Lit} {why : String}, Noema.Denial.StoredDenial snap key prog eff op arg why → ∀ (extra : Nat), Noema.Compile.irRun prog (8 + extra) (Noema.Compile.IRConfig.eval prog.entry [] [Noema.Compile.IRFrame.appArg [Noema.Compile.IRValue.lit arg] (Noema.Compile.IRExpr.var 0)]) = (Noema.Compile.IROutcome.request op (Noema.Compile.IRValue.lit arg) [], 8)",
+    "intent": "Recover the lowered suspension and step count from a stored denial witness.",
+    "module": "Noema.Sim.Denial",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Denial.StoredDenial.decision",
+    "statement": "∀ {snap : Noema.Snapshot} {key : Noema.DefId} {prog : Noema.Compile.IRProgram} {eff : Noema.Authority.EffectiveAuthority} {op : Noema.EffId} {arg : Noema.Lit} {why : String}, Noema.Denial.StoredDenial snap key prog eff op arg why → Noema.Authority.authorize eff op (Noema.Value.lit arg) = Noema.Authority.Decision.deny why",
+    "intent": "Recover the policy rejection and reason from a stored denial witness.",
+    "module": "Noema.Sim.Denial",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Denial.StoredDenial.plan",
+    "statement": "∀ {snap : Noema.Snapshot} {key : Noema.DefId} {prog : Noema.Compile.IRProgram} {eff : Noema.Authority.EffectiveAuthority} {op : Noema.EffId} {arg : Noema.Lit} {why : String}, Noema.Denial.StoredDenial snap key prog eff op arg why → Noema.Backend.hostPlan eff op (Noema.Compile.IRValue.lit arg) = Except.error (Noema.Backend.RunOutcome.denied op why)",
+    "intent": "Recover the host planning error from a stored denial witness.",
+    "module": "Noema.Sim.Denial",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Denial.StoredDenial.host",
+    "statement": "∀ {snap : Noema.Snapshot} {key : Noema.DefId} {prog : Noema.Compile.IRProgram} {eff : Noema.Authority.EffectiveAuthority} {op : Noema.EffId} {arg : Noema.Lit} {why : String}, Noema.Denial.StoredDenial snap key prog eff op arg why → ∀ (extra rounds : Nat) (h : Noema.Backend.RefHost), Noema.Backend.refRun prog eff (8 + extra) (rounds + 1) h (Noema.Compile.IRConfig.eval prog.entry [] [Noema.Compile.IRFrame.appArg [Noema.Compile.IRValue.lit arg] (Noema.Compile.IRExpr.var 0)]) = (Noema.Backend.RunOutcome.denied op why, h)",
+    "intent": "Recover the terminal reference result and unchanged model host from a stored denial witness.",
+    "module": "Noema.Sim.Denial",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "NoemaShell.Rt.toIR_lit",
+    "statement": "∀ (tys : Array Noema.TypeId) (arg : Noema.Lit), NoemaShell.Rt.NV.toIR tys (NoemaShell.Rt.nlit arg) = Noema.Compile.IRValue.lit arg",
+    "intent": "Expose exact kernel reduction of native literal conversion for every type table.",
+    "module": "NoemaShell.Denial",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "NoemaShell.Rt.stored_literal_dispatch",
+    "statement": "∀ {α : Type} {snap : Noema.Snapshot} {key : Noema.DefId} {prog : Noema.Compile.IRProgram} {op : Noema.EffId} {arg : Noema.Lit} {why : String} (ctx : NoemaShell.Rt.RtCtx), Noema.Denial.StoredDenial snap key prog ctx.authority op arg why → ∀ (next : NoemaShell.Rt.NV → NoemaShell.Rt.RtM α), NoemaShell.Rt.performV op (NoemaShell.Rt.nlit arg) ctx = throw (Noema.Backend.RunOutcome.denied op why) ∧ NoemaShell.Rt.bindV (NoemaShell.Rt.performV op (NoemaShell.Rt.nlit arg)) next ctx = throw (Noema.Backend.RunOutcome.denied op why)",
+    "intent": "Give the exact exception for both direct dispatch and bindV after a stored literal denial, with the conversion premise discharged.",
+    "module": "NoemaShell.Denial",
+    "depends_on": [
+      "NoemaShell.Rt.performV_denied",
+      "NoemaShell.Rt.stored_denied_dispatch",
+      "NoemaShell.Rt.toIR_lit"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "NoemaShell.Rt.stored_console_dispatch",
+    "statement": "∀ {α : Type} {snap : Noema.Snapshot} {key : Noema.DefId} {prog : Noema.Compile.IRProgram},\n  snap.get? key = some (Noema.SemObject.defn (Noema.Denial.forward Noema.Authority.Kind.consoleWrite.op Noema.Authority.Kind.consoleWrite.decl)) →\n    snap.get? Noema.Authority.Kind.consoleWrite.op = some (Noema.SemObject.effect Noema.Authority.Kind.consoleWrite.decl) →\n      Noema.Compile.lower snap (Noema.Expr.ref key []) = Except.ok prog →\n        ∀ (ctx : NoemaShell.Rt.RtCtx),\n          ctx.authority.granted = [] →\n            ∀ (text : String) (next : NoemaShell.Rt.NV → NoemaShell.Rt.RtM α),\n              have why := \"not authorized by requested, permitted and granted authority\";\n              Noema.Denial.StoredDenial snap key prog ctx.authority Noema.Authority.Kind.consoleWrite.op (Noema.Lit.str text) why ∧ NoemaShell.Rt.performV Noema.Authority.Kind.consoleWrite.op (NoemaShell.Rt.nlit (Noema.Lit.str text)) ctx = throw (Noema.Backend.RunOutcome.denied Noema.Authority.Kind.consoleWrite.op why) ∧ NoemaShell.Rt.bindV (NoemaShell.Rt.performV Noema.Authority.Kind.consoleWrite.op (NoemaShell.Rt.nlit (Noema.Lit.str text))) next ctx = throw (Noema.Backend.RunOutcome.denied Noema.Authority.Kind.consoleWrite.op why)",
+    "intent": "Under empty grants, match the kernel, IR, model host and native console dispatch for every caller string and success continuation.",
+    "module": "NoemaShell.Denial",
+    "depends_on": [
+      "Noema.Denial.stored_console_denied",
+      "NoemaShell.Rt.stored_literal_dispatch"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "NoemaShell.Rt.console_dispatch_witness",
+    "statement": "∃ snap key prog,\n  snap.get? key = some (Noema.SemObject.defn (Noema.Denial.forward Noema.Authority.Kind.consoleWrite.op Noema.Authority.Kind.consoleWrite.decl)) ∧\n    snap.get? Noema.Authority.Kind.consoleWrite.op = some (Noema.SemObject.effect Noema.Authority.Kind.consoleWrite.decl) ∧\n      Noema.Compile.lower snap (Noema.Expr.ref key []) = Except.ok prog ∧\n        ∀ {α : Type} (requested permitted : Noema.Authority.Policy) (root : Option System.FilePath) (tys : Array Noema.TypeId) (text : String) (next : NoemaShell.Rt.NV → NoemaShell.Rt.RtM α),\n          have ctx := { authority := { requested := requested, permitted := permitted, granted := [] }, fsRoot := root, tys := tys };\n          have why := \"not authorized by requested, permitted and granted authority\";\n          Noema.Denial.StoredDenial snap key prog ctx.authority Noema.Authority.Kind.consoleWrite.op (Noema.Lit.str text) why ∧ NoemaShell.Rt.bindV (NoemaShell.Rt.performV Noema.Authority.Kind.consoleWrite.op (NoemaShell.Rt.nlit (Noema.Lit.str text))) next ctx = throw (Noema.Backend.RunOutcome.denied Noema.Authority.Kind.consoleWrite.op why)",
+    "intent": "Witness one stored program whose denied console call has the exact model result and terminal shell action for all input strings, filesystem roots, type tables and continuations.",
+    "module": "NoemaShell.Denial",
+    "depends_on": [
+      "Noema.Denial.console_contract",
+      "NoemaShell.Rt.stored_console_dispatch"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  }
+]
