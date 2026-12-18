@@ -30,7 +30,7 @@ def reference(name, owners=(), selected=None, status="missing"):
 
 
 def fixture(*, mixed=False, checked_z=None, checked_a=(), withhold_a=False, nested=False,
-            join_imports=("Z", "A"), external=None, external_refs=False):
+            join_imports=("Z", "A"), external=None, external_refs=False, follower=False):
     pin = "leanprover/lean4:v4.36.0"
     sources = {"lean-toolchain": pin.encode(), "lakefile.lean": b""}
     catalog, headers, entries, records = [], [], [], []
@@ -46,6 +46,8 @@ def fixture(*, mixed=False, checked_z=None, checked_a=(), withhold_a=False, nest
     modules = [("A", []), ("X", ["Other"] if external_refs else []), ("Z", []), ("Join", list(join_imports))]
     if nested:
         modules.append(("Reverse", ["A", "Z"]))
+    if follower:
+        modules.append(("Follower", ["Join", "Unseen"]))
     helpers = []
 
     def realization(owner, name, dependency):
@@ -65,6 +67,8 @@ def fixture(*, mixed=False, checked_z=None, checked_a=(), withhold_a=False, nest
         body = refs if imports else [helper]
         kind = 1 if m == "X" or (mixed and m == "Z") else 2
         types, family = refs[:1], []
+        if m == "Follower":
+            name, refs, body, types = "relayUse", ["use"], ["use"], []
         if external_refs and m == "X":
             # A project owner outside Join's private scope cannot hide
             # the external symbol used by Join.
@@ -113,7 +117,7 @@ def fixture(*, mixed=False, checked_z=None, checked_a=(), withhold_a=False, nest
         entries.append(dict(path=path, sha256=sha, steps=[dict(plugin="elaborator:lean-compiler-syntax",
                             outputs=[dict(id=k, content=digest(v)) for k, v in outputs.items()])]))
         blob = pack(("Module", 1, [model, proofs, [], [("DependencyRoles", 0, [roles])]]))
-        deps = [n for n in imports if n in ("A", "X", "Z")]
+        deps = [n for n in imports if n in ("A", "X", "Z", "Join")]
         catalog.append(("Entry", 0, [m, path, sha, deps, [], blob]))
         headers.append(dict(module=m, path=path, sourceSha256=sha, payloadSha256=digest(blob), isModule=False,
                             imports=[dict(module=n, importAll=False, isExported=True, isMeta=False)
@@ -146,6 +150,8 @@ def fixture(*, mixed=False, checked_z=None, checked_a=(), withhold_a=False, nest
     if "Z" not in join_imports:
         diagnostic["possibleDeclarations"] = rows[:1]
         diagnostic["ambiguousOwners"] = []
+    if follower:
+        diagnostic["unindexedImports"].append("Unseen")
     if external_refs:
         diagnostic["unindexedImports"] = ["External", "Other"]
         rows[1]["dependencies"].extend([
@@ -249,7 +255,7 @@ class Join(unittest.TestCase):
             refs[-1]["selectedOwner"] = selected
             raw = encode(doc)
             result = join_shared_theorems(**dict(args, observation=raw, observation_sha256=digest(raw)))
-            self.assertEqual(result["schema"], "lean.sharedTheoremJoin.v3")
+            self.assertEqual(result["schema"], "lean.sharedTheoremJoin.v4")
             self.assertIs(result["diagnosticOnly"], True)
             self.assertNotIn("impactSha256", result)
             self.assertEqual(result["diagnostic"], args["diagnostic"])
@@ -317,7 +323,41 @@ class Join(unittest.TestCase):
                 law, = consumer["theorems"]
                 self.assertEqual((law["selectedOwner"], law["proofOwner"]), ("Z", "A"))
                 self.assertEqual(law["edges"][0]["ownerCandidates"], indexed)
+                self.assertEqual(law["edges"][0]["privateProjectCandidates"], ["A", "Z"])
+                private = result["privateImpact"]
+                self.assertEqual(private["ambiguousOwners"], [
+                    dict(scope="Join", name="law", ownerCandidates=["A", "Z"])])
+                source, call = private["possibleDeclarations"]
+                self.assertEqual((source["module"], call["module"]), ("Z", "Join"))
+                self.assertEqual(call["dependencies"][0]["ownerCandidates"], ["A", "Z"])
+                self.assertIn("dependencyOwner", call["unknown"])
+                self.assertEqual(private["observedConsumers"], ["Join"])
+                self.assertEqual(private["unobservedConsumers"], ["A", "X", "Z"])
+                self.assertEqual(private["missingImportHeaders"], [])
+                self.assertFalse(private["externalBodiesChecked"])
                 self.assertEqual(law["assumptionAgreement"], "unknown")
+
+    def test_only_visible_project_owner_is_behind_external_bridge(self):
+        args = fixture(join_imports=["External"], external={"External": ["Relay"], "Relay": ["Z"]},
+                       follower=True)
+        doc = parse(args["observation"])
+        doc["consumers"][0].update(privateProjectOrder=["Z", "Join"], theorems=[])
+        raw = encode(doc)
+        result = join_shared_theorems(**dict(args, observation=raw, observation_sha256=digest(raw)))
+        self.assertEqual(result["diagnostic"], args["diagnostic"])
+        self.assertEqual(len(result["diagnostic"]["possibleDeclarations"]), 1)
+        private = result["privateImpact"]
+        self.assertEqual(private["scope"], "privateProjectDependencies")
+        self.assertEqual(private["ambiguousOwners"], [])
+        source, follower, caller = private["possibleDeclarations"]
+        self.assertEqual(private["missingImportHeaders"], ["Unseen"])
+        self.assertIn("Follower", private["unobservedConsumers"])
+        self.assertEqual((follower["module"], follower["name"]), ("Follower", "relayUse"))
+        self.assertEqual(follower["dependencies"][0]["ownerCandidates"], ["Join"])
+        self.assertEqual((source["module"], caller["module"]), ("Z", "Join"))
+        self.assertEqual(caller["dependencies"], [
+            dict(name="law", type=True, body=True, family=False, ownerCandidates=["Z"])])
+        self.assertNotIn("impactSha256", private)
 
     def test_external_import_table_and_private_order_must_agree_after_repinning(self):
         args = fixture(join_imports=["External"], external={"External": ["Relay"], "Relay": ["Z", "A"]})
@@ -363,7 +403,7 @@ class Join(unittest.TestCase):
         self.assertTrue(last["checkedMember"].startswith("lean.proof.checked:"))
         self.assertEqual([r["dependencies"][1]["name"] for r in (first, last)], ["Z", "A"])
         self.assertEqual(law["edges"], [dict(caller="use", type=True, body=True, family=False,
-                                             ownerCandidates=["A", "Z"])])
+                                             ownerCandidates=["A", "Z"], privateProjectCandidates=["A", "Z"])])
         self.assertIs(result["diagnosticOnly"], True)
         self.assertNotIn("impactSha256", result)
 

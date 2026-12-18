@@ -6,6 +6,7 @@ trusted capture. This reader checks consistency, never runs Lean, certifies a
 proof, authorizes edits or changes the strict impact resolver.
 """
 from collections import defaultdict
+from copy import copy
 from io import BytesIO
 import re
 
@@ -267,8 +268,7 @@ def _postorder(module, imports, *, indexed_only):
 def _private_scopes(modules, headers, consumers):
     """External adjacency comes only from the separately pinned compiler capture.
 
-    Keep the full private postorder for compiler observations only. Never
-    extend the stored dependency graph with these additional imports.
+    The private projection is separate from the stored dependency graph.
     """
     imports = {m: d["imports"] for m, d in modules.items()}
     require(type(headers) is list, "invalid external import table")
@@ -304,10 +304,45 @@ class _Index:
         self.shared = {n for n, owners in self.owners.items() if len(owners) > 1}
 
     def scope(self, module):
-        """Match the stored diagnostic, which stops at every unindexed import."""
+        """Stop at every import absent from the current view."""
         if module not in self.scopes:
             self.scopes[module] = _postorder(module, self.imports, indexed_only=True)
         return self.scopes[module]
+
+    def private_impact(self, root, target, sources, headers, observed):
+        """Follow project callers across pinned external import bridges.
+
+        Only module visibility crosses the bridge. External declarations and
+        their dependency edges are not present in the authenticated store.
+        Preserve the original index, including its unknowns, for RPC checks.
+        """
+        extra = {h["module"]: h["imports"] for h in headers}
+        # Collapse each direct boundary once. Do not retain the whole library
+        # closure for every project module. Project-to-project edges, including
+        # paths through a second boundary, are traversed by scope() as usual.
+        bridges = {}
+        missing = set()
+        for imports in self.imports.values():
+            for name in imports:
+                if name in self.modules or name in bridges:
+                    continue
+                if name not in extra:
+                    missing.add(name)
+                    continue
+                reached = _postorder(name, extra, indexed_only=True)
+                bridges[name] = sorted({n for m in reached for n in extra[m] if n in self.modules})
+        view = copy(self)
+        view.imports = {m: [p for n in imports for p in bridges.get(n, (n,))]
+                        for m, imports in self.imports.items()}
+        view.scopes = {}
+        for m, order in observed.items():
+            require(view.scope(m).keys() == order.keys() & self.modules.keys(),
+                    "different private project visibility")
+        result = view.diagnostic(root, target, sources)
+        result.update(scope="privateProjectDependencies", observedConsumers=sorted(observed),
+                      unobservedConsumers=sorted(self.modules.keys() - observed.keys()),
+                      missingImportHeaders=sorted(missing), externalBodiesChecked=False)
+        return result
 
     def candidates(self, module, name):
         scope = self.scope(module)
@@ -464,7 +499,7 @@ class _Index:
             for caller in sorted({n for owner, n in self.users[name] if owner == m}):
                 for dep in self.declaration(m, caller)["dependencies"]:
                     if dep.pop("name") == name:
-                        edges.append(dict(caller=caller, **dep))
+                        edges.append(dict(caller=caller, privateProjectCandidates=sorted(owners), **dep))
             # Selection uses the full observed import order. Caller edges
             # retain the indexed graph's candidates and unknowns.
             realizations = [r for r, _ in records]
@@ -510,7 +545,8 @@ def join_shared_theorems(*, observation, observation_sha256, catalog, catalog_sh
     require(encode(diagnostic) == encode(expected), "different conservative dependency diagnostic")
     results = [index.consumer(m, row, scopes[m])
                for m, row in zip(sorted(consumers), report["consumers"], strict=True)]
-    return dict(schema="lean.sharedTheoremJoin.v3", diagnosticOnly=True, root=root,
+    private = index.private_impact(root, target, sources, report["externalImports"], scopes)
+    return dict(schema="lean.sharedTheoremJoin.v4", diagnosticOnly=True, root=root,
                 snapshot=inventory["snapshot"], target=expected["target"], catalogSha256=catalog_sha256,
                 observationSha256=observation_sha256, diagnosticSha256=digest(encode(expected)),
-                diagnostic=expected, consumers=results)
+                diagnostic=expected, privateImpact=private, consumers=results)
