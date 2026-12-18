@@ -2,12 +2,16 @@
 
 import copy
 import json
+import re
 
 
 FIXTURES = {
-    "ImpactBase": "inductive ImpactTree where\n  | leaf\n  | next (child : ImpactTree)\n",
-    "ImpactLeft": "import Fixture.ImpactBase\ndef impactLeft := ImpactTree.leaf\n",
-    "ImpactRight": "import Fixture.ImpactBase\ndef impactRight := ImpactTree.next ImpactTree.leaf\n",
+    "ImpactBase": "inductive ImpactTree where\n  | leaf\n  | next (child : ImpactTree)\n"
+                  "def impactSeed := true\n",
+    "ImpactLeft": "import Fixture.ImpactBase\n"
+                  "def impactLeft := if impactSeed then ImpactTree.leaf else ImpactTree.next ImpactTree.leaf\n",
+    "ImpactRight": "import Fixture.ImpactBase\n"
+                   "def impactRight := if impactSeed then ImpactTree.next ImpactTree.leaf else ImpactTree.leaf\n",
     "ImpactJoin": (
         "import Fixture.ImpactLeft\nimport Fixture.ImpactRight\n"
         "def impactJoin (b : Bool) := if b then impactLeft else impactRight\n"
@@ -25,6 +29,15 @@ EXPORT = r"""
     let some md := env.header.moduleData[i.toNat]? | throwError "missing compiler table"
     for ci in md.constants do
       let value := ci.value? (allowOpaque := true)
+      let kind := match ci with
+        | .axiomInfo _ => "axiom"
+        | .defnInfo _ => "definition"
+        | .thmInfo _ => "theorem"
+        | .opaqueInfo _ => "opaque"
+        | .quotInfo _ => "quotient"
+        | .inductInfo _ => "inductive"
+        | .ctorInfo _ => "constructor"
+        | .recInfo _ => "recursor"
       let mut body := (value.map (·.getUsedConstants)).getD #[]
       let mut family := #[]
       match ci with
@@ -36,7 +49,7 @@ EXPORT = r"""
       | _ => pure ()
       rows := rows.push (Json.mkObj [
         ("module",toJson owner.toString),("name",toJson ci.name.toString),
-        ("theorem",toJson (ci matches .thmInfo _)),("unsafe",toJson ci.isUnsafe),
+        ("kind",toJson kind),("unsafe",toJson ci.isUnsafe),
         ("typeHash",toJson (toString ci.type.hash.toNat)),
         ("bodyHash",toJson (value.map fun v => toString v.hash.toNat)),
         ("type",toJson (ci.type.getUsedConstants.map Name.toString)),
@@ -45,34 +58,43 @@ EXPORT = r"""
 """
 
 
-def compare(rows, result):
+def compare(rows, result, target="ImpactTree"):
     # Every fixture declaration has a unique name. The separate Left/Right
     # executable tests exercise collisions and module selection.
     by_name = {r["name"]: r for r in rows}
     assert len(by_name) == len(rows)
     roles = ("type", "body", "family")
     deps = {n: set().union(*(r[k] for k in roles)) for n, r in by_name.items()}
-    reached = {"ImpactTree"}
+    assert target in by_name
+    reached = {target}
     while True:
         more = {n for n, refs in deps.items() if reached & refs} - reached
         if not more:
             break
         reached.update(more)
-    assert {"impactLeft", "impactRight", "impactJoin", "impactJoin.eq_1", "impactLaw"} <= reached
+    if target in ("ImpactTree", "impactSeed"):
+        assert {"impactLeft", "impactRight", "impactJoin", "impactJoin.eq_1", "impactLaw"} <= reached
     assert "ImpactTree.leaf" in deps["ImpactTree"] and "ImpactTree" in deps["ImpactTree.leaf"]
     assert {"impactLeft", "impactRight"} <= deps["impactJoin"]
+    assert "impactSeed" in by_name["impactLeft"]["body"] and "impactSeed" in by_name["impactRight"]["body"]
+    assert "impactSeed" not in deps["impactJoin"]
+    assert "impactJoin.eq_1" in by_name["impactLaw"]["body"]
     actual = {r["name"]: r for r in result["affectedDeclarations"]}
     assert len(actual) == len(result["affectedDeclarations"]) and set(actual) == reached
-    proofs = {(by_name[n]["module"], n) for n in reached if by_name[n]["theorem"]}
+    proofs = {(by_name[n]["module"], n) for n in reached if by_name[n]["kind"] == "theorem"}
     assert sorted(proofs) == sorted((r["module"], r["name"]) for r in result["affectedProofs"])
+    assert sorted(n for _, n in proofs) == sorted(result["affectedTheorems"])
     for name, row in actual.items():
         ref = by_name[name]
-        assert all(row[k] == ref[k] for k in ("module", "unsafe", "typeHash", "bodyHash"))
+        assert all(row[k] == ref[k] for k in ("module", "kind", "unsafe", "typeHash", "bodyHash"))
         assert row["path"] == ref["module"].replace(".", "/") + ".lean"
-        assert row["graph"].startswith("lean.resolved:") and row["rolesKnown"]
-        assert (row["kind"] == "theorem") == ref["theorem"]
+        assert re.fullmatch(r"lean\.resolved:[0-9a-f]{64}", row["graph"]) and row["rolesKnown"]
+        assert ("checkedMember" in row["unknown"]) == (row["checkedMember"] is None)
+        if row["checkedMember"] is not None:
+            assert re.fullmatch(r"lean\.proof\.checked:[0-9a-f]{64}", row["checkedMember"])
         edges = {d["name"]: d for d in row["dependencies"]}
         assert len(edges) == len(row["dependencies"]) and set(edges) == deps[name]
+        assert ("dependencyOwner" in row["unknown"]) == any(n not in by_name for n in edges)
         for dep, edge in edges.items():
             assert all(edge[k] is (dep in ref[k]) for k in roles), (name, edge)
             assert edge["module"] == by_name.get(dep, {}).get("module")
@@ -87,19 +109,38 @@ def check_impact(project, declarations, root):
     target = dict(root=root, path="Fixture/ImpactBase.lean", impact="ImpactTree", name="ImpactTree")
     result = declarations(target)["result"]
     compare(rows, result)
+    # The inductive itself occurs in the join's type. Use a second target
+    # whose only route to the join is through its two imported callers.
+    seed = dict(target, impact="impactSeed", name="impactSeed")
+    filtered = declarations(seed)["result"]
+    compare(rows, filtered, "impactSeed")
+    unfiltered = declarations(dict(root=root, impact="impactSeed"))["result"]
+    for field in ("affectedDeclarations", "affectedTheorems", "affectedProofs"):
+        assert filtered[field] == unfiltered[field], field
+    # This proof is called only from another theorem's body.
+    equation = "impactJoin.eq_1"
+    proof = declarations(dict(root=root, impact=equation, path="Fixture/ImpactJoin.lean"))["result"]
+    compare(rows, proof, equation)
+    assert {"module": "Fixture.ImpactJoin", "name": "impactLaw"} in proof["affectedProofs"]
     assert "lakefile.lean" in result["unindexedLean"] and "Init" in result["unindexedImports"]
     assert result["wholeTreeTraceChecked"]
     assert "error" in declarations(dict(target, module="Fixture.ImpactJoin"))
     assert "error" in declarations(dict(target, expectedImpactSha256="0" * 64))
     replay = declarations(dict(target, expectedImpactSha256=result["impactSha256"]))["result"]
     assert replay == result
-    for case in ("omitted", "changed", "edge"):
+    for case in ("omitted", "changed", "kind", "proof-edge", "edge"):
         altered = copy.deepcopy(result)
         if case == "omitted":
             for field in ("affectedDeclarations", "affectedProofs"):
                 altered[field] = [r for r in altered[field] if r["name"] != "impactJoin.eq_1"]
+            altered["affectedTheorems"].remove("impactJoin.eq_1")
         elif case == "changed":
             next(r for r in altered["affectedDeclarations"] if r["name"] == "impactLeft")["bodyHash"] = "-1"
+        elif case == "kind":
+            next(r for r in altered["affectedDeclarations"] if r["name"] == "ImpactTree.leaf")["kind"] = "definition"
+        elif case == "proof-edge":
+            law = next(r for r in altered["affectedDeclarations"] if r["name"] == "impactLaw")
+            next(d for d in law["dependencies"] if d["name"] == "impactJoin.eq_1")["body"] = False
         else:
             law = next(r for r in altered["affectedDeclarations"] if r["name"] == "impactLaw")
             next(d for d in law["dependencies"] if d["name"] == "impactJoin")["type"] = False
