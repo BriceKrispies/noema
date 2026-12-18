@@ -133,23 +133,63 @@ private def writeHeader (v : DataVal) : Except String (String × String) := do
   unless Noema.Hash.sha256HexBA src.toUTF8 == digest do throw "rendered header differs from indexed source"
   return (digest, src)
 
+private def headerWriter : Noema.Ingest.IndependentWriter where
+  name := "lean-header"
+  inputs := fun path sha => if path.endsWith ".lean" then ["lean.elab.source:" ++ sha] else []
+  write := fun snap path sha => do
+    guard (path.endsWith ".lean")
+    let obj ← snap.get? ("lean.elab.source:" ++ sha)
+    return do
+      let .value ⟨.adt ty [], v⟩ := obj | throw "invalid Lean header object"
+      unless ty == Header.headerId do throw "wrong Lean header type"
+      let (digest, src) ← writeHeader v
+      unless digest == sha do throw "Lean header belongs to a different source"
+      return src.toUTF8
+
+open Noema.Ingest Noema.Json in
+/-- Bind only the newly exported compiler header. A prior header in the store,
+even one for the same blob, cannot fill in for a missing compiler output. -/
+private def bindHeader (sv : Api.Server) (p reply : J) : Except String J := do
+  if (p.get? "writerRoot").isNone && (p.get? "writerPath").isNone then return reply
+  let some rid := Repo.param? p "writerRoot" | throw "writerRoot is required"
+  let some path := Repo.param? p "writerPath" | throw "writerPath is required"
+  let some sha := Repo.param? p "sourceSha256" | throw "sourceSha256 is required"
+  let some snap := Repo.headSnapshot sv | throw "missing writer snapshot"
+  let some obj := snap.get? rid | throw "missing writer root"
+  let some r := RootRec.ofObject obj | throw "invalid writer root"
+  let some (.census c) := snap.get? r.census | throw "missing writer census"
+  let some (.value ⟨_, .con _ 0 [.lit (.str tool), _]⟩) := snap.get? r.tool | throw "missing writer tool"
+  unless obj == r.toValue && r.tool == toolId tool && snap.get? r.tool == some (toolValue tool Lean.versionString) &&
+      r.repo == c.repo && r.tree == c.tree && rid == rootId c.repo c.tree tool && r.census == censusIdOf c do
+    throw "wrong writer root, census or tool"
+  let [e] := c.entries.filter (·.path == path) | throw "missing or ambiguous writer path"
+  let subject ← writerSubject snap c.repo e
+  unless subject.sha == sha && safePath path do throw "wrong header source"
+  let .obj fields := reply | throw "invalid compiler response"
+  let some (.obj tx) := reply.get? "_commit" | throw "missing compiler transaction"
+  let some (.arr ops) := (J.obj tx).get? "ops" | throw "missing compiler operations"
+  let key := "lean.elab.source:" ++ sha
+  let [data] := ops.filterMap (fun op => do
+    let some (.arr [.str id, data]) := op.get? "put" | none
+    guard (id == key)
+    return data) | throw "missing or ambiguous compiler header"
+  let fresh := [(key, ← Api.decObject data)]
+  let extra ← independentObjects r subject headerWriter fresh
+  let fullPath := if r.path.isEmpty then path else r.path ++ "/" ++ path
+  let call : WriterCall := {
+    subject, fullPath, name := headerWriter.name, inputs := Snapshot.ofList fresh, write := headerWriter.write}
+  discard call.render
+  let puts := extra.map fun (id, o) => J.obj [("put", .arr [.str id, Api.encObject o])]
+  let commit := J.obj (("ops", .arr (ops ++ puts)) :: tx.filter (·.1 != "ops"))
+  return .obj (("_commit", commit) :: fields.filter (·.1 != "_commit"))
+
 def plugin : NoemaShell.Plugin where
   name := "lean-elab"
   claimers := [{name := "lean-elab", claims := fun path => path.endsWith ".lean"}]
-  writers := [{
-    name := "lean-header"
-    inputs := fun path sha => if path.endsWith ".lean" then ["lean.elab.source:" ++ sha] else []
-    write := fun snap path sha => do
-      guard (path.endsWith ".lean")
-      let obj ← snap.get? ("lean.elab.source:" ++ sha)
-      return do
-        let .value v := obj | throw "invalid Lean header object"
-        let (digest, src) ← writeHeader v.val
-        unless digest == sha do throw "Lean header belongs to a different source"
-        return src.toUTF8}]
+  writers := [headerWriter]
   methods := fun _ => [("lean.ingestModule",
-    "Index a compiled Lean module. Params: module, optional sourceSha256 of the Git blob to verify an import-only writer.",
-    fun _ p => do
+    "Index a compiled Lean module. Supply sourceSha256 for an import-only header. Add writerRoot and census-relative writerPath to bind it to one ingest.",
+    fun sv p => do
       let some raw := Repo.param? p "module" | return Repo.errOf Api.eParams "module is required"
       if (Syntax.decodeNameLit ("`" ++ raw)).isNone then return Repo.errOf Api.eParams "invalid module name"
       Repo.ioErr do
@@ -158,7 +198,7 @@ def plugin : NoemaShell.Plugin where
         unless worker.exitCode == 0 do
           throw (IO.userError s!"{raw}: Lean compiler worker exited {worker.exitCode}: {worker.stderr.trimAscii}")
         match Noema.Json.parse worker.stdout with
-        | .ok reply => return reply
+        | .ok reply => IO.ofExcept (bindHeader sv p reply)
         | .error e => throw (IO.userError s!"{raw}: invalid compiler transaction: {e}")),
     ("lean.writeHeader", "Reconstruct a verified import-only Lean source file from the stored compiler imports and newline facts. Params: module.",
     fun sv p => pure <| do
