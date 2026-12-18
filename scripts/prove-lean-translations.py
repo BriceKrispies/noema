@@ -1739,8 +1739,9 @@ def check_import(root, path, out, expected):
         base.check_origin(out, original)
 
 
-def verify(batch, records, extraction=False, canonical=None, catalog_calls=None, *, compiler_operands=False,
-           unary_nat_head=False):
+def render_verification(batch, records, extraction=False, canonical=None, catalog_calls=None, *,
+                        compiler_operands=False, unary_nat_head=False):
+    """Assemble the exact proof and audit list, including any bound catalog equations."""
     if unary_nat_head:
         require(extraction and canonical is not None, "unary Nat head requires pinned extraction")
     if compiler_operands:
@@ -1780,6 +1781,13 @@ def verify(batch, records, extraction=False, canonical=None, catalog_calls=None,
             source += (f"theorem {name} : _root_.{task['name']} {applied}"
                        f" = {base.source_arg(task['result'], result)} := rfl\n#print axioms {name}\n").encode()
             names.append(name)
+    return source, names
+
+
+def verify(batch, records, extraction=False, canonical=None, catalog_calls=None, *, compiler_operands=False,
+           unary_nat_head=False):
+    source, names = render_verification(batch, records, extraction, canonical, catalog_calls,
+                                        compiler_operands=compiler_operands, unary_nat_head=unary_nat_head)
     return check_source(batch, source, names, extraction, linked=canonical is not None,
                         compiler_operands=compiler_operands, unary_nat_head=unary_nat_head)
 
