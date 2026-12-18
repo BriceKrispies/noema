@@ -11,6 +11,7 @@ import hashlib
 import os
 from pathlib import Path
 import stat
+import tarfile
 
 import cargo_lock
 
@@ -142,3 +143,41 @@ def check(raw: bytes, claimed: object, registries: Mapping[str, Path | str]) -> 
     return dict(checked=sum(r["status"] == "checked" for r in rows),
                 missing=sum(r["status"] == "missing" for r in rows),
                 mismatches=sum(r["status"] == "mismatch" for r in rows), rows=rows)
+
+
+def package_sources(node, registries):
+    """Index a live crate directly from the verified Cargo cache. Never
+    extract it or open paths supplied by dep-info. The returned root is
+    the corresponding standard unpacked registry location.
+    """
+    cache, directory = _roots(registries)[node["source"]]
+    stem = f'{node["name"]}-{node["version"]}'
+    filename = stem + ".crate"
+    if (cache.parent.name != "cache" or directory is None
+            or _digest(cache, directory, filename)[0] != node["checksum"]):
+        raise ValueError("missing or changed live registry package " + stem)
+    members, manifest = {}, None
+    try:
+        with tarfile.open(cache / filename, "r|gz") as archive:
+            for entry in archive:
+                if entry.isdir():
+                    continue
+                name = entry.name.removeprefix(stem + "/")
+                if (not entry.isfile() or name == entry.name or name in members
+                        or any(p in ("", ".", "..") for p in name.split("/"))
+                        or "\\" in name or ":" in name):
+                    raise ValueError("unsupported registry archive entry")
+                stream = archive.extractfile(entry)
+                if name == "Cargo.toml":
+                    manifest = stream.read()
+                    members[name] = hashlib.sha256(manifest).hexdigest()
+                else:
+                    h = hashlib.sha256()
+                    for block in iter(lambda: stream.read(1024 * 1024), b""):
+                        h.update(block)
+                    members[name] = h.hexdigest()
+    except tarfile.TarError as exc:
+        raise ValueError("malformed registry archive " + stem) from exc
+    if manifest is None or _digest(cache, directory, filename)[0] != node["checksum"]:
+        raise ValueError("missing manifest or changed live archive " + stem)
+    return cache.parent.parent / "src" / cache.name / stem, members, manifest
