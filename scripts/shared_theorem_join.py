@@ -338,10 +338,18 @@ class _Index:
         for m, order in observed.items():
             require(view.scope(m).keys() == order.keys() & self.modules.keys(),
                     "different private project visibility")
+        # A single visible owner is inconclusive if another import path
+        # stops at a missing header. Propagate that uncertainty to importers.
+        boundary = {m for m, imports in self.imports.items() if missing.intersection(imports)}
+        incomplete = {m for m in self.modules if boundary and not boundary.isdisjoint(view.scope(m))}
         result = view.diagnostic(root, target, sources)
+        for row in result["possibleDeclarations"]:
+            if row["module"] in incomplete:
+                row["unknown"].append("privateImportScope")
         result.update(scope="privateProjectDependencies", observedConsumers=sorted(observed),
                       unobservedConsumers=sorted(self.modules.keys() - observed.keys()),
-                      missingImportHeaders=sorted(missing), externalBodiesChecked=False)
+                      missingImportHeaders=sorted(missing), incompleteScopes=sorted(incomplete),
+                      externalBodiesChecked=False)
         return result
 
     def candidates(self, module, name):
