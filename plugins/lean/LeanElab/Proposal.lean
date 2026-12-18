@@ -286,12 +286,17 @@ def preview (snap : Snapshot) (p : J) : Except String J := do
       pure (Edit.mk "explicit" replacement "Caller-supplied scalar expression.")
     | _ => throw "replacement must be a string"
   unless !original.isEmpty && original != edit.replacement do throw "empty or unchanged proposal"
+  let fields ← ["impactSha256","unindexedLean","wholeTreeTraceChecked","unindexedImports",
+      "affectedDeclarations","affectedProofs"].mapM fun k => do
+    let some v := report.get? k | throw s!"missing impact field {k}"
+    return (k,v)
+  let impact := J.obj (("scope",.str "indexedIngestRoot") :: fields)
   let candidate := bytes.extract 0 rhs.lo ++ edit.replacement.toUTF8 ++ bytes.extract rhs.hi bytes.size
   return .obj [("root",.str root),("path",.str path),("name",.str name),("module",.str mn),
     ("sourceSha256",.str src.sha256),("startByte",.num rhs.lo),("endByte",.num rhs.hi),
     ("original",.str original),("replacement",.str edit.replacement),("strategy",.str edit.strategy),
     ("candidateSha256",.str (Hash.sha256HexBA candidate)),("verified",.bool false),
     ("rationale",.str edit.rationale),("binding",decl),
-    ("impact",.obj [("scope",.str "selectedFile"),("affectedProofs",(report.get? "affectedProofs").getD .null)])]
+    ("impact",impact)]
 
 end LeanElab.Proposal

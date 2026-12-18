@@ -172,6 +172,19 @@ private def witness (env : Environment) (d : DefinitionVal) : Option DataVal := 
       return .con "Literal" 0 [strD d.name.toString,.lit l]
   none
 
+/-- Keep the roles separate. Subtracting type references from the union
+would lose constants present in both the statement and its proof. -/
+private def dependencyRoles (ci : ConstantInfo) (derived : NameSet) : DataVal :=
+  let body := match ci with
+    | .recInfo r => r.rules.foldl (fun s rule => s ++ rule.rhs.getUsedConstantsAsSet) ({} : NameSet)
+    | _ => ((ci.value? (allowOpaque := true)).map (·.getUsedConstantsAsSet)).getD {}
+  let family : NameSet := match ci with
+    | .inductInfo d => .ofList d.ctors
+    | .ctorInfo d => ({} : NameSet).insert d.name
+    | .recInfo d => .ofList d.all
+    | _ => {}
+  .con "Roles" 0 [strD ci.name.toString,namesD body,namesD family,.lit (.bool (derived.contains ci.name))]
+
 def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 := do
   let roots := args.takeWhile (fun s => s != "--modules" && s != "--sources")
   let mut owners : Std.HashMap String String := {}
@@ -256,6 +269,9 @@ def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 :
           let some (.defnInfo d) := scope.find? n.toName | continue
           unless d.name.toString == n && scope.getModuleIdxFor? d.name == scope.getModuleIdx? mn do continue
           if let some val := witness scope d then notes := notes.push val
+      -- The optional extension belongs to the auxiliary table. Keep the
+      -- base graph, kernel receipt and catalog envelope byte-schema stable.
+      notes := notes.push (.con "DependencyRoles" 0 [SourceSeq.pack (defs.map (dependencyRoles · derived))])
       let payload := DataVal.con "Module" 1 [m,SourceSeq.pack receipt.toArray,SourceSeq.pack verified,
         SourceSeq.pack notes]
       return (receipt.toList.length, verified.size, Fast.encodeDataBA payload)

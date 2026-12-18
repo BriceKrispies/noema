@@ -133,6 +133,8 @@ def check(tmp):
     proposal = rpc("lean.proposeEdit", **target)
     assert proposal["strategy"] == "kernelLiteral" and proposal["replacement"] == "4", proposal
     assert proposal["verified"] is False and proposal["sourceSha256"] == hashlib.sha256(source).hexdigest()
+    assert proposal["impact"]["scope"] == "indexedIngestRoot"
+    assert {"module": "Fixture", "name": "Example.sanity"} in proposal["impact"]["affectedProofs"]
     a, b = proposal["startByte"], proposal["endByte"]
     assert source[a:b].decode() == proposal["original"]
     expected = source[:a] + b"4" + source[b:]
@@ -153,6 +155,9 @@ def check(tmp):
                "--allow-build", "--out", out]
     preview.write_text(json.dumps(dict(proposal, startByte=a + 1)), encoding="utf8")
     assert not json.loads(run(*command, rc=1))["ok"] and not out.exists()
+    omitted = dict(proposal, impact=dict(proposal["impact"], affectedProofs=[]))
+    preview.write_text(json.dumps(omitted), encoding="utf8")
+    assert "trusted proposal replay differs" in json.loads(run(*command, rc=1))["error"] and not out.exists()
     preview.write_text(json.dumps(proposal), encoding="utf8")
     result = json.loads(run(*command))
     assert result["targetGained"] and result["behavior"] == "matchingClosedResult", result

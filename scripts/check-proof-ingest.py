@@ -14,6 +14,7 @@ import tempfile
 
 from check_beq_observations import CUSTOM, check_beq_invalidation, check_beq_observations
 from check_decision_observations import DECISIONS, check_decision_invalidation, check_decision_observations
+from check_lean_impact import EXPORT, FIXTURES, check_impact
 
 
 def check_equation_families(root):
@@ -102,6 +103,29 @@ def checkRoleLoss : Except String Unit := do
     | throw "unchanged logical roles were reported lost"
 
 #guard checkRoleLoss.toOption.isSome
+
+-- A real Lean environment cannot import conflicting declarations. Challenge
+-- the stored graph directly, including the local-owner and self-edge case.
+def checkAmbiguousImpact : Except String Unit := do
+  let seq := fun (xs : Array String) => SourceSeq.pack (xs.map strD)
+  let row := fun (n : String) (refs : Array String) => DataVal.con Closure.rowTy 1
+    [strD n,.lit (.bool false),.lit (.int 1),.lit (.int 2),seq #[],seq #[],seq refs]
+  let mod := fun (n : String) (imps : Array String) (ds : Array DataVal) =>
+    DataVal.con Closure.modTy 0 [strD n,seq imps,SourceSeq.pack ds]
+  let query := fun (ms : Array DataVal) => Closure.describe
+    (.con Closure.graphTy 0 [strD "fixture",seq #[],SourceSeq.pack ms])
+    (.obj [("module",.str "A"),("impact",.str "root")])
+  let a := row "root" #["root"]
+  let b := mod "B" #[] #[a]
+  let valid := mod "A" #[] #[a]
+  let answer ← query #[valid,b]
+  let some (.arr [_]) := answer.get? "affectedDeclarations" | throw "crossed executable scope"
+  if (query #[mod "A" #[] #[a,a]]).toOption.isSome then throw "accepted duplicate declaration"
+  if (query #[b,mod "A" #["B"] #[a]]).toOption.isSome then throw "accepted shadowed local"
+  let c := mod "C" #["A","B"] #[row "consumer" #["root"]]
+  if (query #[valid,b,c]).toOption.isSome then throw "accepted shadowed imports"
+
+#guard checkAmbiguousImpact.toOption.isSome
 """
 
 
@@ -242,6 +266,7 @@ def check_logical_records(root, project):
 import LeanElab.ProofWorker
 import Fixture.ProofRecord
 import Fixture.Predicate
+import Fixture.ImpactJoin
 open Lean
 run_meta do
   let env ← getEnv
@@ -275,6 +300,7 @@ run_meta do
     let (covered,_,_) ← LeanElab.Proof.commands env `Fixture.Predicate data line env
     if covered then throwError "missing logical declaration accepted"
 """
+    probe += EXPORT
     env = dict(os.environ, LEAN_PATH=os.pathsep.join(str(p / ".lake/build/lib/lean") for p in [project, root]))
     subprocess.run(["lean", "-DwarningAsError=true", "--stdin"], input=probe.encode(),
                    cwd=project, env=env, check=True)
@@ -313,6 +339,7 @@ def check_fixture(tmp, sessions):
     (project / "Embedded.lean").write_bytes(b'def embeddedText : String := include_str "message.txt"\n')
     (project / "message.txt").write_bytes(b"original\n")
     fixture = {
+        **FIXTURES,
         "WithEmbedded": 'import Embedded\ntheorem embedded_matches : embeddedText = "original\\n" := rfl\n',
         "Seed": "namespace Fixture\ndef n : Nat := 3\ndef flip (b : Bool) : Bool := !b\nend Fixture\n",
         "Evidence": "import Fixture.Seed\nnamespace Fixture\n"
@@ -930,7 +957,13 @@ def check_fixture(tmp, sessions):
         params = dict(root=initial, impact=symbol, **kwargs)
         return declarations(params)
 
-    reached = impact("Fixture.n")["result"]["affectedProofs"]
+    check_impact(project, declarations, initial)
+    seed_impact = impact("Fixture.n", path="Fixture/Seed.lean", name="Fixture.n", arguments=[])["result"]
+    reached = seed_impact["affectedProofs"]
+    seed = next(d for d in seed_impact["affectedDeclarations"] if d["name"] == "Fixture.n")
+    assert seed["storedProgram"]["entryEffects"] == []
+    assert seed["storedProgram"]["id"] == seed_impact["checkedDefinitions"][0]["id"]
+    assert seed_impact["checkedDefinitions"][0]["invocation"]["result"] == {"int": 3}
     assert {"module": "Fixture.LeftUser", "name": "LeftLaw"} in reached, reached
     assert not any(row["name"] == "RightLaw" for row in reached), reached
     assert "error" in impact("shared")
@@ -950,6 +983,8 @@ def check_fixture(tmp, sessions):
     (package / "Seed.lean").write_bytes(fixture["Seed"].replace(":= 3", ":= 4").encode())
     run(*git, "commit", "-qam", "Change imported assumption")
     changed, levels = ingest()
+    assert "error" in declarations(dict(root=changed, path="Fixture/Seed.lean", impact="Fixture.n",
+                                        expectedImpactSha256=seed_impact["impactSha256"]))
     invoke("Seed", "Fixture.n", [], snapshot=changed, fail=True)
     assert invoke("Seed", "Fixture.n", []) == {"int": 3}
     for name in ["Evidence", "Header"]:
