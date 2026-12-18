@@ -124,6 +124,32 @@ private def mergeProofs : Approval := {renamePlan with
 #guard !regenerate mergeProofs twoProofs renamed
 #guard !regenerate {mergeProofs with objects := renamePlan.objects} twoProofs renamed
 
+-- Compiler source receipts are ordinary data. A string naming a proof
+-- is invisible to SemObject.deps, even with a well-typed receipt schema.
+private def receiptType := "lean.proof.Source"
+private def receiptKey := "lean.proof.source:sha:Example.lean"
+private def proofKey := "lean.proof.checked:module"
+private def receipt (key : String) : SemObject :=
+  .value ⟨.adt receiptType [], .con receiptType 0
+    (["Example.lean", "sha", key, "graph", "digest"].map fun x => .lit (.str x))⟩
+private def storedText (x : String) : SemObject := .value ⟨.str, .lit (.str x)⟩
+private def receipts := table (Snapshot.ofList [
+  (receiptType, .type ⟨0, [⟨"Source", [.str, .str, .str, .str, .str]⟩]⟩),
+  (receiptKey, receipt proofKey), (proofKey, storedText "archive"), ("helper", helper)])
+private def replace (k : ObjId) (obj : SemObject) :=
+  regenerate ⟨receipts.pins, [⟨k, receipts.snapshot.get? k, some obj⟩], [], [], 100⟩
+    receipts (table (receipts.snapshot.insert k obj))
+#guard replace "helper" edited
+#guard !replace receiptKey (receipt "missing")
+#guard !replace receiptKey (storedText "replacement")
+#guard !replace proofKey (storedText "other archive")
+#guard !replace "lean.proof.checked:extra" (storedText "extra archive")
+private def movedReceipt := table
+  ((receipts.snapshot.erase receiptKey).insert "newReceipt" (receipt proofKey))
+#guard !regenerate ⟨receipts.pins,
+    [⟨receiptKey, some (receipt proofKey), none⟩, ⟨"newReceipt", none, some (receipt proofKey)⟩],
+    [(receiptKey, "newReceipt")], [], 100⟩ receipts movedReceipt
+
 -- A newly required, unproved obligation cannot disappear behind an empty graph.
 private def extra := table (new.snapshot.insert "unproved" claim)
 #guard !regenerate {plan with changes := plan.changes ++ [⟨"unproved", none, some claim⟩]} old extra
