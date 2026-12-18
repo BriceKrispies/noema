@@ -20,11 +20,26 @@ def _sha(value):
     return type(value) is str and re.fullmatch("[0-9a-f]{64}", value) is not None
 
 
+def _components(parts):
+    """Only ordinary Win32 components have an unambiguous replay spelling.
+
+    A recorded string cannot tell us whether a short name denotes another
+    entry. Refuse candidate DOS aliases even if a literal name was intended.
+    """
+    for part in parts:
+        stem, _, suffix = part.partition(".")
+        require(part and part[-1] not in ". " and not re.search(r'[\x00-\x1f<>:"/\\|?*]', part)
+                and not PureWindowsPath(part).is_reserved()
+                and not (len(stem) <= 8 and len(suffix) <= 3 and "." not in suffix
+                         and re.fullmatch(r"[^ ]+~[0-9]+", stem)), "ambiguous observed path")
+
+
 def _absolute(path):
     require(type(path) is str and path and "\0" not in path, "missing observed path")
     p = PureWindowsPath(path)
-    require(p.is_absolute() and re.fullmatch("[A-Za-z]:", p.drive) and ".." not in p.parts
-            and str(p) == path and ":" not in path[2:], "ambiguous observed path")
+    require(p.is_absolute() and re.fullmatch("[A-Za-z]:", p.drive) and str(p) == path,
+            "ambiguous observed path")
+    _components(p.parts[1:])
     return p
 
 
@@ -36,9 +51,15 @@ def invocation(exe, db, repo, commit):
     return [str(exe), "--db", str(db), "ingest", str(repo), "--rev", commit, "--json"]
 
 
-def _stage(event, temporary):
+def _staged_paths(names):
     from inventory_ownership import _paths
 
+    for name in names:
+        _components(name.split("/"))
+    _paths(names)
+
+
+def _stage(event, temporary):
     stage = event["stage"]
     cwd = _absolute(event["cwd"])
     if stage is None:
@@ -50,7 +71,7 @@ def _stage(event, temporary):
             type(created) is list and all(type(s) is str for s in created) and
             sorted(created) == sorted(files) and all(_sha(h) for h in files.values()),
             "staging notifications and directory walk disagree")
-    _paths(created)
+    _staged_paths(created)
     return [(cwd / name, files[name]) for name in created]
 
 
@@ -74,13 +95,12 @@ def _refresh(current, cwd, files, index):
 
 def recipes(table):
     """Independent staging specifications, keyed by executable SHA-256."""
-    from inventory_ownership import _paths
     require(type(table) is dict, "invalid recipe table")
     for sha, rows in table.items():
         require(_sha(sha) and type(rows) is list and
                 all(type(r) is list and len(r) == 2 and type(r[0]) is str and _sha(r[1]) for r in rows),
                 "invalid staging recipe")
-        _paths([r[0] for r in rows])
+        _staged_paths([r[0] for r in rows])
     return table
 
 
