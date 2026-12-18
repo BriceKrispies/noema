@@ -1,4 +1,5 @@
 import LeanElab.Intent
+import LeanElab.RebindEvidence
 
 /-! Replay a pending typed change from its parent, print through the syntax
 writer, then compare the result against a newly elaborated ingest. Neither
@@ -6,6 +7,12 @@ operation writes to the store or confers approval. -/
 namespace LeanElab.Regenerate
 open Noema Noema.Ingest Noema.Layer1 NoemaShell
 open Noema.Json (J)
+
+private structure Shift where
+  line : Nat
+  stop : Nat
+  before : Nat
+  after : Nat
 
 private structure Edit where
   parent : Revision
@@ -16,6 +23,7 @@ private structure Edit where
   source : String
   tree : ValueDecl
   text : String
+  shift : Shift
 
 private def field (j : J) (k : String) : Except String String := do
   let some s := Repo.param? j k | throw s!"missing {k}"
@@ -53,7 +61,13 @@ private def recover (s : Store) (p : J) : Except String Edit := do
   let source ← field rule "sourceSha256"
   let tree ← Proposal.regenerate parent.snapshot root path name source before after
   let some text := String.fromUTF8? (← Grammar.render tree) | throw "invalid writer output"
-  return ⟨parent,staged,i,path,name,source,tree,text⟩
+  let some (.arr [_,_,line,col]) := (binding.get? "declaration").bind (·.get? "range")
+    | throw "missing target range"
+  let some l := line.getNat? | throw "invalid target line"
+  let some c := col.getNat? | throw "invalid target column"
+  let some x := (rule.get? "from").bind J.getNat? | throw "missing original numeral"
+  let some y := (rule.get? "to").bind J.getNat? | throw "missing edited numeral"
+  return ⟨parent,staged,i,path,name,source,tree,text,⟨l,c,(toString x).length,(toString y).length⟩⟩
 
 private def normalized (text : String) := Hash.sha256HexBA text.crlfToLf.toUTF8
 
@@ -112,8 +126,7 @@ private structure Inventory where
   modules : Std.HashMap String String := {}
   imports : Std.HashMap String (List String) := {}
   declarations : Std.HashMap (String × String) DataVal := {}
-  members : Std.HashMap (String × String) (String × Nat × List String) := {}
-  calls : Keys := {}
+  linked : Std.HashSet (String × String) := {}
   digests : Std.HashMap String String := {}
 
 private def add (inv : Inventory) (path role name id : String) : Except String Inventory := do
@@ -121,7 +134,14 @@ private def add (inv : Inventory) (path role name id : String) : Except String I
   if inv.entries.contains slot then throw s!"ambiguous {role} in {path}: {name}"
   return {inv with entries := inv.entries.insert slot id}
 
-private def graph (inv : Inventory) (path changed target : String) (v : DataVal) :
+private def shifted (s : Shift) (span : DataVal) : Except String DataVal := do
+  let some xs := (SourceSeq.unpack span).bind (·.mapM natOf?) | throw "invalid declaration range"
+  if xs.isEmpty then return span
+  let [a,b,c,d] := xs | throw "invalid declaration range"
+  let column := fun l k => if l == s.line && k ≥ s.stop then k - s.before + s.after else k
+  return SourceSeq.pack #[natD a,natD (column a b),natD c,natD (column c d)]
+
+private def graph (inv : Inventory) (path changed target : String) (v : DataVal) (shift : Option Shift) :
     Except String Inventory := do
   let .con _ 0 [_,_,_,.con _ 0 [.lit (.str mn),deps,ds]] := v | throw "invalid compiler graph"
   let some imps := SourceSeq.unpack deps | throw "invalid imports"
@@ -131,12 +151,13 @@ private def graph (inv : Inventory) (path changed target : String) (v : DataVal)
   let some rows := SourceSeq.unpack ds | throw "invalid declarations"
   let mut decls := inv.declarations
   for row in rows do
-    let .con t k [.lit (.str n),safe,sig,body,_,ts,refs] := row | throw "invalid declaration"
+    let .con t k [.lit (.str n),safe,sig,body,span,ts,refs] := row | throw "invalid declaration"
     if decls.contains (path,n) then throw "ambiguous declaration"
-    -- A new numeral can shift all following ranges. The writer has
-    -- already fixed the exact syntax and physical bytes.
+    let span ← if path == changed then
+        match shift with | some s => shifted s span | none => pure span
+      else pure span
     let hash := if path == changed && n == target then [] else [body]
-    decls := decls.insert (path,n) (.con t k ([safe,sig,ts,refs] ++ hash))
+    decls := decls.insert (path,n) (.con t k ([safe,sig,span,ts,refs] ++ hash))
   return {inv with
     modules := inv.modules.insert path mn
     imports := inv.imports.insert mn names
@@ -146,18 +167,17 @@ private def proof (inv : Inventory) (path : String) (v : DataVal) : Except Strin
   let (base,_) ← Proof.unpackObservations v
   let .con _ 0 [_,_,_,_,_,ds,_,_,_] := base | throw "invalid proof"
   let some rows := SourceSeq.unpack ds | throw "invalid proof members"
-  let mut members := inv.members
+  let mut linked := inv.linked
   for row in rows do
-    let .con t k [.lit (.str n),_,_,links] := row | throw "invalid member"
+    let .con _ _ [_,_,_,links] := row | throw "invalid member"
     let some ls := SourceSeq.unpack links | throw "invalid links"
-    let keys ← ls.mapM fun link => do
+    for link in ls do
       let .con _ 0 [.lit (.str key),_] := link | throw "invalid link"
-      pure key
-    if members.contains (path,n) then throw "ambiguous proof member"
-    members := members.insert (path,n) (t,k,keys)
-  return {inv with members}
+      linked := linked.insert (path,key)
+  return {inv with linked}
 
-private def inventory (snap : Snapshot) (root changed target : String) : Except String Inventory := do
+private def inventory (snap : Snapshot) (root changed target : String) (shift : Option Shift) :
+    Except String Inventory := do
   let some r := (snap.get? root).bind RootRec.ofObject | throw "missing ingest root"
   unless r.path.isEmpty && (snap.get? (headId r.repo r.path)).bind headRoot? == some root do
     throw "expected current whole-tree ingest"
@@ -184,15 +204,17 @@ private def inventory (snap : Snapshot) (root changed target : String) : Except 
         unless id.startsWith pre && (obj matches .defn _ | .type _) do throw "foreign program member"
         inv ← add inv path "program" (id.drop pre.length).toString id
       else if id.startsWith "lean.calls:" then
-        let .value ⟨_,.con t 0 [.lit (.str n),.lit (.str key),_,_]⟩ := obj | throw "invalid call table"
-        unless key.startsWith pre do throw "stale call entry"
+        let .value ⟨ty,.con t 0 [.lit (.str n),.lit (.str key),_,_]⟩ := obj | throw "invalid call table"
+        unless key.startsWith pre && ty == .adt t [] do throw "stale call entry"
         inv ← add inv path "calls" (t ++ "/" ++ n) id
-        inv := {inv with calls := inv.calls.insert id key}
       else if let some role := ["lean.resolved:","lean.proof.checked:","lean.proof.source:",
           "lean.roles:","lean.diagnostics:","lean.grammar.source:"].find? (id.startsWith ·) then
         inv ← add inv path role "" id
-        let .value ⟨_,v⟩ := obj | throw "invalid compiler artifact"
-        if role == "lean.resolved:" then inv ← graph inv path changed target v
+        let .value ⟨ty,v⟩ := obj | throw "invalid compiler artifact"
+        if role == "lean.resolved:" then inv ← graph inv path changed target v shift
+        if role == "lean.proof.checked:" || role == "lean.proof.source:" then
+          let .con t _ _ := v | throw "invalid proof artifact"
+          unless ty == .adt t [] do throw "wrong proof artifact type"
         if role == "lean.proof.checked:" then inv ← proof inv path v
       else
         -- Multiple compiler schemas include the same SourceSeq type.
@@ -202,10 +224,10 @@ private def inventory (snap : Snapshot) (root changed target : String) : Except 
 
 private def relate (e : Edit) (snap : Snapshot) (root newTarget : String) : Except String J := do
   let old := e.parent.snapshot
-  let a ← inventory old e.intent.root e.path e.name
-  let b ← inventory snap root e.path e.name
+  let a ← inventory old e.intent.root e.path e.name (some e.shift)
+  let b ← inventory snap root e.path e.name none
   unless a.entries.size == b.entries.size && a.modules.size == b.modules.size &&
-      a.declarations.size == b.declarations.size && a.members.size == b.members.size do
+      a.declarations.size == b.declarations.size do
     throw "changed compiler inventory"
   let some owner := a.modules[e.path]? | throw "missing target module"
   let mut copies : Std.HashSet String := {}
@@ -219,7 +241,7 @@ private def relate (e : Edit) (snap : Snapshot) (root newTarget : String) : Exce
     let owners := a.modules.toList.filter fun (f,n) =>
       visible.contains n && a.declarations.contains (f,e.name)
     unless owners == [(e.path,owner)] && old.get? copy == old.get? e.intent.target &&
-        a.members.toList.any (fun ((f,_),(_,_,links)) => f == p && links.contains copy) do
+        a.linked.contains (p,copy) do
       throw s!"ambiguous imported target in {p}"
     copies := copies.insert copy
     refreshed := refreshed.insert p
@@ -240,14 +262,19 @@ private def relate (e : Edit) (snap : Snapshot) (root newTarget : String) : Exce
     reverse := reverse.insert y x
   unless ids[e.intent.target]? == some newTarget && newTarget != e.intent.target do
     throw "stale target binding"
-  for (table,entry) in a.calls do
-    let some mapped := ids[table]? | throw "missing call table"
-    let some key := ids[entry]? | throw "missing call entry"
-    unless b.calls[mapped]? == some key do throw s!"stale or redirected call entry {entry}"
-  for (key,(t,k,links)) in a.members do
-    let some (u,j,outputs) := b.members[key]? | throw "missing proof member"
-    let some mapped := links.mapM (fun id => ids[id]?) | throw "unmapped proof link"
-    unless t == u && k == j && mapped == outputs do throw s!"changed proof links for {key.2}"
+  for ((path,role,_),x) in a.entries do
+    unless ["calls","lean.proof.checked:","lean.roles:"].contains role do continue
+    let some (.value a) := old.get? x | throw "missing original evidence"
+    let some (.value b) := ids[x]?.bind snap.get? | throw "missing regenerated evidence"
+    if role == "calls" then RebindEvidence.checkCall ids a.val b.val
+    else if role == "lean.proof.checked:" then
+      RebindEvidence.checkProof ids snap (if path == e.path then some e.name else none) a.val b.val
+    else
+      let .lit (.bytes src) := a.val | throw "invalid original roles"
+      let .lit (.bytes dst) := b.val | throw "invalid regenerated roles"
+      let some (.con "DependencyRoles" 0 [_,rows]) := Fast.decodeDataBA src | throw "invalid original roles"
+      let some (.con "DependencyRoles" 0 [_,next]) := Fast.decodeDataBA dst | throw "invalid regenerated roles"
+      unless rows == next do throw s!"changed dependency roles in {path}"
   let mut rows := #[]
   for (x,y) in ids.toList.mergeSort (fun a b => a.1 ≤ b.1) do
     let some original := old.get? x | throw "missing original object"
