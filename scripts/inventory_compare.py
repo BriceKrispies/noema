@@ -66,16 +66,25 @@ def compare(a, b, identical):
     return out
 
 
-def _separate(before, after):
+def _separate(before, after, pins):
     files = []
+
+    def check(path):
+        require(path.is_file() and not path.is_symlink() and
+                not any(path.samefile(other) for other in files), "missing or aliased artifact " + path.name)
+        files.append(path)
+
     require(not before.parent.samefile(after.parent), "separate capture directories required")
-    for report in (before, after):
+    docs = []
+    for report, pin in zip((before, after), pins, strict=True):
         require(report.name == "report.json", "expected report.json in a capture directory")
         for name in ARTIFACTS:
-            path = report.parent / name
-            require(path.is_file() and not path.is_symlink() and
-                    not any(path.samefile(other) for other in files), "missing or aliased artifact " + name)
-            files.append(path)
+            check(report.parent / name)
+        doc = _pinned(report, pin)
+        if any(k.startswith(LINK_PREFIX) for k in doc["policy"]["observers"]):
+            check(report.parent / "link-images.json")
+        docs.append(doc)
+    return docs
 
 
 def _pinned(path, pin):
@@ -278,8 +287,7 @@ def _verify(folder, doc):
 def bundles(before, after, pins, identical):
     """Only this entry point accepts external reports. Pins are supplied separately."""
     require(len(pins) == 2 and all(_hash(pin) for pin in pins), "two external SHA-256 pins required")
-    _separate(before, after)
-    a, b = _pinned(before, pins[0]), _pinned(after, pins[1])
+    a, b = _separate(before, after, pins)
     require(a["captureId"] != b["captureId"], "capture ID reused")
     for path, doc in ((before, a), (after, b)):
         _verify(path.parent, doc)

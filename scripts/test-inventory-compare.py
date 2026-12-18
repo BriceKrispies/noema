@@ -120,6 +120,20 @@ class Comparison(unittest.TestCase):
             path.unlink()
             path.write_bytes(original)
 
+    def test_link_evidence_cannot_alias_capture_artifacts(self):
+        images = {"lake-image/test": {"modules": [{"module": "App.Main"}]}}
+        policy = dict(self.policy, observers=comparison.link_pins(images))
+        data = dict(self.data, policy=policy, policySha256=digest(encode(policy)))
+        self.pins[:] = [self.write(p, data) for p in (self.before, self.after)]
+        first = self.before.parent / "link-images.json"
+        second = self.after.parent / "link-images.json"
+        first.write_bytes(encode(images))
+        for other in (first, self.before.parent / "response.json", self.after.parent / "store.db"):
+            second.hardlink_to(other)
+            with self.subTest(other=other), self.assertRaisesRegex(ValueError, "aliased artifact link-images"):
+                self.compare()
+            second.unlink()
+
     def test_canonical_but_wrong_reports(self):
         beyond = dict(self.data["evidence"], recordedAssumptions=["unapproved"])
         self.pins[:] = [self.write(p, dict(self.data, evidence=beyond)) for p in (self.before, self.after)]
