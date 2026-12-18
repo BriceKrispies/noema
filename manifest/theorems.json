@@ -10311,6 +10311,19 @@
   ["The verifier independently authenticates both tables, source interpretations, change intent, key relation and trust pins. It supplies the complete source partition with every imported file pinned and proves equality of each inherited model at its approved destination."]},
  {"status": "proven",
   "statement":
+  "∀ {a : Noema.Ingest.PairedLedger.Approval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {models : Noema.Ingest.PairedLedger.SameModels a old new} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.checkWithModels a old new models ledger before after = true → Noema.Ingest.PairedLedger.SameModels a old new ∧ Noema.Ingest.PairedLedger.EdgeContinuity a old new ∧ ledger = Noema.Ingest.PairedLedger.derive a old new ∧ Noema.Ingest.PairedLedger.Replayed old before a.fuel ledger.original ∧ Noema.Ingest.PairedLedger.Replayed new after a.fuel ledger.candidate",
+  "module": "Noema.Ingest.PairedLedger",
+  "intent":
+  "Replay both closures under the same inherited interpretations, with the exact ledger and all direct, declared and expanded dependency lists preserved at the approved keys.",
+  "id": "Noema.Ingest.PairedLedger.checkWithModels_sound",
+  "depends_on":
+  ["Noema.Ingest.PairedLedger.check_edges",
+   "Noema.Ingest.PairedLedger.check_sound"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The verifier authenticates both tables, approvals, key relations and trust pins and proves equality of the inherited role interpretations at the approved keys."]},
+ {"status": "proven",
+  "statement":
   "∀ {a : Noema.Ingest.PairedLedger.Approval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.check a old new ledger before after = true → Noema.Ingest.PairedLedger.EdgeContinuity a old new",
   "module": "Noema.Ingest.PairedLedger",
   "intent":
@@ -10364,7 +10377,7 @@
   "∀ {a : Noema.Ingest.PairedLedger.Approval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.check a old new ledger before after = true → ledger = Noema.Ingest.PairedLedger.derive a old new ∧ Noema.Ingest.PairedLedger.Replayed old before a.fuel ledger.original ∧ Noema.Ingest.PairedLedger.Replayed new after a.fuel ledger.candidate",
   "module": "Noema.Ingest.PairedLedger",
   "intent":
-  "Both sides contain every live object, prove each proposition in its own program, establish runtime-enforced invariants for reachable states at the given fuel and replay all required external roles.",
+  "Both sides contain every live object, prove each proposition in its own program, establish runtime-enforced invariants for reachable states at the given fuel and replay required roles under each table's own interpretations. Use checkWithModels_sound to establish inherited interpretation equality.",
   "id": "Noema.Ingest.PairedLedger.check_sound",
   "depends_on":
   ["Noema.checkDecide_sound",
