@@ -72,7 +72,7 @@ def _request(entry, src, report, ids, get, contract, inputs):
                 tree=tree, inputs=inputs)
 
 
-def run_worker(requests, worker):
+def run_worker(requests, worker, *options):
     # Resolve imports only from this verified build and the pinned Lean installation.
     lean = Path(shutil.which("lean")).resolve(strict=True)
     require(lean.parent.parent == Path(os.environ["LEAN_SYSROOT"]).resolve(strict=True),
@@ -80,7 +80,7 @@ def run_worker(requests, worker):
     env = dict(os.environ, LEAN_PATH=str(LIB))
     for k in ("LEAN_PLUGIN_PATH", "LEAN_SRC_PATH"):
         env.pop(k, None)
-    proc = subprocess.run([lean, "-DwarningAsError=true", "--run", HERE / worker],
+    proc = subprocess.run([lean, "-DwarningAsError=true", "--run", HERE / worker, *options],
                           input=b"".join(encode(r) + b"\n" for r in requests),
                           capture_output=True, env=env, cwd=HERE)
     require(proc.returncode == 0 and not proc.stderr,
