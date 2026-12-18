@@ -45,6 +45,12 @@ inductive Eval (ds : List IngestDecl) : Bindings → IngestTerm → Datum → Pr
       Eval ds env (.prim "Nat.add" [a,b]) (.nat (x + y))
   | mul : Eval ds env a (.nat x) → Eval ds env b (.nat y) →
       Eval ds env (.prim "Nat.mul" [a,b]) (.nat (x * y))
+  | natSub : Eval ds env a (.nat x) → Eval ds env b (.nat y) →
+      Eval ds env (.prim "Nat.sub" [a,b]) (.nat (x - y))
+  | natDiv : Eval ds env a (.nat x) → Eval ds env b (.nat y) →
+      Eval ds env (.prim "Nat.div" [a,b]) (.nat (x / y))
+  | natMod : Eval ds env a (.nat x) → Eval ds env b (.nat y) →
+      Eval ds env (.prim "Nat.mod" [a,b]) (.nat (x % y))
   | le : Eval ds env a (.nat x) → Eval ds env b (.nat y) →
       Eval ds env (.prim "Nat.le" [a,b]) (.bool (decide (x ≤ y)))
   | ite : Eval ds env c (.bool v) → Eval ds env (if v then a else b) u →

@@ -213,7 +213,92 @@ def _map_claim():
       ∀ fuel w, (Noema.run P fuel c).1 = .value w → w = y"""
 
 
-def _task(t, records, canonical, *, compiler_operands=False):
+def guarded_nat(expr):
+    """Recognize exactly the two temporaries and guard emitted by trPrim.
+
+    Only the left operand is in the surrounding context. The right operand
+    lies under the first let. Its temporary may not stand for a source input.
+    """
+    if type(expr) is not dict or set(expr) != {"let"}:
+        return None
+    pair = expr["let"]
+    if type(pair) is not list or len(pair) != 2:
+        return None
+    lhs, nested = pair
+    if type(nested) is not dict or set(nested) != {"let"}:
+        return None
+    pair = nested["let"]
+    if type(pair) is not list or len(pair) != 2:
+        return None
+    rhs, branch = pair
+    a, b, zero = {"var": 1}, {"var": 0}, {"lit": {"int": 0}}
+    le, eq = {"prim": ["int.le", [a, b]]}, {"prim": ["int.eq", [b, zero]]}
+    # JSON equality keeps a boolean distinct from a numeric slot or literal.
+    actual = json.dumps(branch, sort_keys=True)
+    for op, guard, fallback in (("sub", le, zero), ("div", eq, zero), ("mod", eq, a)):
+        expected = {"if": [guard, fallback, {"prim": ["int." + op, [a, b]]}]}
+        if actual == json.dumps(expected, sort_keys=True):
+            return op, lhs, rhs
+    return None
+
+
+def _unary_meaning(expr, depth=0):
+    """Suggest constructors only. Lean fixes the term from the original extraction."""
+    if type(expr) is dict and len(expr) == 1:
+        if type(expr.get("var")) is int and expr["var"] == depth:
+            return "(.var rfl (by decide))"
+        lit = expr.get("lit")
+        if (type(lit) is dict and set(lit) == {"int"} and
+                type(lit["int"]) is int and lit["int"] >= 0):
+            return ".natLit"
+        prim = expr.get("prim")
+        if type(prim) is list and len(prim) == 2:
+            op, args = prim
+            if op in ("int.add", "int.mul") and type(args) is list and len(args) == 2:
+                return f"(.{op[4:]} {_unary_meaning(args[0], depth)} {_unary_meaning(args[1], depth)})"
+        if (guarded := guarded_nat(expr)) is not None:
+            op, lhs, rhs = guarded
+            return f"(.{op} {_unary_meaning(lhs, depth)} {_unary_meaning(rhs, depth + 1)})"
+    raise ValueError("unary Nat head requires a variable, natural literal or supported arithmetic")
+
+
+def _unary_head(name, pre, pinned, law):
+    """The only live premise is a lookup of the independently pinned bytes."""
+    symbol = _symbol(name)
+    return f"""
+theorem unaryMeaning :
+    ∃ (arg : String) (body : IngestTerm),
+      extracted = [.func {symbol} [] [(arg, .nat)] .nat body] ∧
+      ∀ n : Nat, NatMeaning (fun z => if z = arg then some n else none) body (_root_.{name} n) := by
+  refine ⟨_, _, rfl, ?_⟩
+  intro n
+  unfold _root_.{name}
+  exact {law}
+
+def headSide (live : Snapshot) : ApplicationTransport.Side :=
+  ⟨{pre}, slice, live, useRows, operandReports, key0, []⟩
+
+theorem unaryHead (live : Snapshot) {pinned} :
+    ApplicationTransport.Head (headSide live) {symbol}
+      (.arrow .nat .nat) _root_.{name} := by
+  have auth := authenticated live h0
+  have lookup : live.toProgram.def? key0 = some decl0 :=
+    (LiveLink.lookup auth.1).trans (by rfl)
+  have typed : (headSide live).unaryNatTyped {symbol} = true := by
+    have same := congrArg (fun o : Option DefDecl => match o with
+      | none => false
+      | some d => decide ((Check.infer live.toProgram [] [] (d.body.substTy [])).toOption =
+          some (.arrow .int [] .int))) lookup
+    exact same.trans (by rfl)
+  obtain ⟨arg, body, shape, law⟩ := unaryMeaning
+  have member : IngestDecl.func {symbol} [] [(arg, .nat)] .nat body ∈ extracted := by
+    rw [shape]
+    exact .head _
+  exact ApplicationTransport.unaryNatHead (s := headSide live) (name := {symbol})
+    (g := _root_.{name}) auth.2 typed member law"""
+
+
+def _task(t, records, canonical, *, compiler_operands=False, unary_nat_head=False):
     ident, name, sha = t["id"], t["name"], t["sha256"]
     # GitTask derives this attribute from the pinned blob. The source receipt
     # and verifyStep still use the digest of the original file bytes.
@@ -227,6 +312,8 @@ def _task(t, records, canonical, *, compiler_operands=False):
     cert = "_root_.Certificate_" + ident
     prefix = "lean.eval." + lf + "."
     keys = _keys(t, prefix, records)
+    if unary_nat_head and (domain != "Nat" or result != "Nat" or len(keys) != 1):
+        raise ValueError("unary Nat head requires a call-free Nat to Nat declaration")
     listed = domain.startswith("List ")
     src = f"(_root_.{name} x)"
     lines = [f"namespace {ns}", "open Noema.Ingest.RecursiveCalls",
@@ -388,6 +475,14 @@ theorem orderedUses (live : Snapshot) {pinned} :
         names.extend([ns + ".orderedUses", ns + ".orderedArguments"])
         if compiler_operands:
             names.append(ns + ".compilerArguments")
+    if unary_nat_head:
+        decl = records[keys[0]]["defn"]
+        fn = decl.get("body", {}).get("fn")
+        if (decl.get("params") != 0 or decl.get("ty") != {"arrow": ["int", [], "int"]} or
+                type(fn) is not dict or fn.get("dom") != "int" or fn.get("cod") != "int"):
+            raise ValueError("expected a pure unary Nat head")
+        checks += _unary_head(name, pre, pinned, _unary_meaning(fn.get("body")))
+        names.extend([ns + ".unaryMeaning", ns + ".unaryHead"])
     checks += f"""
 theorem allFuel (live : Snapshot) {pinned} (x : {domain}) :
     Application.Returns live.toProgram (intended x) (output {src}) :=
@@ -472,7 +567,7 @@ theorem coverage (live : Snapshot) {pinned} (origin : SourceDecl) :
     return "\n".join(lines), "\n".join(replay), names, set(rows)
 
 
-def emit(batch, records, canonical, *, compiler_operands=False):
+def emit(batch, records, canonical, *, compiler_operands=False, unary_nat_head=False):
     """Return (trusted prologue, trusted replay, replay audit names) as text and a list."""
     if not batch["tasks"] or canonical is None or set(canonical) != set(records):
         raise ValueError("missing linked obligations or canonical evidence")
@@ -492,7 +587,8 @@ def emit(batch, records, canonical, *, compiler_operands=False):
         if t["id"] in seen:
             raise ValueError("duplicate linked challenge")
         seen.add(t["id"])
-        prologue, replay, audits, members = _task(t, records, canonical, compiler_operands=compiler_operands)
+        prologue, replay, audits, members = _task(t, records, canonical, compiler_operands=compiler_operands,
+                                                 unary_nat_head=unary_nat_head)
         covered.update(members)
         before.append(prologue)
         after.append(replay)

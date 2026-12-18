@@ -1,6 +1,12 @@
 """Audit one independently selected Git tree against a fresh full-root ingest.
 
-Use "capture" twice in separate new directories with the same externally
+Use "capture-pair" with the same flags as "capture" and a new external --out
+directory to launch two fresh capture commands under one pinned policy.
+It retains first/ and second/, the pinned policy and each command's logs.
+Only a full comparison writes pair.json. Record its receiptSha256 externally.
+Keep failed attempts intact and use a new --out for every retry. The coordinator
+observes separate launches, without establishing independent observers or release
+completeness. Alternatively use "capture" twice with the same externally
 pinned policy, then "compare" the reports. The pair summary for "compare"
 and "delta" binds the original report pins in before/after order. It covers
 separately retained reports. Establishing independent production requires
@@ -46,11 +52,11 @@ from inventory_evidence import inventory
 from inventory_lean import read_inventory
 from inventory_link import observe_link
 from inventory_native import enumerate_native, _digest, _llvm
-from inventory_compare import LINK_PREFIX, bundles, compare, link_pins
+from inventory_compare import LINK_PREFIX, _pinned, bundles, compare, link_pins
 from inventory_regions import enumerate_regions
 from inventory_ownership import generation
 from inventory_roles import check_roles
-from inventory_subject import Subject
+from inventory_subject import Subject, _ordinary
 
 
 HERE = Path(__file__).resolve().parent
@@ -340,6 +346,105 @@ def reproduce(args):
     return bundles(args.before, args.after, args.pins, args.mode == "compare", role_pins, replay=replay)
 
 
+def capture_pair(args):
+    """Coordinate fresh capture processes, never adopt a supplied pair of reports."""
+    root = args.out.resolve()
+    require(not os.path.lexists(args.out) and root == Path(os.path.abspath(args.out)),
+            "choose a new, unaliased pair directory")
+    repo = args.repo.resolve(strict=True)
+    protected = [repo, HERE.parent]
+    if args.subject:
+        protected.append(Path(args.subject[0]).resolve(strict=True))
+    require(not any(parent.samefile(p) for parent in root.parents for p in protected),
+            "choose an external pair directory")
+    root.mkdir()
+    retained = {}
+
+    def remember(path, directory=False):
+        _ordinary(path, directory)
+        retained[path] = path.stat()
+
+    def unchanged():
+        for path, original in retained.items():
+            require(os.path.samestat(original, path.lstat()), "replaced paired capture input " + path.name)
+
+    def save(name, value):
+        data = encode(value)
+        with (root / name).open("xb") as stream:
+            stream.write(data)
+        return digest(data)
+
+    stage, launches = "policy", []
+    try:
+        remember(root, True)
+        policy = pinned(args.policy, args.pin)
+        require(digest(encode(policy)) == args.pin, "noncanonical paired policy")
+        save("policy.json", policy)
+        frozen = root / "policy.json"
+        remember(frozen)
+        common = ["--repo", str(repo), "--policy", str(frozen), "--pin", args.pin, "--lean", str(args.lean)]
+        if args.subject:
+            common.extend(["--subject", *args.subject])
+        if args.role_pin is not None:
+            common.extend(["--role-pin", args.role_pin])
+        for name in ("first", "second"):
+            stage = name
+            folder = root / name
+            unchanged()
+            require(not os.path.lexists(folder), "capture directory already exists")
+            cmd = [sys.executable, "-B", str(Path(__file__).resolve()), "capture", "--out", str(folder), *common]
+            command_pin = save(name + ".argv.json", cmd)
+            stdout, stderr = root / (name + ".stdout"), root / (name + ".stderr")
+            with stdout.open("xb") as out, stderr.open("xb") as err:
+                process = subprocess.run(cmd, stdout=out, stderr=err)
+            require(process.returncode == 0, f"{name} capture exited {process.returncode}")
+            remember(stdout)
+            remember(stderr)
+            remember(folder, True)
+            remember(folder / "store.db")
+            remember(folder / "report.json")
+            raw = stdout.read_bytes()
+            summary = parse(raw)
+            doc = _pinned(folder / "report.json", summary["sha256"])
+            history_pin = capture_history(doc)
+            require(doc["policySha256"] == args.pin and history_pin is not None
+                    and summary["historyScope"] == "capture" and summary["captureHistorySha256"] == history_pin,
+                    "different capture policy or history")
+            launches.append(dict(directory=name, exitCode=process.returncode, commandSha256=command_pin,
+                                 stdoutSha256=digest(raw), stderrSha256=_digest(stderr), captureId=doc["captureId"],
+                                 reportSha256=summary["sha256"], captureHistorySha256=history_pin))
+            del doc
+
+        stage = "compare"
+        unchanged()
+        pins = [row["reportSha256"] for row in launches]
+        comparison = reproduce(argparse.Namespace(
+            mode="compare", repo=repo, lean=args.lean, pins=pins,
+            before=root / "first/report.json", after=root / "second/report.json",
+            subject=[args.subject] if args.subject else None, role_pins=[args.role_pin] * 2))
+        require(comparison["identical"] is True and comparison["pair"]["reportPins"] == pins
+                and comparison["captureHistorySha256"] == [row["captureHistorySha256"] for row in launches],
+                "comparison does not bind both launches")
+        unchanged()
+        require(_digest(frozen) == args.pin, "changed paired policy")
+        for row in launches:
+            require(_digest(root / row["directory"] / "report.json") == row["reportSha256"]
+                    and _digest(root / (row["directory"] + ".argv.json")) == row["commandSha256"]
+                    and _digest(root / (row["directory"] + ".stdout")) == row["stdoutSha256"]
+                    and _digest(root / (row["directory"] + ".stderr")) == row["stderrSha256"],
+                    "changed paired capture evidence")
+        receipt = dict(schema=1, scope="two coordinator-launched captures and full inventory comparison",
+                       policySha256=args.pin, commit=policy["commit"], root=policy["root"],
+                       roleAuthority=args.role_pin, launches=launches, comparison=comparison,
+                       independentObservationVerified=False, complete=False)
+        return dict(receiptSha256=save("pair.json", receipt), **receipt)
+    except BaseException as error:
+        # Never delete a partial capture, relabel it as success or retry in place.
+        save("failure.json", dict(stage=stage, policySha256=args.pin, launches=launches,
+                                  error=type(error).__name__, detail=str(error)[:1000]))
+        raise
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="mode", required=True)
@@ -357,7 +462,7 @@ def main():
     setup.add_argument("--foundation", required=True, help="independently pinned revision 1 snapshot SHA256")
     setup.add_argument("--exclude", action="append", default=[], help="pinned root directory with trailing slash")
     setup.add_argument("--assumption", action="append", default=[], help="explicitly permitted external assumption")
-    for mode in ("capture", "replay"):
+    for mode in ("capture", "capture-pair", "replay"):
         cmd = modes.add_parser(mode)
         for arg in ("repo", "out", "policy", "lean"):
             cmd.add_argument("--" + arg, type=Path, required=True)
@@ -378,6 +483,8 @@ def main():
     args = parser.parse_args()
     if args.mode == "prepare":
         prepare(args)
+    elif args.mode == "capture-pair":
+        print(encode(capture_pair(args)).decode())
     elif args.mode in ("compare", "delta"):
         print(encode(reproduce(args)).decode())
     else:

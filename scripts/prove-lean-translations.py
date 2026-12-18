@@ -15,8 +15,14 @@ encoded source argument. Unary symbolic Nat calls derive preparation and
 result validation from the exact table and declaration for every natural.
 A bounded run may still refuse. Pinned Nat calls use domain "Nat" with scalar
 inputs. Proof search covers variables, literals, addition, multiplication,
-the supported maximum expression and acyclic calls to same-module unary Nat
-helpers with their own checked programs. Unpinned Nat proofs are diagnostic only.
+guarded subtraction, division and remainder, the supported maximum expression
+and acyclic calls to same-module unary Nat helpers with their own checked
+programs. Unpinned Nat proofs are diagnostic only.
+Add --unary-nat-head for a pinned batch of call-free Nat to Nat declarations
+using variables, natural literals, addition, multiplication, guarded subtraction,
+division and remainder. This also proves the extracted arithmetic law and
+the live logical relation at every natural input.
+It does not certify consumer rewrites, cross-snapshot changes or edit authority.
 Scalar extraction checks direct call operands from the extracted IR to the
 stored expression and route. By default compiler observations cover references
 only. Add --compiler-operands to compare Nat literals and lexical variable
@@ -443,11 +449,12 @@ def ir_term(e):
     return f"(.{rule} {ir_term(args[0])} {ir_term(args[1])})"
 
 
-def linked_nat_step(e, calls):
+def linked_nat_step(e, calls, depth=0):
     """Suggest both derivations. Each call instantiates the callee at its own operand."""
+    from linked_obligations import guarded_nat
     if type(e) is dict and len(e) == 1:
         if "var" in e:
-            require(type(e["var"]) is int and e["var"] == 0, "wrong unary natural parameter")
+            require(type(e["var"]) is int and e["var"] == depth, "wrong unary natural parameter")
             return "x", "(.var rfl)", "(ev_var rfl)"
         if "lit" in e and type(e["lit"]) is dict and "int" in e["lit"]:
             return str(int_constant(e)), ".nat", "ev_lit"
@@ -457,24 +464,31 @@ def linked_nat_step(e, calls):
             target, params = fn["ref"]
             require(params == [] and target in calls, "unknown or polymorphic natural helper")
             i, src = calls[target]
-            x, hx, ev = linked_nat_step(arg, calls)
+            x, hx, ev = linked_nat_step(arg, calls, depth)
             return (f"({src} {x})", f"(.call (.cons {hx} .nil) (helperSource{i} {x}))",
                     f"(c{i}.app {x} {ev})")
         if "prim" in e and type(e["prim"]) is list and len(e["prim"]) == 2:
             op, args = e["prim"]
             if op in ("int.add", "int.mul") and type(args) is list and len(args) == 2:
-                x, a, ha = linked_nat_step(args[0], calls)
-                y, b, hb = linked_nat_step(args[1], calls)
+                x, a, ha = linked_nat_step(args[0], calls, depth)
+                y, b, hb = linked_nat_step(args[1], calls, depth)
                 sym = "+" if op == "int.add" else "*"
                 return (f"({x} {sym} {y})", f"(.{op[4:]} {a} {b})",
                         f"(ev_nat_{op[4:]} (x := {x}) (y := {y}) {ha} {hb})")
+        if (guarded := guarded_nat(e)) is not None:
+            op, lhs, rhs = guarded
+            symbol = {"sub": "-", "div": "/", "mod": "%"}[op]
+            x, a, ha = linked_nat_step(lhs, calls, depth)
+            y, b, hb = linked_nat_step(rhs, calls, depth + 1)
+            return (f"({x} {symbol} {y})", f"(.nat{op.title()} {a} {b})",
+                    f"(ev_nat_{op} (x := {x}) (y := {y}) {ha} {hb})")
         if "if" in e and type(e["if"]) is list and len(e["if"]) == 3:
             cond, b, a = e["if"]
             if cond == {"prim": ["int.le", [a, b]]}:
-                x, hx, ex = linked_nat_step(a, calls)
-                y, hy, ey = linked_nat_step(b, calls)
+                x, hx, ex = linked_nat_step(a, calls, depth)
+                y, hy, ey = linked_nat_step(b, calls, depth)
                 return f"(max {x} {y})", f"(Eval.max {hx} {hy})", f"(ev_nat_max {ex} {ey})"
-    raise ValueError("unsupported pinned natural expression (expected variable, literal, call, add, mul or max)")
+    raise ValueError("unsupported pinned natural expression (expected variable, literal, call or supported arithmetic)")
 
 
 def linked_nat_program(entry, prefix, records):
@@ -1535,7 +1549,7 @@ def has_records(batch):
     return any(record_domain(t) is not None for t in batch["tasks"])
 
 
-def render_linked(batch, records, canonical, *, compiler_operands=False):
+def render_linked(batch, records, canonical, *, compiler_operands=False, unary_nat_head=False):
     """Trusted command renderer. The external producer supplies data only.
 
     No proof source, command, identifier list or tactic text from the producer
@@ -1546,7 +1560,7 @@ def render_linked(batch, records, canonical, *, compiler_operands=False):
     import linked_obligations
     linked_batch(batch, True)
     prologue, replay, required = linked_obligations.emit(
-        batch, records, canonical, compiler_operands=compiler_operands)
+        batch, records, canonical, compiler_operands=compiler_operands, unary_nat_head=unary_nat_head)
     require(required and replay and prologue, "missing independent replay")
     modules = {t["module"] for t in batch["tasks"]} | {
         "LeanElab.Application", "LeanElab.BoundedEval", "LeanElab.ExtractClosure", "LeanElab.ExtractNat",
@@ -1557,6 +1571,8 @@ def render_linked(batch, records, canonical, *, compiler_operands=False):
         "Noema.Ingest.RecursiveCalls", "Noema.Ingest.ScalarCoverage", "Noema.Ingest.Translation"}
     if compiler_operands:
         modules.add("LeanElab.CallOperands")
+    if unary_nat_head:
+        modules.add("Noema.Ingest.ApplicationTransport")
     lines = ["import " + m for m in sorted(modules)]
     lines += ["open Noema Noema.Ingest Noema.Parallel", "set_option autoImplicit false",
               "set_option maxRecDepth 4000", "set_option maxHeartbeats 2000000", prologue]
@@ -1575,12 +1591,15 @@ def require_operand_scope(batch, extraction):
                 for t in batch["tasks"]), "compiler operands require natural arithmetic extraction")
 
 
-def generate(batch, records, extraction=False, canonical=None, *, compiler_operands=False):
+def generate(batch, records, extraction=False, canonical=None, *, compiler_operands=False, unary_nat_head=False):
+    if unary_nat_head:
+        require(extraction and canonical is not None, "unary Nat head requires pinned extraction")
     if compiler_operands:
         require_operand_scope(batch, extraction)
     if canonical is not None:
         require(extraction, "expected linked extraction")
-        return render_linked(batch, records, canonical, compiler_operands=compiler_operands)
+        return render_linked(batch, records, canonical, compiler_operands=compiler_operands,
+                             unary_nat_head=unary_nat_head)
     extra = {"Noema.Ingest.CallComposition", "Noema.Ingest.NatEvaluation",
              "Noema.Ingest.CallOccurrences", "Noema.Ingest.CallArguments", "LeanElab.CallOccurrences",
              "LeanElab.ExtractNat"} if extraction else set()
@@ -1684,20 +1703,28 @@ def check_import(root, path, out, expected):
         base.check_origin(out, original)
 
 
-def verify(batch, records, extraction=False, canonical=None, catalog_calls=None, *, compiler_operands=False):
+def verify(batch, records, extraction=False, canonical=None, catalog_calls=None, *, compiler_operands=False,
+           unary_nat_head=False):
+    if unary_nat_head:
+        require(extraction and canonical is not None, "unary Nat head requires pinned extraction")
     if compiler_operands:
         require_operand_scope(batch, extraction)
     if extraction and linked_batch(batch, canonical is not None):
         require(canonical is not None and set(canonical) == set(records), "missing canonical store evidence")
     if canonical is not None:
         require(extraction, "expected linked extraction")
-        source, names = render_linked(batch, records, canonical, compiler_operands=compiler_operands)
+        source, names = render_linked(batch, records, canonical, compiler_operands=compiler_operands,
+                                      unary_nat_head=unary_nat_head)
     else:
         source, names = generate(batch, records, extraction, compiler_operands=compiler_operands)
     if compiler_operands:
         namespace = "Expected_" if canonical is not None else "Certificate_"
         require(all(namespace + t["id"] + ".compilerArguments" in names for t in batch["tasks"]),
                 "missing compiler operand theorem")
+    if unary_nat_head:
+        require(all("Expected_" + t["id"] + "." + label in names
+                    for t in batch["tasks"] for label in ("unaryMeaning", "unaryHead")),
+                "missing unary Nat head theorem")
     if catalog_calls is not None:
         require(canonical is not None and set(catalog_calls) == {t["id"] for t in batch["tasks"]},
                 "missing catalog invocation")
@@ -1711,7 +1738,7 @@ def verify(batch, records, extraction=False, canonical=None, catalog_calls=None,
                        f" = {base.source_arg(task['result'], result)} := rfl\n#print axioms {name}\n").encode()
             names.append(name)
     return check_source(batch, source, names, extraction, linked=canonical is not None,
-                        compiler_operands=compiler_operands)
+                        compiler_operands=compiler_operands, unary_nat_head=unary_nat_head)
 
 
 def replay_scope(batch, linked):
@@ -1737,7 +1764,8 @@ def argument_evidence(names, compiler_operands):
     return {name: scope for name in names if name.endswith(suffix)}
 
 
-def check_source(batch, source, names, extraction=False, *, linked=False, compiler_operands=False):
+def check_source(batch, source, names, extraction=False, *, linked=False, compiler_operands=False,
+                 unary_nat_head=False):
     """Check generated declarations and their complete axiom report in a pinned clean build."""
     modules = {t["module"] for t in batch["tasks"]}
     library = {"Noema.Parallel.BigStep", "Noema.Api.Codec"}
@@ -1760,6 +1788,11 @@ def check_source(batch, source, names, extraction=False, *, linked=False, compil
                   "plugins/lean/LeanElab/Proof.lean", "plugins/lean/LeanElab/Catalog.lean",
                   "plugins/lean/LeanElab/Application.lean",
                   "plugins/lean/LeanElab/ExtractClosure.lean")
+    if unary_nat_head:
+        require(extraction and linked, "unary Nat head requires pinned extraction")
+        library.update({"Noema.Rewrite.Rel", "Noema.Rewrite.Sim", "Noema.Parallel.Context"})
+        paths += ("Noema/Ingest/NatTranslation.lean", "Noema/Ingest/NatFunction.lean",
+                  "Noema/Rewrite/Bisim.lean", "Noema/Ingest/ApplicationTransport.lean")
     if has_records(batch):
         library.add("Noema.Core.Safety")
         paths += ("Noema/Ingest/FieldSemantics.lean", "plugins/lean/LeanElab/ExtractField.lean")
@@ -1897,6 +1930,8 @@ def main():
                         help="prove the pinned frontend's IR, exact lowering and linked execution")
     parser.add_argument("--compiler-operands", action="store_true",
                         help="check direct Nat helper arguments in compiler bodies, allowing an empty call list")
+    parser.add_argument("--unary-nat-head", action="store_true",
+                        help="derive all-input live heads for pinned call-free unary Nat arithmetic")
     parser.add_argument("--allow-build", action="store_true", required=True,
                         help="authorize building the trusted pinned checkout and verification modules")
     args = parser.parse_args()
@@ -1906,6 +1941,10 @@ def main():
     batch = base.validate(base.parse(raw))
     if args.compiler_operands:
         require_operand_scope(batch, args.extraction)
+    if args.unary_nat_head:
+        require(args.extraction and args.snapshot and args.foundation and
+                all(t["domain"] == t["result"] == "Nat" for t in batch["tasks"]),
+                "unary Nat head requires --extraction, --snapshot, --foundation and Nat to Nat declarations")
     require(bool(args.inventory) == bool(args.inventory_pin), "pin the inventory report independently")
     catalog_calls = None
     if args.extraction and linked_batch(batch, bool(args.snapshot or args.foundation)):
@@ -1924,7 +1963,7 @@ def main():
             with snapshot(args.db, revision, args.snapshot, args.foundation) as (ids, read):
                 canonical = authenticate_records(batch, records, catalog_calls, ids, read)
     source, report = verify(batch, records, args.extraction, canonical, catalog_calls,
-                            compiler_operands=args.compiler_operands)
+                            compiler_operands=args.compiler_operands, unary_nat_head=args.unary_nat_head)
     if canonical is not None:
         report.update(snapshot=args.snapshot, foundation=args.foundation,
                       catalogCalls=[dict(id=t["id"], input=t["inputs"][0], **catalog_calls[t["id"]],
