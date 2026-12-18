@@ -726,6 +726,14 @@ def extraction_task(t, records):
     objects = ", ".join(v for _, v in sorted(entries))
     lines += [f"def objects : List (ObjId × SemObject) := [{objects}]",
               f"theorem lowered : translate {string(prefix[:-1])} extracted = .ok objects := rfl",
+              f"def compilerUses : CallOccurrences.Compiler := compiler_uses% _root_.{t['name']}",
+              f"def useRows := (CallOccurrences.inventory {string(prefix[:-1])} extracted compilerUses "
+              "(Snapshot.ofList objects)).getD []",
+              f"theorem orderedUses : Forall2 (CallOccurrences.Corresponds {string(prefix[:-1])} "
+              "extracted compilerUses (Snapshot.ofList objects)) extracted useRows := by",
+              f"  have ok : CallOccurrences.reconcile {string(prefix[:-1])} extracted compilerUses "
+              "(Snapshot.ofList objects) useRows = true := rfl",
+              "  exact (CallOccurrences.reconcile_sound (fun _ _ h => h) ok).2.2.2",
               f"theorem agreement (P : Program) {hypotheses} {binders} :",
               f"    ∃ fuel, (Noema.run P fuel {cfg}).1 = .value {out} := by",
               *steps, f"  exact c{i}.run {xs}",
@@ -743,7 +751,7 @@ theorem bounded (P : Program) {hypotheses} {binders} (v : Value)
     v = {out} := by
   obtain ⟨_, hv⟩ := LeanElab.BoundedEval.run_sound accepted
   exact call_unique (agreement P {' '.join(instances)} {xs}) hv"""]
-    checks += ["lowered", "agreement", "stored", "linked", "bounded"]
+    checks += ["lowered", "orderedUses", "agreement", "stored", "linked", "bounded"]
     lines.extend("#print axioms " + name for name in checks)
     lines.append("end " + ns)
     return "\n".join(lines), [ns + "." + name for name in checks]
@@ -1357,6 +1365,7 @@ def render_linked(batch, records, canonical):
     modules = {t["module"] for t in batch["tasks"]} | {
         "LeanElab.Application", "LeanElab.BoundedEval", "LeanElab.ExtractClosure", "LeanElab.ExtractNat",
         "Noema.Api.Codec", "Noema.Graph.Canon", "Noema.Ingest.CallComposition",
+        "Noema.Ingest.CallOccurrences", "LeanElab.CallOccurrences",
         "Noema.Ingest.Application", "Noema.Ingest.LiveBytes", "Noema.Ingest.LiveLink", "Noema.Ingest.MapSemantics",
         "Noema.Ingest.NatEvaluation", "Noema.Ingest.PrimitiveSemantics",
         "Noema.Ingest.RecursiveCalls", "Noema.Ingest.ScalarCoverage", "Noema.Ingest.Translation"}
@@ -1377,6 +1386,7 @@ def generate(batch, records, extraction=False, canonical=None):
         require(extraction, "expected linked extraction")
         return render_linked(batch, records, canonical)
     extra = {"Noema.Ingest.CallComposition", "Noema.Ingest.NatEvaluation",
+             "Noema.Ingest.CallOccurrences", "LeanElab.CallOccurrences",
              "LeanElab.ExtractNat"} if extraction else set()
     if extraction and any(map(linked_task, batch["tasks"])):
         extra.update({"Noema.Ingest.LiveLink", "Noema.Ingest.RecursiveCalls",
@@ -1513,6 +1523,7 @@ def check_source(batch, source, names, extraction=False, *, linked=False):
     if extraction:
         library.update({"NoemaShell.Ingest", "Noema.Core.Arr"})
         paths += ("Noema/Ingest/CallComposition.lean", "Noema/Ingest/NatEvaluation.lean",
+                  "Noema/Ingest/CallOccurrences.lean", "plugins/lean/LeanElab/CallOccurrences.lean",
                   "plugins/lean/LeanElab/ExtractNat.lean")
     if extraction and (linked or any(map(linked_task, batch["tasks"]))):
         library.update({"LeanElab.Catalog", "Noema.Incr.Local", "Noema.Graph.SnapshotFacts", "Noema.Graph.Canon",

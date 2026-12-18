@@ -8,5 +8,18 @@
     "limitations": [
       "An external verifier must independently enumerate configurations, units, roles and bindings. The theorem does not prove completeness of the production inventory."
     ]
+  },
+  {
+    "capability": "Reconcile direct uses of translated scalar definitions in compiler order with the exact live lowering, preserving both structural routes and one census occurrence per use.",
+    "status": "partial",
+    "modules": [
+      "Noema.Ingest.CallOccurrences",
+      "Noema.Ingest.UnitCensus",
+      "LeanElab.CallOccurrences"
+    ],
+    "limitations": [
+      "The observer traverses original Lean bodies for names in the independently extracted scalar closure. It does not establish completeness of that closure, count calls erased before elaboration or model indirect calls.",
+      "The live transport requires canonical object pins. Unpinned natural arithmetic replay remains diagnostic. Occurrence correspondence alone gives no unit or execution credit."
+    ]
   }
 ]
