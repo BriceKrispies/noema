@@ -13,7 +13,7 @@ made by the proven pure functions (`decodeStore`, `rowsForCommit`, `gc`,
 `decodeStore`, which re-checks hashes, ids, parents, snapshots and branches.
 
 Concurrency: `appendCommit` runs in `BEGIN IMMEDIATE` and refuses (and rolls
-back) when the stored revision count, clock or branch heads differ from the
+back) when the stored revision count, clock, proposals or branch heads differ from the
 base the caller's commit was computed from (optimistic concurrency).
 -/
 namespace NoemaShell.Store
@@ -229,6 +229,12 @@ def insertAllEdits (db : Db) (revisions : List RevRow) (es : List EntryRow) : M 
     insertEdits db i base (per[i]?.getD [])
     i := i + 1
 
+private def readProposalRows (db : Db) : M (List ProposalRow) := do
+  let rows ← (← sql db "SELECT pos, id, state, body FROM proposals ORDER BY pos").mapM fun row => do
+    pure ({ pos := ← cellNat row 0, id := ← cellNat row 1, state := ← cellStr row 2,
+            body := ← cellStr row 3 } : ProposalRow)
+  pure rows.toList
+
 /-- Read every table into the row model.  No validation: that is `decodeStore`'s job. -/
 def readRows (db : Db) : M Rows := do
   let physical ← readMeta db "schema_version"
@@ -255,13 +261,11 @@ def readRows (db : Db) : M Rows := do
       pure rs.toList
   let branches ← (← sql db "SELECT pos, name, rev FROM branches ORDER BY pos").mapM fun row => do
     pure ({ pos := ← cellNat row 0, name := ← cellStr row 1, rev := ← cellNat row 2 } : BranchRow)
-  let proposals ← (← sql db "SELECT pos, id, state, body FROM proposals ORDER BY pos").mapM fun row => do
-    pure ({ pos := ← cellNat row 0, id := ← cellNat row 1, state := ← cellStr row 2,
-            body := ← cellStr row 3 } : ProposalRow)
+  let proposals ← readProposalRows db
   -- the row model's version is that of the logical image (full entry rows); layout 3 stores them as edits
   let version := if physical == 3 then currentVersion else physical
   pure { version, clock, nextProposal, objects := objects.toList, revisions := revisions.toList,
-         entries, branches := branches.toList, proposals := proposals.toList,
+         entries, branches := branches.toList, proposals,
          verification := ← derivedRows db "verification_results", traces := ← derivedRows db "traces",
          artifacts := ← derivedRows db "artifacts", provenance := ← derivedRows db "provenance",
          deployments := ← derivedRows db "deployments" }
@@ -407,10 +411,7 @@ def openLazy (db : Db) : M Lazy := withTx db "BEGIN" do
   for row in rows do
     heads := heads.push (← liftE (decodeRevHead heads.size row))
   let branches ← liftE (decodeBranches heads.size 0 (← readBranchRows' db))
-  let prows ← (← sql db "SELECT pos, id, state, body FROM proposals ORDER BY pos").mapM fun row => do
-    pure ({ pos := ← cellNat row 0, id := ← cellNat row 1, state := ← cellStr row 2,
-            body := ← cellStr row 3 } : ProposalRow)
-  let proposals ← liftE (decodeProposals 0 prows.toList)
+  let proposals ← liftE (decodeProposals 0 (← readProposalRows db))
   pure { db, heads, branches, proposals, clock, nextProposal,
          objs := ← liftIO (IO.mkRef {}), edits := ← liftIO (IO.mkRef none),
          listings := ← liftIO (IO.mkRef {}) }
@@ -534,6 +535,11 @@ def checkAppendBase (db : Db) (s : Store) : M Unit := do
     throw (.conflict s!"database clock is {clock}, the commit was prepared at {s.clock}")
   if (← readBranchRows db) != branchRowsFrom 0 s.branches then
     throw (.conflict "branch heads moved since the commit was prepared")
+  -- A proposal or review can change without appending a revision or moving
+  -- a branch. Replacing this table from stale state would lose that review.
+  if (← readMeta db "next_proposal") != s.nextProposal ||
+      (← readProposalRows db) != proposalRowsFrom 0 s.proposals then
+    throw (.conflict "proposals changed since the commit was prepared")
 
 /-- The parent-relative input and output of the revision edit script. -/
 def editPairs (s : Store) (r : Revision) : List Pair × List Pair :=
