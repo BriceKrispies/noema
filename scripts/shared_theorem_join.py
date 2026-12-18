@@ -346,6 +346,25 @@ class _Index:
         for row in result["possibleDeclarations"]:
             if row["module"] in incomplete:
                 row["unknown"].append("privateImportScope")
+        # A missing header can hide a project import, even if no indexed
+        # route reaches the caller. Keep such paths out of confirmed visibility
+        # and follow them transitively, including through downstream callers.
+        visible = {(r["module"], r["name"]) for r in result["possibleDeclarations"]}
+        todo, reached, frontier = sorted(visible), set(visible), set()
+        if incomplete:
+            for owner, name in todo:
+                for caller in self.users[name]:
+                    if owner not in view.scope(caller[0]):
+                        if caller[0] not in incomplete:
+                            continue
+                        frontier.add((owner, name, *caller))
+                    if caller not in reached:
+                        reached.add(caller)
+                        todo.append(caller)
+        result["unresolvedEdges"] = [
+            dict(possibleOwner=m, dependency=n, callerModule=c, caller=d)
+            for m, n, c, d in sorted(frontier)]
+        result["unresolvedCallers"] = [dict(module=m, name=n) for m, n in sorted(reached - visible)]
         result.update(scope="privateProjectDependencies", observedConsumers=sorted(observed),
                       unobservedConsumers=sorted(self.modules.keys() - observed.keys()),
                       missingImportHeaders=sorted(missing), incompleteScopes=sorted(incomplete),

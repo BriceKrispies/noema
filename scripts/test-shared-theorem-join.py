@@ -30,7 +30,8 @@ def reference(name, owners=(), selected=None, status="missing"):
 
 
 def fixture(*, mixed=False, checked_z=None, checked_a=(), withhold_a=False, nested=False,
-            join_imports=("Z", "A"), external=None, external_refs=False, follower=False):
+            join_imports=("Z", "A"), external=None, external_refs=False, follower=None,
+            omit_type_use=False):
     pin = "leanprover/lean4:v4.36.0"
     sources = {"lean-toolchain": pin.encode(), "lakefile.lean": b""}
     catalog, headers, entries, records = [], [], [], []
@@ -47,7 +48,8 @@ def fixture(*, mixed=False, checked_z=None, checked_a=(), withhold_a=False, nest
     if nested:
         modules.append(("Reverse", ["A", "Z"]))
     if follower:
-        modules.append(("Follower", ["Join", "Unseen"]))
+        modules.append(("Follower", list(follower)))
+        modules.append(("Tail", ["Follower"]))
     helpers = []
 
     def realization(owner, name, dependency):
@@ -69,6 +71,10 @@ def fixture(*, mixed=False, checked_z=None, checked_a=(), withhold_a=False, nest
         types, family = refs[:1], []
         if m == "Follower":
             name, refs, body, types = "relayUse", ["use"], ["use"], []
+        if m == "Tail":
+            name, refs, body, types = "tail", ["relayUse"], ["relayUse"], []
+        if m == "Join" and omit_type_use:
+            refs, body = [], []
         if external_refs and m == "X":
             # A project owner outside Join's private scope cannot hide
             # the external symbol used by Join.
@@ -113,11 +119,15 @@ def fixture(*, mixed=False, checked_z=None, checked_a=(), withhold_a=False, nest
             outputs[proof] = value(proofs[0])
             outputs[SOURCE + sha + ":" + path] = value(("lean.proof.Source", 0,
                 [path, sha, proof, graph, digest(outputs[graph])]))
+        legacy = m == "Join" and omit_type_use
+        if legacy:
+            del outputs["lean.roles:" + digest(payload)]
         objects.update(outputs)
         entries.append(dict(path=path, sha256=sha, steps=[dict(plugin="elaborator:lean-compiler-syntax",
                             outputs=[dict(id=k, content=digest(v)) for k, v in outputs.items()])]))
-        blob = pack(("Module", 1, [model, proofs, [], [("DependencyRoles", 0, [roles])]]))
-        deps = [n for n in imports if n in ("A", "X", "Z", "Join")]
+        blob = pack(("Module", 0, [model, proofs, []]) if legacy else
+                    ("Module", 1, [model, proofs, [], [("DependencyRoles", 0, [roles])]]))
+        deps = [n for n in imports if n in ("A", "X", "Z", "Join", "Follower")]
         catalog.append(("Entry", 0, [m, path, sha, deps, [], blob]))
         headers.append(dict(module=m, path=path, sourceSha256=sha, payloadSha256=digest(blob), isModule=False,
                             imports=[dict(module=n, importAll=False, isExported=True, isMeta=False)
@@ -339,7 +349,7 @@ class Join(unittest.TestCase):
 
     def test_only_visible_project_owner_is_behind_external_bridge(self):
         args = fixture(join_imports=["External"], external={"External": ["Relay"], "Relay": ["Z"]},
-                       follower=True)
+                       follower=["Join", "Unseen"])
         doc = parse(args["observation"])
         doc["consumers"][0].update(privateProjectOrder=["Z", "Join"], theorems=[])
         raw = encode(doc)
@@ -349,10 +359,12 @@ class Join(unittest.TestCase):
         private = result["privateImpact"]
         self.assertEqual(private["scope"], "privateProjectDependencies")
         self.assertEqual(private["ambiguousOwners"], [])
-        source, follower, caller = private["possibleDeclarations"]
+        source, follower, tail, caller = private["possibleDeclarations"]
         self.assertEqual(private["missingImportHeaders"], ["Unseen"])
-        self.assertEqual(private["incompleteScopes"], ["Follower"])
+        self.assertEqual(private["incompleteScopes"], ["Follower", "Tail"])
         self.assertEqual(follower["unknown"], ["privateImportScope"])
+        self.assertEqual(tail["unknown"], ["privateImportScope"])
+        self.assertEqual(private["unresolvedCallers"], [])
         self.assertEqual(caller["unknown"], [])
         self.assertIn("Follower", private["unobservedConsumers"])
         self.assertEqual((follower["module"], follower["name"]), ("Follower", "relayUse"))
@@ -361,6 +373,20 @@ class Join(unittest.TestCase):
         self.assertEqual(caller["dependencies"], [
             dict(name="law", type=True, body=True, family=False, ownerCandidates=["Z"])])
         self.assertNotIn("impactSha256", private)
+
+    def test_missing_header_preserves_unresolved_callers_transitively(self):
+        args = fixture(join_imports=["External"], external={"External": ["Z", "A"]},
+                       follower=["Unseen"])
+        private = join_shared_theorems(**args)["privateImpact"]
+        self.assertEqual([r["module"] for r in private["possibleDeclarations"]], ["Z", "Join"])
+        self.assertEqual(private["unresolvedEdges"], [
+            dict(possibleOwner="Join", dependency="use", callerModule="Follower", caller="relayUse")])
+        self.assertEqual(private["unresolvedCallers"], [
+            dict(module="Follower", name="relayUse"), dict(module="Tail", name="tail")])
+
+    def test_reject_legacy_graph_with_missing_type_reference(self):
+        with self.assertRaisesRegex(ValueError, "type dependency absent"):
+            join_shared_theorems(**fixture(omit_type_use=True))
 
     def test_external_import_table_and_private_order_must_agree_after_repinning(self):
         args = fixture(join_imports=["External"], external={"External": ["Relay"], "Relay": ["Z", "A"]})
