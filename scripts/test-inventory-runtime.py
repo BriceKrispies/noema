@@ -3,13 +3,15 @@ from contextlib import closing
 from copy import deepcopy
 import os
 from pathlib import Path
+import runpy
 import sqlite3
 import sys
 import tempfile
 import unittest
 
-from inventory_audit import encode
-from inventory_ownership import Graph
+from inventory_audit import encode, parse
+from inventory_compare import link_pins, runtime_images
+from inventory_ownership import Graph, checked_ingest, generation
 from inventory_receipts import _data_parts
 from inventory_runtime import argument, invocation, replay
 from inventory_runtime_win import _Temp, committed_store
@@ -51,12 +53,141 @@ class Runtime(unittest.TestCase):
         summary = replay(graph, _seal(self.body), self.policy)
         self.assertEqual((summary["processes"], summary["staged"], summary["mapped"]), (3, 3, 2))
         self.assertEqual(summary["failures"], {"3": 17})
-        self.assertEqual(summary["registrationsWithoutMapping"], [2])
+        self.assertEqual(summary["registrationsWithoutDigestSighting"], [2])
+        self.assertEqual(summary["registrationDigestSightings"], [[0, [0, 3]], [1, [1]]])
+        self.assertFalse(summary["selectedImageOccurrences"])
+        self.assertIsNone(summary["selectedImagesWithoutMapping"])
+        self.assertEqual([i for i, _ in summary["unrecognizedImageOccurrences"]], [0, 1, 2, 3])
         self.assertEqual(len(summary["unobservedReads"]), 1)
         self.assertFalse(summary["complete"])
         relations = [e[0] for e in next(iter(graph.events.values()))]
         self.assertIn("same-sha256", relations)
         self.assertIn("named-in-argv", relations)
+
+    def installed(self):
+        # Use real startup/selection validation on the existing synthetic
+        # linker records, including an archive offer and a wrapper provider.
+        fixture = runpy.run_path(str(Path(__file__).with_name("test-inventory-native.py")))["DeploymentSelection"]()
+        fixture.setUp()
+        subject = dict(subjectDirectory=argument(r"C:\bin"), subjectInstallation=argument("installation"))
+        store = dict(foundation=self.lib, snapshot=self.worker, rootContent=self.data)
+        body = dict(deepcopy(self.body), schema=4, store=store, subject=subject)
+        body["events"][3].update(path=r"C:\bin\noema-lean-index.exe", sha256=self.data,
+                                 argv=[argument("noema-lean-index.exe")])
+        body["events"].insert(4, dict(operation="load", pid=20, path=r"C:\bin\noema-lean-index.exe",
+                                      sha256=self.data))
+        for index, row in enumerate(body["events"]):
+            row["index"] = index
+        images, expected = {}, {}
+        for name, sha, module in [("noema.exe", self.exe, "NoemaDist.Main"),
+                                  ("noema-lean-index.exe", self.data, "LeanElab.Exporter")]:
+            raw = encode(fixture.report).decode().replace("NoemaDist.Main", module)
+            raw = raw.replace("NoemaDist/Main", module.replace(".", "/"))
+            image = parse(raw.replace("NoemaDist_Main", module.replace(".", "_")))
+            exe = "bin/" + name
+            image.update(exe=exe, sha256=sha, unselectedModules=[])
+            image["jobs"][0]["path"] = exe
+            names = [exe, fixture.ARCHIVE, *(r["object"] for r in image["objects"])]
+            for member in image["modules"]:
+                unit = member["module"] + ".c"
+                names.append(unit)
+                member["generatedC"] = dict(path=unit)
+                expected[member["module"] + ".lean"] = dict(module=member["module"], compilerInputs=[])
+            rows = {n: dict(sha256=argument(n), traceSha256=self.lib) for n in names}
+            rows[exe]["sha256"] = sha
+            rows[fixture.WRAPPER].update(nativeSource=dict(path="wrapper.c", mode="100644", sha256=self.lib),
+                nativeCompilation=dict(recorderPath="record.py", recorderSha256=self.lib,
+                                       compiler=dict(path="cc", sha256=self.worker), inputs=[{}]))
+            image["artifactHashes"] = rows
+            images["lake-image/" + name] = image
+        paths = sorted([*expected, "wrapper.c", "record.py", "lakefile.lean", "lean-toolchain"])
+        policy = dict(self.policy, tree="d" * 40, files=len(paths), foundation=store["foundation"],
+                      observers=dict(self.policy["observers"], **subject, **link_pins(images)),
+                      target=dict(system="Windows"), sourceRoles=None, exclusions=["docs/", "corpus/", "projects/"])
+        rpc = dict(toolHashes=policy["toolHashes"], root=policy["root"], rootContent=store["rootContent"],
+                   snapshot=store["snapshot"], revision=2, tool="worker", toolContent=self.worker,
+                   entries=[dict(path=p, source="id:" + p, sourceContent=argument(p), gitBlob="c" * 40,
+                                 mode="100644", sha256=self.lib, steps=[]) for p in paths])
+        return body, policy, rpc, images, expected
+
+    def test_selected_images_are_location_and_generation_bound(self):
+        body, policy, rpc, images, expected = self.installed()
+        policy["runtimeTrace"] = trace = _seal(body)
+        raw, summary = generation(policy, rpc, images, expected)
+        graph = parse(raw)
+        evidence = summary["runtimeObservation"]
+        key = "artifact:bin/noema-lean-index.exe"
+        label = "lake-image/noema-lean-index.exe"
+        origin = digest(encode([label, images[label]]))
+        self.assertEqual(evidence["selectedImageOccurrences"][1:], [[i, origin, key] for i in (3, 4)])
+        self.assertEqual([i for i, _ in evidence["unrecognizedImageOccurrences"]], [1, 2])
+        self.assertFalse(evidence["complete"] or evidence["parentAuthorizationVerified"])
+        self.assertEqual(evidence["registrationDigestSightings"], [[0, [0]], [1, [1]], [2, [3, 4]]])
+        edges = graph["observations"][trace["sha256"]]
+        self.assertEqual([r for r in edges if r[0] == "selected-image" and r[2] == key],
+                         [["selected-image", "artifact:runtime/" + trace["sha256"] + "/" + str(i), key]
+                          for i in (3, 4)])
+        doc = dict(policy=policy, policySha256=digest(encode(policy)), ownership=summary,
+                   root=rpc["root"], snapshot=rpc["snapshot"], toolHashes=rpc["toolHashes"])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "link-images.json"
+            path.write_bytes(encode(images))
+            links = runtime_images(path.parent, policy)
+            self.assertEqual(checked_ingest(raw, doc, rpc, runtime_images=links), graph)
+            path.write_bytes(encode({}))
+            with self.assertRaisesRegex(ValueError, "unbound link evidence"):
+                runtime_images(path.parent, policy)
+        with self.assertRaisesRegex(ValueError, "unbound runtime link evidence"):
+            checked_ingest(raw, doc, rpc)
+        changed = deepcopy(graph)
+        changed["nodes"][key]["trace"] = self.data
+        with self.assertRaisesRegex(ValueError, "different runtime link image"):
+            checked_ingest(encode(changed), dict(doc, ownership=dict(summary, sha256=digest(encode(changed)))),
+                           rpc, runtime_images=images)
+        forged = dict(summary, runtimeObservation=dict(evidence, parentAuthorizationVerified=True))
+        with self.assertRaisesRegex(ValueError, "different runtime projection"):
+            checked_ingest(raw, dict(doc, ownership=forged), rpc, runtime_images=images)
+        # The graph and its counts are attacker-controlled in this probe.
+        for pin, relation in [(trace["sha256"], "selected-image"), (origin, "selected-provider")]:
+            changed = deepcopy(graph)
+            rows = changed["observations"][pin]
+            rows.remove(next(r for r in rows if r[0] == relation))
+            data = encode(changed)
+            changed_doc = dict(doc, ownership=dict(summary, sha256=digest(data), occurrences=summary["occurrences"]-1))
+            with self.assertRaisesRegex(ValueError, "different runtime"):
+                checked_ingest(data, changed_doc, rpc, runtime_images=images)
+
+    def test_unknown_launch_and_replaced_selected_image(self):
+        body, policy, rpc, images, expected = self.installed()
+
+        def observed(changed):
+            return generation(dict(policy, runtimeTrace=_seal(changed)), rpc, images, expected)[1]["runtimeObservation"]
+
+        for field in body["subject"]:
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "different runtime installation"):
+                observed(dict(body, subject=dict(body["subject"], **{field: self.lib})))
+        for i in (3, 4):
+            changed = deepcopy(body)
+            changed["events"][i]["sha256"] = self.worker
+            with self.subTest(event=i), self.assertRaisesRegex(ValueError, "loaded bytes differ from selected image"):
+                observed(changed)
+        changed = deepcopy(body)
+        changed["events"][3]["path"] = r"C:\other\noema-lean-index.exe"
+        changed["events"][4]["path"] = r"C:\bin\unrelated.dll"
+        summary = observed(changed)
+        self.assertEqual([r[0] for r in summary["selectedImageOccurrences"]], [0])
+        self.assertEqual(summary["unrecognizedImageOccurrences"][-2:],
+                         [[3, "different image location"], [4, "no selected image"]])
+        self.assertEqual(summary["selectedImagesWithoutMapping"], ["artifact:bin/noema-lean-index.exe"])
+        self.assertIn([2, [3, 4]], summary["registrationDigestSightings"])
+        legacy = dict(body, schema=3)
+        del legacy["subject"]
+        self.assertFalse(observed(legacy)["selectedImageOccurrences"])
+        # A different live parent is a different observation. Recognizing
+        # the executable must never imply authorization of the parent.
+        reparented = deepcopy(body)
+        reparented["events"][3]["parent"] = 0
+        self.assertFalse(observed(reparented)["parentAuthorizationVerified"])
 
     def test_traced_store(self):
         # A second root present in the listing is not the repository head.
