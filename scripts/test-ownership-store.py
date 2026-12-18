@@ -76,6 +76,47 @@ def fixture(folder):
 
 
 class OwnershipStore(unittest.TestCase):
+    def test_translation_uses_the_pinned_inventory_before_rpc(self):
+        inputs = runpy.run_path(str(Path(__file__).with_name("prove-lean-translations.py")))["inventory_inputs"]
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp).resolve()
+            store, _, ids, value, _, pin = fixture(folder)
+            head = value[2]
+            args = SimpleNamespace(db=store, inventory=folder / "report.json", inventory_pin=digest(b"report"),
+                                   snapshot=head, foundation=head)
+            batch = dict(root="base", commit="c")
+            report = dict(policy=dict(commit="c", foundation=head), root="base", snapshot=head,
+                          captureHistorySha256=pin)
+
+            def rpc(_, replica, calls):
+                self.assertFalse(replica.samefile(store))
+                with snapshot_view(replica, 2, head, head, history_pin=report.get("captureHistorySha256")) as view:
+                    self.assertEqual(view[0], ids)
+                return {}, 2
+
+            # Keep the real read transaction and backup, isolating target selection and native RPC.
+            targets, retrieve = Mock(return_value={}), Mock(side_effect=rpc)
+            with patch("inventory_compare._pinned", return_value=report) as pinned, \
+                    patch.dict(inputs.__globals__, inventory_targets=targets, retrieve=retrieve,
+                               authenticate_records=Mock(return_value={})):
+                inputs(args, batch, {})
+                pinned.assert_called_once_with(args.inventory, args.inventory_pin)
+                self.assertIs(targets.call_args.args[3], report)
+                with closing(sqlite3.connect(store)) as db:
+                    db.execute("UPDATE revisions SET meta='00' WHERE id=2")
+                    db.commit()
+                with self.assertRaisesRegex(ValueError, "changed capture history"):
+                    inputs(args, batch, {})
+                retrieve.assert_called_once()
+                targets.assert_called_once()
+                del report["captureHistorySha256"]
+                inputs(args, batch, {})
+                self.assertEqual(retrieve.call_count, 2)
+                retrieve.side_effect = None
+                retrieve.return_value = ({}, 3)
+                with self.assertRaisesRegex(ValueError, "wrong inventory RPC revision"):
+                    inputs(args, batch, {})
+
     def test_capture_binds_the_first_ingest_read_before_verification(self):
         capture = runpy.run_path(str(Path(__file__).with_name("check-formal-inventory.py")))["capture"]
         with tempfile.TemporaryDirectory() as tmp:

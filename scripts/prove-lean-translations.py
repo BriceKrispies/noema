@@ -30,6 +30,10 @@ table with a concrete carrier graph, including on empty lists. The mapped
 helper is also checked on all captured natural adders, after its first
 application and when reused as a callback on lists of lists.
 
+With --inventory and --inventory-pin, RPC uses a private copy of the checked
+store. Reports with captureHistorySha256 also require the original schema,
+revision headers and ordered edits. Legacy reports bind only the snapshot.
+
 Add --extraction for a closed, acyclic graph of natural arithmetic functions
 or projections from acyclic monomorphic records with Nat, Int, UInt8, Bool
 and String leaves, or flat records instantiated at scalar types. Supply
@@ -65,6 +69,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 
 sys.dont_write_bytecode = True
 
@@ -1788,22 +1793,16 @@ def check_source(batch, source, names, extraction=False, *, linked=False, compil
                         **replay_scope(batch, linked))
 
 
-def inventory_targets(batch, path, pin, revision, snapshot, foundation, ids):
+def inventory_targets(batch, path, pin, doc, ids):
     """Bind replay to a separately pinned, previously verified inventory.
 
     Never import a caller's success report. A role key is an index into the
     obligation graph, not an executable object identifier. Keep both bindings.
     """
     from hashlib import sha256
-    from inventory_compare import _pinned
     from inventory_evidence import key_of, declaration_id
     from inventory_audit import parse
 
-    doc = _pinned(path, pin)
-    policy = doc["policy"]
-    require(revision == 2 and doc["snapshot"] == snapshot and policy["foundation"] == foundation
-            and doc["root"] == batch["root"] and policy["commit"] == batch["commit"],
-            "inventory does not match pinned execution")
     selected, declarations = {}, {}
     for t in batch["tasks"]:
         owner, name = t["path"], t["name"]
@@ -1850,6 +1849,37 @@ def inventory_targets(batch, path, pin, revision, snapshot, foundation, ids):
                 bindings=bound)
 
 
+def inventory_inputs(args, batch, catalog_calls):
+    from inventory_compare import _pinned
+    from inventory_store import capture_history, snapshot
+
+    doc = _pinned(args.inventory, args.inventory_pin)
+    policy = doc["policy"]
+    require(doc["snapshot"] == args.snapshot and policy["foundation"] == args.foundation
+            and doc["root"] == batch["root"] and policy["commit"] == batch["commit"],
+            "inventory does not match pinned execution")
+    with tempfile.TemporaryDirectory() as directory:
+        replica = Path(directory) / "verified.db"
+        with snapshot(args.db, 2, args.snapshot, args.foundation,
+                      copy_to=replica, history_pin=capture_history(doc)) as (ids, read):
+            targets = inventory_targets(batch, args.inventory, args.inventory_pin, doc, ids)
+            records, revision = retrieve(batch, replica, catalog_calls)
+            require(type(revision) is int and revision == 2, "wrong inventory RPC revision")
+            canonical = authenticate_records(batch, records, catalog_calls, ids, read)
+    return records, revision, canonical, targets
+
+
+def authenticate_records(batch, records, catalog_calls, ids, read):
+    from inventory_store import Reader
+
+    require(batch["root"] in ids, "missing ingest root in authenticated store")
+    steps = set(Reader(read(batch["root"])).value("ingest.Root")[5])
+    for task in batch["tasks"]:
+        call = catalog_calls[task["id"]]
+        call["content"] = authenticate_call(task, call["binding"], steps, ids, read, records)
+    return {key: read(key) for key in records}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("batch", type=Path)
@@ -1877,22 +1907,18 @@ def main():
     if args.extraction and linked_batch(batch, bool(args.snapshot or args.foundation)):
         require(args.snapshot and args.foundation, "pin --snapshot and --foundation for linked extraction")
         catalog_calls = {}
-    records, revision = retrieve(batch, args.db, catalog_calls)
     canonical, targets = None, None
-    if catalog_calls is not None:
-        import inventory_store
-        with inventory_store.snapshot(args.db, revision, args.snapshot, args.foundation) as (ids, read):
-            require(batch["root"] in ids, "missing ingest root in authenticated store")
-            steps = set(inventory_store.Reader(read(batch["root"])).value("ingest.Root")[5])
-            for task in batch["tasks"]:
-                call = catalog_calls[task["id"]]
-                call["content"] = authenticate_call(task, call["binding"], steps, ids, read, records)
-            canonical = {key: read(key) for key in records}
-            if args.inventory:
-                targets = inventory_targets(batch, args.inventory, args.inventory_pin, revision,
-                                            args.snapshot, args.foundation, ids)
+    if args.inventory:
+        require(catalog_calls is not None, "inventory requires linked extraction")
+        records, revision, canonical, targets = inventory_inputs(args, batch, catalog_calls)
     else:
-        require(not args.snapshot and not args.foundation and not args.inventory, "snapshot pins require linked extraction")
+        require(catalog_calls is not None or not (args.snapshot or args.foundation),
+                "snapshot pins require linked extraction")
+        records, revision = retrieve(batch, args.db, catalog_calls)
+        if catalog_calls is not None:
+            from inventory_store import snapshot
+            with snapshot(args.db, revision, args.snapshot, args.foundation) as (ids, read):
+                canonical = authenticate_records(batch, records, catalog_calls, ids, read)
     source, report = verify(batch, records, args.extraction, canonical, catalog_calls,
                             compiler_operands=args.compiler_operands)
     if canonical is not None:
