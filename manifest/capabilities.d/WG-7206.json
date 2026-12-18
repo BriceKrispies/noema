@@ -1,6 +1,6 @@
 [
   {
-    "capability": "Preview and stage a typed definition transformation against an exact main revision and ingest root. Store a pending draft and an isolated revision together, preserving parent history. Refuse promotion through approval, landing, merge, rollback or deployment.",
+    "capability": "Preview and stage a typed definition transformation against an exact main revision and ingest root. Store a pending draft and an isolated revision together, preserving parent history. Replay the full preview metadata from the parent before regenerating or rebinding source. Refuse promotion through approval, landing, merge, rollback or deployment.",
     "status": "implemented",
     "modules": ["Noema.Api.Candidate", "Noema.Api.Handle", "Noema.Api.Deploy", "NoemaShell.Rpc", "NoemaShell.Store", "LeanElab.Intent", "LeanElab.Proposal"],
     "limitations": [
