@@ -8,10 +8,11 @@ import sqlite3
 import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock, patch
 
 from inventory_audit import encode
-from inventory_store import apply, digest, nat, snapshot_hash, snapshot_view, string
-from ownership_delta import (AUTHOR, GEN, IMAGE, MESSAGE, PATH, _types, additions, history, projection,
+from inventory_store import apply, digest, history, nat, snapshot_hash, snapshot_view, string
+from ownership_delta import (AUTHOR, GEN, IMAGE, MESSAGE, PATH, _types, additions, projection,
                              selected_providers, verify_delta)
 
 
@@ -49,6 +50,8 @@ def fixture(folder):
         db.execute("INSERT INTO objects VALUES (?,?,?)", (digest(old), "type", old.hex()))
         db.executemany("INSERT INTO revisions VALUES (?,?,?,'')",
                        [(0, "00", snapshot_hash([])), (1, "0100", base), (2, "0101", base)])
+        meta = (string("original") + string("ingest") + nat(2) + nat(2) + nat(0)).hex()
+        db.execute("UPDATE revisions SET meta=? WHERE id=2", (meta,))
         db.executemany("INSERT INTO revision_edits VALUES (1,?,'i',0,?,?)",
                        [(i, k, cid) for i, (k, cid) in enumerate(sorted(ids.items()))])
         db.execute("INSERT INTO revision_edits VALUES (2,0,'k',3,NULL,NULL)")
@@ -73,6 +76,69 @@ def fixture(folder):
 
 
 class OwnershipStore(unittest.TestCase):
+    def test_capture_binds_the_first_ingest_read_before_verification(self):
+        capture = runpy.run_path(str(Path(__file__).with_name("check-formal-inventory.py")))["capture"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            before, _, _, value, _, pin = fixture(root)
+            folder = root / "capture"
+            store = folder / "store.db"
+
+            def verify(*_):
+                with closing(sqlite3.connect(store)) as db:
+                    db.execute("UPDATE revisions SET meta='00' WHERE id=2")
+                    db.commit()
+                return {}
+
+            ingest = Mock(run=Mock(side_effect=lambda *a, **kw: shutil.copyfile(before, store)))
+            with patch.dict(capture.__globals__, subprocess=ingest, verify=verify):
+                head, _, actual = capture(root, "commit", folder)
+            self.assertEqual((head, actual), (value[2], pin))
+            with self.assertRaisesRegex(ValueError, "changed capture history"):
+                with snapshot_view(store, 2, head, head, history_pin=actual):
+                    self.fail("accepted a verifier mutation")
+
+    def test_capture_history_checked_before_ownership_backup(self):
+        bundle = runpy.run_path(str(Path(__file__).with_name("check-ownership-store.py")))["source_bundle"]
+        for change in ("author", "split keep", "schema"):
+            with self.subTest(change=change), tempfile.TemporaryDirectory() as tmp:
+                folder = Path(tmp).resolve()
+                before, _, ids, value, _, pin = fixture(folder)
+                store, target = folder / "store.db", folder / "new.db"
+                shutil.copyfile(before, store)
+                with closing(sqlite3.connect(store)) as db:
+                    if change == "author":
+                        meta = (string("replaced") + string("ingest") + nat(2) + nat(2) + nat(0)).hex()
+                        db.execute("UPDATE revisions SET meta=? WHERE id=2", (meta,))
+                    elif change == "split keep":
+                        db.execute("UPDATE revision_edits SET n=1 WHERE rev=2")
+                        db.execute("INSERT INTO revision_edits VALUES (2,1,'k',2,NULL,NULL)")
+                    else:
+                        db.execute("ALTER TABLE objects ADD COLUMN padding TEXT")
+                    db.commit()
+                # All three edits leave the complete snapshot and object hashes unchanged.
+                head = value[2]
+                with snapshot_view(store, 2, head, head) as (actual, _, sql):
+                    self.assertEqual(actual, ids)
+                    self.assertNotEqual(digest(encode(history(sql, 2))), pin)
+                rpc = dict(snapshot=head, revision=2)
+                images = {"lake-image/app": {}}
+                policy = dict(repositoryPath=str(folder), repo=folder.name, commit="c", tree="t", files=1,
+                              exclusions=["corpus/", "docs/", "projects/"], excludedCounts={}, foundation=head,
+                              observers={"lake-image/app": digest(encode({}))})
+                report = dict(policy=policy, policySha256="policy", ownership={"sha256": "graph"},
+                              snapshot=head, reportSha256=digest(encode(rpc)), captureHistorySha256=pin)
+                (folder / "report.json").write_bytes(encode(report))
+                (folder / "response.json").write_bytes(encode(dict(id=1, jsonrpc="2.0", result=rpc)))
+                (folder / "link-images.json").write_bytes(encode(images))
+                args = SimpleNamespace(report_pin=digest(encode(report)), policy_pin="policy", graph_pin="graph")
+                # Stub unrelated Git and link evidence. Exercise the real history check and backup.
+                with patch.dict(bundle.__globals__, _pinned=Mock(return_value=report), check_images=Mock(),
+                                git_sources=Mock(return_value=("t", {"x": None}, {}, {}))):
+                    with self.assertRaisesRegex(ValueError, "changed capture history"):
+                        bundle(args, folder, folder, None, target)
+                self.assertFalse(target.exists())
+
     def test_replay_rejects_replaced_receipts(self):
         verify = runpy.run_path(str(Path(__file__).with_name("check-ownership-store.py")))["verify_receipts"]
         commit = encode(dict(committed=True))
