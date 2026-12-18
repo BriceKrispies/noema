@@ -11,7 +11,9 @@ external owner remains a compiler observation without a local proof receipt.
 The indexed diagnostic remains unchanged. privateImpact also follows project
 callers across observed external imports. It lists the consumer scopes without
 direct compiler observations and any missing headers. External declaration
-bodies remain outside both traversals.
+bodies remain outside both traversals. The private projection lists callers
+with a visible project path under possibleDeclarations. unresolvedEdges and
+unresolvedCallers track additional possibilities across missing headers.
 
 Reads the Git blobs and captured database directly. Does not run the subject
 or import its modules. Checks consistency with those inputs only. No proof,

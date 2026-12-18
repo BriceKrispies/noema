@@ -37,9 +37,9 @@ def graph_rows(m):
                 type(body) is int and -1 <= body < 2**64, "invalid declaration fields")
         require(type(span) is list and len(span) in (0, 4) and
                 all(type(i) is int and i >= 0 for i in span), "invalid declaration range")
+        require(set(_names(type_uses)).issubset(_names(uses)), "type dependency absent from declaration uses")
         declarations.append(dict(name=name, kind=kind, unsafe=unsafe, typeHash=typ,
-                                 bodyHash=body, range=span, typeUses=_names(type_uses),
-                                 uses=_names(uses)))
+                                 bodyHash=body, range=span, typeUses=type_uses, uses=uses))
     return dict(module=module, imports=_names(imports), declarations=declarations)
 
 
