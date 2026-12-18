@@ -30,9 +30,9 @@ def encode(doc):
     return json.dumps(doc, ensure_ascii=False).encode()
 
 
-def refused(reason, action, *args):
+def refused(reason, action, *args, **kwargs):
     try:
-        action(*args)
+        action(*args, **kwargs)
     except ValueError as exc:
         assert reason in str(exc), exc
     else:
