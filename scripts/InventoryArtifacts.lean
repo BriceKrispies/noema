@@ -30,8 +30,20 @@ private def hashInputs : IO Unit := do
     let hashes := #[binary.hex] ++ text.toArray.map (·.hex)
     IO.println (Lean.Json.arr #[.str label, Lean.toJson hashes]).compress
 
+-- Lake.inputTextFile uses ofText. Only this hash, with Lake's own line
+-- ending normalization, can witness a native source dependency.
+private def hashNativeText : IO Unit := do
+  let stdin ← IO.getStdin
+  repeat
+    let line ← stdin.getLine
+    if line.isEmpty then break
+    let .arr #[.str label, .str source] ← IO.ofExcept (Lean.Json.parse line)
+      | throw (IO.userError "invalid native text input")
+    IO.println (Lean.Json.arr #[.str label, .str (Lake.Hash.ofText source).hex]).compress
+
 def main (args : List String) : IO Unit := do
   if args == ["--inputs"] then return ← hashInputs
+  if args == ["--native-text"] then return ← hashNativeText
   let [build] := args | throw (IO.userError "expected a trusted build directory")
   let root ← IO.FS.realPath build
   let stdin ← IO.getStdin
