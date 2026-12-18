@@ -8,8 +8,10 @@ host, or --host-sha256 EXE_SHA if the local plugin host differs from the
 original ingest. --catalog can point to the original, separately pinned
 lean.catalog. Repeat --source PATH to choose reverse queries, or use
 --all-sources. Each image must have a selected-provider observation.
-Replay takes the same inputs and --receipt-pin RECEIPT_SHA. The schema-2
-receipt binds the original schema, revision headers and parent edits.
+Replay takes the same inputs and --receipt-pin RECEIPT_SHA. Both receipt
+versions bind the original schema, revision headers and parent edits.
+Schema 3 records --all-sources with ordered batches. Schema 2 retains the
+original scalar request and response format, including on legacy replay.
 
 Neither operation passes a retained database to the executable. Replay validates
 the retained receipts offline. The graph, host and policy are external inputs.
@@ -17,7 +19,7 @@ This checks persistence and projection of observations, not the observer, role
 authority, execution of linked code, or release completeness.
 """
 import argparse
-from collections import Counter
+from collections import defaultdict
 from pathlib import Path
 import re
 import sqlite3
@@ -128,27 +130,60 @@ def invoke(subject, host, database, calls):
     return replies
 
 
-def expected_queries(args, value, image_pins, answers, pins):
+MAX_SOURCES = 256
+MAX_SOURCE_BYTES = 1 << 20
+
+
+def source_batches(sources):
+    batch, size = [], 0
+    for path in sources:
+        length = len(path.encode())
+        require(0 < length <= MAX_SOURCE_BYTES, "invalid batch source length")
+        if len(batch) == MAX_SOURCES or size + length > MAX_SOURCE_BYTES:
+            yield batch
+            batch, size = [], 0
+        batch.append(path)
+        size += length
+    if batch:
+        yield batch
+
+
+def expected_queries(args, value, image_pins, answers, pins, *, schema):
+    require(type(schema) is int and (schema == 2 or schema == 3 and args.all_sources),
+            "unsupported query receipt or source selection")
     targets = [image for _, image, _ in image_pins]
-    available = Counter(a["path"] for a in answers)
+    by_source, by_image = defaultdict(list), defaultdict(list)
+    for answer in answers:
+        by_source[answer["path"]].append(answer)
+        by_image[answer["image"]].append(answer)
     if args.all_sources:
-        sources = sorted(available)
+        sources = sorted(by_source)
     elif args.source:
         sources = sorted(args.source)
-        require(len(sources) == len(set(sources)) and set(sources) <= available.keys(),
+        require(len(sources) == len(set(sources)) and set(sources) <= by_source.keys(),
                 "missing or repeated reverse-query input")
     else:
         # One reverse query per image, preferring inputs with repeated occurrences.
-        sources = sorted({max((a["path"] for a in answers if a["image"] == image),
-                              key=lambda p: (available[p], p)) for image in targets})
+        sources = sorted({max((a["path"] for a in by_image[image]),
+                              key=lambda p: (len(by_source[p]), p)) for image in targets})
+
+    def result(rows):
+        require(rows, "empty direction")
+        return dict(pins, generation=value[6], root=value[4], commit=value[3],
+                    scope="observed selected-provider inputs", complete=False, paths=rows)
+
     calls, expected = [], []
-    for method, key, names in (("ownership.sources", "image", targets), ("ownership.consumers", "source", sources)):
-        for name in names:
-            calls.append((method, dict(pins, **{key: name})))
-            rows = [a for a in answers if a["image" if key == "image" else "path"] == name]
-            require(rows, "empty direction")
-            expected.append(dict(pins, generation=value[6], root=value[4], commit=value[3],
-                                 scope="observed selected-provider inputs", complete=False, paths=rows))
+    for image in targets:
+        calls.append(("ownership.sources", dict(pins, image=image)))
+        expected.append(result(by_image[image]))
+    if schema == 3:
+        for batch in source_batches(sources):
+            calls.append(("ownership.consumers", dict(pins, sources=batch)))
+            expected.append(dict(results=[result(by_source[path]) for path in batch]))
+    else:
+        for path in sources:
+            calls.append(("ownership.consumers", dict(pins, source=path)))
+            expected.append(result(by_source[path]))
     return calls, expected, sources
 
 
@@ -163,12 +198,15 @@ def run(args):
     recording = args.action == "record"
     require(recording == (args.receipt_pin is None), "only replay requires a separate receipt pin")
     if recording:
+        schema = 3 if args.all_sources else 2
         out.mkdir()
     else:
         raw = file(out, "receipt.json").read_bytes()
         require(digest(raw) == args.receipt_pin, "retained receipt pin mismatch")
         retained = parse(raw)
-        require(type(retained) is dict and retained.get("schema") == 2, "expected a schema-2 ownership receipt")
+        require(type(retained) is dict and type(retained.get("schema")) is int and retained["schema"] in (2, 3),
+                "expected a schema-2 or schema-3 ownership receipt")
+        schema = retained["schema"]
     database = out / "store.db"
     base, ids, params, value, answers, history_pin = source_bundle(
         args, capture, repo, catalog, database if recording else None)
@@ -183,7 +221,7 @@ def run(args):
     key = "ownership.generation:" + args.graph_pin
     pins = dict(graphSha256=args.graph_pin, policySha256=args.policy_pin, baseSnapshot=params["baseSnapshot"],
                 generationContent=extra[key], snapshot=sid)
-    calls, expected, sources = expected_queries(args, value, params["images"], answers, pins)
+    calls, expected, sources = expected_queries(args, value, params["images"], answers, pins, schema=schema)
     if recording:
         require(not base.samefile(database), "copy aliases retained store")
         result, = invoke(subject, host, database, [("ownership.record", params)])
@@ -209,7 +247,7 @@ def run(args):
         with (out / "queries.json").open("xb") as stream:
             stream.write(encode(observed))
     require(file(out, "queries.json").read_bytes() == encode(expected), "wrong persisted query answers")
-    receipt = dict(schema=2, complete=False, scope="observed selected-provider inputs", **pins,
+    receipt = dict(schema=schema, complete=False, scope="observed selected-provider inputs", **pins,
                    baseHistorySha256=history_pin,
                    generation=value[6], commit=value[3], root=value[4], sourceReport=args.report_pin,
                    roleAuthority=args.role_pin, host=host, installation=subject.pin or None,
