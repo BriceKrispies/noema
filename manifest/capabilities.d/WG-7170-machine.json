@@ -1,0 +1,12 @@
+[
+  {
+    "capability": "Prove the exact reference-machine result of a stored integer-to-string conversion guarded by two ordered comparisons. The proof covers all signed integers, arbitrary bounds and both failure messages through runtime calls and closed applications.",
+    "status": "implemented",
+    "modules": [
+      "Noema.Proof.GuardedInt"
+    ],
+    "limitations": [
+      "The live definition must match the specified kernel expression and signature. Linking a source file to the declaration is a separate obligation."
+    ]
+  }
+]
