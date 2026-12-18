@@ -43,6 +43,7 @@ static int match_entry(Entry *plan, size_t n, size_t owner, const char *name, in
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <wchar.h>
+#include "noema_checkout_win.h"
 
 typedef struct { wchar_t *path; HANDLE lock; } Dir;
 
@@ -176,20 +177,6 @@ static int check_children(Dir d, size_t owner, Entry *plan, size_t n) {
     } while (FindNextFileW(h,&data));
     if (GetLastError() != ERROR_NO_MORE_FILES) ok = 0;
     FindClose(h);
-    return ok;
-}
-
-/* The source of the rename must be the directory we populated, even
- * when a second process can write beside it. */
-static int publish(HANDLE stage, const wchar_t *dest) {
-    size_t bytes = wcslen(dest)*sizeof(wchar_t);
-    size_t size = sizeof(FILE_RENAME_INFO)+bytes;
-    FILE_RENAME_INFO *info = calloc(1,size);
-    if (!info) return 0;
-    info->FileNameLength = (DWORD)bytes;
-    memcpy(info->FileName,dest,bytes);
-    int ok = SetFileInformationByHandle(stage,FileRenameInfo,info,(DWORD)size);
-    free(info);
     return ok;
 }
 
@@ -327,6 +314,7 @@ LEAN_EXPORT lean_obj_res noema_publish_checkout(b_lean_obj_arg target, b_lean_ob
     int ok = 0, cleanup = 1;
 #ifdef _WIN32
     wchar_t *path = wide(string(target)), *dest = NULL;
+    char detail[256];
     HANDLE *pins = NULL, old_lock = NULL;
     size_t held = 0;
     if (!nodes || !path || wcslen(path) < 4 || path[1] != L':' || path[2] != L'\\') goto end;
@@ -348,8 +336,7 @@ LEAN_EXPORT lean_obj_res noema_publish_checkout(b_lean_obj_arg target, b_lean_ob
     int empty = attr != INVALID_FILE_ATTRIBUTES;
     if (empty) {
         old_lock = pin(dest,DELETE);
-        Dir old = {dest,old_lock};
-        if (!old.lock || !check_children(old,0,NULL,0)) goto end;
+        if (!old_lock || !checkout_empty(dest)) goto end;
     } else if (GetLastError() != ERROR_FILE_NOT_FOUND) goto end;
 #else
     char *path = strdup(string(target));
@@ -401,23 +388,24 @@ LEAN_EXPORT lean_obj_res noema_publish_checkout(b_lean_obj_arg target, b_lean_ob
     if (!check_tree(nodes,dirs,files)) goto end;
     why = "checkout: cannot publish into a nonempty, redirected or unavailable destination";
 #ifdef _WIN32
-    /* Win32 refuses a rename over an existing directory. Remove only an
-     * empty directory, and restore the empty placeholder if rename fails. */
-    if (empty) {
-        FILE_DISPOSITION_INFO disposition = {TRUE};
-        if (!SetFileInformationByHandle(old_lock,FileDispositionInfo,&disposition,sizeof(disposition))) goto end;
-        CloseHandle(old_lock);
-        old_lock = NULL;
-    }
+    if (old_lock && !checkout_empty(dest)) goto end;
     for (size_t i=1; i<created; ++i) {
         CloseHandle(nodes[i].lock);
         nodes[i].lock = NULL;
     }
-    ok = publish(nodes[0].lock,dest);
-    if (!ok && empty) CreateDirectoryW(dest,NULL);
+    CheckoutOutcome outcome = checkout_commit(nodes[0].lock,old_lock,nodes[0].path,dest);
+    ok = outcome == CHECKOUT_PUBLISHED;
+    if (outcome == CHECKOUT_ROLLBACK_FAILED || outcome == CHECKOUT_RETIRE_FAILED) {
+        snprintf(detail,sizeof(detail),"checkout: %s. Original directory saved beside destination as %s.previous",
+            outcome == CHECKOUT_ROLLBACK_FAILED ? "publication and rollback failed" :
+                "complete tree published but original directory cleanup failed",string(stage));
+        why = detail;
+        /* A committed tree must never be cleaned up through its old path. */
+        if (outcome == CHECKOUT_RETIRE_FAILED) cleanup = 0;
+    }
     /* Re-pin parent-first before any path-based cleanup. On interference,
      * leave the private tree alone instead of descending through an alias. */
-    if (!ok) for (size_t i=1; i<created; ++i) {
+    if (!ok && cleanup) for (size_t i=1; i<created; ++i) {
         nodes[i].lock = pin(nodes[i].path,0);
         if (!nodes[i].lock) { cleanup = 0; break; }
     }
