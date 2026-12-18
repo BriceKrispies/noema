@@ -1,0 +1,62 @@
+[
+  {
+    "id": "Noema.Lockstep.Administration.decreases",
+    "statement": "∀ {S : Type} (self : Noema.Lockstep.Administration S) (s t : S), self.next s = some t → self.rank t < self.rank s",
+    "module": "Noema.Sim.Administrative",
+    "intent": "Project the strict rank decrease for each private step.",
+    "depends_on": [],
+    "axioms": [],
+    "assumptions": [
+      "An administration with its supplied rank and decreasing transition proof."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Lockstep.Administration.Refinement.left",
+    "statement": "∀ {S T I X Y : Type} {a : Noema.Lockstep.Administration S} {b : Noema.Lockstep.Administration T} {A : Noema.Lockstep.System I S X} {B : Noema.Lockstep.System I T Y} {R : S → T → Prop} {V : X → Y → Prop}, a.Refinement b A B R V → ∀ {s : S} {t : T} {u : S}, R s t → a.next s = some u → R u t",
+    "module": "Noema.Sim.Administrative",
+    "intent": "Preserve the relation through private preparation on the left.",
+    "depends_on": [],
+    "axioms": [],
+    "assumptions": [
+      "A refinement witness for the stated systems, private steps, state relation and result relation."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Lockstep.Administration.Refinement.right",
+    "statement": "∀ {S T I X Y : Type} {a : Noema.Lockstep.Administration S} {b : Noema.Lockstep.Administration T} {A : Noema.Lockstep.System I S X} {B : Noema.Lockstep.System I T Y} {R : S → T → Prop} {V : X → Y → Prop}, a.Refinement b A B R V → ∀ {s : S} {t u : T}, R s t → b.next t = some u → R s u",
+    "module": "Noema.Sim.Administrative",
+    "intent": "Preserve the relation through private preparation on the right.",
+    "depends_on": [],
+    "axioms": [],
+    "assumptions": [
+      "A refinement witness for the stated systems, private steps, state relation and result relation."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Lockstep.Administration.Refinement.move",
+    "statement": "∀ {S T I X Y : Type} {a : Noema.Lockstep.Administration S} {b : Noema.Lockstep.Administration T} {A : Noema.Lockstep.System I S X} {B : Noema.Lockstep.System I T Y} {R : S → T → Prop} {V : X → Y → Prop}, a.Refinement b A B R V → ∀ {s : S} {t : T} {i : I} {tr : Noema.Trace} {u : S}, R s t → a.next s = none → b.next t = none → A.move s i tr u → ∃ v, B.move t i tr v ∧ R u v",
+    "module": "Noema.Sim.Administrative",
+    "intent": "Match each move of related stable states with the same input and trace.",
+    "depends_on": [],
+    "axioms": [],
+    "assumptions": [
+      "A refinement witness for the stated systems, private steps, state relation and result relation."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Lockstep.Administration.Refinement.stop",
+    "statement": "∀ {S T I X Y : Type} {a : Noema.Lockstep.Administration S} {b : Noema.Lockstep.Administration T} {A : Noema.Lockstep.System I S X} {B : Noema.Lockstep.System I T Y} {R : S → T → Prop} {V : X → Y → Prop}, a.Refinement b A B R V → ∀ {s : S} {t : T} {i : I} {tr : Noema.Trace} {x : X} {u : S}, R s t → a.next s = none → b.next t = none → A.stop s i tr x u → ∃ y v, B.stop t i tr y v ∧ V x y ∧ R u v",
+    "module": "Noema.Sim.Administrative",
+    "intent": "Match each termination of related stable states with a related output and the same trace.",
+    "depends_on": [],
+    "axioms": [],
+    "assumptions": [
+      "A refinement witness for the stated systems, private steps, state relation and result relation."
+    ],
+    "status": "proven"
+  }
+]
