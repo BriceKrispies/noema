@@ -364,6 +364,7 @@ def check(tmp):
     verifier = runpy.run_path(str(ROOT / "scripts/verify-lean-proposal.py"))
     args = SimpleNamespace(repo=project, db=db, noema=cli, staged=preview, out=None,
                            root_module=["Consumer"], allow_no_gain=False, allow_build=True)
+    args.ledger_db = tmp / "ledger.db"
     with verifier["verification_directory"]() as directory:
         rebuilt = verifier["verify"](args, directory)
         with live_rpc(directory / "verification.db") as read:
@@ -375,6 +376,7 @@ def check(tmp):
                      for key in delta["added"] + delta["changed"]}
             puts = {key: obj["object"] for key, obj in fresh.items()}
             check_invalidation(read, rebuilt["relation"], parent["rev"], head["rev"], delta, report, inc)
+    runpy.run_path(str(ROOT / "scripts/check-lean-ledger.py"))["check"](args, rebuilt, live_rpc, verifier, puts)
     relation = rebuilt["relation"]
     assert rebuilt["ok"] and not rebuilt["accepted"] and not relation["promotionAuthorized"]
     rows = relation["identities"]

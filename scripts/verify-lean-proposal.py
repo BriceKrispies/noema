@@ -6,12 +6,15 @@ Example:
 
 For a typed edit use --db STORE --staged STAGE_RESULT in place of --proposal.
 The stored draft and revision are replayed before the writer emits a file.
+Use --ledger-db NEW.db to keep the private verification store, including all
+baseline history and the pending invalidation branch. Otherwise it is discarded.
 
 Run only for a trusted project and reviewed replacement. Lake and Lean elaboration
 can execute project code. A separate checkout isolates files, not OS permissions.
 No result authorizes a merge or establishes general semantic equivalence.
 """
 import argparse
+import csv
 from contextlib import closing, contextmanager
 from hashlib import sha256
 import json
@@ -200,6 +203,61 @@ def copy_db(source, dest):
                 src.backup(dst)
 
 
+def ledger_path(path, repo, db, tmp):
+    """Never use an existing database, its aliases or its sidecars as output."""
+    parent = path.parent.resolve(strict=True)
+    dest = parent / path.name
+    require(parent.is_dir() and path.suffix.lower() == ".db" and ":" not in path.name
+            and not path.is_reserved() and not dest.is_relative_to(repo)
+            and not dest.is_relative_to(tmp) and dest != db.resolve(strict=True)
+            and not any(os.path.lexists(str(dest) + tail)
+                        for tail in ("", "-wal", "-shm", "-journal", ".ingest.lock")),
+            "--ledger-db must be a new .db outside the baseline with no existing sidecars")
+    return dest
+
+
+def retain_ledger(source, dest):
+    # Copy only a closed, self-contained SQLite file. Publish by exclusive
+    # hard link so a competing creator can never be overwritten or followed.
+    require(not any(source.parent.glob(source.name + "-*")), "verification store has live sidecars")
+    with tempfile.TemporaryDirectory(dir=dest.parent, prefix=".pending-") as name:
+        folder = Path(name)
+        if os.name == "nt":
+            # Python versions before 3.13 ignore mode 0700 on Windows.
+            # Restrict inheritance before any database bytes enter the folder.
+            system = Path(os.environ["SystemRoot"]) / "System32"
+            account = run(folder, system / "whoami.exe", "/user", "/fo", "csv", "/nh")
+            identity = next(csv.reader([account.decode("ascii", "replace").strip()]), [])
+            require(len(identity) == 2, "could not read private store owner")
+            sid = identity[1]
+            require(sid.startswith("S-1-") and all(x.isdigit() for x in sid[2:].split("-")),
+                    "could not identify private store owner")
+            run(folder, system / "icacls.exe", folder, "/inheritance:r", "/grant:r", f"*{sid}:(OI)(CI)F")
+        private = folder / "ledger.db"
+        with source.open("rb") as src, os.fdopen(os.open(
+                private, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600), "wb") as dst:
+            shutil.copyfileobj(src, dst)
+            dst.flush()
+            os.fsync(dst.fileno())
+        require(digest(private) == digest(source), "ledger copy differs from replayed store")
+        os.link(private, dest)
+
+
+def record_invalidation(call, pins):
+    txn = call("lean.prepareInvalidation", **pins)
+    require(set(txn) == {"branch", "base", "ops"} and txn["branch"].startswith("invalidation/")
+            and txn["base"] == call("rev.get")["rev"] and len(txn["ops"]) == 1,
+            "invalid pending ledger transaction")
+    key, obj = txn["ops"][0]["put"]
+    require(key.startswith("lean.invalidation:") and set(obj) == {"note"}
+            and obj["note"]["target"] == pins["after"], "unexpected ledger operation")
+    call("branch.create", name=txn["branch"], rev=txn["base"])
+    receipt = call("txn.commit", **txn)
+    require(receipt["committed"] is True and receipt["revision"]["parents"] == [txn["base"]]
+            and call("rev.get")["rev"] == txn["base"], "ledger changed the candidate head")
+    return receipt["rev"]
+
+
 def target_evidence(call, root, p, module):
     data = call("lean.sourceDeclarations", root=root, path=p["path"], name=p["name"])
     require(len(data["sources"]) == 1 and data["sources"][0]["module"] == module,
@@ -230,6 +288,10 @@ def verify(args, tmp):
     require(Path(git(repo, "rev-parse", "--show-toplevel").decode().strip()).resolve() == repo,
             "--repo must name the root of a Git checkout")
     require(not tmp.is_relative_to(repo), "temporary directory must be outside the baseline")
+    ledger = getattr(args, "ledger_db", None)
+    if ledger:
+        require(args.staged and args.db, "--ledger-db requires --staged and --db")
+        ledger = ledger_path(ledger, repo, args.db, tmp)
     if args.out:
         require(not os.path.lexists(args.out) and not args.out.resolve().is_relative_to(repo),
                 "--out must be a new directory outside the baseline")
@@ -337,11 +399,20 @@ def verify(args, tmp):
     with checker(exe, db, env) as call:
         after, new_levels, new_missing = measure(call, candidate, revised, inventory=bool(args.staged),
                                                 fresh=bool(args.staged))
-        if args.staged:
-            relation = call("lean.rebindEdit", **draft, after=after["root"])
         new = target_evidence(call, after["root"], p, module)
-        delta = relation["coverage"] if args.staged else call(
-            "lean.compareCoverage", before=before["root"], after=after["root"])
+        if args.staged:
+            pins_for_edit = dict(draft, after=after["root"])
+            ledger_rev = record_invalidation(call, pins_for_edit)
+        else:
+            delta = call("lean.compareCoverage", before=before["root"], after=after["root"])
+    if args.staged:
+        # Reopen from disk. No in-memory preview can stand in for persistence.
+        with checker(exe, db, env) as call:
+            replay = call("lean.replayInvalidation", **pins_for_edit, ledgerRev=ledger_rev)
+        relation = replay["relation"]
+        delta = relation["coverage"]
+        require(replay["ledger"]["state"] == "pending" and replay["ledger"]["promotionAuthorized"] is False
+                and replay["ledger"]["rev"] == ledger_rev, "unexpected ledger authority or revision")
     assert_clean(repo, commit)
     assert_clean(candidate, revised)
     after["catalogSha256"] = digest(catalog)
@@ -376,7 +447,7 @@ def verify(args, tmp):
                   coverageGain=bool(delta["gained"]), targetGained=gained, accepted=False,
                   verification="coverage only, no general semantic equivalence", ok=ok)
     if args.staged:
-        result.update(draft=draft, relation=relation,
+        result.update(draft=draft, relation=relation, ledger=replay["ledger"],
                       verification="typed writer and re-ingest correspondence, no promotion or equivalence")
     if ok and args.out:
         dest = args.out.resolve()
@@ -384,6 +455,10 @@ def verify(args, tmp):
         git(dest, "remote", "set-url", "origin", str(repo))
         require((dest / p["path"]).read_bytes() == edited, "exported candidate differs")
         result["checkout"] = str(dest)
+    if ok and ledger:
+        require(ledger_path(args.ledger_db, repo, args.db, tmp) == ledger, "ledger directory changed")
+        retain_ledger(db, ledger)
+        result["ledgerDb"] = str(ledger)
     return result
 
 
@@ -417,6 +492,8 @@ def main():
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument("--noema", type=Path, help="installed baseline noema beside its worker and catalog")
     parser.add_argument("--db", type=Path, help="optional baseline SQLite store, copied read-only")
+    parser.add_argument("--ledger-db", type=Path,
+                        help="retain the entire private verification store, including history, in a NEW .db")
     inputs = parser.add_mutually_exclusive_group(required=True)
     inputs.add_argument("--proposal", type=Path, help="lean.proposeEdit result or RPC response")
     inputs.add_argument("--staged", type=Path, help="pending lean.stageEdit result or RPC response, requires --db")
@@ -431,7 +508,7 @@ def main():
     try:
         with verification_directory() as temp:
             result = verify(args, temp)
-    except (OSError, ValueError, TypeError, KeyError, sqlite3.Error) as error:
+    except (OSError, ValueError, TypeError, KeyError, csv.Error, sqlite3.Error) as error:
         result = dict(ok=False, accepted=False, error=str(error))
     print(json.dumps(result, ensure_ascii=True))
     return 0 if result["ok"] else 1
