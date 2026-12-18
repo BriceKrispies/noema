@@ -195,6 +195,14 @@ private def candidatesFor (index : SharedIndex) (consumer : Name) : Except Strin
     candidates := candidates.insert n owners
   return candidates
 
+/-- Share only the immutable project incidence index. An exporter that also
+examines external references can reconcile the theorem candidates inside
+the same private scope, without retaining any finalized environments. -/
+public def Pool.sharedRequests (pool : Pool) (project : Std.HashSet Name) (allKinds : Bool) :
+    Except String (Name → Except String Candidates) := do
+  let index ← sharedIndex pool project allKinds
+  return candidatesFor index
+
 /-- Opt-in observation of names realized as theorems by multiple visible
 project modules. Supply the full indexed project and the consumers to
 inspect. A consumer with no candidate has an empty result and needs no
@@ -206,10 +214,10 @@ This is neither a provenance check nor permission to disambiguate edits. -/
 public def Pool.observeSharedTheorems (pool : Pool) (project consumers : Std.HashSet Name)
     (allKinds : Bool := false) : IO (Std.HashMap Name (Std.HashMap Name Observation)) := do
   if consumers.isEmpty then return {}
-  let index ← IO.ofExcept (sharedIndex pool project allKinds)
+  let requests ← IO.ofExcept (pool.sharedRequests project allKinds)
   let mut result : Std.HashMap Name (Std.HashMap Name Observation) := {}
   for consumer in consumers do
-    let requested ← IO.ofExcept (candidatesFor index consumer)
+    let requested ← IO.ofExcept (requests consumer)
     if requested.isEmpty then
       result := result.insert consumer {}
     else
