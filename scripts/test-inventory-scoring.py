@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from formal_scoring import score
+from formal_replay import PROGRAM, _proofs
 from inventory_audit import encode, parse
 from inventory_evidence import inventory, key_of, root_key
 from inventory_store import digest
@@ -44,6 +45,17 @@ class Scoring(unittest.TestCase):
         engine = patch("formal_replay.replay_files")
         self.engine = engine.start()
         self.addCleanup(engine.stop)
+
+    def test_contract_must_match_the_entire_proven_definition(self):
+        request = dict(path="p", source="20", plugin=PROGRAM)
+        entry = dict(sha256=digest(b" "), steps=[dict(plugin=PROGRAM)])
+        spec = dict(model="guardedDecimal", definition=["f", -5, 27, "small", "large"])
+        answer = spec["definition"] + [[]]
+        proofs = _proofs(request, answer, entry, spec)
+        self.assertIn(key_of("p", "allInputs", "checked program nl.program:" + entry["sha256"]), proofs)
+        for i, value in enumerate(("g", -4, 26, "large", "small", [["value", "0"]])):
+            with self.assertRaises(ValueError):
+                _proofs(request, answer[:i] + [value] + answer[i+1:], entry, spec)
 
     def test_complete_table_and_role_identity(self):
         args, proofs, historical = fixture({"x": []})
@@ -103,6 +115,21 @@ class Scoring(unittest.TestCase):
         self.assertEqual(result["blockers"][0]["reason"], "ungrounded recursive dependencies")
         self.assertEqual(result["blockers"][0]["affectedFiles"], 3)
 
+    def test_live_program_cannot_disappear_with_its_reader_output(self):
+        args, proofs, _ = fixture({"x": []})
+        self.engine.return_value = proofs
+        report, _, items, ids, _ = args
+        reader = report["entries"][0]["steps"][0]
+        output = reader["outputs"].pop()
+        key = key_of("x", "buildDependency", "reader " + reader["plugin"])
+        items[key]["details"]["outputs"] = reader["outputs"]
+        with self.assertRaisesRegex(ValueError, "incomplete native"):
+            score(*args, self.table)
+        reader["outputs"].append(output)
+        ids["nl.program:" + "f" * 64] = digest(b"detached")
+        with self.assertRaisesRegex(ValueError, "detached native"):
+            score(*args, self.table)
+
     def test_explicit_unresolved_and_strict_prerequisites(self):
         args, proofs, _ = fixture({"a": [], "b": [], "c": [], "d": []})
         report, _, items, _, _ = args
@@ -159,6 +186,13 @@ class Scoring(unittest.TestCase):
         self.table.write_bytes(b"".join(encode(r) + b"\n" for r in rows.values()))
         with self.assertRaises(ValueError):
             score(*args, self.table, replay=True)
+        mismatch = add("unsupported", "lean/stored-mismatch/declarations", entry["source"], [])
+        items[mismatch]["openReason"] = "compiler inventory mismatch"
+        stale = self.table.with_suffix(".mismatch")
+        score(*args, stale)
+        unresolved = {r["key"]: r for r in map(parse, stale.read_bytes().splitlines())}
+        self.assertEqual(unresolved[decl]["state"], "unresolved")
+        self.assertIsNone(unresolved[decl]["objectId"])
 
 
 if __name__ == "__main__":

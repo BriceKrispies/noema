@@ -29,7 +29,10 @@ def _writer(step, sha, version):
         return _unique(layout + ":" + sha for fmt, layout in LAYOUT.items()
                        if layout + ":" + sha in outputs and "data.value:" + fmt + ":" + sha in outputs)
     if plugin == "elaborator:syntax":
-        return _unique(k for k in outputs if k.startswith("syn.tree:") and k.endswith(":" + sha))
+        trees = [k for k in outputs if k.startswith("syn.tree:") and k.endswith(":" + sha)]
+        if not trees and "c.source.raw-tokens:" + sha in outputs:
+            return "c.source.raw-tokens:" + sha
+        return _unique(trees)
     prefixes = {
         "elaborator:repository-ignore": "ingest.ignore",
         "elaborator:lean-toolchain": "lean.toolchain.selection:" + version,
@@ -64,6 +67,8 @@ def _roles(report, sources, original, ids, get):
                 all(d in original for d in deps), "invalid regenerated obligation " + key)
         by_owner[owner].add(key)
 
+    native_values = {k for k in ids if k.startswith(("nl.program:", "nl.analysis:"))}
+    attached = set()
     for path, entry in entries.items():
         local = by_owner[path]
         root = root_key(path)
@@ -83,6 +88,14 @@ def _roles(report, sources, original, ids, get):
                     items[reader]["details"] == dict(reads=step["reads"], outputs=step["outputs"]),
                     "missing or stale reader " + plugin)
             bindings[reader] = ("reader", step["id"])
+            native = [o["id"] for o in step["outputs"] if o["id"] in native_values]
+            if plugin == "elaborator:noema-program":
+                expected = native_values.intersection({"nl.program:" + sha, "nl.analysis:" + sha})
+                require(set(native) == expected and len(native) == len(expected) <= 1
+                        and (native or step["level"] == "bytes"), "incomplete native program projection")
+                attached.update(native)
+            else:
+                require(not native, "native program from a different reader")
             for output in step["outputs"]:
                 obj = output["id"]
                 require(ids[obj] == output["content"], "stale reader output " + obj)
@@ -116,6 +129,11 @@ def _roles(report, sources, original, ids, get):
         compiler = steps.get("elaborator:lean-compiler-syntax", {})
         compiler_outputs = {o["id"] for o in compiler.get("outputs", [])}
         graph = _unique(k for k in compiler_outputs if k.startswith(GRAPH))
+        # A receipt can describe a different set of declarations from the
+        # pinned compiler. Its members cannot witness this source's roles.
+        if any(items[k]["kind"] == "unsupported" and
+               items[k]["openReason"] == "compiler inventory mismatch" for k in local):
+            graph, calls = None, {}
         for key in local:
             if key in bindings:
                 continue
@@ -149,6 +167,7 @@ def _roles(report, sources, original, ids, get):
                     role = "region"
                 target = obj
             bindings[key] = (role, target)
+    require(attached == native_values, "detached native program")
     return entries, items, bindings
 
 
