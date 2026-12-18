@@ -12,6 +12,18 @@ tr = module_from_spec(spec)
 spec.loader.exec_module(tr)
 
 
+def add_family_metadata(declarations, rows):
+    """Supply the ordinary data family required by the family receipt schema."""
+    for name, kind, role in (("Probe.Flag", 5, 6), ("Probe.Flag.on", 6, 7), ("Probe.Flag.rec", 7, 8)):
+        declarations.append(("lean.graph.Declaration", kind, [name, False, 1, -1, [], [], []]))
+        rows.append(("lean.proof.FamilyDeclaration", role, [name, "Type", [], []]))
+
+
+def export_metadata(size):
+    # Only the framing is checked by this fixture. Lean verifies the export itself.
+    return "lean.proof.KernelTerms", 0, [size, b"term\n" * size]
+
+
 def kernel(batch, records, extraction=False, extra=b"", imports=b"", *, compiler_operands=False):
     source, names = tr.generate(batch, records, extraction, compiler_operands=compiler_operands)
     source = imports + source
@@ -949,14 +961,16 @@ class Agreement(unittest.TestCase):
 
             table = put(CALL, ("lean.checked.ScalarBody", 0, [name, entry, ["Nat", domain], tr.digest(raw)]))
             links = [("lean.proof.ProgramMember", 0, [k, tr.digest(objects[k])]) for k in (table, entry)]
-            decl = ("lean.graph.Declaration", 1, [graph_name, False, 1, 2, [], [], []])
-            model = ("lean.graph.Module", 0, [module, [], [decl]])
-            graph = put(GRAPH, ("lean.graph.SourceModule", 0, [graph_path, graph_sha, "test", model]))
+            declarations = [("lean.graph.Declaration", 1, [graph_name, False, 1, 2, [], [], []])]
             row_type = "lean.proof.FamilyDeclaration" if family else "lean.proof.CheckedDeclaration"
             schema = "lean.proof.CheckedFamilyModule" if family else "lean.proof.ReplayedModule"
-            row = (row_type, role, [name, domain + " → Nat", [], links])
+            rows = [(row_type, role, [name, domain + " → Nat", [], links])]
+            if family:
+                add_family_metadata(declarations, rows)
+            model = ("lean.graph.Module", 0, [module, [], declarations])
+            graph = put(GRAPH, ("lean.graph.SourceModule", 0, [graph_path, graph_sha, "test", model]))
             proof = put(PROOF, (schema, 0, [
-                t["module"], "test", proof_lf, False, [], [row], ("lean.proof.KernelTerms", 0, [1, b"term"]),
+                t["module"], "test", proof_lf, False, [], rows, export_metadata(len(rows)),
                 proof_hash or _data_hash(model), True]))
             objects[receipt] = value(("lean.proof.Source", 0, [
                 receipt_path, receipt_sha, proof, graph, tr.digest(objects[graph])]))
@@ -1014,7 +1028,7 @@ class Agreement(unittest.TestCase):
                                (dict(module="Foreign"), "graph owner"),
                                (dict(graph_name="Probe.other"), "safe application declaration"),
                                (dict(proof_hash="0" * 64), "module or graph"),
-                               (dict(role=0), "executable declaration role")):
+                               (dict(role=0), "wrong checked declaration kind")):
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, reason):
                 authenticate(**change)
 
@@ -1059,9 +1073,10 @@ def Probe.repeated (_x : Nat) := Probe.forward 1 + Probe.forward 2
         def value(node):
             return b"\x0e\x07" + string(node[0]) + b"\0" + b"".join(_data_parts(node))
 
-        def authenticate(*, missing=False, extra=False, stale=False, foreign=False,
-                         omitted=False, changed_type=False, changed_edge=False, detached=False,
-                         family=False, predicate=False, no_statement=False, assumption=False):
+        def authenticate(change=None, *, family=False, derived=False):
+            # Change one fact and rebuild every surrounding digest, including
+            # the proof, source receipt and step. The root's links stay intact
+            # when changing evidence for a transitive helper.
             objects = dict(canonical)
 
             def put(prefix, node):
@@ -1074,37 +1089,75 @@ def Probe.repeated (_x : Nat) := Probe.forward 1 + Probe.forward 2
                                              (middle, [leaf], [middle, leaf]), (leaf, [], [leaf])):
                 name = key[len(pre):]
                 uses = [child[len(pre):] for child in dependencies]
-                if changed_edge and key == middle:
+                if change == "changed_edge" and key == middle:
                     uses = []
-                if not (foreign and key == leaf):
+                if not (change == "foreign" and key == leaf):
                     declarations.append(("lean.graph.Declaration", 1, [name, False, 1, 2, [], [], uses]))
-                if omitted and key == leaf:
+                if change == "omitted" and key == leaf:
                     continue
-                carriers = ["Nat", "Int" if changed_type and key == leaf else "Nat"]
+                carriers = ["Nat", "Int" if change == "changed_type" and key == leaf else "Nat"]
                 table = put(CALL, ("lean.checked.ScalarBody", 0, [name, key, carriers, tr.digest(objects[key])]))
                 tables[key] = table
-                if missing and key == root:
+                if change == "missing" and key == root:
                     owned.remove(leaf)
-                if extra and key == leaf:
+                if change == "extra" and key == leaf:
                     owned.append(root)
                 links = [("lean.proof.ProgramMember", 0, [k, tr.digest(objects[k])]) for k in [table, *owned]]
-                if stale and key == middle:
+                if change == "stale" and key == middle:
                     links[-1][2][1] = "0" * 64
                 ty = "lean.proof.FamilyDeclaration" if family else "lean.proof.CheckedDeclaration"
-                tag = 11 if family and not (predicate and key == leaf) else 1
-                statement = "" if no_statement and key == leaf else "Nat → Nat"
-                axioms = ["Unapproved"] if assumption and key == leaf else []
+                tag = 11 if family else 1
+                if key == leaf:
+                    if change == "predicate":
+                        tag = 1
+                    if change == "projection":
+                        tag = 10
+                    if change == "ordinary_row":
+                        ty, tag = "lean.proof.CheckedDeclaration", 1
+                    if change == "no_links":
+                        links = []
+                    if change == "duplicate_member":
+                        links.append(links[-1])
+                statement = "" if change == "no_statement" and key == leaf else "Nat → Nat"
+                axioms = ["Unapproved"] if change == "assumption" and key == leaf else []
                 rows.append((ty, tag, [name, statement, axioms, links]))
+            if family and change != "no_family":
+                add_family_metadata(declarations, rows)
+                if change == "no_recursor":
+                    declarations.pop()
+                    rows.pop()
+            if derived:
+                rows = [("lean.proof.DerivedDeclaration", tag, fields) for _, tag, fields in rows]
+                if change != "no_derivation":
+                    declarations.append(("lean.graph.Declaration", 1, ["Probe.auto", False, 1, 2, [], [], []]))
+                    rows.append(("lean.proof.DerivedDeclaration", 14, ["Probe.auto", "Nat", [], []]))
+            if change == "duplicate_row":
+                rows.append(rows[-1])
+            if change == "reused_table":
+                declarations.append(("lean.graph.Declaration", 1, ["Probe.other", False, 1, 2, [], [], []]))
+                rows.append(("lean.proof.CheckedDeclaration", 1, ["Probe.other", "Nat → Nat", [], rows[-1][2][3]]))
+            if change == "orphan_table":
+                put(CALL, ("lean.checked.ScalarBody", 0,
+                           ["Probe.other", leaf, ["Nat", "Nat"], tr.digest(objects[leaf])]))
             model = ("lean.graph.Module", 0, [t["module"], [], declarations])
             graph = put(GRAPH, ("lean.graph.SourceModule", 0, [path, sha, "test", model]))
             schema = "lean.proof.CheckedFamilyModule" if family else "lean.proof.ReplayedModule"
+            if derived:
+                schema = "lean.proof.CheckedDerivedFamily"
+            imports = [("lean.elab.Import", 0, ["Foreign", False, False, False])] if change == "imports" else []
+            terms = export_metadata(len(rows) - 1 if change == "short_export" else len(rows))
+            if change == "missing_export":
+                terms = export_metadata(0)
+            if change == "truncated_export":
+                terms[2][1] = b"term\n"
             proof = put(PROOF, (schema, 0, [
-                t["module"], "test", sha, False, [], rows, ("lean.proof.KernelTerms", 0, [3, b"a\nb\nc"]),
-                _data_hash(model), True]))
+                t["module"], "test", sha, False, imports, rows, terms, _data_hash(model), change != "commands"]))
             receipt = SOURCE + sha + ":" + path
             objects[receipt] = value(("lean.proof.Source", 0, [path, sha, proof, graph, tr.digest(objects[graph])]))
             outputs = [("ingest.Out", 0, [k, tr.digest(v)]) for k, v in objects.items()
-                       if not (detached and k == tables[leaf])]
+                       if not (change == "detached" and k == tables[leaf])]
+            if change == "duplicate_output":
+                outputs.append(("ingest.Out", 0, [leaf, tr.digest(objects[leaf])]))
             identity = ["elaborator:lean-compiler-syntax", "tool", path, "100644", "blob"]
             step = "ingest.step:" + tr.digest("\0".join(identity).encode()) + ":" + tr.digest(b"")
             objects[step] = value(("ingest.Step", 0, [*identity, [], outputs, "semantic", ""]))
@@ -1114,22 +1167,56 @@ def Probe.repeated (_x : Nat) := Probe.forward 1 + Probe.forward 2
 
         actual, expected = authenticate()
         self.assertEqual(actual, expected)
-        actual, expected = authenticate(family=True)
-        self.assertEqual(actual, expected)
-        with self.assertRaisesRegex(ValueError, "incorrect executable role"):
-            authenticate(family=True, predicate=True)
-        for change in ("missing", "extra", "stale", "foreign", "omitted", "changed_type", "changed_edge",
-                       "detached", "no_statement", "assumption"):
-            with self.subTest(change=change), self.assertRaises(ValueError):
-                authenticate(**{change: True})
+        for derived in (False, True):
+            with self.subTest(derived=derived):
+                actual, expected = authenticate(family=True, derived=derived)
+                self.assertEqual(actual, expected)
+                with self.assertRaisesRegex(ValueError, "incorrect executable role"):
+                    authenticate("predicate", family=True, derived=derived)
+        with self.assertRaisesRegex(ValueError, "wrong derivation schema"):
+            authenticate("no_derivation", family=True, derived=True)
+        for change, reason in (("projection", "wrong executable declaration role"),
+                               ("ordinary_row", "invalid proof membership"),
+                               ("no_links", "incorrect executable role"),
+                               ("commands", "incomplete checked module"),
+                               ("no_recursor", "incomplete logical family"),
+                               ("no_family", "incomplete logical family")):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, reason):
+                authenticate(change, family=True)
+        for change, reason in (("missing", "inexact natural program closure"),
+                               ("extra", "inexact natural program closure"),
+                               ("stale", "stale or detached checked program member"),
+                               ("foreign", "invalid proof membership"),
+                               ("omitted", "missing executable proof row"),
+                               ("changed_type", "expected an exact unary scalar table"),
+                               ("changed_edge", "different local natural dependencies"),
+                               ("detached", "missing or reused agreement table"),
+                               ("no_statement", "invalid proof membership"),
+                               ("assumption", "invalid recorded assumptions"),
+                               ("duplicate_member", "duplicate, stale or detached checked program member"),
+                               ("duplicate_row", "invalid proof membership"),
+                               ("duplicate_output", "duplicate application evidence"),
+                               ("reused_table", "missing or reused agreement table"),
+                               ("orphan_table", "agreement without a kernel declaration"),
+                               ("imports", "different checked imports"),
+                               ("short_export", "invalid proof term coverage"),
+                               ("missing_export", "invalid proof term coverage"),
+                               ("truncated_export", "invalid proof term coverage")):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, reason):
+                authenticate(change)
 
     def test_pinned_helper_application(self):
         t, source, (root, middle, leaf), records, canonical = self.helper_program()
         batch = dict(tasks=[t])
         proof, names = tr.render_linked(batch, records, canonical, compiler_operands=True)
-        for label in ("helperSource1", "helperSource2", "helperIR1", "helperIR2", "allFuel",
+        for label in ("helperSource1", "helperSource2", "helperIR1", "helperIR2", "helperSignature1",
+                      "helperSignature2", "bytes1", "bytes2", "allFuel",
                       "compilerArguments", "invocation", "prepared", "boundForAll"):
             self.assertIn("Expected_x." + label, names)
+        with self.assertRaisesRegex(ValueError, "missing or foreign natural helper"):
+            tr.render_linked(batch, {k: records[k] for k in (root, middle)}, {k: canonical[k] for k in (root, middle)})
+        with self.assertRaisesRegex(ValueError, "missing linked obligations or canonical evidence"):
+            tr.render_linked(batch, records, {k: canonical[k] for k in (root, middle)})
         altered = deepcopy(records)
         altered[leaf]["defn"]["body"]["fn"]["body"] = {"app": [{"ref": [middle, []]}, {"var": 0}]}
         with self.assertRaisesRegex(ValueError, "cyclic"):
@@ -1141,6 +1228,7 @@ def Probe.repeated (_x : Nat) := Probe.forward 1 + Probe.forward 2
         proof = proof.replace(marker, source + marker, 1)
         proof += """
 namespace Expected_x
+open Noema.Ingest.RecursiveCalls
 #guard (LeanElab.Finite.replay slice table).toOption.isSome
 #guard operandReports.any fun apps => apps.length == 2
 private def rootCall : Bool := Id.run do
@@ -1158,6 +1246,11 @@ example (x : Nat) : True := by
   have totalCall := allFuel slice h0 h1 h2 x
   fail_if_success have := invocation slice h0 h2 h1 x
   fail_if_success have := allFuel slice h0 h1 h0 x
+  let wrongLeaf : Prop := ∀ n : Nat, Call extracted "Probe.bump" [.nat n] (.nat (Probe.forward n))
+  let wrongCarrier : Prop := ∃ arg body, extracted.find? (·.name == "Probe.forward") =
+    some (.func "Probe.forward" [] [(arg, .int)] .nat body)
+  fail_if_success have : wrongLeaf := helperSource1
+  fail_if_success have : wrongCarrier := helperIR2
   exact True.intro
 end Expected_x
 """.encode()

@@ -222,6 +222,47 @@ def check_declaration(schema, declaration, row):
     require(schema != "lean.proof.TheoremsWithMatchAuxiliaries" or not links, "executable proof helper")
 
 
+def checked_rows(schema, fields, actual):
+    """Validate the receipt as a module before selecting executable rows.
+
+    This checks export coverage and recorded roles, not the opaque kernel
+    terms themselves. The compiler replay remains responsible for those.
+    """
+    _, _, _, is_module, imports, rows, terms, _, commands = fields
+    require(type(is_module) is bool and type(commands) is bool and type(imports) is list
+            and type(rows) is list, "invalid proof header")
+    names = []
+    for item in imports:
+        name, *flags = fields_of(item, "lean.elab.Import")
+        require(len(flags) == 3 and all(type(f) is bool for f in flags), "invalid checked import")
+        names.append(name)
+    require(names == actual["imports"], "different checked imports")
+    size, data = fields_of(terms, "lean.proof.KernelTerms")
+    require(type(size) is int and size >= len(rows) and type(data) is bytes
+            and bool(size) == bool(data) == bool(rows)
+            and data.count(b"\n") + int(bool(data) and not data.endswith(b"\n")) == size,
+            "invalid proof term coverage")
+    declarations = {d["name"]: d for d in actual["declarations"]}
+    row_type, _ = SCHEMAS[schema]
+    extended = row_type == "FamilyDeclaration" or schema == BASES[2]
+    logical = row_type == "LogicalDeclaration" or extended
+    if logical or schema in ("lean.proof.TheoremsWithMatchAuxiliaries", "lean.proof.CheckedMatchModule"):
+        require(commands and len(rows) == len(declarations), "incomplete checked module")
+    checked = {}
+    for row in rows:
+        _, tag, (name, statement, assumptions, links) = row
+        require(name not in checked and name in declarations, "invalid proof membership")
+        check_declaration(schema, declarations[name], row)
+        checked[name] = tag, statement, assumptions, links
+    tags = [r[0] for r in checked.values()]
+    require((row_type == "DerivedDeclaration") == (14 in tags), "wrong derivation schema")
+    if logical:
+        families = tags.count(3) + tags.count(6)
+        require((families or (not extended and 1 in tags)) and families <= tags.count(5) + tags.count(8),
+                "incomplete logical family")
+    return checked
+
+
 def stored_receipts(path, steps, ids, get, compiler, sources):
     """Reopen stored compiler evidence. This alone cannot attest to a catalog match."""
     from inventory_lean import graph_rows
@@ -263,41 +304,18 @@ def stored_receipts(path, steps, ids, get, compiler, sources):
             == [path, sha, proof, graph, ids[graph]], "wrong proof source link")
     value = _hashed(proof, PROOF, read)
     schema, fields, observations = _unwrap(value)
-    module, version, lf, is_module, imports, rows, terms, graph_hash, commands = fields
-    require(module == actual["module"] and version == compiler and type(is_module) is bool
-            and lf == digest(sources[path].replace(b"\r\n", b"\n")) and graph_hash == _data_hash(model)
-            and type(commands) is bool and type(imports) is list and type(rows) is list,
+    module, version, lf, _, _, _, _, graph_hash, commands = fields
+    require(module == actual["module"] and version == compiler
+            and lf == digest(sources[path].replace(b"\r\n", b"\n")) and graph_hash == _data_hash(model),
             "wrong proof compiler, source or graph")
-    names = []
-    for item in imports:
-        name, *flags = fields_of(item, "lean.elab.Import")
-        require(len(flags) == 3 and all(type(f) is bool for f in flags), "invalid checked import")
-        names.append(name)
-    require(names == actual["imports"], "different checked imports")
-    size, data = fields_of(terms, "lean.proof.KernelTerms")
-    require(type(size) is int and size >= len(rows) and type(data) is bytes
-            and bool(size) == bool(data) == bool(rows)
-            and data.count(b"\n") + int(bool(data) and not data.endswith(b"\n")) == size,
-            "invalid proof term coverage")
-    declarations = {d["name"]: d for d in actual["declarations"]}
     recorded, used, linked = {}, set(), {}
-    row_type, _ = SCHEMAS[schema]
-    logical = row_type in ("LogicalDeclaration", "FamilyDeclaration") or schema == BASES[2]
-    helpers = schema == "lean.proof.TheoremsWithMatchAuxiliaries"
-    if logical or helpers or schema == "lean.proof.CheckedMatchModule":
-        require(commands and len(rows) == len(declarations), "incomplete checked module")
     prefix = "lean.eval." + lf + "."
-    for row in rows:
-        _, tag, (name, statement, assumptions, links) = row
-        require(name not in recorded and name in declarations, "invalid proof membership")
-        check_declaration(schema, declarations[name], row)
+    for name, (tag, statement, assumptions, links) in checked_rows(schema, fields, actual).items():
         if links:
             linked[name] = _program(name, links, calls, prefix, outputs, read)
         used.update(assumptions)
         recorded[name] = dict(role=tag, typeHash=digest(statement.encode()), assumptions=assumptions,
                               linkedMembers=len(links))
     require(not calls, "agreement without a kernel declaration")
-    require((row_type == "DerivedDeclaration") == any(r["role"] == 14 for r in recorded.values()),
-            "wrong derivation schema")
     _observations(observations, value[0], recorded, linked, prefix, read)
     return recorded, actual, commands, sorted(used), sorted(linked), proof
