@@ -398,12 +398,10 @@ def liftE {α : Type} (x : Except PersistError α) : M α :=
   | .ok a => pure a
   | .error e => throw (.persist e)
 
-/-- Open a store lazily: revision rows, branches and proposals, each checked. -/
-def openLazy (db : Db) : M Lazy := withTx db "BEGIN" do
+/-- Shared header checks for lazy sessions and single-transaction read views. -/
+private def readHeaders (db : Db) : M (Array RevHead × List (String × RevId)) := do
   let v ← readMeta db "schema_version"
   if v ≠ layoutVersion then throw (.persist (.schemaVersion v))
-  let clock ← readMeta db "clock"
-  let nextProposal ← readMeta db "next_proposal"
   let rows ← (← sql db "SELECT id, parents, snapshot_id, meta FROM revisions ORDER BY id").mapM fun row => do
     pure ({ id := ← cellNat row 0, parents := ← cellStr row 1, snapshotId := ← cellStr row 2,
             info := ← cellStr row 3 } : RevRow)
@@ -411,15 +409,34 @@ def openLazy (db : Db) : M Lazy := withTx db "BEGIN" do
   for row in rows do
     heads := heads.push (← liftE (decodeRevHead heads.size row))
   let branches ← liftE (decodeBranches heads.size 0 (← readBranchRows' db))
-  let proposals ← liftE (decodeProposals 0 (← readProposalRows db))
-  pure { db, heads, branches, proposals, clock, nextProposal,
-         objs := ← liftIO (IO.mkRef {}), edits := ← liftIO (IO.mkRef none),
-         listings := ← liftIO (IO.mkRef {}) }
+  return (heads, branches)
 where
   readBranchRows' (db : Db) : M (List BranchRow) := do
     let rs ← (← sql db "SELECT pos, name, rev FROM branches ORDER BY pos").mapM fun row => do
       pure ({ pos := ← cellNat row 0, name := ← cellStr row 1, rev := ← cellNat row 2 } : BranchRow)
     pure rs.toList
+
+/-- Open a store lazily: revision rows, branches and proposals, each checked. -/
+def openLazy (db : Db) : M Lazy := withTx db "BEGIN" do
+  let (heads, branches) ← readHeaders db
+  let clock ← readMeta db "clock"
+  let nextProposal ← readMeta db "next_proposal"
+  let proposals ← liftE (decodeProposals 0 (← readProposalRows db))
+  pure { db, heads, branches, proposals, clock, nextProposal,
+         objs := ← liftIO (IO.mkRef {}), edits := ← liftIO (IO.mkRef none),
+         listings := ← liftIO (IO.mkRef {}) }
+
+private def checkedObject (db : Db) (objs : IO.Ref ObjTable) (rev : Nat) (c : String)
+    (keep : Bool) : M SemObject := do
+  if let some o := (← liftIO objs.get)[c]? then return o.1.2
+  let rows ← sql db "SELECT content_id, kind, bytes FROM objects WHERE content_id = ?" #[some c]
+  let some row := rows[0]? | throw (.persist (.missingObject rev c))
+  if rows.size != 1 then throw (.persist (.duplicateObject c))
+  let r : ObjRow := { contentId := ← cellStr row 0, kind := ← cellStr row 1, bytes := ← cellStr row 2 }
+  unless r.contentId == c do throw (.persist (.missingObject rev c))
+  let o ← liftE (checkObjRow r)
+  if keep then liftIO (objs.modify (·.insert c o))
+  pure o.1.2
 
 namespace Lazy
 
@@ -445,14 +462,8 @@ def listing (l : Lazy) (i : Nat) : M (Array Pair) := do
   pure ls
 
 /-- One object by content id, checked as `decodeStore` checks it, then kept. -/
-def object (l : Lazy) (rev : Nat) (c : String) (keep : Bool := true) : M SemObject := do
-  if let some o := (← liftIO l.objs.get)[c]? then return o.1.2
-  let rows ← sql l.db "SELECT content_id, kind, bytes FROM objects WHERE content_id = ?" #[some c]
-  let some row := rows[0]? | throw (.persist (.missingObject rev c))
-  let r : ObjRow := { contentId := ← cellStr row 0, kind := ← cellStr row 1, bytes := ← cellStr row 2 }
-  let o ← liftE (checkObjRow r)
-  if keep then liftIO (l.objs.modify (·.insert c o))
-  pure o.1.2
+def object (l : Lazy) (rev : Nat) (c : String) (keep : Bool := true) : M SemObject :=
+  checkedObject l.db l.objs rev c keep
 
 /-- The first position whose key is not below `k` (binary search in a listing). -/
 def lowerBound (ls : Array Pair) (k : String) : Nat := Id.run do
@@ -466,12 +477,14 @@ def lowerBound (ls : Array Pair) (k : String) : Nat := Id.run do
       | none => hi := mid
   pure lo
 
+def lookupCid (ls : Array Pair) (id : ObjId) : Option String :=
+  match ls[lowerBound ls id]? with
+  | some p => if p.1 == id then some p.2 else none
+  | none => none
+
 /-- The content id of object `id` in revision `i`. -/
 def cidOf (l : Lazy) (i : Nat) (id : ObjId) : M (Option String) := do
-  let ls ← l.listing i
-  match ls[lowerBound ls id]? with
-  | some p => pure (if p.1 == id then some p.2 else none)
-  | none => pure none
+  return lookupCid (← l.listing i) id
 
 /-- Object `id` of revision `i`. -/
 def get (l : Lazy) (i : Nat) (id : ObjId) (keep : Bool := true) : M (Option SemObject) := do
@@ -516,6 +529,29 @@ def toStore (l : Lazy) : M Store := do
   pure { revs, branches := l.branches, proposals := l.proposals, nextProposal := l.nextProposal, clock := l.clock }
 
 end Lazy
+
+/-- A fresh read-only transaction binds the branch, sorted ID listing and
+point reads to the same committed database image. The listing authenticates
+membership against the caller's snapshot pin. Only requested objects are
+decoded. No partially populated Store or session cache can escape. -/
+def withPinnedRead {α : Type} (path branch pin : String)
+    (use : (ObjId → M (Option SemObject)) → M α) : M α := do
+  let db ← liftIO (openReadOnly path)
+  try
+    withTx db "BEGIN" do
+      let (heads, branches) ← readHeaders db
+      let some i := branches.lookup branch | throw (.integrity s!"no current revision on '{branch}'")
+      let some h := heads[i]? | throw (.persist (.badRevisionId i i))
+      unless h.snapshotId == pin do throw (.persist (.snapshotIdMismatch i))
+      let edits := (← readEdits db heads.size).map (·.toList)
+      let some ls := listingOf heads edits i | throw (.persist (.badEntryOrder i))
+      liftE (checkListing i pin ls)
+      let objs ← liftIO (IO.mkRef ({} : ObjTable))
+      use fun id => do
+        let some c := Lazy.lookupCid ls id | return none
+        return some (← checkedObject db objs i c true)
+  finally
+    liftIO (close db)
 
 /-! ## Appending a commit -/
 

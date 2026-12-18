@@ -330,6 +330,17 @@ root and reader are checked against the current snapshot. Only selected
 steps and declared outputs are projected. The receipt identifies the
 `sourceTree` and `selectionSha256` separately. It makes no full-tree claim.
 
+Each database-backed selection opens a fresh SQLite read-only transaction,
+including after writes in the same RPC session. It checks the main branch
+head and reconstructs the ordered object ID and content ID listing from
+revision edits. That listing must hash to the pinned snapshot. Checking it
+requires the ID metadata for the snapshot. The only object rows fetched
+are the selected root, tool, steps and declared outputs, or scoped inputs
+and receipts for independent writers. Each row must decode canonically
+with the expected content ID and kind. The transaction closes before
+publication. It never creates or migrates a database or populates the
+ordinary session's store. Use `integrity` for a full store check.
+
 The destination must have an existing local parent with no symlinks or
 reparse points. It may be absent or an empty directory. A fresh sibling
 holds the entire output until the publisher reopens each regular file,
