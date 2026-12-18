@@ -28,19 +28,42 @@ class Audit(unittest.TestCase):
         self.assertFalse(active_writer([active], "other"))
         self.assertFalse(active_writer([dict(active, outputs=[])], "p"))
         self.assertFalse(active_writer([dict(active, level="bytes")], "p"))
-        sha = digest(b"")
-        key = f"datalog.fixture:{sha}:dir/a.expected"
-        sources = {"dir/a.dl": b"helper(1).", "dir/b.dl": b"helper(2)."}
-        outputs = [dict(id=key), dict(id="datalog.fixture.companion:dir/a.dl"),
-                   dict(id="datalog.program:" + digest(sources["dir/a.dl"]))]
-        read = dict(kind="blob", path="dir/a.dl", gitBlob="blob")
-        fixture = dict(plugin="elaborator:datalog-fixture", outputs=outputs, reads=[read])
-        self.assertEqual(_writer(fixture, sha, "", "dir/a.expected", sources), key)
-        self.assertIsNone(_writer(fixture, sha, "", "dir/b.expected", sources))
+
+    def test_typed_fixture_writer(self):
+        path, sibling, sha = "dir/a.expected", "dir/a.dl", digest(b"")
+        sources = {path: b"", "dir/b.expected": b"", sibling: b"helper(1).", "dir/b.dl": b"helper(1)."}
+        key = f"datalog.fixture:{sha}:{path}"
+        ty, relation = "datalog.fixture.Companion", "datalog.fixture.companion:" + sibling
+        rule = digest(sources[sibling])
+
+        def value(file, h, binding=False):
+            signatures = [(ty, 2)] if not binding else [
+                ("datalog.fixture.Binding", 3), ("datalog.fixture.Table", 2), ("source.model.Sequence", 0)]
+            table = b"".join(string(t) + b"\0" + nat(n) for t, n in signatures)
+            return (b"\x0e\x07" + string(signatures[0][0]) + b"\0\1" + nat(len(signatures)) + table +
+                    b"\x0e\3" + string(file) + b"\3" + string(h) + (b"\x0f\x10\x10" if binding else b""))
+
+        objects = {ty: b"\0\0\1" + string("RuleSource") + b"\2\2\2",
+                   relation: value(sibling, rule), key: value(sibling, rule, True)}
+        outputs = [dict(id=k) for k in (*objects, "datalog.program:" + rule)]
+        read = dict(kind="blob", path=sibling, gitBlob="blob")
+        fixture = dict(plugin="elaborator:datalog-fixture", level="syntax", outputs=outputs, reads=[read])
+
+        def target(step=fixture, name=path, files=sources, stored=objects):
+            return _writer(step, sha, "", name, files, stored.__getitem__)
+
+        self.assertEqual(target(), key)
+        self.assertIsNone(target(name="dir/b.expected"))
+        self.assertIsNone(target(files={**sources, sibling: b"helper(2)."}))
         for bad in (dict(fixture, reads=[]), dict(fixture, reads=[dict(read, path="dir/b.dl")]),
-                    dict(fixture, outputs=outputs[:2]), dict(fixture, outputs=outputs[::2])):
-            self.assertIsNone(_writer(bad, sha, "", "dir/a.expected", sources))
-        self.assertIsNone(_writer(fixture, sha, "", "dir/a.expected", {"dir/a.dl": b"helper(2)."}))
+                    dict(fixture, outputs=outputs + outputs[:1]), dict(fixture, level="meaning")):
+            self.assertIsNone(target(bad))
+        for i in range(len(outputs)):
+            self.assertIsNone(target(dict(fixture, outputs=outputs[:i] + outputs[i+1:])))
+        for k, raw in ((ty, objects[ty][:-1]), (relation, b"\x0e\2\1\0\3" + string(rule)),
+                       (relation, value("dir/b.dl", rule)), (relation, value(sibling, sha)),
+                       (key, value("dir/b.dl", rule, True)), (key, value(sibling, sha, True))):
+            self.assertIsNone(target(stored={**objects, k: raw}))
 
     def test_raw_objects_and_utf8_paths(self):
         data = bytes([0, 127, 128, 255])
