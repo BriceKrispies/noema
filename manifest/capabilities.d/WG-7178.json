@@ -1,0 +1,11 @@
+[
+  {
+    "capability": "Read Git objects moved from loose storage to a new pack after the repository was opened. Verify the object name and isolate refreshed pack offsets from the original cache.",
+    "status": "implemented",
+    "modules": ["Noema.Git.Repo", "NoemaShell.GitDir"],
+    "limitations": [
+      "Each miss permits one refresh. An object still unavailable after refresh is refused.",
+      "The reader retains the original packs and the latest refreshed set in memory."
+    ]
+  }
+]

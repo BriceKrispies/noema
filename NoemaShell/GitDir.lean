@@ -13,7 +13,13 @@ open Noema.Git
 
 /-- The bytes of a file, or `none` if it does not exist (a directory is not a file). -/
 def readIfFile (p : System.FilePath) : IO (Option ByteArray) := do
-  if (← p.pathExists) && !(← p.isDir) then pure (some (← IO.FS.readBinFile p)) else pure none
+  try
+    if (← p.pathExists) && !(← p.isDir) then pure (some (← IO.FS.readBinFile p)) else pure none
+  catch e =>
+    -- A loose file or obsolete pack can disappear between the stat and open.
+    match e with
+    | .noFileOrDirectory .. => pure none
+    | _ => throw e
 
 def text (p : System.FilePath) : IO (Option String) := do
   match ← readIfFile p with
@@ -60,11 +66,20 @@ def openRepo (root : System.FilePath) : IO (Source IO) := do
   if ← (common / "objects" / "info" / "alternates").pathExists then
     throw (IO.userError s!"{root}: refused, the repository uses alternate object stores")
   let packs ← loadPacks common
-  pure {
+  let initial : Source IO := {
     packs
     readLoose := fun id => readIfFile (common / "objects" / (id.take 2).toString / (id.drop 2).toString)
     readRef := fun n => readIfFile ((if n == "HEAD" then gd else common) / n)
     packedRefs := readIfFile (common / "packed-refs") }
+  -- Reuse a published pack for later migrated objects. The original source
+  -- and its cache retain their own immutable ordering throughout the read.
+  let latest ← IO.mkRef initial
+  return { initial with refreshPacks := some fun id => do
+    let current ← latest.get
+    if (findPacked current id).isSome then return current.packs
+    let found ← loadPacks common
+    latest.set { initial with packs := found }
+    return found }
 
 /-- Run a read of the repository from a fresh cache. -/
 def run {α : Type} (x : R IO α) : IO α := do
