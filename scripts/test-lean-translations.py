@@ -1214,6 +1214,15 @@ end Expected_x
         self.assertIn("LeanElab.CallOperands.linked", names)
         self.assertIn("Expected_x.compilerArguments", names)
         self.assertIn("Expected_m.compilerArguments", names)
+        # Both declarations contain primitives but no direct helper calls.
+        evidence = tr.argument_evidence(names, compiler_operands=True)
+        self.assertEqual(set(evidence), {"Expected_x.compilerArguments", "Expected_m.compilerArguments"})
+        for scope in evidence.values():
+            self.assertIn("Direct helper calls only", scope)
+            self.assertIn("call list may be empty", scope)
+            self.assertIn("excludes binding values and surrounding computation", scope)
+        self.assertEqual(set(tr.argument_evidence(names, compiler_operands=False)),
+                         {"Expected_x.orderedArguments", "Expected_m.orderedArguments"})
         self.assertIn("Expected_m.orderedUses", names)
         self.assertIn("Expected_m.orderedArguments", names)
         self.assertIn("Expected_m.invocation", names)
