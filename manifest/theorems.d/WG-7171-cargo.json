@@ -1,0 +1,22 @@
+[
+  {
+    "id": "DataFormats.Cargo.check_sound",
+    "statement": "∀ {files : List String} {manifests : List (String × DataFormats.Value)} {lock : DataFormats.Value} {ps : List DataFormats.Cargo.Package}, DataFormats.Cargo.check files manifests lock = some ps → List.mapM DataFormats.Cargo.readManifest manifests = some ps ∧ ∃ locks order, DataFormats.Cargo.readLock lock = some locks ∧ DataFormats.Cargo.Linked files locks ps order",
+    "intent": "Preserve every supplied manifest in input order and establish a closed, acyclic graph with exact local package and dependency rows in the enclosing lock.",
+    "module": "DataFormats.Cargo",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "DataFormats.Cargo.dependency_sound",
+    "statement": "∀ {files : List String} {manifests : List (String × DataFormats.Value)} {lock : DataFormats.Value} {ps : List DataFormats.Cargo.Package} {p : DataFormats.Cargo.Package} {d : DataFormats.Cargo.Dependency}, DataFormats.Cargo.check files manifests lock = some ps → p ∈ ps → d ∈ p.dependencies → ∃ t locks owner target, t ∈ ps ∧ DataFormats.Cargo.resolve p.manifest (d.path ++ \"/Cargo.toml\") = some t.manifest ∧ List.filter (fun x => x.name == d.name) ps = [t] ∧ List.filter (fun x => x.manifest == d.manifest) ps = [t] ∧ DataFormats.Cargo.resolve t.manifest t.libraryPath = some t.library ∧ t.library ∈ files ∧ DataFormats.Cargo.readLock lock = some locks ∧ List.filter (fun l => l.name == p.name) locks = [owner] ∧ d.name ∈ owner.dependencies ∧ List.filter (fun l => l.name == d.name) locks = [target] ∧ target.version = t.version ∧ target.source = none",
+    "intent": "Every local dependency selects the same single package by path and name. Its library file exists and the lock links the owner to the selected local version.",
+    "module": "DataFormats.Cargo",
+    "depends_on": [
+      "DataFormats.Cargo.check_sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  }
+]
