@@ -1,0 +1,22 @@
+[
+  {
+    "id": "DataFormats.CargoLock.check_sound",
+    "statement": "∀ {v : DataFormats.Value} {graph : List DataFormats.CargoLock.Node}, DataFormats.CargoLock.check v = some graph → ∃ xs rows, DataFormats.CargoLock.Exact v graph xs rows",
+    "intent": "Preserve all package rows, source and checksum fields and every dependency position. Each selected edge has a single matching candidate at the same index in the input and output.",
+    "module": "DataFormats.CargoLock",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "DataFormats.CargoLock.no_dangling",
+    "statement": "∀ {v : DataFormats.Value} {graph : List DataFormats.CargoLock.Node}, DataFormats.CargoLock.check v = some graph → ∀ {n : DataFormats.CargoLock.Node}, n ∈ graph → ∀ {j : Nat}, j ∈ n.dependencies → j < graph.length",
+    "intent": "Prove that every emitted dependency index is in bounds for the same graph, starting from the output alone.",
+    "module": "DataFormats.CargoLock",
+    "depends_on": [
+      "DataFormats.CargoLock.check_sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  }
+]
