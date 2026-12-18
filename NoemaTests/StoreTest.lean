@@ -288,8 +288,25 @@ private def sessionRaces (c : Counter) (path : String) (base next : Store) : IO 
   finally
     close writer
 
+/-- Retain a second owner across close, as a cached RPC hook does. -/
+private def sharedClose (c : Counter) : IO Unit := do
+  let db ← openDb ":memory:"
+  let alias ← IO.mkRef db
+  exec (← alias.get) "SELECT 1"
+  close db
+  let refuses (h : Db) : IO Bool := do
+    try
+      exec h "SELECT 1"
+      pure false
+    catch e => pure (e.toString == "database is closed")
+  let closed ← refuses (← alias.get)
+  close (← alias.get)
+  let stillClosed ← refuses db
+  c.report "SQLite: close reaches retained aliases and repeated close is harmless" (closed && stillClosed)
+
 def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun _ => do
   let c : Counter := ⟨← IO.mkRef 0, ← IO.mkRef 0⟩
+  sharedClose c
   let dir ← IO.FS.createTempDir
   let p (n : String) : String := (dir / n).toString
   IO.println s!"temp dir: {dir}"
