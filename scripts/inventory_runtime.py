@@ -55,12 +55,15 @@ def _stage(event, temporary):
 
 
 def _refresh(current, cwd, files, index):
-    """A walk supersedes earlier evidence only under its observed directory.
+    """Invalidate earlier file bindings contradicted by this walk.
 
     A later walk can contradict a still-running parent's snapshot too. Keep
     the first sighting of each uninterrupted digest so that recreating the
     same bytes after an observed gap cannot revive an old mapping.
     """
+    # Even an empty walk proves every ancestor of cwd is now a directory.
+    for directory in cwd.parents:
+        current.pop(directory, None)
     observed = dict(files)
     for path in tuple(current):
         if path.is_relative_to(cwd) and observed.get(path) != current[path][0]:
