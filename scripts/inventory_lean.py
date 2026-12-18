@@ -79,9 +79,10 @@ def _commands(sources, lean, result, pin):
     version, *rows = output.stdout.splitlines()
     require(pin == "leanprover/lean4:v" + version.decode(), "Lean parser version mismatch")
     for path, raw in zip(requests, rows, strict=True):
-        owner, commands, imports, error = json.loads(raw)
+        lake_hash, (owner, commands, imports, error) = json.loads(raw)
         require(owner == path, "Lean parser response out of order")
         file, data = result[path], sources[path]
+        file["lakeHash"] = lake_hash
         file["imports"] = _names(imports)
         if error:
             file["blockers"].append("lean/syntax/" + error)
