@@ -27,8 +27,8 @@ BASES = ("lean.proof.ReplayedModule", "lean.proof.ReplayedDerivations",
          "lean.proof.CheckedDerivedFamily")
 
 
-def _data_hash(root):
-    """Hash a nested graph/receipt with its own first-use signature table."""
+def _data_hash(root, *, prefix=b""):
+    """Hash a nested value, optionally including its canonical object header."""
     table, body = {}, bytearray()
 
     def constructor(ty, tag, arity):
@@ -64,7 +64,8 @@ def _data_hash(root):
     node(root)
     header = b"\x01" + nat(len(table))
     header += b"".join(string(t) + nat(k) + nat(n) for t, k, n in table)
-    h = sha256(header)
+    h = sha256(prefix)
+    h.update(header)
     h.update(body)
     return h.hexdigest()
 

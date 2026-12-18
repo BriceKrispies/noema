@@ -1,0 +1,214 @@
+"""Record a selected-provider projection on a new copy of an authenticated ingest.
+
+  python -B scripts/check-ownership-store.py record CAPTURE NEW_DIR --repo REPO \
+      --report-pin REPORT_SHA --policy-pin POLICY_SHA --graph-pin OWNERSHIP_SHA
+
+Use --subject ABSOLUTE_BIN INSTALLATION_SHA for an independently authorized
+host, or --host-sha256 EXE_SHA if the local plugin host differs from the
+original ingest. --catalog can point to the original, separately pinned
+lean.catalog. Repeat --source PATH to choose reverse queries, or use
+--all-sources. Replay takes the same inputs and --receipt-pin RECEIPT_SHA.
+
+Neither operation passes a retained database to the executable. Replay validates
+the retained receipts offline. The graph, host and policy are external inputs.
+This checks persistence and projection of observations, not the observer, role
+authority, execution of linked code, or release completeness.
+"""
+import argparse
+from collections import Counter
+from pathlib import Path
+import sqlite3
+import subprocess
+import sys
+
+from inventory_audit import authenticate, encode, git_sources, parse, verified_result
+from inventory_compare import LINK_PREFIX, _pinned, link_pins
+from inventory_native import _digest
+from inventory_ownership import generation
+from inventory_store import digest, require, snapshot, snapshot_hash
+from inventory_subject import OBSERVER, Subject
+from ownership_delta import AUTHOR, MESSAGE, additions, catalog_owners, history, projection, readonly, verify_delta
+
+
+def file(folder, name):
+    path = folder / name
+    require(path.is_file() and not path.is_symlink() and path.resolve(strict=True) == path and
+            path.stat().st_nlink == 1, "missing or aliased " + name)
+    return path
+
+
+def source_bundle(args, folder, repo, catalog, copy_to):
+    report = _pinned(file(folder, "report.json"), args.report_pin)
+    policy = report["policy"]
+    require(report["policySha256"] == args.policy_pin and report["ownership"]["sha256"] == args.graph_pin,
+            "external policy or graph pin mismatch")
+    require(str(repo) == policy["repositoryPath"] and repo.name == policy["repo"] and
+            sorted(policy["exclusions"]) == ["corpus/", "docs/", "projects/"], "different source scope")
+    tree, files, sources, skipped = git_sources(repo, policy["commit"], policy["exclusions"])
+    require(tree == policy["tree"] and skipped == policy["excludedCounts"] and
+            len(files) == policy["files"], "wrong Git tree or coverage")
+    rpc = verified_result(parse(file(folder, "response.json").read_bytes()))
+    require(digest(encode(rpc)) == report["reportSha256"] and rpc["snapshot"] == report["snapshot"]
+            and encode(rpc["revision"]) == b"2", "wrong source inventory")
+    raw = file(folder, "link-images.json").read_bytes()
+    images = parse(raw)
+    require(images and raw == encode(images) and
+            link_pins(images) == {k: v for k, v in policy["observers"].items() if k.startswith(LINK_PREFIX)},
+            "unbound link evidence")
+    require(any(image["sha256"] == policy["tools"]["executable"] for image in images.values()),
+            "missing original ingest image")
+    base = file(folder, "store.db")
+    with readonly(base) as sql:
+        history(sql, 2)
+    with snapshot(base, 2, report["snapshot"], policy["foundation"], copy_to=copy_to) as (ids, get):
+        authenticate(rpc, repo=repo.name, commit=policy["commit"], tree=tree, files=files,
+                     sources=sources, exclusions=policy["exclusions"], tool_hashes=policy["toolHashes"],
+                     ids=ids, get=get)
+        expected = catalog_owners(catalog, policy, sources, rpc, images, get)
+    params = {}
+    if policy["sourceRoles"] is not None or args.role_pin is not None:
+        require(policy["sourceRoles"] is not None and args.role_pin is not None,
+                "supply a separate role authority pin exactly for classified captures")
+        params["role_pin"] = args.role_pin
+    regenerated, summary = generation(policy, rpc, images, expected, **params)
+    require(digest(regenerated) == args.graph_pin and file(folder, "ownership.json").read_bytes() == regenerated
+            and encode(summary) == encode(report["ownership"]), "ownership replay mismatch")
+    image_pins, value, answers = projection(report, rpc, parse(regenerated), images)
+    request = dict(graph=regenerated.decode(), graphSha256=args.graph_pin, policySha256=args.policy_pin,
+                   baseSnapshot=report["snapshot"], commit=policy["commit"], toolHashes=policy["toolHashes"],
+                   images=image_pins)
+    return base, ids, request, value, answers
+
+
+def invoke(subject, host, database, calls):
+    request = b"".join(encode(dict(jsonrpc="2.0", id=1, method=method, params=params)) + b"\n"
+                       for method, params in calls)
+    require(_digest(subject.exe) == host, "changed bridge executable")
+    with subject.launch() as options:
+        proc = subprocess.run([subject.exe, "--db", database, "rpc"], input=request,
+                              capture_output=True, **options)
+    require(proc.returncode == 0, "plugin process failed: " + proc.stderr[-512:].decode(errors="replace"))
+    require(_digest(subject.exe) == host, "bridge executable changed during operation")
+    lines = proc.stdout.splitlines()
+    require(len(lines) == len(calls), "missing or surplus RPC replies")
+    replies = []
+    for line in lines:
+        envelope = parse(line)
+        require("error" not in envelope, "ownership refused: " + str(envelope.get("error"))[:512])
+        replies.append(verified_result(envelope))
+    return replies
+
+
+def expected_queries(args, value, image_pins, answers, pins):
+    targets = [image for _, image, _ in image_pins]
+    available = Counter(a["path"] for a in answers)
+    if args.all_sources:
+        sources = sorted(available)
+    elif args.source:
+        sources = sorted(args.source)
+        require(len(sources) == len(set(sources)) and set(sources) <= available.keys(),
+                "missing or repeated reverse-query input")
+    else:
+        # One reverse query per image, preferring inputs with repeated occurrences.
+        sources = sorted({max((a["path"] for a in answers if a["image"] == image),
+                              key=lambda p: (available[p], p)) for image in targets})
+    calls, expected = [], []
+    for method, key, names in (("ownership.sources", "image", targets), ("ownership.consumers", "source", sources)):
+        for name in names:
+            calls.append((method, dict(pins, **{key: name})))
+            rows = [a for a in answers if a["image" if key == "image" else "path"] == name]
+            require(rows, "empty direction")
+            expected.append(dict(pins, generation=value[6], root=value[4], commit=value[3],
+                                 scope="observed selected-provider inputs", complete=False, paths=rows))
+    return calls, expected, sources
+
+
+def run(args):
+    capture, repo = args.capture.resolve(strict=True), args.repo.resolve(strict=True)
+    subject = Subject.select(args.subject, repo)
+    host = _digest(subject.exe)
+    catalog = args.catalog or subject.catalog
+    out = args.out.resolve()
+    for root in (capture, repo, OBSERVER, subject.binary.resolve(strict=True)):
+        require(not out.is_relative_to(root) and not root.is_relative_to(out), "output overlaps retained inputs")
+    recording = args.action == "record"
+    require(recording == (args.receipt_pin is None), "only replay requires a separate receipt pin")
+    if recording:
+        out.mkdir()
+    else:
+        require(out.is_dir() and digest(file(out, "receipt.json").read_bytes()) == args.receipt_pin,
+                "retained receipt pin mismatch")
+    database = out / "store.db"
+    base, ids, params, value, answers = source_bundle(args, capture, repo, catalog, database if recording else None)
+    if args.host_sha256 or not args.subject:
+        require(host == (args.host_sha256 or params["toolHashes"][0]),
+                "local plugin host differs from ingest, supply --host-sha256 or --subject")
+    extra = additions(value)
+    require(ids.keys().isdisjoint(extra), "would replace existing store entries")
+    sid = snapshot_hash(sorted((ids | extra).items()))
+    key = "ownership.generation:" + args.graph_pin
+    pins = dict(graphSha256=args.graph_pin, policySha256=args.policy_pin, baseSnapshot=params["baseSnapshot"],
+                generationContent=extra[key], snapshot=sid)
+    calls, expected, sources = expected_queries(args, value, params["images"], answers, pins)
+    if recording:
+        require(not base.samefile(database), "copy aliases retained store")
+        result, = invoke(subject, host, database, [("ownership.record", params)])
+        with (out / "commit.json").open("xb") as stream:
+            stream.write(encode(result))
+    else:
+        result = parse(file(out, "commit.json").read_bytes())
+    require(verify_delta(base, database, ids, value) == sid, "wrong stored snapshot")
+    require(set(result) == {"generationObject", "generationContent", "complete", "baseSnapshot", "commit"}
+            and result["generationObject"] == key and result["generationContent"] == extra[key]
+            and result["complete"] is False and result["baseSnapshot"] == value[2], "wrong write response")
+    commit = result["commit"]
+    revision = dict(rev=3, parents=[2], snapshot=sid, author=AUTHOR, message=MESSAGE,
+                    time=3, verification=[], objects=len(ids) + 4)
+    require(type(commit) is dict and set(commit) == {"committed", "rev", "revision", "next"}
+            and commit.get("committed") is True and encode(commit["rev"]) == b"3" and
+            encode(commit["revision"]) == encode(revision), "commit receipt differs from verified delta")
+    if recording:
+        # Separate process. The plugin must resolve the just-committed rows from SQLite.
+        observed = invoke(subject, host, database, calls)
+        require(verify_delta(base, database, ids, value) == sid, "query mutated the copy")
+        with (out / "queries.json").open("xb") as stream:
+            stream.write(encode(observed))
+    require(file(out, "queries.json").read_bytes() == encode(expected), "wrong persisted query answers")
+    receipt = dict(schema=1, complete=False, scope="observed selected-provider inputs", **pins,
+                   generation=value[6], commit=value[3], root=value[4], sourceReport=args.report_pin,
+                   roleAuthority=args.role_pin, host=host, installation=subject.pin or None,
+                   additions=extra, commitReceipt=digest(file(out, "commit.json").read_bytes()),
+                   queries=digest(encode(expected)), requests=digest(encode(calls)), sources=sources,
+                   images=params["images"], paths=len(answers), reverseQueries=len(sources))
+    if recording:
+        with (out / "receipt.json").open("xb") as stream:
+            stream.write(encode(receipt))
+    require(file(out, "receipt.json").read_bytes() == encode(receipt), "different ownership receipt")
+    print(encode(dict(receiptSha256=digest(encode(receipt)), snapshot=sid, images=len(params["images"]),
+                      paths=len(answers), reverseQueries=len(sources), complete=False)).decode())
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("action", choices=("record", "replay"))
+    parser.add_argument("capture", type=Path)
+    parser.add_argument("out", type=Path)
+    parser.add_argument("--repo", type=Path, required=True)
+    for name in ("report-pin", "policy-pin", "graph-pin"):
+        parser.add_argument("--" + name, required=True)
+    parser.add_argument("--receipt-pin")
+    parser.add_argument("--role-pin")
+    parser.add_argument("--catalog", type=Path)
+    parser.add_argument("--host-sha256")
+    parser.add_argument("--subject", nargs=2, metavar=("BIN", "SHA256"))
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--source", action="append")
+    group.add_argument("--all-sources", action="store_true")
+    run(parser.parse_args())
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, TypeError, KeyError, OSError, IndexError, sqlite3.Error, subprocess.SubprocessError) as exc:
+        sys.exit("ownership store refused: " + str(exc)[:1000])
