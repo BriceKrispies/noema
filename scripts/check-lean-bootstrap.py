@@ -313,6 +313,43 @@ def check(tmp):
     assert "error" in json.loads(run(cli, "--db", db, "call", method, duplicate))
     assert rpc("branch.list") == branches and rpc("proposal.list") == proposals
 
+    # Duplicate the actual writer's output, keeping both the ID and digest
+    # correct. Refresh the impact pin so a stale receipt cannot explain refusal.
+    verifier = runpy.run_path(str(ROOT / "scripts/verify-lean-proposal.py"))
+    writer, = [s for s in fixture["steps"] if s["plugin"] == "elaborator:lean-compiler-syntax"]
+    sid = writer["id"]
+    original_step = rpc("object.get", id=sid)["object"]
+    outputs = step_outputs(original_step)
+    owner = (entry, before["contentId"])
+    assert [row for row in outputs if row[0] == entry] == [owner]
+    for label, rows in (("single-owner", outputs), ("duplicate-owner", outputs + [owner])):
+        store = tmp / (label + ".db")
+        verifier["copy_db"](db, store)
+        with live_rpc(store) as request:
+            put = {"put": [sid, change_outputs(original_step, rows)]}
+            tx = dict(base=parent["rev"], authorizedChanges=[sid], ops=[put])
+            current = request("txn.commit", tx)["result"]["revision"]
+            assert current["parents"] == [parent["rev"]]
+            evidence = request("lean.sourceDeclarations", inc | {"impact": inc["name"]})["result"]
+            assert evidence["checkedDefinitions"] == [executable]
+            assert (evidence["impactSha256"] == rule["impactSha256"]) == (label == "single-owner")
+            attempt = stage | {"base": current["rev"], "snapshot": current["snapshot"],
+                               "rule": rule | {"impactSha256": evidence["impactSha256"]}}
+            heads = request("branch.list", {})["result"]
+            reply = request(method, attempt)
+            if label == "single-owner":
+                assert reply["result"]["state"] == "pending" and reply["result"]["preview"]["diff"] == diff
+            else:
+                assert reply.get("error", {}).get("message") == "ambiguous or stale target identity", reply
+        with live_rpc(store) as read:
+            assert read("rev.get", {})["result"] == current
+            assert read("rev.get", {"rev": current["rev"]})["result"] == current
+            assert step_outputs(read("object.get", {"id": sid})["result"]["object"]) == rows
+            assert read("object.get", {"id": entry})["result"]["object"] == before["object"]
+            if label == "duplicate-owner":
+                assert read("branch.list", {})["result"] == heads
+                assert read("proposal.list", {})["result"] == proposals
+
     # A writer with an old proposal table must not erase a new review, even
     # when the main revision, its snapshot and all branch heads still match.
     with live_rpc() as request:
@@ -361,7 +398,6 @@ def check(tmp):
     preview.write_text(json.dumps(staged), encoding="utf8")
     # Keep the verifier's private database until we have read the actual
     # transaction. Reuse this successful build for all correspondence tests.
-    verifier = runpy.run_path(str(ROOT / "scripts/verify-lean-proposal.py"))
     args = SimpleNamespace(repo=project, db=db, noema=cli, staged=preview, out=None,
                            root_module=["Consumer"], allow_no_gain=False, allow_build=True)
     with verifier["verification_directory"]() as directory:
