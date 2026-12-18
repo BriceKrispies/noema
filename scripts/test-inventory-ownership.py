@@ -45,7 +45,8 @@ class Ownership(unittest.TestCase):
         graph = parse(raw)
         edges = graph["observations"][self.step["content"]]
         self.assertEqual(edges[2:], [["miss", "reader:reader", "absent:b"]] * 2 +
-                         [["miss", "reader:reader", "absent:docs/nested/x"]])
+                         [["miss", "reader:reader", "absent:docs/nested/x"],
+                          ["output", "reader:reader", "object:output"]])
         self.assertEqual(graph["crossings"], [[self.step["content"], 4, "docs/"]])
         self.assertNotIn("source:b", graph["nodes"])
         for altered in (dict(miss, path="a"), dict(miss, path="A"), dict(miss, path="../b"),
