@@ -24,9 +24,9 @@ def Policy.rules (policy : Policy) : List String :=
   ((policy.files.toArray ++ policy.dirs.toArray.map (· ++ "/")).qsort (· < ·)).toList
 
 private def row := "ingest.ignore.Line"
-private def doc := "ingest.ignore.Policy"
-private def key (sha : String) := "ingest.ignore:" ++ sha
-private def types : List (ObjId × SemObject) :=
+def doc := "ingest.ignore.Policy"
+def key (sha : String) := "ingest.ignore:" ++ sha
+def types : List (ObjId × SemObject) :=
   [SourceSeq.object,
    (row,.type ⟨0,[⟨"Space",[.str,.str]⟩,⟨"Comment",[.str,.str]⟩,
      ⟨"Path",[.str,.bool,.bool,.str]⟩]⟩),
@@ -63,7 +63,7 @@ def parse (bytes : ByteArray) : Except String (Policy × ValueDecl) := do
       rows := rows.push (.con row 2 [strD p,.lit (.bool anchored),.lit (.bool dir),eol])
   return (policy,⟨.adt doc [],.con doc 0 [.lit (.bool bom),SourceSeq.pack rows]⟩)
 
-private def render (v : ValueDecl) : Except String ByteArray := do
+def render (v : ValueDecl) : Except String ByteArray := do
   let .con _ 0 [.lit (.bool bom),xs] := v.val | throw "invalid ignore policy"
   let some lines := SourceSeq.unpack xs | throw "invalid ignore lines"
   let mut s := if bom then "\uFEFF" else ""
