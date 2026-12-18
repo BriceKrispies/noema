@@ -4,20 +4,25 @@ Run from a clean, trusted checkout after building noemacli. Pass a check-blind-l
 batch, its SQLite store and a new output directory. The universal proofs use no sampled inputs.
 Example: python scripts/prove-lean-translations.py batch.json --db project.db --out proofs --allow-build
 
-For unary Nat arithmetic, list traversals, a mapped arithmetic callback, or
+For unary or binary Nat arithmetic, list traversals, a mapped arithmetic callback, or
 signed quotient and remainder calls, add --extraction --snapshot HASH --foundation HASH. These
 require a fresh linear store. Check kernel encodings against independently
 rehashable bytes, evaluate the quoted closed IR, and prove the result for all
 live snapshots with the same checked transitive dependencies. Replay proves
 the result or resumable exhaustion at every fuel. The wire theorem requires a
 replayed source receipt and table and a successful decoding of the exact
-encoded source argument. Unary symbolic Nat calls derive preparation and
+encoded source arguments. Symbolic Nat calls derive preparation and
 result validation from the exact table and declaration for every natural.
-A bounded run may still refuse. Pinned Nat calls use domain "Nat" with scalar
+A bounded run may still refuse. Pinned unary Nat calls use domain "Nat" with scalar
 inputs. Proof search covers variables, literals, addition, multiplication,
 guarded subtraction, division and remainder, the supported maximum expression
 and acyclic calls to same-module unary Nat helpers with their own checked
-programs. Unpinned Nat proofs are diagnostic only.
+programs. For a separate pinned batch of call-free Nat → Nat → Nat arithmetic,
+use domain ["Nat", "Nat"] with ordered pairs as inputs. The admitted fragment
+uses variables, natural literals, addition, multiplication, guarded subtraction,
+division and remainder. This also proves the
+curried live head, both argument decodings and the exact binary symbolic table.
+Unpinned Nat proofs are diagnostic only.
 Add --unary-nat-head for a pinned batch of call-free Nat to Nat declarations
 using variables, natural literals, addition, multiplication, guarded subtraction,
 division and remainder. This also proves the extracted arithmetic law and
@@ -146,7 +151,7 @@ def record_domain(t):
 
 def linked_task(t, pinned=False):
     return t["domain"] in ("List Nat", "List UInt8", "Int") or (
-        pinned and t["domain"] == "Nat" and t["result"] == "Nat")
+        pinned and t["domain"] in ("Nat", ["Nat", "Nat"]) and t["result"] == "Nat")
 
 
 def linked_batch(batch, pinned):
@@ -154,6 +159,9 @@ def linked_batch(batch, pinned):
         return False
     require(not any(t["domain"] == ["Nat"] for t in batch["tasks"]),
             'use domain "Nat" and scalar inputs for pinned unary natural extraction')
+    if any(t["domain"] == ["Nat", "Nat"] for t in batch["tasks"]):
+        require(all(t["domain"] == ["Nat", "Nat"] for t in batch["tasks"]),
+                "separate linked binary natural and other extraction batches")
     require(all(linked_task(t, pinned) for t in batch["tasks"]),
             "separate linked and legacy extraction batches")
     return True
@@ -172,6 +180,10 @@ def check_application_table(task, entry, content, table):
     prefix = base.eval_prefix(task)
     domain, result = task["domain"], task["result"]
     require(entry == prefix + task["name"], "wrong application entry")
+    if domain == ["Nat", "Nat"]:
+        require(result == "Nat" and table == ("lean.checked.ScalarBody", 0,
+                [task["name"], entry, [result, *domain], content]), "expected an exact binary natural table")
+        return
     if domain in ("Nat", "Int"):
         check_scalar_table(task["name"], entry, domain, result, content, table)
         return
@@ -210,9 +222,13 @@ def catalog_call(task, report, row, args):
             and definition["name"] == task["name"] and definition["executableAgreement"] is True,
             "missing bound executable receipt")
     prefix = base.eval_prefix(task)
-    if task["domain"] in ("Nat", "Int"):
-        require(row.get("agreement") == "kernelDefEq" and row.get("domains") == [task["domain"]]
+    if task["domain"] in ("Nat", "Int", ["Nat", "Nat"]):
+        domains = task["domain"] if type(task["domain"]) is list else [task["domain"]]
+        require(row.get("agreement") == "kernelDefEq" and row.get("domains") == domains
                 and row.get("returns") == task["result"], "wrong scalar application carrier")
+        if len(domains) == 2:
+            requested = [base.wire(ty, v, prefix) for ty, v in base.typed_arguments(domains, task["inputs"][0])]
+            require(base.encode(args) == base.encode(requested), "different binary natural application operands")
     else:
         def machine_type(ty):
             if ty.startswith("List "):
@@ -272,7 +288,12 @@ def nat_programs(task, entry, root_table, declarations, rows, members, ids, read
         require(table_key not in tables and (key != entry or table_key == root_table),
                 "different or reused natural agreement table")
         _program(name, links, {table_key}, prefix, members, read)
-        check_scalar_table(name, key, "Nat", "Nat", ids[key], _hashed(table_key, CALL, read))
+        table = _hashed(table_key, CALL, read)
+        if key == entry and task["domain"] == ["Nat", "Nat"]:
+            require(not direct, "binary natural evidence requires one call-free entry")
+            check_application_table(task, key, ids[key], table)
+        else:
+            check_scalar_table(name, key, "Nat", "Nat", ids[key], table)
         linked = {fields_of(item, "lean.proof.ProgramMember")[0] for item in links[1:]}
         require(linked == closures[key], "inexact natural program closure")
         tables.add(table_key)
@@ -325,7 +346,7 @@ def authenticate_call(task, binding, steps, ids, read, records):
             require(key in tables, "missing or reused agreement table")
             tables.remove(key)
     require(not tables, "agreement without a kernel declaration")
-    if task["domain"] == "Nat":
+    if task["domain"] in ("Nat", ["Nat", "Nat"]):
         require(task["result"] == "Nat", "wrong natural result")
         programs = nat_programs(task, binding["entry"], binding["table"], actual["declarations"],
                                 rows, members, ids, read, records)
@@ -371,7 +392,8 @@ def retrieve(batch, db, catalog_calls=None):
                 query = base.query_binding(task)
                 if catalog_calls is not None:
                     prefix = base.eval_prefix(task)
-                    query["arguments"] = [base.wire(task["domain"], task["inputs"][0], prefix)]
+                    query["arguments"] = [base.wire(ty, value, prefix) for ty, value in
+                                          base.typed_arguments(task["domain"], task["inputs"][0])]
                     query["applicationBinding"] = True
                 report = rpc("lean.sourceDeclarations", root=batch["root"], path=task["path"], **query)
                 require(report["sources"] == [{k: task[k] for k in ("path", "module", "sha256")}],
@@ -449,13 +471,15 @@ def ir_term(e):
     return f"(.{rule} {ir_term(args[0])} {ir_term(args[1])})"
 
 
-def linked_nat_step(e, calls, depth=0):
+def linked_nat_step(e, calls, depth=0, *, binary=False):
     """Suggest both derivations. Each call instantiates the callee at its own operand."""
     from linked_obligations import guarded_nat
     if type(e) is dict and len(e) == 1:
         if "var" in e:
-            require(type(e["var"]) is int and e["var"] == depth, "wrong unary natural parameter")
-            return "x", "(.var rfl)", "(ev_var rfl)"
+            slots = {depth: "y", depth + 2: "x"} if binary else {depth: "x"}
+            require(type(e["var"]) is int and e["var"] in slots,
+                    "wrong binary natural parameter" if binary else "wrong unary natural parameter")
+            return slots[e["var"]], "(.var rfl)", "(ev_var rfl)"
         if "lit" in e and type(e["lit"]) is dict and set(e["lit"]) == {"int"}:
             return str(int_constant(e)), ".nat", "ev_lit"
         if "app" in e:
@@ -464,22 +488,22 @@ def linked_nat_step(e, calls, depth=0):
             target, params = fn["ref"]
             require(params == [] and target in calls, "unknown or polymorphic natural helper")
             i, src = calls[target]
-            x, hx, ev = linked_nat_step(arg, calls, depth)
+            x, hx, ev = linked_nat_step(arg, calls, depth, binary=binary)
             return (f"({src} {x})", f"(.call (.cons {hx} .nil) (helperSource{i} {x}))",
                     f"(c{i}.app {x} {ev})")
         if "prim" in e and type(e["prim"]) is list and len(e["prim"]) == 2:
             op, args = e["prim"]
             if op in ("int.add", "int.mul") and type(args) is list and len(args) == 2:
-                x, a, ha = linked_nat_step(args[0], calls, depth)
-                y, b, hb = linked_nat_step(args[1], calls, depth)
+                x, a, ha = linked_nat_step(args[0], calls, depth, binary=binary)
+                y, b, hb = linked_nat_step(args[1], calls, depth, binary=binary)
                 sym = "+" if op == "int.add" else "*"
                 return (f"({x} {sym} {y})", f"(.{op[4:]} {a} {b})",
                         f"(ev_nat_{op[4:]} (x := {x}) (y := {y}) {ha} {hb})")
         if (guarded := guarded_nat(e)) is not None:
             op, lhs, rhs = guarded
             symbol = {"sub": "-", "div": "/", "mod": "%"}[op]
-            x, a, ha = linked_nat_step(lhs, calls, depth)
-            y, b, hb = linked_nat_step(rhs, calls, depth + 1)
+            x, a, ha = linked_nat_step(lhs, calls, depth, binary=binary)
+            y, b, hb = linked_nat_step(rhs, calls, depth + 1, binary=binary)
             return (f"({x} {symbol} {y})", f"(.nat{op.title()} {a} {b})",
                     f"(ev_nat_{op} (x := {x}) (y := {y}) {ha} {hb})")
         if "if" in e and type(e["if"]) is list and len(e["if"]) == 3:
@@ -488,8 +512,8 @@ def linked_nat_step(e, calls, depth=0):
             # entire duplicated guard before deriving it from the arms.
             expected = {"prim": ["int.le", [a, b]]}
             if json.dumps(cond, sort_keys=True) == json.dumps(expected, sort_keys=True):
-                x, hx, ex = linked_nat_step(a, calls, depth)
-                y, hy, ey = linked_nat_step(b, calls, depth)
+                x, hx, ex = linked_nat_step(a, calls, depth, binary=binary)
+                y, hy, ey = linked_nat_step(b, calls, depth, binary=binary)
                 return f"(max {x} {y})", f"(Eval.max {hx} {hy})", f"(ev_nat_max {ex} {ey})"
     raise ValueError("unsupported pinned natural expression (expected variable, literal, call or supported arithmetic)")
 
@@ -553,11 +577,12 @@ def linked_evidence(t, records, ids, args, out, variable, binders, body, canonic
     checks = []
     objects = [(oid, f"(key{i}, SemObject.defn decl{i})") for i, oid in enumerate(ids)]
     values = [(oid, f"(.defn decl{i})") for i, oid in enumerate(ids)]
-    if dom == "Nat":
+    if dom in ("Nat", ["Nat", "Nat"]):
         extra = "[]"
         roots = "by simp [LiveLink.argRoots, LiveLink.valueRoots, natValue]"
         inp = "natValue"
-        source = f"Call extracted {name} [.nat x] (.nat ({src} x))"
+        datum = ".nat x, .nat y" if dom == ["Nat", "Nat"] else ".nat x"
+        source = f"Call extracted {name} [{datum}] (.nat ({src} {variable}))"
         helpers, code = nat_proofs
         for i, helper in helpers:
             lines.append(helper)
@@ -746,9 +771,17 @@ def proof_task(t, records, linked=False, canonical=None):
     elif domain == ["Nat", "Nat"] and t["result"] == "Nat":
         binders, variables = "(x y : Nat)", "x y"
         args, out = "[natValue x, natValue y]", f"natValue ({src} x y)"
+        if linked:
+            _, ir, ev = linked_nat_step(body["fn"]["body"], {}, binary=True)
+            nat_proofs = [], f"""by
+  unfold {src}
+  refine .func rfl rfl rfl ?_
+  exact {ir}"""
+        else:
+            ev = term(body["fn"]["body"])
         code = f"""  refine binary_run h0 rfl ?_
   unfold {src}
-  exact {term(body['fn']['body'])}"""
+  exact {ev}"""
     elif domain == "Nat" and t["result"] == "Nat":
         binders, variables = "(x : Nat)", "x"
         args, out = "[natValue x]", f"natValue ({src} x)"
@@ -1574,7 +1607,7 @@ def render_linked(batch, records, canonical, *, compiler_operands=False, unary_n
         "Noema.Ingest.RecursiveCalls", "Noema.Ingest.ScalarCoverage", "Noema.Ingest.Translation"}
     if compiler_operands:
         modules.add("LeanElab.CallOperands")
-    if unary_nat_head:
+    if unary_nat_head or any(t["domain"] == ["Nat", "Nat"] for t in batch["tasks"]):
         modules.add("Noema.Ingest.ApplicationTransport")
     lines = ["import " + m for m in sorted(modules)]
     lines += ["open Noema Noema.Ingest Noema.Parallel", "set_option autoImplicit false",
@@ -1728,16 +1761,23 @@ def verify(batch, records, extraction=False, canonical=None, catalog_calls=None,
         require(all("Expected_" + t["id"] + "." + label in names
                     for t in batch["tasks"] for label in ("unaryMeaning", "unaryHead")),
                 "missing unary Nat head theorem")
+    if canonical is not None:
+        for task in batch["tasks"]:
+            if task["domain"] == ["Nat", "Nat"]:
+                require(all("Expected_" + task["id"] + "." + label in names for label in
+                            ("binaryMeaning", "binaryHead", "irSignature", "prepared", "invocation", "boundForAll")),
+                        "missing binary natural application theorem")
     if catalog_calls is not None:
         require(canonical is not None and set(catalog_calls) == {t["id"] for t in batch["tasks"]},
                 "missing catalog invocation")
         for task in batch["tasks"]:
             ident = task["id"]
             argument, result = task["inputs"][0], catalog_calls[ident]["result"]
-            base.check_value(task["domain"], argument)
+            operands = base.typed_arguments(task["domain"], argument)
+            applied = " ".join(base.source_arg(ty, value) for ty, value in operands)
             base.check_value(task["result"], result)
             name = "catalogCall_" + ident
-            source += (f"theorem {name} : _root_.{task['name']} {base.source_arg(task['domain'], argument)}"
+            source += (f"theorem {name} : _root_.{task['name']} {applied}"
                        f" = {base.source_arg(task['result'], result)} := rfl\n#print axioms {name}\n").encode()
             names.append(name)
     return check_source(batch, source, names, extraction, linked=canonical is not None,
@@ -1791,8 +1831,8 @@ def check_source(batch, source, names, extraction=False, *, linked=False, compil
                   "plugins/lean/LeanElab/Proof.lean", "plugins/lean/LeanElab/Catalog.lean",
                   "plugins/lean/LeanElab/Application.lean",
                   "plugins/lean/LeanElab/ExtractClosure.lean")
-    if unary_nat_head:
-        require(extraction and linked, "unary Nat head requires pinned extraction")
+    if unary_nat_head or (linked and any(t["domain"] == ["Nat", "Nat"] for t in batch["tasks"])):
+        require(extraction and linked, "Nat head requires pinned extraction")
         library.update({"Noema.Rewrite.Rel", "Noema.Rewrite.Sim", "Noema.Parallel.Context"})
         paths += ("Noema/Ingest/NatTranslation.lean", "Noema/Ingest/NatFunction.lean",
                   "Noema/Rewrite/Bisim.lean", "Noema/Ingest/ApplicationTransport.lean")
