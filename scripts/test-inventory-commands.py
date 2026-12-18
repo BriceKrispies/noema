@@ -469,6 +469,7 @@ class Commands(unittest.TestCase):
                    "Duplicate.lean": decl + decl + use, path: (repo / path).read_bytes()}
         # Provider order comes from the catalog, independent of Git path order.
         # Put consumers first in the source map and use nonstandard source roots.
+        step = b"example : True := by moduleStep\n"
         sources.update({
             "Export.lean": b"import LeanExport.Basic\nexample : True := by trivial\n",
             "Use.lean": b"import Project.Reexport\nimport Project.Direct\n" + use,
@@ -477,26 +478,42 @@ class Commands(unittest.TestCase):
             "Unrelated.lean": b"import Project.Other\n" + use,
             "Missing.lean": b"import Project.Missing\n" + use,
             "Stale.lean": b"import Project.Stale\n" + use,
-            "ScopedAll.lean": b"module\nimport all Project.Hidden\n" + use,
+            "ScopedAll.lean": b"module\nimport all Project.Hidden\n" + step,
             "Conflict.lean": b"import Project.First\nimport Project.Conflict\n" + use,
             "Partial.lean": b"import Project.Partial\n" + use,
-            "Hidden.lean": b"import Project.Hidden\n" + use,
-            "Exposed.lean": b"import Project.Exposed\n" + use,
+            # Both intermediates see the direct import. Legacy consumers
+            # traverse the full closure, module consumers only public edges.
+            "Hidden.lean": b"module\nimport Project.Hidden\n" + step,
+            "Exposed.lean": b"module\nimport Project.Exposed\n" + step,
+            "Legacy.lean": b"import Project.Hidden\n" + step,
+            "LegacyDiamond.lean": b"import Project.Hidden\nimport Project.Exposed\n" + step,
+            "Mixed.lean": b"module\nimport Project.Hidden\nimport Project.Exposed\n" + step,
+            "Promoted.lean": b"module\nimport Project.Promote\n" + step,
+            "Invalid.lean": b"module\nimport Project.Other\n",
+            "InvalidPublic.lean": b"module\npublic import Project.First\n" + use,
+            "ScopedConsumer.lean": b"import Project.Scoped\n",
             "src/Direct.lean": b"import Project.First\n" + use,
             "src/Reexport.lean": b"import Project.Direct\n",
             "src/Other.lean": b"def name := 7\n",
             "src/Conflict.lean": decl,
             "src/Stale.lean": decl,
             "src/Partial.lean": decl + b'local syntax "obscure" : term\n',
-            "src/Hidden.lean": b"module\nimport Project.First\n" + use,
-            "src/Exposed.lean": b"module\npublic import Project.First\n" + use,
+            "src/Step.lean": (b'module\npublic import Lean\n'
+                              b'macro "moduleStep" : tactic => `(tactic| exact True.intro)\n'),
+            "src/Hidden.lean": b"module\nimport Project.Step\n" + step,
+            "src/Exposed.lean": b"module\npublic import Project.Step\n" + step,
+            # Already installed for local use, then reached again via a
+            # public import. Installation must not suppress reexport.
+            "src/Promote.lean": b"module\nimport Project.Step\npublic import Project.Exposed\n" + step,
+            "src/Scoped.lean": b'module\nscoped syntax "moduleStep" : tactic\n',
             "src/Gather.lean": b'syntax "gather " "[" Lean.Parser.Tactic.simpLemma,* "]" : tactic\n',
             "Unsupported.lean": b'syntax "unknown " Lean.Parser.Tactic.untrusted,* : tactic\n',
             "src/Object.lean": b"def ordinary := 1\n",
         })
         owners = {"Noema.Graph.Object": "src/Object.lean", "Project.First": "First.lean"}
         owners.update(("Project." + n, "src/" + n + ".lean") for n in
-                      ("Direct", "Reexport", "Other", "Conflict", "Partial", "Hidden", "Exposed", "Gather"))
+                      ("Direct", "Reexport", "Other", "Conflict", "Partial", "Step", "Hidden",
+                       "Exposed", "Promote", "Scoped", "Gather"))
         pin = (repo / "lean-toolchain").read_text().strip()
         entries = [("Entry", 0, [m, p, digest(sources[p].replace(b"\r\n", b"\n")), [], [], b""])
                    for m, p in owners.items()]
@@ -511,12 +528,17 @@ class Commands(unittest.TestCase):
         result = {p: dict(commands=[], blockers=[]) for p in sources}
         _commands(sources, lean, result, pin, providers)
         for p in ("src/Direct.lean", "src/Reexport.lean", "Use.lean", "Via.lean", "Gather.lean",
-                  "src/Hidden.lean", "src/Exposed.lean", "Exposed.lean"):
+                  "src/Step.lean", "src/Hidden.lean", "src/Exposed.lean", "Exposed.lean",
+                  "Legacy.lean", "LegacyDiamond.lean", "Mixed.lean", "src/Promote.lean", "Promoted.lean"):
             self.assertFalse(result[p]["blockers"], (p, result[p]))
         for p, why in (("Unrelated.lean", "unparsed command"), ("Hidden.lean", "unparsed command"),
                        ("Missing.lean", "missing or incomplete grammar provider"),
                        ("Stale.lean", "missing or incomplete grammar provider"),
                        ("ScopedAll.lean", "unsupported private grammar import"),
+                       ("Invalid.lean", "module cannot import non-module Project.Other"),
+                       ("InvalidPublic.lean", "module cannot import non-module Project.First"),
+                       ("src/Scoped.lean", "unsupported grammar"),
+                       ("ScopedConsumer.lean", "missing or incomplete grammar provider"),
                        ("Conflict.lean", "conflicting imported grammar"),
                        ("Partial.lean", "missing or incomplete grammar provider"),
                        ("Unsupported.lean", "unsupported grammar")):
