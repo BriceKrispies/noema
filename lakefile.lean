@@ -180,9 +180,17 @@ target leanCatalog pkg : FilePath := do
     IO.FS.withTempFile fun h table => do
       h.putStr (Lean.toJson sources).compress
       h.flush
+        -- An uncached export may also retain a diagnostic outside the
+        -- installation. It must use the same import pool and catalog bytes.
+        -- Never read the diagnostic as a build input or reuse it on a hit.
+        let observation ← match (← IO.getEnv "NOEMA_SHARED_THEOREMS_OUT"),
+            (← IO.getEnv "NOEMA_SHARED_THEOREMS_CONSUMERS") with
+          | none, none => pure #[]
+          | some output, some consumers => pure #["--shared-theorems",output,consumers]
+          | _, _ => error "supply both shared theorem output and consumer paths"
       proc {cmd := files[0]!.toString, args := #["--build-catalog", dest.toString,
         pkg.dir.toString, pkg.leanLibDir.toString, lean.sysroot.toString,
-        roots.name.toString, exporter.config.root.toString, "--sources", table.toString]}
+          roots.name.toString, exporter.config.root.toString, "--sources", table.toString] ++ observation}
 
 /-- Runtime files must be built with the executable, but putting them in
 `needs` would make elaborating the root depend on its own catalog entry.
