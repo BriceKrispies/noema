@@ -11,7 +11,7 @@ import re
 
 from inventory_audit import LEVELS, authenticate, encode, git_sources, parse, verified_result
 from inventory_evidence import key_of, native_members, rank_blockers, reader_sources, root_key
-from inventory_lean import command_bindings, command_owner
+from inventory_lean import command_bindings, command_owner, family_origins
 from inventory_receipts import stored_receipts
 from inventory_store import digest, require, snapshot
 from inventory_roles import check_projection, check_roles
@@ -260,9 +260,11 @@ def _graph(path, doc, ids, rpc, sources=None, get=None):
             elif kind == "source" and statement.startswith("declaration "):
                 compiler, receipt = item["details"]["compiler"], item["details"]["receipt"]
                 name = compiler["name"]
+                require(type(item["details"].get("commandOrigin")) is dict, "missing Lean command origin")
                 members[owner].append(dict(name=name, range=compiler["range"],
                                            compilerHash=digest(encode(compiler)), receipt=receipt,
                                            graph=item["objectId"],
+                                           origin=item["details"]["commandOrigin"],
                                            link=item["details"].get("containingCommand")))
                 require(statement == "declaration " + name, "wrong declaration identity")
                 counts["declarations"] += 1
@@ -329,9 +331,24 @@ def _graph(path, doc, ids, rpc, sources=None, get=None):
             tree, gap = command_owner(source, file, entries[owner]["steps"], ids, get, rpc["leanVersion"])
             require(all(obj == (tree or entries[owner]["source"]) for _, obj, _ in rows),
                     "unbound Lean command tree")
+            # The comparison reopens stored metadata for each family claim.
+            # Only capture has the independent catalog to supply its pin.
+            pins = [d["origin"].get("catalogRolesSha256") for d in members[owner]
+                    if d["origin"].get("kind") == "family"]
+            families = {}
+            if pins:
+                require(all(_hash(pin) for pin in pins) and len(set(pins)) == 1 and actual and
+                        owner not in unmatched and tree,
+                        "unbound Lean family origin")
+                families = family_origins(pins[0], binding, actual["declarations"], file["commands"],
+                                          [r[0] for r in rows], positions, entries[owner]["steps"], ids, get)
             for d in members[owner]:
                 i = positions.get(d["name"])
                 require(d["link"] == (None if i is None else rows[i][0]), "wrong containing command")
+                origin = dict(kind="range") if i is not None else families.get(d["name"], dict(kind="unknown"))
+                require(encode(d["origin"]) == encode(origin), "wrong Lean command origin")
+                if i is None:
+                    counts["familyCommandOrigins" if d["name"] in families else "unknownCommandOrigins"] += 1
             absent = len(members[owner]) - len(positions)
             if not flag or gap or absent:
                 require(owner in uncovered, "missing Lean command blocker")

@@ -276,6 +276,86 @@ def _decode(raw):
     return obj
 
 
+def catalog_roles_pin(notes):
+    """Only an unambiguous compiler auxiliary table may identify generated families."""
+    from inventory_receipts import _data_hash
+
+    if type(notes) is not list:
+        return None
+    tables = [n for n in notes if type(n) is tuple and n[0] == "DependencyRoles"]
+    if len(tables) != 1 or tables[0][1] != 0 or len(tables[0][2]) != 1:
+        return None
+    return _data_hash(tables[0][2][0])
+
+
+def family_origins(pin, graph, declarations, commands, keys, positions, steps, ids, get):
+    """Explain spanless kernel family members without granting range or proof credit.
+
+    The catalog and stored role table must agree on the exact family edges.
+    A constructor is listed by its inductive. A recursor lists its entire
+    inductive group, so a mutual group cannot select a unique parent here.
+    """
+    from inventory_receipts import _data_hash
+
+    if not pin or not graph or not any(d["kind"] in (6, 7) and not d["range"] for d in declarations):
+        return {}
+    outputs = [(s["plugin"], o["id"], o["content"]) for s in steps for o in s["outputs"]
+               if o["id"].startswith("lean.roles:")]
+    if len(outputs) != 1:
+        return {}
+    plugin, key, cid = outputs[0]
+    if plugin != "elaborator:lean-compiler-syntax" or key not in ids or ids[key] != cid:
+        return {}
+    try:
+        raw = get(key)
+        require(digest(raw) == cid and raw[:2] == b"\x0e\x0f", "invalid Lean role object")
+        payload = _decode(raw[2:])
+        require(type(payload) is bytes and key == "lean.roles:" + digest(payload), "stale Lean roles")
+        link, rows = fields_of(_decode(payload), "DependencyRoles")
+        require(link == graph and type(rows) is list and _data_hash(rows) == pin,
+                "unbound Lean dependency roles")
+        indexed = {d["name"]: d for d in declarations}
+        families, parents = {}, {}
+        for row in rows:
+            name, body, family, derived = fields_of(row, "Roles")
+            require(name in indexed and name not in families and type(derived) is bool,
+                    "invalid Lean dependency role")
+            d = indexed[name]
+            require(len(set(_names(family))) == len(family) and
+                    set(d["uses"]) == set(d["typeUses"]) | set(_names(body)) | set(family),
+                    "inconsistent Lean dependencies")
+            require((d["kind"] in (5, 6, 7) or not family) and
+                    (d["kind"] not in (5, 6) or not body) and
+                    (d["kind"] not in (5, 6, 7) or not derived), "inconsistent Lean family role")
+            families[name] = family
+            if d["kind"] == 5:
+                for child in family:
+                    require(child in indexed and indexed[child]["kind"] == 6 and child not in parents,
+                            "ambiguous Lean constructor")
+                    parents[child] = name
+        require(families.keys() == indexed.keys(), "incomplete Lean dependency roles")
+    except (ValueError, TypeError, RecursionError):
+        return {}
+    result = {}
+    for name, d in indexed.items():
+        if d["range"] or d["unsafe"] or d["bodyHash"] != -1:
+            continue
+        if d["kind"] == 6 and families[name] == [name]:
+            parent = parents.get(name)
+        elif d["kind"] == 7 and len(families[name]) == 1:
+            parent = families[name][0]
+        else:
+            continue
+        i = positions.get(parent)
+        if (i is None or parent not in d["typeUses"] or indexed[parent]["kind"] != 5 or
+                indexed[parent]["unsafe"] or indexed[parent]["bodyHash"] != -1 or
+                commands[i]["kind"] != "Lean.Parser.Command.declaration"):
+            continue
+        result[name] = dict(kind="family", parent=parent, command=keys[i], roles=key,
+                            catalogRolesSha256=pin)
+    return result
+
+
 def _text_hash(data):
     return digest(data.replace(b"\r\n", b"\n"))
 
@@ -342,6 +422,8 @@ def _catalog(sources, catalog, catalog_sha256, result, pin):
                 problems.append("lean/source-imports-disagree")
             file.update(graph)
             file["receiptId"] = receipt_id(fields[1])
+            if tag == 1 and any(d["kind"] in (6, 7) and not d["range"] for d in graph["declarations"]):
+                file["catalogRolesSha256"] = catalog_roles_pin(fields[3])
         except (ValueError, TypeError, RecursionError) as exc:
             problems.append("lean/invalid-compiler-graph/" + str(exc))
         if not problems:

@@ -77,7 +77,7 @@ def native_rows(images, entries, sources, emit):
 
 def lean_rows(sources, expected, entries, ids, get, compiler, emit, assumptions, images=()):
     from inventory_receipts import read_receipts
-    from inventory_lean import command_bindings, command_owner, compare_graph
+    from inventory_lean import command_bindings, command_owner, compare_graph, family_origins
 
     owners = defaultdict(list)
     modules = {}
@@ -136,6 +136,10 @@ def lean_rows(sources, expected, entries, ids, get, compiler, emit, assumptions,
             emit(path, "source", label, "source command verification",
                  objectId=tree, deps=deps, details=c)
         counts["commandsWithoutRangedMembers"] += len(command_keys) - len(set(positions.values()))
+        families = {}
+        if not blockers and tree and len(graphs) == 1:
+            families = family_origins(file.get("catalogRolesSha256"), graphs[0], file["declarations"],
+                                      file["commands"], command_keys, positions, steps, ids, get)
         indexed = {d["name"]: d for d in file["declarations"]}
         # Keep every stored-only declaration visible even if its catalog source is stale.
         if actual:
@@ -153,10 +157,15 @@ def lean_rows(sources, expected, entries, ids, get, compiler, emit, assumptions,
                 edges.append(key_of(path, "buildDependency", "resolve references " + name))
             detail = dict(compiler=d, receipt=recorded.get(name), unresolvedOrExternal=externals)
             if name in positions:
+                detail["commandOrigin"] = dict(kind="range")
                 detail["containingCommand"] = command_keys[positions[name]]
                 edges.append(detail["containingCommand"])
                 counts["declarationsInCommands"] += 1
             else:
+                # A family edge explains provenance only. The range is
+                # still missing and the same origin obligation stays open.
+                detail["commandOrigin"] = families.get(name, dict(kind="unknown"))
+                counts["familyCommandOrigins" if name in families else "unknownCommandOrigins"] += 1
                 missing = "command origin " + name
                 edges.append(key_of(path, "source", missing))
                 emit(path, "source", missing, "unresolved command origin")
