@@ -114,7 +114,7 @@ def _image(k, handle):
 class _Temp:
     """Listen only below a fresh private TEMP. Fence each walk with a marker."""
     def __init__(self, k, root):
-        self.k, self.root, self.files = k, root, {}
+        self.k, self.root, self.entries = k, root, {}
         self.buffer = c.create_string_buffer(65536)
         # FILE_LIST_DIRECTORY, share all, OPEN_EXISTING, BACKUP_SEMANTICS | OVERLAPPED.
         self.dir = k.CreateFileW(str(root), 1, 7, None, 3, 0x42000000, None)
@@ -124,15 +124,31 @@ class _Temp:
         self._arm()
 
     def _arm(self):
-        # FILE_NOTIFY_CHANGE_FILE_NAME includes every creation and rename.
+        # Subscribe to both file and directory names. Renaming a directory
+        # need not produce any notifications for the files below it.
         _check(self.k.ReadDirectoryChangesW(self.dir, self.buffer, len(self.buffer), True,
-                                           1, None, c.byref(self.ov), None))
+                                           3, None, c.byref(self.ov), None))
 
     def close(self):
         self.k.CancelIoEx(self.dir, c.byref(self.ov))
         self.k.GetOverlappedResult(self.dir, c.byref(self.ov), c.byref(w.DWORD()), True)
         self.k.CloseHandle(self.dir)
         self.k.CloseHandle(self.ov.event)
+
+    def _notify(self, action, name):
+        _components(name.split("\\"))
+        path = self.root / name
+        if action in (1, 5):
+            require(path not in self.entries, "duplicate staging creation")
+            self.entries[path] = None
+        else:
+            require(action in (2, 4), "bad file notification")
+            # A moved-in tree has no witnessed creation order at its new
+            # location. Never transfer or resurrect its old descendants.
+            for old in tuple(self.entries):
+                if old.is_relative_to(path):
+                    del self.entries[old]
+        return path
 
     def _drain(self):
         marker = self.root / secrets.token_hex(24)
@@ -151,14 +167,8 @@ class _Temp:
                 end = offset + 12 + size
                 require(end <= len(data) and size and action in (1, 2, 4, 5), "bad file notification")
                 name = data[offset + 12:end].decode("utf-16le")
-                _components(name.split("\\"))
-                path = self.root / name
-                if action in (1, 5):
-                    require(path not in self.files, "duplicate file creation")
-                    self.files[path] = True
-                    found |= path == marker
-                else:
-                    self.files.pop(path, None)
+                path = self._notify(action, name)
+                found |= action == 1 and path == marker
                 if not step:
                     break
                 require(step >= 12 + size, "overlapping file notifications")
@@ -173,19 +183,24 @@ class _Temp:
             return None
         require(cwd != self.root, "ambiguous private cwd")
         self._drain()
-        created = [p.relative_to(cwd).as_posix() for p in self.files if p.is_relative_to(cwd)]
-        files, todo = {}, [cwd]
+        require(cwd in self.entries, "unobserved staging directory")
+        notified = [p.relative_to(cwd).as_posix() for p in self.entries
+                    if p != cwd and p.is_relative_to(cwd)]
+        files, walked, todo = {}, [], [cwd]
         while todo:
             for p in todo.pop().iterdir():
                 _components([p.name])
+                relative = p.relative_to(cwd).as_posix()
+                walked.append(relative)
                 s = p.lstat()
                 require(not (s.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT), "staging reparse point")
                 if stat.S_ISDIR(s.st_mode):
                     todo.append(p)
                 else:
                     require(stat.S_ISREG(s.st_mode) and s.st_nlink == 1, "nonregular or aliased staged file")
-                    files[p.relative_to(cwd).as_posix()] = _hash(p)
-        require(sorted(created) == sorted(files), "incomplete staging walk")
+                    files[relative] = _hash(p)
+        require(sorted(notified) == sorted(walked), "incomplete staging walk")
+        created = [name for name in notified if name in files]
         _staged_paths(created)
         return dict(created=created, files=files)
 
