@@ -24,7 +24,7 @@ def terms(helper, extra=False):
                    dict(thm=dict(name=i, levelParams=[], type=0, value=1, all=[i]))]
 
 
-def fixture():
+def fixture(*, mixed=False):
     pin = "leanprover/lean4:v4.36.0"
     sources = {"lean-toolchain": pin.encode(), "lakefile.lean": b""}
     catalog, headers, entries, records = [], [], [], []
@@ -37,7 +37,8 @@ def fixture():
         sha = digest(source)
         name, refs = ("use", ["law"]) if m == "Join" else ("law", ["P", m])
         body = refs if m == "Join" else [m]
-        decl = ("lean.graph.Declaration", 2, [name, False, 3, 7, [], refs[:1], refs])
+        kind = 1 if m == "X" or (mixed and m == "Z") else 2
+        decl = ("lean.graph.Declaration", kind, [name, False, 3, 7, [], refs[:1], refs])
         model = ("lean.graph.Module", 0, [m, imports, [decl]])
         node = ("lean.graph.SourceModule", 0, [path, sha, "4.36.0", model])
         graph = GRAPH + _data_hash(node)
@@ -76,11 +77,13 @@ def fixture():
                selectedRecordSha256=records[-1]["recordSha256"], realizations=records)
     observation = dict(schema="lean.sharedTheorems.v1", compiler="4.36.0", toolchain=pin,
                        catalogSha256=digest(catalog), diagnosticOnly=True, modules=headers,
-                       consumers=[dict(module="Join", theorems=[law])])
+                       consumers=[dict(module="Join", theorems=[] if mixed else [law])])
     deps = [dict(name=n, type=n == "P", body=n == "Z", family=False, ownerCandidates=[]) for n in ("P", "Z")]
     edge = dict(name="law", type=True, body=True, family=False, ownerCandidates=["A", "Z"])
     rows = [dict(module=m, name=n, kind="theorem", unsafe=False, path=m + ".lean", dependencies=ds,
                  unknown=["dependencyOwner"]) for m, n, ds in [("Z", "law", deps), ("Join", "use", [edge])]]
+    if mixed:
+        rows[0]["kind"] = "definition"
     diagnostic = dict(root="root", subtree="", target=dict(module="Z", name="law"),
                       scope="conservativeIndexedDependencies", possibleDeclarations=rows,
                       ambiguousOwners=[dict(scope="Join", name="law", ownerCandidates=["A", "Z"])],
@@ -92,6 +95,10 @@ def fixture():
 
 
 class Join(unittest.TestCase):
+    def test_cannot_omit_a_visible_mixed_collision(self):
+        with self.assertRaisesRegex(ValueError, "non-theorem collision"):
+            join_shared_theorems(**fixture(mixed=True))
+
     def test_preserves_different_proofs_and_overlapping_roles(self):
         result = join_shared_theorems(**fixture())
         law, = result["consumers"][0]["theorems"]
@@ -124,13 +131,16 @@ class Join(unittest.TestCase):
                 join_shared_theorems(**args)
 
     def test_inconsistent_capture_even_with_recomputed_digest(self):
-        def swap_term(law):
+        def rewrite(law, change):
             row = law["realizations"][-1]
             obj = parse(row["record"])
-            obj["terms"].insert(-1, dict(ie=2, app=dict(fn=1, arg=1)))
-            obj["terms"][-1]["thm"]["value"] = 2
+            change(obj["terms"])
             row["record"] = encode(obj).decode()
             row["recordSha256"] = law["selectedRecordSha256"] = digest(encode(obj))
+
+        def swap_term(rows):
+            rows.insert(-1, dict(ie=2, app=dict(fn=1, arg=1)))
+            rows[-1]["thm"]["value"] = 2
 
         for change in (lambda o, t: o["modules"][-1]["imports"].reverse(),
                        lambda o, t: o["modules"][0].update(isModule=True),
@@ -141,7 +151,8 @@ class Join(unittest.TestCase):
                        lambda o, t: t["realizations"].pop(),
                        lambda o, t: t["realizations"].reverse(),
                        lambda o, t: t["realizations"][0].update(owner="X"),
-                       lambda o, t: swap_term(t)):
+                       lambda o, t: rewrite(t, lambda rows: rows[-1]["thm"].update(levelParams={})),
+                       lambda o, t: rewrite(t, swap_term)):
             args = fixture()
             obs = parse(args["observation"])
             change(obs, obs["consumers"][0]["theorems"][0])
