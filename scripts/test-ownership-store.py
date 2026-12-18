@@ -1,6 +1,8 @@
 """Canonical revision-3 delta controls. No external tools or retained stores."""
 from contextlib import closing
+from copy import deepcopy
 from pathlib import Path
+import runpy
 import shutil
 import sqlite3
 import tempfile
@@ -70,6 +72,42 @@ def fixture(folder):
 
 
 class OwnershipStore(unittest.TestCase):
+    def test_original_image_and_recorder_identities(self):
+        check = runpy.run_path(str(Path(__file__).with_name("check-ownership-store.py")))["check_images"]
+        recorder = dict(recorderPath="scripts/inventory_cc.py", recorderSha256=digest(b"recorder"))
+        names = ("noema.exe", "noema-ingest.exe", "noema-lean-index.exe", "noema-lean-batch.exe")
+        images = {"lake-image/" + name: dict(
+            exe="bin/" + name, sha256=digest(name.encode()), selection=dict(providers={"a.o": [["f", 1]]}),
+            artifactHashes={"a.o": dict(nativeCompilation=recorder.copy())}) for name in names}
+        cli, worker = "lake-image/noema.exe", "lake-image/noema-ingest.exe"
+        policy = dict(target=dict(system="Windows"), checker={"inventory_cc.py": recorder["recorderSha256"]},
+                      tools=dict(executable=images[cli]["sha256"]))
+        check(images, policy)
+        # Equal bytes under a different image or source identity do not bind
+        # that identity as the original CLI or the build recorder.
+        changed = deepcopy(images)
+        changed[worker]["sha256"] = changed[cli]["sha256"]
+        check(changed, policy)
+        del changed[cli]
+        with self.assertRaisesRegex(ValueError, "missing original ingest image"):
+            check(changed, policy)
+        changed = deepcopy(images)
+        changed[worker]["sha256"], changed[cli]["sha256"] = changed[cli]["sha256"], changed[worker]["sha256"]
+        with self.assertRaisesRegex(ValueError, "missing original ingest image"):
+            check(changed, policy)
+        for label, path in (("lake-image/other.exe", "bin/noema-ingest.exe"),
+                            ("lake-image/NOEMA.EXE", "bin/NOEMA.EXE"),
+                            ("lake-image/other.exe", "elsewhere/other.exe")):
+            changed = deepcopy(images)
+            changed[label] = dict(changed.pop(worker), exe=path)
+            with self.subTest(label=label, path=path), self.assertRaisesRegex(ValueError, "aliased link image"):
+                check(changed, policy)
+        for key, value in (("recorderPath", "scripts/copy.py"), ("recorderSha256", digest(b"changed"))):
+            changed = deepcopy(images)
+            changed[worker]["artifactHashes"]["a.o"]["nativeCompilation"][key] = value
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "wrong build recorder identity"):
+                check(changed, policy)
+
     def test_projection_reconciles_selected_occurrences(self):
         # Equal digests cannot distinguish a substituted path. The depfile and
         # compiler catalog independently specify the expected occurrences.
