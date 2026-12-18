@@ -1,4 +1,4 @@
-"""Four pointwise dependency calls with a pinned compiler observation.
+"""Pointwise dependency and receipt calls with a pinned compiler observation.
 
 Run check-proof-ingest.py --capture-dependencies NEW_DIR on a clean built
 revision. Record the printed batch hash before either participant answers.
@@ -42,12 +42,14 @@ GIT = BLIND["git"]
 INSPECT, STRICT = "lean.inspectDependencies", "lean.sourceDeclarations"
 EQ = "sharedFlip.eq_1"
 MODULES = dict(zip(("Fixture." + s for s in ("SharedBase", "SharedLeft", "SharedRight",
-                    "SharedJoin", "Left", "Right", "LeftUser", "RightUser", "SharedReverse")),
-                    "ABCDEFGHI", strict=True))
+                    "SharedJoin", "Left", "Right", "LeftUser", "RightUser", "SharedReverse",
+                    "AxiomKnot")), "ABCDEFGHIJ", strict=True))
 NAMES = dict(zip(("sharedFlip", EQ, "sharedLeftLaw", "sharedRightLaw", "sharedJoinLaw",
                   "sharedWitness", "rightWitness", "sharedJoinWitness", "shared", "LeftLaw",
                   "RightLaw", "sharedDenied", "sharedJoinDenied", "sharedReverseAllowed",
-                  "sharedReverseWitness"), "felrjwvkxabdpqu", strict=True))
+                  "sharedReverseWitness", "rightOnly", "viaRight", "knotClean", "knotWitness"),
+                  "felrjwvkxabdpquohnt", strict=True))
+RECEIPTS = {"Fixture.SharedJoin": "kp", "Fixture.SharedReverse": "quh", "Fixture.AxiomKnot": "nt"}
 
 
 def tasks(root):
@@ -56,6 +58,7 @@ def tasks(root):
         (INSPECT, dict(path="Fixture/SharedLeft.lean", name=EQ)),
         (STRICT, dict(path="Fixture/SharedLeft.lean", impact=EQ)),
         (STRICT, dict(module="Fixture.Right", impact="shared")),
+        *((STRICT, dict(module=m, path=m.replace(".", "/") + ".lean")) for m in RECEIPTS),
     ]
     return [dict(id=str(i), inputs=[dict(method=m, params=dict(p, root=root))], changes=["original"])
             for i, (m, p) in enumerate(calls, 1)]
@@ -64,12 +67,16 @@ def tasks(root):
 # Independent, finite specification of the named slice of the fixture. It
 # contains input incidences, never a traversal result or expected refusal.
 QUESTIONS = dict(
-    imports=dict(A="", B="A", C="A", D="BC", E="", F="", G="E", H="F", I="CB"),
+    imports=dict(A="", B="A", C="A", D="BC", E="", F="", G="E", H="F", I="CB",
+                 J="KMO", K="", L="", M="L", O="K"),
     references=dict(Af="", Be="f", Ce="f", Bl="fe", Cr="fe", Dj="fe", Bw="", Cw="v",
-                    Cv="", Dk="w", Ex="", Fx="", Ga="x", Hb="x", Bd="", Cd="", Dp="d", Iq="d", Iu="w"),
+                    Cv="", Dk="w", Ex="", Fx="", Ga="x", Hb="x", Bd="", Cd="", Dp="d", Iq="d", Iu="w",
+                    Co="d", Ih="o", Ky="", Lz="", My="z", Oz="y", Jn="", Jt="z"),
+    directAssumptions={"Cv": ["+"], "Cd": ["-"], "Ky": ["-"], "Lz": ["-"]},
     definitions=["Af", "Ex", "Fx"],
     inputs={"1": ["possible", "Af"], "2": ["possible", "Be"],
-            "3": ["strict", "Be"], "4": ["strict", "Fx"]},
+            "3": ["strict", "Be"], "4": ["strict", "Fx"], "5": ["receipts", "D", "kp"],
+            "6": ["receipts", "I", "quh"], "7": ["receipts", "J", "nt"]},
     rules=[
         "Each key is a module letter and a local symbol letter. Non-definitions are theorems. "
         "Strings of letters list direct imports or referenced symbols. Visibility includes self and transitive imports.",
@@ -86,7 +93,14 @@ QUESTIONS = dict(
         "the first owner in listed import order, the proof takes the last. Use single letters for these owners. "
         "callerKeys lists all local keys in that scope referring to the symbol, even outside reachability. "
         "Sort selections by scope then symbol. The conflicts field still uses D and only e,w.",
-        "Return answers keyed by the four input IDs. Use sorted arrays of strings for keys and owner letters. "
+        "For receipts use only the requested local symbols in the given module. Return an object keyed by "
+        "their two-letter keys. Values are sorted arrays of all distinct reachable assumptions (default empty), "
+        "or null for a withheld receipt. Traverse imports depth-first in listed order, visiting each module once, "
+        "registering its local symbols after its imports. Resolve every reference in the requested scope to the "
+        "last registered owner. Withhold on a reachable cycle or a reachable minus assumption. Also withhold if "
+        "a reference in a reached imported proof resolves to a different proof than when resolved in its own "
+        "module. The two e proofs are identical. Other alternative proof records differ. Plus is permitted.",
+        "Return answers keyed by the seven input IDs. Use sorted arrays of strings for keys and owner letters. "
         "Sort edges and conflicts by their first field. Empty collections are arrays.",
     ])
 
@@ -229,11 +243,30 @@ def possible(report, params):
     return dict(members=sorted(members), edges=sorted(edges), conflicts=sorted(conflicts))
 
 
+def receipts(module, result):
+    proof, = result["proofs"]
+    require(proof["module"] == module and type(proof["checked"]) is int
+            and proof["checked"] == len(proof["matches"]), "wrong proof population")
+    prefix = MODULES[module]
+    out = {prefix + n: None for n in RECEIPTS[module]}
+    seen = set()
+    for row in proof["matches"]:
+        name = row["name"]
+        require(set(row) == {"name", "type", "axioms"} and name not in seen
+                and type(row["type"]) is str and row["type"] and type(row["axioms"]) is list,
+                "bad checked member")
+        seen.add(name)
+        key = prefix + NAMES.get(name, "")
+        if key in out:
+            out[key] = sorted({"Classical.choice": "+", "untrusted": "-"}[a] for a in row["axioms"])
+    return out
+
+
 def project(call, reply):
     require(reply["jsonrpc"] == "2.0" and encode(reply["id"]) == b"1", "wrong RPC envelope")
     if "error" in reply:
         error = reply["error"]
-        require(set(reply) == {"jsonrpc", "id", "error"} and call["method"] == STRICT
+        require(set(reply) == {"jsonrpc", "id", "error"} and call["method"] == STRICT and "impact" in call["params"]
                 and set(error) == {"code", "data", "message"} and encode(error["code"]) == b"1"
                 and error["data"] is None and re.fullmatch(
                     r"multiple visible definitions of " + re.escape(call["params"]["impact"]) +
@@ -243,6 +276,8 @@ def project(call, reply):
     result = reply["result"]
     if call["method"] == INSPECT:
         return possible(result, call["params"])
+    if "impact" not in call["params"]:
+        return receipts(call["params"]["module"], result)
     require(re.fullmatch("[0-9a-f]{64}", result["impactSha256"]), "missing strict impact pin")
     params = call["params"]
     module = params.get("module") or params["path"][:-5].replace("/", ".")
