@@ -29,10 +29,17 @@ def main : IO Unit := do
   let rid := rootId "sample" tree tool
   let source := sourceOf "sample" ⟨"unit", "100644", Git.objectName .blob "x".toUTF8, [120]⟩
   let sid := sourceId "sample" source.mode source.gitBlob source.path
-  let c : CensusDecl := ⟨"sample", tree, [⟨"unit", sid, "bytes", "fixture"⟩]⟩
-  let r : RootRec := ⟨"sample", "", tree, censusIdOf c, toolId tool, []⟩
+  -- A reader can own the Git symlink blob and still observe a miss when
+  -- probing the same name through the regular-file lookup interface.
+  let link := sourceOf "sample" ⟨"link", "120000", Git.objectName .blob "unit".toUTF8, "unit".toUTF8.toList⟩
+  let lid := sourceId "sample" link.mode link.gitBlob link.path
+  let step : StepRec := ⟨"fixture", tool, link.path, link.mode, link.gitBlob,
+    [.blob link.path "" ""], [], "bytes", "fixture"⟩
+  let c : CensusDecl := ⟨"sample", tree, [⟨"link", lid, "bytes", "fixture"⟩, ⟨"unit", sid, "bytes", "fixture"⟩]⟩
+  let r : RootRec := ⟨"sample", "", tree, censusIdOf c, toolId tool, [step.id]⟩
   let worker := toolValue tool Lean.versionString
-  let snap := (recordTypes ++ [(sid, .source source), (r.census, .census c), (r.tool, worker),
+  let snap := (recordTypes ++ [(sid, .source source), (lid, .source link), (step.id, step.toValue),
+    (r.census, .census c), (r.tool, worker),
     (rid, r.toValue), (headId "sample" "", headValue rid)]).foldl
       (fun s (id,o) => s.insert id o) genesisSnapshot
   let store := (genesisStore.commitRev Store.mainBranch [1] snap "sample" "ingest" 1 []).1
@@ -46,11 +53,17 @@ def main : IO Unit := do
   let image := "artifact:bin/image"
   let provider := "artifact:input.o"
   let generated := "artifact:generated"
+  let reader := "reader:" ++ step.id
   let node := fun (kind content : String) => J.obj [("kind", .str kind), ("content", .str content)]
   let ns := J.obj [(root, node "generation" (h subject.render)), ("tool:" ++ r.tool, node "tool" (cid worker)),
     ("tool:registered/0", node "tool" tool),
     (generated, node "artifact" (h "generated")),
     (image, node "artifact" (h "image")), (provider, node "artifact" (h "provider")),
+    (reader, node "reader" (cid step.toValue)),
+    ("absent:link", node "absent" (h (J.arr [.str "blob", .str "link", .str "", .str ""]).render)),
+    ("source:link", .obj [("kind", .str "source"), ("content", .str (cid (.source link))),
+      ("mode", .str link.mode), ("gitBlob", .str link.gitBlob), ("source", .str lid),
+      ("sha256", .str link.sha256)]),
     ("source:unit", .obj [("kind", .str "source"), ("content", .str (cid (.source source))),
       ("mode", .str source.mode), ("gitBlob", .str source.gitBlob), ("source", .str sid),
       ("sha256", .str source.sha256)])]
@@ -65,6 +78,8 @@ def main : IO Unit := do
   let params := fun (es : List J) =>
     let graph := (J.obj [("schema", .num 1), ("nodes", ns), ("subject", subject), ("crossings", .arr []),
       ("observations", .obj [(h subject.render, .arr [edge "registration" root "tool:registered/0"]),
+        (cid step.toValue, .arr [edge "uses" reader ("tool:" ++ r.tool),
+          edge "subject" reader "source:link", edge "miss" reader "absent:link"]),
         (h "origin", .arr (subjectEdges ++ es))])]).render
     J.obj [("graph", .str graph), ("graphSha256", .str (h graph)), ("policySha256", .str (h "policy")),
       ("baseSnapshot", .str base), ("commit", .str commit), ("toolHashes", .arr [.str tool]),
@@ -79,6 +94,7 @@ def main : IO Unit := do
   for es in [[owner], [selected], [selected, selected, owner], [selected, owner, owner],
              [selected, via, embedded], [selected, via, owner, generatedOwner],
              [selected, owner, edge "discarded-object" image provider],
+             [selected, edge "compiled-from" provider "source:link"],
              [selected, edge "compiled-from" provider "source:absent"]] do
     mustRefuse sv "ownership.record" (params es)
   let (next, reply) ← runRpc sv "ownership.record" p
