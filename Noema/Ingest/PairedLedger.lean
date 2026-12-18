@@ -12,7 +12,8 @@ set, key relation and trust pins. The submitter supplies only a ledger and
 proofs. Enumerate both snapshots in full, so even disconnected proofs,
 removed callers and newly reachable helpers receive dispositions. Record
 the reverse impact set and its forward closure separately on each side.
-Replay *all* rows, including those outside the impact set.
+Replay *all* rows, including those outside the impact set. Check the
+verifier's file table in both directions against canonical source objects.
 
 Native replay supports closed first-order results, finite propositions with
 stored decision proofs and machine invariants under runtime enforcement.
@@ -157,7 +158,8 @@ private def replayObject (t : Graph.Table) (fuel : Nat) (k : ObjId) (o : SemObje
       typed s.toProgram [] inv (.arrow m.state [] .bool) && invHolds s.toProgram fuel inv v
   | .type _ => true
   | .value v => DataVal.check s.toProgram v.ty v.val
-  | .source src => decide (t.files.get? src.path = some src) &&
+  | .source src => decide (k = sourceId src.repo src.mode src.gitBlob src.path) &&
+      decide (t.files.get? src.path = some src) &&
       t.inventory.any fun (_, r) => r.owner == src.path && decide (r.kind = .reconstruction)
   | _ => false
 
@@ -174,15 +176,23 @@ private def preserved (a : Approval) (s u : Snapshot) (k : ObjId) (o : SemObject
       | none, none => LiveLink.checkContext s u k [] []
       | _, _ => false
   | .defn _, none => true -- only with the exact approved removal in changes
-  | .source _, some (.source _) | .value _, some (.value _) => true
+  | .value _, some (.value _) => true
   | _, some z => decide (o = z)
   | _, _ => false
+
+/-- Graph replay starts at inventory rows. A file with no rows must not
+vanish before replay, even if its path and the import pin stay the same.
+Compare the complete source object, including bytes, at its canonical key. -/
+private def filesBound (t : Graph.Table) : Bool :=
+  t.files.toList.all fun (path, src) =>
+    decide (src.path = path ∧
+      t.snapshot.get? (sourceId src.repo src.mode src.gitBlob path) = some (.source src))
 
 private def replaySide (t : Graph.Table) (fuel : Nat) (proofs : Proofs t) : Bool :=
   let s := t.snapshot
   let verdict := Graph.batch t proofs
   !s.entries.isEmpty && (Check.checkSnapshot s).toOption.isSome && (Check.wfSnapshot s).isEmpty &&
-  decide (proofs.map Prod.fst = t.inventory.map Prod.fst) &&
+  decide (proofs.map Prod.fst = t.inventory.map Prod.fst) && filesBound t &&
   t.inventory.all (fun e => verdict e.2.owner) &&
   s.entries.all fun (k, o) => !k.isEmpty &&
     o.deps.all (fun d => (s.get? d).isSome) && replayObject t fuel k o
@@ -208,6 +218,10 @@ def check (a : Approval) (old new : Graph.Table) (ledger : Ledger)
 side. Every role in the external inventory has a proof for its closure. -/
 structure Replayed (t : Graph.Table) (proofs : Proofs t) (fuel : Nat) (rows : Side) : Prop where
   objects : ∀ k o, t.snapshot.get? k = some o → ∃ peers, ⟨k, o, peers⟩ ∈ rows.objects
+  files : ∀ path src, t.files.get? path = some src →
+    src.path = path ∧
+    t.snapshot.get? (sourceId src.repo src.mode src.gitBlob path) = some (.source src) ∧
+    ∃ e ∈ t.inventory, e.2.owner = path ∧ e.2.kind = .reconstruction
   claims : ∀ k p, t.snapshot.get? k = some (.prop p) →
     p.stmt.denote t.snapshot.toProgram []
   machines : ∀ k m, t.snapshot.get? k = some (.machine m) →
@@ -225,6 +239,16 @@ private theorem replayed {t : Graph.Table} {proofs : Proofs t} {fuel : Nat}
   constructor
   · intro k o hk
     exact ⟨peers other moves k, List.mem_map.mpr ⟨(k, o), Snapshot.mem_of_get? hk, rfl⟩⟩
+  · intro path src file
+    rw [OMap.get?_eq_lookup, lookup_eq_some_iff_mem t.files.sorted] at file
+    have bound := h.1.1.2
+    simp only [filesBound, List.all_eq_true, decide_eq_true_eq] at bound
+    obtain ⟨same, live⟩ := bound (path, src) file
+    change src.path = path at same
+    have row := h.2 (_, .source src) (Snapshot.mem_of_get? live)
+    simp only [replayObject, Bool.and_eq_true, List.any_eq_true, beq_iff_eq,
+      decide_eq_true_eq] at row
+    exact ⟨same, live, by simpa only [same] using row.2.2⟩
   · intro k p hk
     have row := h.2 (k, .prop p) (Snapshot.mem_of_get? hk)
     simp only [replayObject, Bool.and_eq_true, decided, decide_eq_true_eq] at row
@@ -249,6 +273,52 @@ theorem check_sound {a : Approval} {old new : Graph.Table} {ledger : Ledger}
   simp only [check, Bool.and_eq_true, decide_eq_true_eq] at ok
   rw [ok.1.1.1]
   exact ⟨rfl, replayed _ _ _ ok.1.2, replayed _ _ _ ok.2⟩
+
+private theorem kept {a : Approval} {old new : Graph.Table} {ledger : Ledger}
+    {before : Proofs old} {after : Proofs new}
+    (ok : check a old new ledger before after = true)
+    {key : ObjId} {obj : SemObject} (live : old.snapshot.get? key = some obj) :
+    preserved a old.snapshot new.snapshot key obj = true := by
+  simp only [check, approved, Bool.and_eq_true, List.all_eq_true] at ok
+  exact ok.1.1.2.2 (key, obj) (Snapshot.mem_of_get? live)
+
+/-- Every original evidence identity survives at its approved destination.
+Another proof of the same statement cannot discharge this requirement. -/
+theorem check_evidence {a : Approval} {old new : Graph.Table} {ledger : Ledger}
+    {before : Proofs old} {after : Proofs new}
+    (ok : check a old new ledger before after = true)
+    {key : ObjId} {ev : EvidenceDecl} (live : old.snapshot.get? key = some (.evidence ev)) :
+    new.snapshot.get? ((a.objects.lookup key).getD key) = some (.evidence ev) := by
+  have keep := kept ok live
+  unfold preserved target at keep
+  cases dest : new.snapshot.get? ((a.objects.lookup key).getD key) with
+  | none => simp [dest] at keep
+  | some obj =>
+    simp only [dest, decide_eq_true_eq] at keep
+    exact congrArg some keep.symm
+
+/-- A pinned source cannot be removed or rebound to different bytes under
+the same path. This compares the source itself, without a hash assumption. -/
+theorem check_file {a : Approval} {old new : Graph.Table} {ledger : Ledger}
+    {before : Proofs old} {after : Proofs new}
+    (ok : check a old new ledger before after = true)
+    {path : String} {src : SourceDecl} (file : old.files.get? path = some src) :
+    new.files.get? path = some src := by
+  obtain ⟨same, live, _⟩ := (check_sound ok).2.1.files path src file
+  have keep := kept ok live
+  unfold preserved at keep
+  let key := target a.objects (sourceId src.repo src.mode src.gitBlob path)
+  have next : new.snapshot.get? key = some (.source src) := by
+    cases dest : new.snapshot.get? key with
+    | none => simp [key] at dest; simp [dest] at keep
+    | some obj =>
+      unfold key at dest
+      simp only [dest, decide_eq_true_eq] at keep
+      exact congrArg some keep.symm
+  simp only [check, replaySide, Bool.and_eq_true, List.all_eq_true] at ok
+  have row := ok.2.2 (key, .source src) (Snapshot.mem_of_get? next)
+  simp only [replayObject, Bool.and_eq_true, decide_eq_true_eq, same] at row
+  exact row.2.1.2
 
 /-- Any live caller reaching a changed identity is marked on this side,
 along with every helper reachable from that caller, including cycles. -/
