@@ -19,10 +19,12 @@ authority, execution of linked code, or release completeness.
 import argparse
 from collections import Counter
 from pathlib import Path
+import re
 import sqlite3
 import subprocess
 import sys
 
+import inventory_cc
 from inventory_audit import authenticate, encode, git_sources, parse, verified_result
 from inventory_compare import LINK_PREFIX, _pinned, link_pins
 from inventory_native import _digest
@@ -38,6 +40,32 @@ def file(folder, name):
     require(path.is_file() and not path.is_symlink() and path.resolve(strict=True) == path and
             path.stat().st_nlink == 1, "missing or aliased " + name)
     return path
+
+
+def check_images(images, policy):
+    """Bind the original CLI and recorder by name as well as by bytes."""
+    system = policy["target"]["system"]
+    require(type(system) is str and system, "missing capture platform")
+    cli = "noema.exe" if system == "Windows" else "noema"
+    recorder = Path(inventory_cc.__file__).resolve(strict=True)
+    script = recorder.relative_to(OBSERVER).as_posix()
+    seen = set()
+    for label, image in images.items():
+        selected_providers(label, image)
+        name = Path(image["exe"]).name
+        require(re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*", name) and not name.endswith(".") and
+                name.casefold() not in seen and label == LINK_PREFIX + name and image["exe"] == "bin/" + name,
+                "unexpected or aliased link image " + label)
+        seen.add(name.casefold())
+        require(type(image["artifactHashes"]) is dict, "invalid artifact table")
+        for row in image["artifactHashes"].values():
+            if "nativeCompilation" in row:
+                build = row["nativeCompilation"]
+                require(build["recorderPath"] == script and
+                        build["recorderSha256"] == policy["checker"][recorder.name],
+                        "wrong build recorder identity")
+    require(LINK_PREFIX + cli in images and images[LINK_PREFIX + cli]["sha256"] == policy["tools"]["executable"],
+            "missing original ingest image")
 
 
 def source_bundle(args, folder, repo, catalog, copy_to):
@@ -58,10 +86,7 @@ def source_bundle(args, folder, repo, catalog, copy_to):
     raw = file(folder, "link-images.json").read_bytes()
     images = parse(raw)
     require(type(images) is dict and raw == encode(images) and link_pins(images) == links, "unbound link evidence")
-    for label, image in images.items():
-        selected_providers(label, image)
-    require(any(image["sha256"] == policy["tools"]["executable"] for image in images.values()),
-            "missing original ingest image")
+    check_images(images, policy)
     base = file(folder, "store.db")
     with snapshot_view(base, 2, report["snapshot"], policy["foundation"], copy_to=copy_to) as (ids, get, sql):
         history_pin = digest(encode(history(sql, 2)))
