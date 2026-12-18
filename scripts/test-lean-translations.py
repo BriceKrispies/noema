@@ -842,12 +842,24 @@ class Agreement(unittest.TestCase):
                                        ("lean.checked.StructuralDefinition", 0, table([0, 1], nodes)[2]))
 
     def test_application_source_owner(self):
+        source = "-- α\rβ\ndef Probe.polynomial (x : Nat) := x * x + 1\n".encode()
+        for blob in (source, source.replace(b"\n", b"\r\n")):
+            with self.subTest(blob=blob):
+                self.check_application_owner(blob, tr.digest(source))
+
+    def check_application_owner(self, blob, lf):
+        from unittest.mock import patch
         from inventory_receipts import CALL, GRAPH, PROOF, SOURCE, _data_hash, _data_parts
         from inventory_store import string
 
-        t = dict(self.batch["tasks"][0], path="Init.lean")
+        task = dict(self.batch["tasks"][0], path="Init.lean", sha256=tr.digest(blob), inputs=[0], spec="x² + 1")
+        batch = dict(commit="0" * 40, root="ingest.root:p:" + "1" * 40 + ":" + "2" * 64, tasks=[task])
+        with patch.object(tr.base, "git", side_effect=[b"1" * 40, blob]):
+            batch = tr.base.validate(batch)
+        t, = batch["tasks"]
         path, sha, name = t["path"], t["sha256"], t["name"]
-        key = self.prefix + name
+        key = "lean.eval." + lf + "." + name
+        records = {key: self.records[self.prefix + name]}
         raw = bytes([2, 0, 6, 0, 0, 0, 2, 0, 0, 0, 8, 0, 2, 8, 2, 2, 0, 0, 0, 0, 1, 0, 0, 1])
         receipt = SOURCE + sha + ":" + path
 
@@ -855,41 +867,66 @@ class Agreement(unittest.TestCase):
             return b"\x0e\x07" + string(node[0]) + b"\0" + b"".join(_data_parts(node))
 
         def authenticate(*, step_path=path, receipt_path=path, graph_path=path, graph_name=name,
-                         module=t["module"], proof_hash=None, role=1, attached=True):
+                         module=t["module"], proof_hash=None, role=1, attached=True,
+                         receipt_sha=sha, graph_sha=sha, proof_lf=lf, entry=key):
             # Rehash every enclosing record after each change. A refusal
             # based only on stale bytes would miss a coherent foreign graph.
-            objects = {key: raw}
+            objects = {entry: raw}
 
             def put(prefix, node):
                 oid = prefix + _data_hash(node)
                 objects[oid] = value(node)
                 return oid
 
-            table = put(CALL, ("lean.checked.ScalarBody", 0, [name, key, ["Nat", "Nat"], tr.digest(raw)]))
-            links = [("lean.proof.ProgramMember", 0, [k, tr.digest(objects[k])]) for k in (table, key)]
+            table = put(CALL, ("lean.checked.ScalarBody", 0, [name, entry, ["Nat", "Nat"], tr.digest(raw)]))
+            links = [("lean.proof.ProgramMember", 0, [k, tr.digest(objects[k])]) for k in (table, entry)]
             decl = ("lean.graph.Declaration", 1, [graph_name, False, 1, 2, [], [], []])
             model = ("lean.graph.Module", 0, [module, [], [decl]])
-            graph = put(GRAPH, ("lean.graph.SourceModule", 0, [graph_path, sha, "test", model]))
+            graph = put(GRAPH, ("lean.graph.SourceModule", 0, [graph_path, graph_sha, "test", model]))
             row = ("lean.proof.CheckedDeclaration", role, [name, "Nat → Nat", [], links])
             proof = put(PROOF, ("lean.proof.ReplayedModule", 0, [
-                t["module"], "test", sha, False, [], [row], ("lean.proof.KernelTerms", 0, [1, b"term"]),
+                t["module"], "test", proof_lf, False, [], [row], ("lean.proof.KernelTerms", 0, [1, b"term"]),
                 proof_hash or _data_hash(model), True]))
             objects[receipt] = value(("lean.proof.Source", 0, [
-                receipt_path, sha, proof, graph, tr.digest(objects[graph])]))
+                receipt_path, receipt_sha, proof, graph, tr.digest(objects[graph])]))
             outputs = [("ingest.Out", 0, [k, tr.digest(v)]) for k, v in objects.items()]
             plugin = "elaborator:lean-compiler-syntax"
             identity = [plugin, "tool", step_path, "100644", "blob"]
             step = "ingest.step:" + tr.digest("\0".join(identity).encode()) + ":" + tr.digest(b"")
             objects[step] = value(("ingest.Step", 0, [*identity, [], outputs, "semantic", ""]))
             ids = {k: tr.digest(v) for k, v in objects.items()}
-            binding = dict(step=step, proof=proof, entry=key, table=table, inputs=[{"int": 0}])
+            binding = dict(step=step, proof=proof, entry=entry, table=table, inputs=[{"int": 0}])
             return tr.authenticate_call(t, binding, {step} if attached else set(), ids, objects.__getitem__,
-                                        {key: self.records[key]})
+                                        {entry: records[key]})
 
         bound = authenticate()
         self.assertEqual(len(bound), 6)
         self.assertEqual(bound[key], tr.digest(raw))
         self.assertIn(receipt, bound)
+        source, _ = tr.render_linked(batch, records, {key: raw})
+        self.assertIn(key.encode(), source)
+        self.assertIn(f'Proof.verifyStep step "{path}" "{sha}"'.encode(), source)
+        self.assertIn(f'Application.Bound step "{sha}"'.encode(), source)
+        args = [{"int": 0}]
+        binding = dict(step="step", proof=PROOF + "d" * 64, table=CALL + "a" * 64, entry=key, inputs=args)
+        row = dict(id=key, name=name, module=t["module"], agreement="kernelDefEq", domains=["Nat"],
+                   returns="Nat", applicationBinding=binding, invocation=dict(args=args, result={"int": 1}))
+        body = dict(module=t["module"], sourceLF=lf, definitions=[dict(name=name, executableAgreement=True)])
+        report = dict(kernelBodies=[body], checkedDefinitions=[row])
+        self.assertEqual(tr.catalog_call(t, report, tr.base.checked_row(t, report), args)["result"], 1)
+        if sha != lf:
+            raw_entry = "lean.eval." + sha + "." + name
+            self.assertNotIn(raw_entry.encode(), source)
+            with self.assertRaisesRegex(ValueError, "unexpected executable binding"):
+                tr.base.checked_row(t, dict(checkedDefinitions=[dict(row, id=raw_entry)]))
+            with self.assertRaisesRegex(ValueError, "executable receipt"):
+                tr.catalog_call(t, dict(kernelBodies=[dict(body, sourceLF=sha)]), row, args)
+            for change, reason in ((dict(receipt_sha=lf), "source receipt"),
+                                   (dict(graph_sha=lf), "graph owner"),
+                                   (dict(proof_lf=sha), "module or graph"),
+                                   (dict(entry=raw_entry), "program owner")):
+                with self.subTest(change=change), self.assertRaisesRegex(ValueError, reason):
+                    authenticate(**change)
         for change, reason in ((dict(attached=False), "outside the pinned root"),
                                (dict(step_path="Foreign.lean"), "step owner"),
                                (dict(receipt_path="Foreign.lean"), "source receipt"),

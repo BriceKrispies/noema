@@ -30,6 +30,35 @@ class Challenges(unittest.TestCase):
         with patch.object(blind, "git", side_effect=[b"1" * 40, b"source"]):
             blind.validate(self.batch)
 
+    def test_compiler_digest_comes_only_from_the_pinned_blob(self):
+        def checked(blob):
+            with patch.object(blind, "git", side_effect=[b"1" * 40, blob]) as git:
+                task, = blind.validate(self.batch)["tasks"]
+                git.assert_called_with(blind.REPO, "cat-file", "blob", self.batch["commit"] + ":Init.lean")
+            return task
+
+        for source, normalized in (("α\nβ", "α\nβ"), ("α\r\nβ", "α\nβ"),
+                                   ("\ufeffα\rβ\r\r\nγ\r", "\ufeffα\rβ\r\nγ\r"),
+                                   ("e\u0301\u2028😀\r\n", "e\u0301\u2028😀\n")):
+            with self.subTest(source=source):
+                blob = source.encode()
+                self.task["sha256"] = blind.digest(blob)
+                t = checked(blob)
+                self.assertEqual(blind.encode(t), blind.encode(self.task))
+                self.assertEqual(blind.source_lf(t), blind.digest(normalized.encode()))
+                if source != normalized:
+                    # Same compiler text does not grant ownership of a different Git blob.
+                    with self.assertRaisesRegex(ValueError, "source hash differs"):
+                        checked(normalized.encode())
+        self.task["sha256"] = blind.digest(b"\xff")
+        with self.assertRaises(UnicodeDecodeError):
+            checked(b"\xff")
+        for field in ("sourceLF", "source_lf"):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "invalid challenge fields"):
+                checked_task = dict(self.task, **{field: "a" * 64})
+                with patch.object(blind, "git", return_value=b"1" * 40):
+                    blind.validate(dict(self.batch, tasks=[checked_task]))
+
     def test_wide_integer_challenges_and_results(self):
         top = (1 << blind.MAX_INTEGER_BITS) - 1
         self.validate_inputs("Nat", [1 << 256, top])
