@@ -506,24 +506,32 @@ def statusH (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
       | [(_, c)] => pure (.obj [("census", censusSummary c), ("entries", censusEntries c)])
       | _ => throw (IO.userError s!"'{k}' names more than one census")
 
-abbrev RegisteredWriters := List (String × SourceWriter)
+abbrev RegisteredWriters := List WriterSpec
 
 /-- A blob may have parsed under a different imported grammar in an older
 tree. Only this root's successful steps can supply a writer for this path.
-Independent post-ingest writers (empty step name) verify their own provenance. -/
+This compatibility path also diagnoses edits against Git. Inventory and
+writers-only checkout use the checked, projected calls instead. -/
 private def namedRootWriter (writers : RegisteredWriters) (snap : Snapshot) (root : RootRec) :
     Snapshot → String → String → Option (String × Except String ByteArray) := Id.run do
-  let mut active : Std.HashSet (String × String) := {}
+  let mut active : Std.HashMap (String × String) (List ObjId) := {}
   for sid in root.steps do
     let some step := (snap.get? sid).bind StepRec.ofObject | continue
     if step.level != "bytes" && !step.outputs.isEmpty then
-      active := active.insert (step.path,step.name)
+      active := active.insert (step.path,step.name) (step.outputs.map Prod.fst)
   return fun store path sha =>
     let full := if root.path.isEmpty then path else root.path ++ "/" ++ path
-    writers.findSome? fun (name,write) =>
-      if name.isEmpty || active.contains (full,name) then
-        (write store full sha).map (if name.isEmpty then "independent" else name, ·)
-      else none
+    let invoke := fun (name : String) (ids : List ObjId) (write : SourceWriter) =>
+      match writerView genesisSnap store (ids.map (·, none)) with
+      | .error e => some (name, .error e)
+      | .ok view => (write view full sha).map (name, ·)
+    writers.findSome? fun
+      | .step name write => do
+        invoke name (← active[(full,name)]?) write
+      | .independent w => do
+        let ids := w.inputs full sha
+        guard (ids.any fun id => (store.get? id).isSome)
+        invoke ("independent:" ++ w.name) ids w.write
 
 def rootWriter (writers : RegisteredWriters) (snap : Snapshot) (root : RootRec) : SourceWriter :=
   let writer := namedRootWriter writers snap root
@@ -704,7 +712,10 @@ def verifyH (tools : List IngestTool) (writers : RegisteredWriters) (cs : List C
           | some (.source s) => some (e.path, s.mode, s.gitBlob)
           | _ => none
         if want != got then problems := problems ++ ["census entries do not match the tree at this commit"]
-        let writer := namedRootWriter writers snap r
+        let writer ← if inventory then do
+          let calls ← IO.ofExcept (projectWriters genesisSnap snap writers rid tool Lean.versionString r c)
+          pure (fun (_ : Snapshot) (path _ : String) => calls[path]?.map fun call => (call.name, call.render))
+        else pure (namedRootWriter writers snap r)
         let mut exact : Std.HashMap String String := {}
         -- Compare one Git blob at a time. The store already holds the source
         -- lists. Retaining a second list of every byte scales with the tree.
@@ -785,41 +796,62 @@ def caseCollision (c : CensusDecl) : Option (String × String) := Id.run do
     seen := seen.insert k e.path
   return none
 
-def checkoutH (writers : RegisteredWriters) (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
+def checkoutH (tools : List IngestTool) (writers : RegisteredWriters) (sv : Server) (p : J) :
+    IO (Except (Int × String × J) J) := do
   let snap := (headSnapshot sv).getD Snapshot.empty
   match param? p "commit", param? p "dir" with
   | some k, some dir =>
     ioErr do
-      match withCensus snap (rootsOfKey snap (← keyOf p k)) with
-      | [(r, c)] =>
-        let writer := rootWriter writers snap r
+      let .obj fields := p | throw (IO.userError "checkout expects an object")
+      let names := fields.map Prod.fst
+      unless names.eraseDups == names do throw (IO.userError "duplicate checkout parameter")
+      let only ← match p.get? "writersOnly" with
+        | none => pure false
+        | some (.bool b) => pure b
+        | _ => throw (IO.userError "writersOnly must be a boolean")
+      let key ← keyOf p k
+      -- Two toolchains may have produced the same census. Collapsing those
+      -- roots before checking provenance would silently pick a writer.
+      let selected := if only then (roots snap).filter (fun (_, r) => r.tree.startsWith key)
+        else rootsOfKey snap key
+      match selected with
+      | [(rid, r)] =>
+        let some (.census c) := snap.get? r.census | throw (IO.userError s!"missing census for '{k}'")
         if let some (a, b) := caseCollision c then
           throw (IO.userError s!"checkout: '{a}' and '{b}' differ only in case")
-        let only := p.get? "writersOnly" matches some (.bool true)
+        let projected ← if only then do
+          let tool ← toolSha tools r.path (c.entries.map (·.path))
+          let calls ← IO.ofExcept (projectWriters genesisSnap snap writers rid tool Lean.versionString r c)
+          pure (some calls)
+        else pure none
+        let writer := if only then none else some (rootWriter writers snap r)
         let rendered ← c.entries.mapM fun entry => do
           let path := entry.path
           unless safePath path do throw (IO.userError s!"unsafe checkout path: {path}")
+          if let some calls := projected then
+            let some call := calls[path]? | throw (IO.userError s!"{path}: missing exact source writer")
+            let printed ← IO.ofExcept (call.render.mapError fun why => s!"{path}: {why}")
+            return (path, call.subject.mode, printed.toList)
+          let some write := writer | throw (IO.userError s!"{path}: missing writer plan")
           let some (.source s) := snap.get? entry.source | throw (IO.userError s!"{path}: missing source")
           unless s.path == path do throw (IO.userError s!"{path}: source is for {s.path}")
-          match writer snap path s.sha256 with
+          match write snap path s.sha256 with
           | some (.ok printed) =>
             if Hash.sha256HexBA printed != s.sha256 then throw (IO.userError s!"{path}: writer output has the wrong digest")
             return (path, s.mode, printed.toList)
           | some (.error why) => throw (IO.userError s!"{path}: {why}")
-          | none =>
-            if only then throw (IO.userError s!"{path}: missing exact source writer")
-            return (path, s.mode, s.bytes)
+          | none => return (path, s.mode, s.bytes)
         writeCheckout (System.FilePath.mk dir) rendered
         pure (.obj [("tree", .str c.tree), ("dir", .str dir), ("files", .num rendered.length)])
       | [] => throw (IO.userError s!"no census for '{k}': ingest it first")
-      | _ => throw (IO.userError s!"'{k}' names more than one census")
+      | _ => throw (IO.userError s!"'{k}' names more than one ingest root")
   | _, _ => pure (errOf eParams "checkout.print: 'commit' and 'dir' are required")
 
-def methods (cs : List Claimer) (extraWriters : List SourceWriter := []) (formats : List SourceFormat := [])
+def methods (cs : List Claimer) (extraWriters : List IndependentWriter := []) (formats : List SourceFormat := [])
     (es : List SourceElaborator := []) (tools : List IngestTool := []) : List ShellMethod :=
   let es := Ignore.elaborator :: es
-  let writers := es.map (fun e => ("elaborator:" ++ e.name, e.writer)) ++
-    extraWriters.map (fun w => ("",w)) ++ formats.map (fun f => ("format:" ++ f.name, f.writer))
+  let writers := es.map (fun e => WriterSpec.step ("elaborator:" ++ e.name) e.writer) ++
+    extraWriters.map WriterSpec.independent ++ formats.map (fun f => WriterSpec.step ("format:" ++ f.name) f.writer)
   [
   ("ingest.plan", "Plan a repository ingest without writing. Report files, new sources, stored census and exclusions from the revision's root .noemaignore. Params: root, rev (default HEAD), path (subtree).",
     fun sv p => planH tools sv p),
@@ -829,8 +861,8 @@ def methods (cs : List Claimer) (extraWriters : List SourceWriter := []) (format
     fun sv p => statusH sv p),
   ("ingest.verify", "Check the census, modes, blobs and stored bytes against the repository. Params: root, rev, path, depth (bytes, syntax, semantics, meaning), allowShallow (directories exempt from the depth check). With inventory=true, require the full repository and current tools and return each source, writer, reader trace and output. No path or allowShallow permitted. Levels summarize stored reader claims. Verification reruns writers but does not rerun elaborators or certify formal coverage.",
     fun sv p => verifyH tools writers cs formats es sv p),
-  ("checkout.print", "Print a stored tree to an absent or empty directory. Set writersOnly to require every file to be reconstructed by its writer. Params: commit (a tree key or prefix; with root, a revision), root, path, dir, writersOnly.",
-    fun sv p => checkoutH writers sv p)]
+  ("checkout.print", "Print a stored tree to an absent or empty directory. Set writersOnly to require a unique root, matching toolchain and exact writers restricted to declared objects. Params: commit (a tree key or prefix; with root, a revision), root, path, dir, writersOnly.",
+    fun sv p => checkoutH tools writers sv p)]
 
 /-- Run one method through the RPC loop and print its result (`--json`: the whole response line). -/
 def cliCall (h : Rpc.Hooks) (sv : Server) (m : String) (params : J) (raw : Bool) : IO UInt32 := do

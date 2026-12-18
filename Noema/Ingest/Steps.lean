@@ -1,5 +1,6 @@
 import Noema.Layer1.SourceSeq
 import Noema.Graph.Hash
+import Std.Data.HashMap
 import Std.Data.HashSet
 /-!
 # Ingest steps, roots and reachability (WG-7042, `docs/design/incremental-ingest.md`)
@@ -169,6 +170,121 @@ absent), `digestOf` a walk's digest. -/
 def Read.holds (at_ : String → String × String) (digestOf : String → String → String) : Read → Bool
   | .blob p m i => at_ p == (m, i)
   | .walk p f d => digestOf p f == d
+
+/-- A prepared call holds only the selected writer, its checked inputs and
+payload-free provenance. Rendering has no argument for the original store. -/
+structure WriterCall where
+  subject : WriterSubject
+  fullPath : String
+  name : String
+  inputs : Snapshot
+  write : WriterFn
+
+def WriterCall.render (call : WriterCall) : Except String ByteArray := do
+  let some result := call.write call.inputs call.fullPath call.subject.sha
+    | throw s!"{call.name}: declared inputs do not supply an exact writer"
+  let bytes ← result
+  unless Hash.sha256HexBA bytes == call.subject.sha && Git.objectName .blob bytes == call.subject.blob do
+    throw s!"{call.name}: writer output has the wrong digest or Git blob identity"
+  return bytes
+
+private def sourcePayload (obj : SemObject) : Bool :=
+  match obj with
+  | .source _ | .census _ => true
+  | .value ⟨_, .lit (.bytes _)⟩ => true
+  | .value v => (Layer1.bytesOfObject? v.val).isSome
+  | _ => false
+
+/-- Rebuild the isolated view used by the ingest-time writer check.
+Inspect object kinds even for an output with a harmless-looking alias. -/
+def writerView (foundation snap : Snapshot) (outputs : List (ObjId × Option String)) :
+    Except String Snapshot := do
+  let mut view := foundation
+  for (id, expected) in outputs do
+    let some obj := snap.get? id | throw s!"missing writer input '{id}'"
+    if sourcePayload obj then throw s!"source payload in writer input '{id}'"
+    if let some cid := expected then
+      unless (Hash.contentIdOfBA obj).hex == cid do throw s!"stale writer input '{id}'"
+    if let some old := view.get? id then
+      unless old == obj do throw s!"conflicting writer input '{id}'"
+    else view := view.insert id obj
+  return view
+
+/-- Resolve the complete root against one immutable snapshot. A writer sees
+only its own step's canonical outputs, even when another root or another
+grammar parsed the same blob. Missing coverage is left absent for inventory.
+Checkout must require a call for every file before writing. -/
+def projectWriters (foundation snap : Snapshot) (writers : List WriterSpec)
+    (rid tool version : String) (r : RootRec) (c : CensusDecl) :
+    Except String (Std.HashMap String WriterCall) := do
+  if foundation.entries.any (fun (_, o) => sourcePayload o) then throw "source payload in writer foundation"
+  unless rid == rootId c.repo c.tree tool && snap.get? rid == some r.toValue &&
+      r.repo == c.repo && r.tree == c.tree && r.census == censusIdOf c &&
+      snap.get? r.census == some (.census c) do throw "wrong writer root or census"
+  unless r.tool == toolId tool && snap.get? r.tool == some (toolValue tool version) do
+    throw "wrong writer tool"
+  let base := if r.path.isEmpty then "" else r.path ++ "/"
+  unless r.tree.length ≥ 40 && (r.tree.drop 40).toString == (if r.path.isEmpty then "" else ":" ++ r.path) do
+    throw "wrong writer subtree"
+  let mut subjects : Std.HashMap String WriterSubject := {}
+  let mut regular := []
+  for e in c.entries do
+    let full := base ++ e.path
+    if subjects.contains full then throw s!"duplicate writer path '{full}'"
+    let subject ← writerSubject snap c.repo e
+    subjects := subjects.insert full subject
+    if subject.mode == "100644" || subject.mode == "100755" then
+      regular := (full, subject.mode, subject.blob) :: regular
+  let atPath := fun (p : String) => match subjects[p]? with
+    | some f => if f.mode == "100644" || f.mode == "100755" then (f.mode, f.blob) else ("", "")
+    | none => ("", "")
+  let mut walks : Std.HashMap String String := {}
+  let mut views : Std.HashMap (String × String) Snapshot := {}
+  let mut previous : Option (String × String) := none
+  for sid in r.steps do
+    let some obj := snap.get? sid | throw s!"missing writer step '{sid}'"
+    let some s := StepRec.ofObject obj | throw s!"invalid writer step '{sid}'"
+    unless s.id == sid && s.tool == tool && s.toValue == obj do throw s!"wrong writer step identity '{sid}'"
+    let some subject := subjects[s.path]? | throw s!"foreign writer step '{sid}'"
+    unless s.mode == subject.mode && s.blob == subject.blob do throw s!"{s.path}: wrong writer step subject"
+    if let some (path, name) := previous then
+      unless path < s.path || (path == s.path && name < s.name) do
+        throw s!"duplicate or unordered writer step '{sid}'"
+    previous := some (s.path, s.name)
+    unless ["bytes", "syntax", "semantics", "meaning"].contains s.level do throw s!"invalid step level '{sid}'"
+    -- A subtree does not carry its siblings' provenance. Check every read
+    -- covered by this census, including negative lookups and directory walks.
+    for read in s.reads do
+      match read with
+      | .blob p _ _ => if !p.startsWith base then continue
+      | .walk pre filter _ =>
+        if filter != "**" then throw s!"unsupported writer walk '{sid}'"
+        if !pre.startsWith base then continue
+        if !walks.contains pre then walks := walks.insert pre (walkDigest regular pre filter)
+      unless read.holds atPath (fun pre _ => walks.getD pre "") do throw s!"stale writer read '{sid}'"
+    if s.level == "bytes" || s.outputs.isEmpty then continue
+    let view ← (writerView foundation snap (s.outputs.map fun (i, cid) => (i, some cid))).mapError
+      (fun why => s!"{s.path}: {s.name}: {why}")
+    views := views.insert (s.path, s.name) view
+  let names := writers.map fun
+    | .step name _ => name
+    | .independent w => "independent:" ++ w.name
+  unless names.eraseDups == names do throw "ambiguous writer registration"
+  let mut calls : Std.HashMap String WriterCall := {}
+  for (full, subject) in subjects.toList do
+    for w in writers do
+      match w with
+      | .step name write =>
+        let some inputs := views[(full, name)]? | continue
+        calls := calls.insert subject.path {subject, fullPath := full, name, inputs, write}
+      | .independent writer =>
+        let ids := writer.inputs full subject.sha
+        if !ids.any (fun id => (snap.get? id).isSome) then continue
+        let inputs ← writerView foundation snap (ids.map (·, none))
+        let name := "independent:" ++ writer.name
+        calls := calls.insert subject.path {subject, fullPath := full, name, inputs, write := writer.write}
+      break
+  return calls
 
 /-- The ids an object reaches: its kernel dependencies, and the ingest's links (root to census, tool and steps;
 head to root; step to outputs; census to sources). -/
