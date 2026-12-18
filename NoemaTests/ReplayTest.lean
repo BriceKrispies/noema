@@ -39,30 +39,68 @@ def report (ok : Bool) (name detail : String) : IO Bool := do
   IO.println s!"{if ok then "PASS" else "FAIL"} {name}: {detail}"
   pure ok
 
-/-- Synthetic observer controls exercise the history gate alone. Every
-mutation keeps the child's exit status at zero. -/
+/-- Synthetic structural controls only. No observer or authentication is
+simulated. Every mutation keeps the child's exit status at zero. -/
 private def historyControls : Bool :=
-  let digest := Hash.sha256HexBA
-  let image := digest "image".toUTF8
-  let runtime : Stages.Read := ⟨"runtime.dll", digest "runtime".toUTF8⟩
-  let tool : Stages.Tool := ⟨image, [runtime]⟩
+  let digest := fun (s : String) => Hash.sha256HexBA s.toUTF8
+  let runtime : Stages.Read :=
+    ⟨"C:\\Runtime\\runtime.dll", 12, "00112233445566778899aabbccddeeff", digest "runtime"⟩
+  let image := digest "image"
+  let authority := digest "authority"
+  let p : Stages.Policy :=
+    { authority, runtime := [runtime], renderer := ⟨image, [runtime]⟩,
+      builder := ⟨digest "builder", []⟩, product := ⟨digest "product", []⟩,
+      comparator := ⟨digest "comparator", []⟩, generation := digest "generation",
+      verification := digest "verification", reference := digest "reference" }
+  let sid := "S-1-15-2-1-2-3-4-5-6-7"
+  let otherSid := "S-1-15-2-1-2-3-4-5-6-8"
+  let c : Stages.Challenge :=
+    { policy := p, runId := "00000000000000000000000000000001", role := .renderer,
+      sid, inputDigest := digest "00\n" }
+  let child : ProcessIdentity := ⟨42, 1234⟩
   let r : SandboxResult :=
-    { exitCode := 0, timedOut := false, memoryLimitHit := false,
+    { exitCode := 0, timedOut := false, memoryLimitHit := false, replayProcess := some child,
       cpuLimitHit := false, stdout := "41", stderr := "" }
-  let before : List Stages.Access := [.start image, .read runtime, .stdin (digest "00\n".toUTF8)]
-  let after : List Stages.Access := [.stdout (digest r.stdout.toUTF8), .exit 0]
-  let accepts := fun (events : List Stages.Access) (sid : String) (complete : Bool) =>
-    match Stages.check tool "fresh" "00\n" r ⟨sid, events, complete⟩ with
-    | .ok _ => true
-    | .error _ => false
-  let valid := before ++ after
-  let injections : List Stages.Access := [.read ⟨"old/tree", image⟩, .read runtime,
-    .refused "database", .child "git", .network "loopback", .alias "junction", .write "cache"]
-  accepts valid "fresh" true && !accepts valid "stale" true &&
-    !accepts valid "fresh" false && !accepts (valid.drop 1) "fresh" true &&
-    !accepts (before ++ [.stdout image, .exit 0]) "fresh" true &&
-    !accepts ([.start image, .stdin (digest "00\n".toUTF8)] ++ after) "fresh" true &&
-    injections.all fun event => !accepts (before ++ [event] ++ after) "fresh" true
+  let before : List Stages.Access := [.start image sid, .read runtime, .stdin c.inputDigest]
+  let after : List Stages.Access := [.stdout (digest r.stdout), .stderr (digest ""), .exit 0]
+  let h : Stages.History :=
+    { challenge := c, process := child, events := before ++ after, complete := true }
+  let accepts := fun (history : Stages.History) =>
+    (Stages.check authority c [] "00\n" r history).isOk
+  let injections : List Stages.Access :=
+    [.read { runtime with volume := 13 }, .read runtime, .refused "database", .child "git",
+     .network "loopback", .alias "junction", .write "cache", .undeclared "registry"]
+  let substitutions : List Stages.Challenge :=
+    [{ c with sid := otherSid }, { c with role := .builder },
+     { c with runId := "00000000000000000000000000000002" },
+     { c with policy := { p with generation := digest "earlier" } },
+     { c with policy := { p with authority := digest "other" } },
+     { c with inputDigest := digest "01\n" }]
+  let badPolicies : List Stages.Policy :=
+    [{ p with reference := p.generation }, { p with builder := p.renderer },
+     { p with authority := digest "other" }, { p with runtime := [] },
+     { p with runtime := [runtime, { runtime with path := "C:\\Runtime\\alias.dll" }] },
+     { p with runtime := [runtime, { runtime with volume := 14 }] },
+     { p with runtime := [{ runtime with sha256 := p.reference }],
+              renderer := ⟨image, [{ runtime with sha256 := p.reference }]⟩ },
+     { p with runtime := [{ runtime with path := "..\\runtime.dll" }],
+              renderer := ⟨image, [{ runtime with path := "..\\runtime.dll" }]⟩ }]
+  let next := { c with role := .builder, sid := otherSid }
+  accepts h && !accepts { h with complete := false } && !accepts { h with lost := 1 } &&
+    !accepts { h with process := { child with birth := 1235 } } &&
+    !accepts { h with process := { child with pid := 43 } } &&
+    !accepts { h with events := h.events.drop 1 } &&
+    !accepts { h with events := before ++ [.stdout image, .stderr (digest ""), .exit 0] } &&
+    !accepts { h with events := [.start image sid, .stdin c.inputDigest] ++ after } &&
+    !accepts { h with events := [.start image otherSid, .read runtime, .stdin c.inputDigest] ++ after } &&
+    !accepts { h with events := [.start image sid, .read { runtime with volume := 13 }, .stdin c.inputDigest] ++ after } &&
+    injections.all (fun event => !accepts { h with events := before ++ [event] ++ after }) &&
+    substitutions.all (fun binding => !accepts { h with challenge := binding }) &&
+    badPolicies.all (fun policy => !(Stages.validatePolicy authority policy).isOk) &&
+    (Stages.validateLaunch next [h]).isOk &&
+    !(Stages.validateLaunch { next with sid } [h]).isOk &&
+    !(Stages.validateLaunch { next with role := .product } [h]).isOk &&
+    !(Stages.validateLaunch { next with runId := "00000000000000000000000000000002" } [h]).isOk
 
 def build (repo : System.FilePath) (src exe : String) : IO (Except String System.FilePath) := do
   let out := repo / "out" / "replay" / "bin" / exe

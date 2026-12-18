@@ -652,8 +652,9 @@ out:
  *   profile != "": the job object is named "Local\\noema-job.<profile>", so the supervisor can open it with
  *             JOB_OBJECT_QUERY and read its accounting while it runs (same user; the AppContainer cannot open it)
  *   -> IO (Array String) = [exitCode, timedOut, memoryHit, cpuHit, stdout, stderr,
- *                           userMs, kernelMs, peakMemBytes, wallMs]
- *      the last four are the job's accounting after the run: total user and kernel CPU time (ms), peak job
+ *                           userMs, kernelMs, peakMemBytes, wallMs, outputProblem, replayPid, replayBirth]
+ *      The replay fields identify the suspended child by PID and creation FILETIME (zero outside replay).
+ *      The four accounting figures are total user and kernel CPU time (ms), peak job
  *      memory (bytes), and wall time from before the launch to the end of the wait (ms); "?" if the job could
  *      not be queried.  They are read after the wait, so a run ended by a cap reports them too.
  *   treeroot: "" = the executable is copied into the per-launch staging directory (the default).  Else the
@@ -680,6 +681,8 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
   PSID tcaps[MAX_TREECAPS]; size_t ntc = 0, ntcs = 0; SID_AND_ATTRIBUTES capattrs[1 + MAX_TREECAPS];
   int stage_made = 0, staged_made = 0, resumed = 0, in_place = 0;
   HANDLE pinned_image = NULL;
+  DWORD replay_pid = 0;
+  unsigned long long replay_birth = 0;
   int replay = lean_sarray_size(image) != 0;
   WCHAR *sfiles[MAX_TREE + MAX_GRANTS + 1]; size_t nsf = 0;
   WCHAR *sdirs[MAX_TREE]; size_t nsd = 0;
@@ -1002,7 +1005,15 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
       noema_tel_cattr_num("create_process_error", why);
       SetLastError(why); fail("CreateProcess (AppContainer)"); goto done;
     }
-    proc = pi.hProcess; thr = pi.hThread; }
+    proc = pi.hProcess; thr = pi.hThread;
+    if (replay) {
+      FILETIME created, exited, kernel, user;
+      if (!GetProcessTimes(proc, &created, &exited, &kernel, &user)) { fail("replay child creation time"); goto done; }
+      replay_pid = pi.dwProcessId;
+      replay_birth = ((unsigned long long)created.dwHighDateTime << 32) | created.dwLowDateTime;
+      if (!replay_pid || !replay_birth) { failc("missing replay process identity", 0); goto done; }
+    }
+  }
   if (!AssignProcessToJobObject(job, proc)) { fail("assign to job"); goto done; }
 
   /* child holds its ends now; close ours so EOF is observed */
@@ -1065,6 +1076,8 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
       else if (ro.failed == 1 || re.failed == 1) snprintf(st, sizeof st, "out of memory keeping the output");
       else if (ro.failed || re.failed) snprintf(st, sizeof st, "output not drained within 60 s of the end of the job");
       arr = lean_array_push(arr, lean_mk_string(st)); }
+    snprintf(nb, sizeof nb, "%lu", (unsigned long)replay_pid); arr = lean_array_push(arr, lean_mk_string(nb));
+    snprintf(nb, sizeof nb, "%llu", replay_birth); arr = lean_array_push(arr, lean_mk_string(nb));
     result = lean_io_result_mk_ok(arr); }
 
 done:

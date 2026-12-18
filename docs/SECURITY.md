@@ -176,18 +176,33 @@ and holds the handle through job teardown.
 | Comparator | Source bundle, executable, observed result, pinned reference bundle | UTF-8 bytes of `equal` on agreement |
 
 The transport encodes each input as one lower-case hex line and the single
-output as lower-case hex without a newline. The supervisor must authenticate
-the pins and input roles, including the exact ordered runtime file reads for
-each image. It must supply a host observer that arms by AppContainer SID
-before launch, covers the entire process lifetime, archives refusals and
-reports incomplete coverage on event loss. The history checker compares
-image, stream digests, exit code and ordered file identities. It rejects
-attempted child creation, network use, aliases, writes and access denials,
+output as lower-case hex without a newline. The trusted supervisor supplies
+an authority fingerprint and independent verifiers for the policy and the
+observer's authenticated receipts. The policy must bind the four distinct
+images, three distinct input roles and the approved runtime inventory. The
+seven role hashes must be mutually distinct and absent from the inventory.
+Each image pins its ordered reads, including repetitions, within that inventory.
+Every inventory entry identifies a file by final local drive path, volume,
+128-bit file ID and content hash. The observer must check those values on the
+opened file and report aliases, reparse points and multiply linked files.
+
+The observer arms before launch with a challenge that binds the full policy,
+fresh run ID, stage, fresh AppContainer SID and exact input stream digest.
+It must attribute every event to the observed process, read its actual token
+SID, cover the entire process lifetime, archive refusals and report event loss.
+Its authenticator must cover every history field, including the challenge,
+PID and creation time, ordered events, completeness and loss count. The
+launcher independently obtains the PID and creation time from the suspended
+child. Each stage checks that identity, token SID, image, all three stream
+digests, exit code and ordered runtime reads. Any attempted child creation,
+network use, alias, write, denial or unclassified access invalidates the run,
 even when the executable exits successfully.
 
 The ordinary journal and AppContainer do not supply this observation.
-No host observer is bundled. Without one the entry point refuses before
-launch. Synthetic history checks exercise only the checker. This protocol
+No host observer or authentication backend is bundled. Without an observer
+the entry point refuses before launch. The supervisor must authenticate the
+collector independently and reject stale or incomplete evidence. Synthetic
+history checks exercise only the structural checker. This protocol
 does not run a directory-based compiler or certify the repository build.
 
 ## Native programs built by Noema (WG-6225)
