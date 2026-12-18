@@ -71,7 +71,7 @@ extern_lib noemasqlite pkg := do
 
 target syntaxExporter pkg : FilePath := do
   let dir := pkg.dir / "plugins" / "syntax" / "exporter"
-  let files := #["Cargo.toml", "Cargo.lock", "src/main.rs", "src/serve.rs", "src/tel.rs",
+  let files := #["Cargo.toml", "Cargo.lock", "src/main.rs", "src/serve.rs", "src/tel.rs", "src/inputs.rs",
     "src/embedded.rs", "src/clang.rs"]
   let deps := Job.collectArray (← files.mapM fun (f : String) => inputTextFile (dir / f))
   let name := (FilePath.mk "nsyn-export").addExtension FilePath.exeExtension

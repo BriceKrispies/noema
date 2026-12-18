@@ -1,0 +1,4 @@
+[{"capability":"Share checked input bytes within one tool request and check a Lean batch header and first body from one read",
+  "status":"partial",
+  "modules":["NoemaShell.ToolRun","NoemaShell.LeanBatch"],
+  "limitations":["Only duplicate content-addressed inputs within a request are eligible for blob reuse. Mutable inputs, authority checks and independent integrity checks retain their own boundaries."]}]

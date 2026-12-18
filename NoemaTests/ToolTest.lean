@@ -131,7 +131,8 @@ def main : IO UInt32 := do
   -- pipeline: assemble step 8's output, referenced by its content hash
   let asLine := Json.J.obj [("jsonrpc", .str "2.0"), ("id", .num 20), ("method", .str "tool.run"),
     ("params", .obj [("tool", .str "tool.as"), ("values", .arr [.str "in/hello.s", .str "out/hello.o"]),
-      ("inputs", .obj [("in/hello.s", .obj [("blob", .str h8)])]),
+      ("inputs", .obj [("in/hello.s", .obj [("blob", .str h8)]),
+                       ("in/also.s", .obj [("blob", .str h8)])]),
       ("grants", .arr [.obj [("kind", .str "host.tool.run"), ("scope", .obj [("path", .str "tool.as")])]])])]
   let (st2, asResp) ← Rpc.step hooks st asLine.render
   IO.println s!">> (assemble step 8's output by blob reference)

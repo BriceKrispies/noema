@@ -374,6 +374,35 @@ pub fn end(id: u64) {
     ));
 }
 
+/// A reader is independent of the parser's foreground span stack. Record
+/// actual start and end on its lane, without holding the mutex across IO.
+pub fn reader<T>(tid: usize, path: &str, f: impl FnOnce() -> T) -> T {
+    if !ON.load(Ordering::Relaxed) {
+        return f();
+    }
+    let id = {
+        let mut g = TEL.lock().unwrap();
+        let t = g.as_mut().unwrap();
+        let id = t.next;
+        t.next += 1;
+        let at = t.t();
+        t.buf.push_str(&format!(
+            "{{\"k\":\"b\",\"id\":{id},\"p\":0,\"n\":\"nsyn.read\",\"t\":{at},\"tid\":{tid}}}\n\
+             {{\"k\":\"a\",\"id\":{id},\"n\":\"path\",\"s\":{},\"tid\":{tid}}}\n",
+            esc(path)
+        ));
+        id
+    };
+    let result = f();
+    if let Some(t) = TEL.lock().unwrap().as_mut() {
+        let at = t.t();
+        t.buf.push_str(&format!(
+            "{{\"k\":\"e\",\"id\":{id},\"t\":{at},\"tid\":{tid}}}\n"
+        ));
+    }
+    result
+}
+
 /// A stage: a span with the memory gauges at its begin and end.
 pub fn stage<T>(name: &str, f: impl FnOnce() -> T) -> T {
     if !ON.load(Ordering::Relaxed) {

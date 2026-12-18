@@ -192,6 +192,16 @@ const planDoc = planFile ? JSON.parse(fs.readFileSync(planFile, "utf8")) : null;
 // the units this process runs, in order (`--unit 3` or `--unit 3,4,5`): one process per compiler, so that the files the units
 // share are parsed once (`--share-sources`, WG-6772)
 const unitNos = planDoc ? flag("--unit").split(",").map(Number) : [0];
+// Only the compiler's synchronous input loaders see the read view. The
+// compiler, checker, diagnostics, byte hashes and toolchain checks still run.
+const outDir = planDoc ? path.resolve(flag("--out-dir")) : null;
+const io = unitNos.length > 1 && process.env.NOEMA_INPUTS !== "off"
+  ? require("../../../runtime/inputs/node.cjs") : null;
+const inputs = io && io.batch(tel);
+const pending = io && io.outputs(outDir);
+const load = f => inputs ? inputs.wrap(f)() : f();
+const output = name => pending ? pending.output(name) : path.join(outDir,name);
+const visible = file => pending ? pending.visible(file) : file;
 // the parsed files of this process, shared by the units whose options parse a file the same way: a unit's program takes a
 // file's syntax tree from here instead of reading and parsing the file again. A file's tree depends on the language version,
 // the module format it implies and the options that affect a source file or its binding; the document registry's key for
@@ -230,8 +240,7 @@ function runUnit(unitNo) {
 if (planDoc && !(unitNo >= 0 && unitNo < planDoc.units.length)) throw new Error("no unit " + unitNo + " in the plan");
 const unitDoc = planDoc ? planDoc.units[unitNo] : null;
 const project = planDoc ? path.resolve(baseDir, unitDoc.name) : rootProject;
-const outDir = planDoc ? path.resolve(flag("--out-dir")) : null;
-const outFor = (idx) => (planDoc ? path.join(outDir, "export-" + idx + ".tsx1") : path.resolve(flag("--out")));
+const outFor = (idx) => (planDoc ? output("export-" + idx + ".tsx1") : path.resolve(flag("--out")));
 const runs = [];
 if (!planDoc) runs.push({ idx: null, prog: null, out: outFor(null), own: null, priorRows: null, exportsFile: () => true });
 else for (const idx of unitDoc.programs) {
@@ -240,7 +249,7 @@ else for (const idx of unitDoc.programs) {
   // a later configuration of a chain is offered only the files the earlier ones rejected (the previous program's
   // `<out>.retry.tsv`), and carries their diagnostics on
   if (prog.rank > 0) {
-    const f = outFor(idx - 1) + ".retry.tsv";
+    const f = visible(outFor(idx - 1) + ".retry.tsv");
     priorRows = fs.existsSync(f) ? fs.readFileSync(f, "utf8").split("\n").filter((l) => l !== "") : [];
     const offered = new Set(priorRows.map((l) => l.split("\t")[0]));
     own = own.filter((x) => offered.has(x));
@@ -281,7 +290,7 @@ tel.attr("root_files", rootNames.length);
 // configuration file, make it a program of its own.
 const sharedFor = (R) => {
   if (!R.prog || R.prog.aliasOf === null || R.prog.aliasOf === undefined) return null;
-  const f = path.join(outDir, "check-u" + planDoc.programs[R.prog.aliasOf].unitIndex + ".json");
+  const f = visible(output("check-u" + planDoc.programs[R.prog.aliasOf].unitIndex + ".json"));
   if (!fs.existsSync(f)) return null;
   const c = JSON.parse(fs.readFileSync(f, "utf8"));
   if (c.version !== ts.version || c.tslib !== tslib || !c.shareable) return null;
@@ -294,7 +303,7 @@ let program, checker, diags = [], entriesAll = null;
 if (!shares.every((c) => c)) {
   // createProgram reads and parses every file the roots reach (module resolution included)
   program = T("ts.program", () => {
-    const p = ts.createProgram({ rootNames, options, host: shareSources ? sharedHost(options) : undefined });
+    const p = load(() => ts.createProgram({ rootNames, options, host: shareSources ? sharedHost(options) : undefined }));
     tel.attr("source_files", p.getSourceFiles().length);
     return p;
   }, true);
@@ -340,7 +349,7 @@ const diagLine = (d, fi) => {
 // what a program that is an alias of this unit's reads: the unit's errors, and the diagnostic lines of the program and of
 // the files without an owner. A diagnostic of a configuration file is not shared: it names the file.
 if (planDoc && entriesAll && planDoc.programs.some((q) => q.aliasOf !== null && q.aliasOf !== undefined && planDoc.programs[q.aliasOf].unitIndex === unitNo)) {
-  fs.writeFileSync(path.join(outDir, "check-u" + unitNo + ".json"), JSON.stringify({ version: ts.version, tslib,
+  fs.writeFileSync(output("check-u" + unitNo + ".json"), JSON.stringify({ version: ts.version, tslib,
     shareable: !entriesAll.some((e) => e.file !== null && e.file.endsWith(".json")), errors: entriesAll,
     diags: diags.filter((d) => !d.file || !inBase(path.resolve(d.file.fileName))).map((d) => diagLine(d, 0)) }) + "\n");
 }
@@ -375,7 +384,8 @@ function emitProgram(R, shared) {
     // its tie group carries those rows too. A configuration with a later one in its group passes its rejected files on
     // (`<out>.retry.tsv`); the last one refuses them (`<out>.refused.tsv`)
     let outRows = rows;
-    let sink = out + ".refused.tsv";
+    const side = suffix => pending ? output(path.basename(out) + suffix) : out + suffix;
+    let sink = side(".refused.tsv");
     if (prog) {
       const mine = rows.map((r) => r + "\t" + prog.unit);
       const rejected = refusedRel;
@@ -384,11 +394,11 @@ function emitProgram(R, shared) {
       // not passed on (a later configuration has no file to check for them)
       const own = mine.filter((l) => l.startsWith("-\t"));
       if (prog.rank + 1 < prog.ranks) {
-        if (own.length > 0) fs.writeFileSync(out + ".refused.tsv", own.join("\n") + "\n");
-        sink = out + ".retry.tsv";
+        if (own.length > 0) fs.writeFileSync(side(".refused.tsv"), own.join("\n") + "\n");
+        sink = side(".retry.tsv");
       } else outRows = outRows.concat(own);
     }
-    if (outRows.length > 0 || fs.existsSync(sink)) fs.writeFileSync(sink, outRows.length ? outRows.join("\n") + "\n" : "");
+    if (outRows.length > 0 || fs.existsSync(visible(sink))) fs.writeFileSync(sink, outRows.length ? outRows.join("\n") + "\n" : "");
     tel.attr("refused_files", refusedRel.size);
     // the files a configuration rejected that a later one of its chain is offered: a second check, by design
     if (prog && prog.rank + 1 < prog.ranks) tel.count("ts.fallthrough", refusedRel.size);
@@ -424,7 +434,7 @@ function emitProgram(R, shared) {
   }
   const {nodeCount, types, symbols} = writeExport({
     ts, program, checker, options, files, relPath, prog, toolchain, out,
-    bytesOf: sf => fs.readFileSync(sf.fileName),
+    bytesOf: sf => inputs ? inputs.fresh(sf.fileName) : fs.readFileSync(sf.fileName),
     resolve: (sf, literal) => ts.resolveModuleName(literal.text, sf.fileName, options, ts.sys).resolvedModule,
     diagnostics(fileIndex) {
       if (savedDiags) return savedDiags;
@@ -446,6 +456,7 @@ for (const u of unitNos) {
   tel.count("heap.after-unit-" + u + " MiB", heapMb());
   tel.count("heap.shared-trees after-unit-" + u, parsedFiles.size);
 }
+if (pending) pending.publish(inputs);
 tel.end(root);
 }
 

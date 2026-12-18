@@ -124,6 +124,28 @@ noema-query telemetry RUN -e 'hot(Op,K,V,N,T) :- telemetry_repeat(_,Op,K,V,N,T),
   sum includes overlap. Check configuration and effects before reusing work.
   External programs without an adapter expose only host observations.
 
+### Input batches (WG-7236)
+
+`scripts/profile-runtime.dl` reports `input.hits` for reused byte buffers,
+`input.blob_hits` for repeated content-addressed tool inputs,
+`input.bytes_reused`, `input.fills` and `input.rechecks`. An `io.read` span
+measures an actual filesystem call, including independent verification.
+The OS may satisfy that call from memory. A logical cache hit has an
+`input.reuse` span including its access and metadata checks.
+
+The shared Node reader is scoped to synchronous input loading. It retains
+at most 128 MiB and 32,768 entries. A reused input must match an independent
+byte read before publication. Verification and edits use live reads.
+Interrupted batches may leave a private `.pending-*` directory. Its files
+have no validation status and must never be taken as completed exports.
+
+Syntax bundle readers overlap each other and the parser. The two readers
+each prefetch at most a 4 MiB prefix, continuing larger files on the same
+handle in the consumer. Compare elapsed bundle time and foreground
+`wait.input` spans. Summing parallel `nsyn.read` spans overstates wall time.
+For a direct comparison, setting `NOEMA_INPUTS=off` in the exporter process
+selects serial syntax reads or uncached Node compiler reads.
+
 ## Run journal (WG-6760)
 
 Each run is recorded by default in the run journal:

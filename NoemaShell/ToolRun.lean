@@ -2,6 +2,7 @@ import Noema
 import NoemaShell.Sandbox
 import NoemaShell.Container
 import NoemaShell.Toolchain
+import NoemaShell.Telemetry
 /-!
 # Running external tools (imperative shell)
 
@@ -162,6 +163,16 @@ def prepareWork (repoReal work : System.FilePath) (d : ToolDecl) (req : Request)
   IO.FS.createDirAll work
   for sc in d.outputs do
     if let .ok cs := parsePath sc then IO.FS.createDirAll (joinPath work cs)
+  -- A blob names immutable bytes, unlike a worktree path. Retain only repeated
+  -- ids, only inside this authorized request, and still verify every materialization.
+  let mut seen : Std.HashSet String := {}
+  let mut repeats : Std.HashSet String := {}
+  for (_, src) in req.inputs do
+    if let .blob sha := src then
+      if seen.contains sha then repeats := repeats.insert sha
+      seen := seen.insert sha
+  let mut inputs : Std.HashMap String ByteArray := {}
+  let mut retained := 0
   for (name, src) in req.inputs do
     let f := joinPath work ((parsePath name).toOption.getD [])
     if let some par := f.parent then IO.FS.createDirAll par
@@ -170,8 +181,16 @@ def prepareWork (repoReal work : System.FilePath) (d : ToolDecl) (req : Request)
     | .blob sha =>
       let bp := repoReal / "out" / "tools" / "blobs" / sha
       unless ← bp.pathExists do return .error (.badInput name s!"no stored blob {sha}")
-      let b ← IO.FS.readBinFile bp
+      let b ← match inputs.get? sha with
+        | some data =>
+          Telemetry.count "input.blob_hits" 1
+          Telemetry.count "input.bytes_reused" data.size
+          pure data
+        | none => IO.FS.readBinFile bp
       if sha256Hex b != sha then return .error (.badInput name s!"stored blob {sha} does not hash to its name")
+      if repeats.contains sha && !inputs.contains sha && retained + b.size ≤ 32 * 1024 * 1024 then
+        inputs := inputs.insert sha b
+        retained := retained + b.size
       IO.FS.writeBinFile f b
   let workReal ← IO.FS.realPath work
   if workReal.toString.replace "\\" "/" != work.toString.replace "\\" "/" then
