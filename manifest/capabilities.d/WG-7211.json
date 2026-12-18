@@ -32,5 +32,21 @@
       "The head takes two natural numbers and uses the NatMeaning fragment, which excludes calls and recursion. The outer binder cannot be $self. Each live instantiated body must type-check at the pure curried integer type.",
       "The caller result requires checkCallers, including replay of the group and its ordered compiler observations. Each nullary caller must apply the named head directly to the same two nonnegative integer literals."
     ]
+  },
+  {
+    "capability": "Derive a unary Nat head for all inputs at each live key from one arithmetic source proof. Prove both stored direct callers return that function's result on their common natural literal and are observationally equivalent.",
+    "status": "partial",
+    "modules": [
+      "Noema.Ingest.ApplicationTransport",
+      "Noema.Ingest.NatFunction",
+      "Noema.Ingest.NatTranslation",
+      "Noema.Ingest.LiveLink",
+      "Noema.Ingest.LogicalRelation"
+    ],
+    "limitations": [
+      "The verifier supplies the source function and extracted group. NatMeaning requires an all-input proof for that exact term, excludes calls, recursion and reads of $a, and does not certify extraction.",
+      "Each live body must type-check as a pure unary integer function. The logical relation covers nonnegative integer encodings of naturals.",
+      "Both nullary callers must pass checkCallers, including ordered group replay, and directly apply the named unary head to the same natural literal. This rule grants no edit authority."
+    ]
   }
 ]

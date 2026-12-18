@@ -348,7 +348,7 @@
   "intent":
   "Lower one monomorphic Nat → Nat declaration with IngestDecl.toObject and prove that the same definition computes the supplied function on every natural input.",
   "id": "Noema.Ingest.nat_unary_translation",
-  "depends_on": ["Noema.Ingest.nat_translation", "Noema.Ingest.unary_run"],
+  "depends_on": ["Noema.Ingest.nat_unary_body", "Noema.Ingest.unary_run"],
   "axioms": ["propext", "Classical.choice", "Quot.sound"],
   "assumptions":
   ["NatMeaning specifies the function for every input in the single-parameter environment and excludes variable reads of $a.",
