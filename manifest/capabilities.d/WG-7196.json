@@ -5,7 +5,7 @@
     "modules": ["NoemaShell.Repo", "NoemaShell.CheckoutFold"],
     "limitations": [
       "The caller supplies the trusted selection digest. Discovering the required inputs and authenticating the caller are separate responsibilities.",
-      "Selected writers need a root-bound step. Independent writers without such receipts are refused.",
+      "Selected writers require a root-bound step or an independent receipt for the selected subject and declared inputs.",
       "The selection projector performs direct lookups inside the loaded snapshot. This is not a process or database isolation boundary.",
       "The native publisher needs an existing local parent. It assumes other writers with the same authority do not tamper with the staging tree. Publication provides no crash durability.",
       "Windows refuses executable files and Unix mode certification. Replacing an empty Windows directory can make the destination briefly absent."
