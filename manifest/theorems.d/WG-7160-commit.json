@@ -1,0 +1,182 @@
+[
+  {
+    "id": "Noema.Persist.txn_append",
+    "statement": "∀ {V : Noema.Verifier} {P : Noema.CommitPolicy} {approvals : List String} {s s' : Noema.Store} {t : Noema.Txn} {id : Noema.RevId}, Noema.Txn.commitWith V P approvals s t = Except.ok (s', id) → ∃ r, s'.revs = s.revs ++ [r] ∧ id = s.revs.length ∧ s'.getRev id = some r",
+    "intent": "An accepted transaction extends the store by exactly one revision at the next index.",
+    "module": "Noema.Persist.Transaction",
+    "depends_on": [
+      "Noema.Txn.commitWith_ok"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Persist.txn_image",
+    "statement": "∀ {V : Noema.Verifier} {P : Noema.CommitPolicy} {approvals : List String} {s s' : Noema.Store} {t : Noema.Txn} {id : Noema.RevId}, Noema.Persist.PersistValid s → Noema.Txn.commitWith V P approvals s t = Except.ok (s', id) → Noema.Persist.CollisionFree s' → Noema.Persist.PersistValid s' ∧ Noema.Persist.decodeStore ((Noema.Persist.encodeStore s).merge (Noema.Persist.rowsForCommit s s')) = Except.ok s'",
+    "intent": "Derive persistence validity and exact logical reload of the accepted transaction from base validity and collision freedom in the resulting store.",
+    "module": "Noema.Persist.Transaction",
+    "depends_on": [
+      "Noema.Persist.txn_append",
+      "Noema.Txn.commitWith_ok",
+      "Noema.Persist.commitRev_persistValid",
+      "Noema.Persist.decodeStore_merge_commit"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Persist.rollback_image",
+    "statement": "∀ {V : Noema.Verifier} {P : Noema.CommitPolicy} {s s' : Noema.Store} {t : Noema.Txn} {id : Noema.RevId} {b : String} {target : Noema.RevId} {author role : String} {time : Nat}, Noema.Persist.PersistValid s → Noema.Txn.rollbackTxn s b target author role time = Except.ok t → Noema.Txn.commit V P s t = Except.ok (s', id) → Noema.Persist.PersistValid s' ∧ Noema.Persist.decodeStore ((Noema.Persist.encodeStore s).merge (Noema.Persist.rowsForCommit s s')) = Except.ok s' ∧ ∃ r tr, s'.revs = s.revs ++ [r] ∧ s.getRev target = some tr ∧ r.snapshot = tr.snapshot ∧ id = s.revs.length ∧ s'.head b = some id",
+    "intent": "An accepted application rollback restores the target snapshot at a fresh head. Reusing existing objects preserves collision freedom, and the merged row image decodes to the resulting store.",
+    "module": "Noema.Persist.Transaction",
+    "depends_on": [
+      "Noema.Persist.txn_append",
+      "Noema.Persist.txn_image",
+      "Noema.Txn.rollback_snapshot",
+      "Noema.Txn.commit_atomic"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Persist.initial_rollback",
+    "statement": "∀ (verifier : Noema.Verifier), ∃ t s' id, Noema.Txn.rollbackTxn Noema.Store.initial Noema.Store.mainBranch 0 \"operator\" \"reader\" 0 = Except.ok t ∧ Noema.Txn.commit verifier { roles := [] } Noema.Store.initial t = Except.ok (s', id)",
+    "intent": "Exhibit an accepted initial rollback under a policy with no roles, for every evidence verifier.",
+    "module": "Noema.Persist.Transaction",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "NoemaShell.StoreProof.transaction_action",
+    "statement": "∀ {α : Type} (db : NoemaShell.Sqlite.Db) (statement : String) (write : NoemaShell.Store.M α), NoemaShell.Store.withTx db statement write = NoemaShell.StoreProof.action db write (NoemaShell.StoreProof.transaction statement)",
+    "intent": "Identify the action that interprets the control tree with the actual withTx implementation for every database handle, transaction body and start statement.",
+    "module": "NoemaShell.StoreProof",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "NoemaShell.StoreProof.commit_trace",
+    "statement": "∀ {α : Type} (q : String) (a : α) (b c : NoemaShell.StoreProof.Cells) (unused : NoemaShell.StoreProof.Reply NoemaShell.StoreProof.Cells), NoemaShell.StoreProof.observe { start := Except.ok b, body := Except.ok a, commit := Except.ok c, rollback := unused } (NoemaShell.StoreProof.transaction q) = ([NoemaShell.StoreProof.Event.sql q (Except.ok b), NoemaShell.StoreProof.Event.body (Except.ok a), NoemaShell.StoreProof.Event.sql \"COMMIT\" (Except.ok c)], Except.ok a)",
+    "intent": "The control trace for successful replies stops with COMMIT and returns the value of the body.",
+    "module": "NoemaShell.StoreProof",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "NoemaShell.StoreProof.begin_error",
+    "statement": "∀ {α : Type} (q : String) (e : NoemaShell.Store.StoreError) (write : NoemaShell.StoreProof.Reply α) (c r : NoemaShell.StoreProof.Reply NoemaShell.StoreProof.Cells), NoemaShell.StoreProof.observe { start := Except.error e, body := write, commit := c, rollback := r } (NoemaShell.StoreProof.transaction q) = ([NoemaShell.StoreProof.Event.sql q (Except.error e)], Except.error e)",
+    "intent": "A returned BEGIN error stops the control tree before the body or cleanup.",
+    "module": "NoemaShell.StoreProof",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "NoemaShell.StoreProof.body_error",
+    "statement": "∀ {α : Type} (q : String) (b : NoemaShell.StoreProof.Cells) (e : NoemaShell.Store.StoreError) (unused r : NoemaShell.StoreProof.Reply NoemaShell.StoreProof.Cells), NoemaShell.StoreProof.observe { start := Except.ok b, body := Except.error e, commit := unused, rollback := r } (NoemaShell.StoreProof.transaction q) = ([NoemaShell.StoreProof.Event.sql q (Except.ok b), NoemaShell.StoreProof.Event.body (Except.error e), NoemaShell.StoreProof.Event.sql \"ROLLBACK\" r], Except.error e)",
+    "intent": "A returned body error triggers exactly one ROLLBACK attempt and is preserved even if rollback fails.",
+    "module": "NoemaShell.StoreProof",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "NoemaShell.StoreProof.commit_error",
+    "statement": "∀ {α : Type} (q : String) (b : NoemaShell.StoreProof.Cells) (a : α) (e : NoemaShell.Store.StoreError) (r : NoemaShell.StoreProof.Reply NoemaShell.StoreProof.Cells), NoemaShell.StoreProof.observe { start := Except.ok b, body := Except.ok a, commit := Except.error e, rollback := r } (NoemaShell.StoreProof.transaction q) = ([NoemaShell.StoreProof.Event.sql q (Except.ok b), NoemaShell.StoreProof.Event.body (Except.ok a), NoemaShell.StoreProof.Event.sql \"COMMIT\" (Except.error e), NoemaShell.StoreProof.Event.sql \"ROLLBACK\" r], Except.error e)",
+    "intent": "A returned COMMIT error triggers exactly one ROLLBACK attempt and is preserved even if rollback fails.",
+    "module": "NoemaShell.StoreProof",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "NoemaShell.StoreProof.append_action",
+    "statement": "∀ {V : Noema.Verifier} {P : Noema.CommitPolicy} {approvals : List String} {s s' : Noema.Store} {t : Noema.Txn} {id : Noema.RevId} (db : NoemaShell.Sqlite.Db), Noema.Txn.commitWith V P approvals s t = Except.ok (s', id) → NoemaShell.Store.appendCommit db s s' = ExceptT.mk (NoemaShell.Telemetry.span \"store.persist.tx\" (ExceptT.run (NoemaShell.StoreProof.action db (NoemaShell.Store.appendBody db s s') (NoemaShell.StoreProof.transaction \"BEGIN IMMEDIATE\"))))",
+    "intent": "Show that a successful semantic commit passes the shell prefix check and enters the instrumented BEGIN IMMEDIATE protocol with the actual checked write body.",
+    "module": "NoemaShell.StoreProof",
+    "depends_on": [
+      "Noema.Persist.txn_append",
+      "NoemaShell.StoreProof.transaction_action"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "NoemaShell.StoreProof.edit_rows",
+    "statement": "∀ (store : Noema.Store) (r : Noema.Revision) {base : List NoemaShell.Store.Pair}, base = (NoemaShell.Store.editPairs store r).fst → Option.map (NoemaShell.StoreProof.numberEntries r.id 0) (Noema.Persist.applyEdits (Noema.Persist.diffEdits NoemaShell.Store.pairLt (NoemaShell.Store.editPairs store r).fst (NoemaShell.Store.editPairs store r).snd) base) = some (Noema.Persist.entryRows r)",
+    "intent": "Applying the parent-relative edit stream to the same base and numbering the replayed pairs yields the exact logical entry rows.",
+    "module": "NoemaShell.StoreProof",
+    "depends_on": [
+      "Noema.Persist.applyEdits_diffEdits",
+      "Noema.Persist.entryRows_eq",
+      "Noema.CidMap.toList_of"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "NoemaShell.StoreProof.appended_edits",
+    "statement": "∀ {V : Noema.Verifier} {P : Noema.CommitPolicy} {approvals : List String} {s s' : Noema.Store} {t : Noema.Txn} {id : Noema.RevId}, Noema.Txn.commitWith V P approvals s t = Except.ok (s', id) → ∃ r, List.drop s.revs.length s'.revs = [r] ∧ Option.map (NoemaShell.StoreProof.numberEntries r.id 0) (Noema.Persist.applyEdits (Noema.Persist.diffEdits NoemaShell.Store.pairLt (NoemaShell.Store.editPairs s' r).fst (NoemaShell.Store.editPairs s' r).snd) (NoemaShell.Store.editPairs s' r).fst) = some (Noema.Persist.rowsForCommit s s').entries",
+    "intent": "For an accepted transaction the generated edit stream for the sole new revision reconstructs the entire entry portion of the logical delta.",
+    "module": "NoemaShell.StoreProof",
+    "depends_on": [
+      "Noema.Persist.txn_append",
+      "NoemaShell.StoreProof.edit_rows"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "NoemaShell.StoreProof.stored_rollback",
+    "statement": "∀ {V : Noema.Verifier} {P : Noema.CommitPolicy} {s s' : Noema.Store} {t : Noema.Txn} {id : Noema.RevId} (db : NoemaShell.Sqlite.Db) {b : String} {target : Noema.RevId} {author role : String} {time : Nat}, Noema.Persist.PersistValid s → Noema.Txn.rollbackTxn s b target author role time = Except.ok t → Noema.Txn.commit V P s t = Except.ok (s', id) → NoemaShell.Store.appendCommit db s s' = ExceptT.mk (NoemaShell.Telemetry.span \"store.persist.tx\" (ExceptT.run (NoemaShell.StoreProof.action db (NoemaShell.Store.appendBody db s s') (NoemaShell.StoreProof.transaction \"BEGIN IMMEDIATE\")))) ∧ Noema.Persist.decodeStore ((Noema.Persist.encodeStore s).merge (Noema.Persist.rowsForCommit s s')) = Except.ok s' ∧ ∃ r tr, s'.revs = s.revs ++ [r] ∧ s.getRev target = some tr ∧ r.snapshot = tr.snapshot ∧ id = s.revs.length ∧ s'.head b = some id",
+    "intent": "Connect an accepted application rollback to the actual shell transaction action and to decoding its logical row image, including the fresh head and complete old revision prefix.",
+    "module": "NoemaShell.StoreProof",
+    "depends_on": [
+      "NoemaShell.StoreProof.append_action",
+      "Noema.Persist.rollback_image"
+    ],
+    "assumptions": [
+      "Relating the image to physical storage requires that the database under lock represents the encoded base. Count, clock and branch comparisons do not establish this.",
+      "SQLite and the row transport must implement the specified logical writes, preserve script order and replay against the same base. The control trace treats the body as one action."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "NoemaShell.StoreProof.measured_value",
+    "statement": "∀ {α : Type} (name : Unit → String) (f : Unit → α) (w w' : Void IO.RealWorld) (v : α), ExceptT.run (NoemaShell.Store.liftIO (NoemaShell.Telemetry.spanPure name f)) w = EST.Out.ok (Except.ok v) w' → v = f ()",
+    "intent": "A successfully returned measured pure computation has its exact pure value under either telemetry setting.",
+    "module": "NoemaShell.StoreProof",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "NoemaShell.StoreProof.append_body_delta",
+    "statement": "∀ (db : NoemaShell.Sqlite.Db) (s s' : Noema.Store),\n  NoemaShell.Store.appendBody db s s' = do\n    NoemaShell.Store.checkAppendBase db s\n    let _ ← NoemaShell.Store.liftIO (NoemaShell.Telemetry.spanPure (fun x => \"store.persist.delta\") fun x => Noema.Persist.rowsForCommit s s')\n    NoemaShell.Store.stageDelta db s.revs.length s' (Noema.Persist.rowsForCommit s s')",
+    "intent": "The checked shell action passes rowsForCommit to the actual staging function whenever checks and telemetry succeed.",
+    "module": "NoemaShell.StoreProof",
+    "depends_on": [
+      "NoemaShell.StoreProof.measured_value"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "NoemaShell.StoreProof.rollback_witness",
+    "statement": "∀ (verifier : Noema.Verifier), ∃ t s' id, Noema.Txn.rollbackTxn Noema.Store.initial Noema.Store.mainBranch 0 \"operator\" \"reader\" 0 = Except.ok t ∧ Noema.Txn.commit verifier { roles := [] } Noema.Store.initial t = Except.ok (s', id) ∧ Noema.Persist.decodeStore ((Noema.Persist.encodeStore Noema.Store.initial).merge (Noema.Persist.rowsForCommit Noema.Store.initial s')) = Except.ok s' ∧ (∀ (db : NoemaShell.Sqlite.Db), NoemaShell.Store.appendCommit db Noema.Store.initial s' = ExceptT.mk (NoemaShell.Telemetry.span \"store.persist.tx\" (ExceptT.run (NoemaShell.StoreProof.action db (NoemaShell.Store.appendBody db Noema.Store.initial s') (NoemaShell.StoreProof.transaction \"BEGIN IMMEDIATE\"))))) ∧ NoemaShell.StoreProof.observe { start := Except.ok #[], body := Except.ok (), commit := Except.ok #[], rollback := Except.ok #[] } (NoemaShell.StoreProof.transaction \"BEGIN IMMEDIATE\") = ([NoemaShell.StoreProof.Event.sql \"BEGIN IMMEDIATE\" (Except.ok #[]), NoemaShell.StoreProof.Event.body (Except.ok ()), NoemaShell.StoreProof.Event.sql \"COMMIT\" (Except.ok #[])], Except.ok ())",
+    "intent": "Exhibit common witnesses for an accepted restoring transaction, logical reload, compiled shell action and successful control history.",
+    "module": "NoemaShell.StoreProof",
+    "depends_on": [
+      "Noema.Persist.initial_rollback",
+      "Noema.Persist.initial_persistValid",
+      "Noema.Persist.rollback_image",
+      "NoemaShell.StoreProof.append_action",
+      "NoemaShell.StoreProof.commit_trace"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  }
+]

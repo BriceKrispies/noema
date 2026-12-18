@@ -1,0 +1,17 @@
+[
+  {
+    "capability": "Connect accepted transactions and restoring rollbacks to the logical persistence image, generated revision edits and actual shell transaction controller. Record the exact BEGIN, body, COMMIT and ROLLBACK choices for returned replies.",
+    "status": "implemented",
+    "modules": [
+      "Noema.Persist.Transaction",
+      "NoemaShell.StoreProof"
+    ],
+    "limitations": [
+      "The database under lock must represent the encoded base for the logical reload result to describe physical storage. Revision count, clock and branch metadata cannot establish full image equality.",
+      "The body is a single opaque event in the control trace. No trace of its internal SQL operations, external I/O failures, scheduling, process failures or telemetry effects follows from this trace.",
+      "Edit reconstruction requires replay of the same stream in order on the same parent pairs. The SQL writer, reader, SQLite engine and durable storage require separate evidence.",
+      "A rollback attempt may fail. The shell returns the first error even after a rollback error. Physical recovery and atomicity are not inferred. An accepted application rollback instead appends a revision.",
+      "The initial witness uses a restoring transaction on the empty snapshot. Its control history is a sequence of supplied responses, with no assertion about a live database."
+    ]
+  }
+]
