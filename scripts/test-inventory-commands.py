@@ -137,20 +137,23 @@ class Commands(unittest.TestCase):
             if declarations is family:
                 file["catalogRolesSha256"] = catalog_roles_pin([("DependencyRoles", 0, [roles])])
             with TemporaryDirectory() as folder:
-                items, summary = inventory(report, {path: src}, {path: file}, [], [source_row], ids, get)
+                # Capture retains references to compiler rows, command details and reader outputs.
+                # Keep the replay inputs separate from every submitted mutation.
+                items, summary = inventory(deepcopy(report), {path: src}, {path: deepcopy(file)},
+                                           [], [source_row], ids, get)
                 self.assertEqual(summary["evidence"]["reportedCommandCoverage"], int(bool(flag)))
                 self.assertEqual(summary["evidence"]["reconciledCommandCoverage"], covered)
                 _, _, bindings = _roles(report, {path: src}, items, ids, get)
                 self.assertEqual([v for role, v in bindings.values() if role == "command"], [target] * 2)
                 graph = Path(folder) / "obligations.jsonl"
 
-                def verify():
-                    data = b"".join(encode(dict(key=k, **items[k])) + b"\n" for k in sorted(items))
+                def verify(rows=items):
+                    data = b"".join(encode(dict(key=k, **rows[k])) + b"\n" for k in sorted(rows))
                     graph.write_bytes(data)
                     doc = dict(summary, graphSha256=digest(data), policy=dict(observers={}),
                                importsSha256=digest(encode({path: file["imports"]})),
-                               blockers=rank_blockers(items, [path]),
-                               paths={path: dict(open=len(items), sourceProofs=[], agreements=[])})
+                               blockers=rank_blockers(rows, [path]),
+                               paths={path: dict(open=len(rows), sourceProofs=[], agreements=[])})
                     _graph(graph, doc, ids, report, {path: src}, get, {path: file})
 
                 def remove(kind, statement):
@@ -178,29 +181,34 @@ class Commands(unittest.TestCase):
                         self.assertEqual(origin, dict(kind="family", parent="A", roles=roles_key,
                                                       command=parent["containingCommand"],
                                                       catalogRolesSha256=file["catalogRolesSha256"]))
-                    member["deps"].remove(key_of(path, "source", "declaration A"))
-                    with self.assertRaisesRegex(ValueError, "Lean declaration dependencies"):
-                        verify()
-                    member["deps"] = sorted(member["deps"] + [key_of(path, "source", "declaration A")])
-                    origin["parent"] = "B"
-                    with self.assertRaisesRegex(ValueError, "wrong Lean command origin"):
-                        verify()
+                        changed = deepcopy(items)
+                        row = key_of(path, "source", "declaration " + name)
+                        changed[row]["deps"].remove(key_of(path, "source", "declaration A"))
+                        with self.subTest(child=name), self.assertRaisesRegex(
+                                ValueError, "Lean declaration dependencies"):
+                            verify(changed)
+                        changed = deepcopy(items)
+                        changed[row]["details"]["commandOrigin"]["parent"] = "B"
+                        with self.subTest(child=name), self.assertRaisesRegex(ValueError, "wrong Lean command origin"):
+                            verify(changed)
                     for name in ("A.up", "A.rec"):
                         items[key_of(path, "source", "declaration " + name)]["details"]["commandOrigin"] = {
                             "kind": "unknown"}
                     summary["evidence"]["unknownCommandOrigins"] = summary["evidence"].pop("familyCommandOrigins")
                     with self.assertRaisesRegex(ValueError, "wrong Lean command origin"):
                         verify()
-                elif not flag:
+                elif not flag or target is None:
                     remove("source", "complete command ownership")
                     summary["evidence"].update(reportedCommandCoverage=1, reconciledCommandCoverage=1)
                     with self.assertRaisesRegex(ValueError, "missing Lean command blocker"):
                         verify()
                 elif declarations:
-                    details = items[key_of(path, "source", "declaration helper")]["details"]
+                    changed = deepcopy(items)
+                    details = changed[key_of(path, "source", "declaration helper")]["details"]
                     details["compiler"]["range"] = [2, 0, 2, 6]
+                    self.assertEqual(file["declarations"][0]["range"], [])
                     with self.assertRaisesRegex(ValueError, "differ from compiler graph"):
-                        verify()
+                        verify(changed)
                     remove("source", "declaration helper")
                     remove("source", "command origin helper")
                     remove("allInputs", "behavior helper")
