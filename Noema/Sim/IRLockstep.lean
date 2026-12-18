@@ -73,11 +73,15 @@ def handler (act : σ → EffId → Value → σ × Reply g) : Handler σ where
 Host nondeterminism can be fixed externally by the choice at every tick. -/
 structure Host (P : Program) (g : IRProgram) (E : List EffId) (Inv : σ → Prop) where
   act : σ → EffId → Value → σ × Reply g
-  typed : HandlerWT P E (handler act) Inv
+  reference : Handler σ := handler act
+  typed : HandlerWT P E reference Inv
+  agree : ∀ s op v sig, Inv s → op ∈ E → P.eff? op = some sig → ValTy P v sig.arg →
+    reference.handle s op v = (handler act).handle s op v
 
 /-- The environment type is inhabited for every program and invariant. -/
 def refuse (why : String) : Host P g E Inv where
   act s _ _ := (s, .abort why)
+  agree _ _ _ _ _ _ _ _ := rfl
   typed := ⟨fun _ _ _ _ hi _ _ _ => ⟨hi, by intro r h; cases h⟩⟩
 
 abbrev State (σ : Type) := IRConfig × σ
@@ -109,8 +113,8 @@ def target (P : Program) (g : IRProgram) (E : List EffId) (Inv : σ → Prop) :
 
 private def source (P : Program) (g : IRProgram) (E : List EffId) (Inv : σ → Prop) :
     System (Host P g E Inv) (Config × σ) Exit where
-  move a h := (machine P).move a (handler h.act)
-  stop a h := (machine P).stop a (handler h.act)
+  move a h := (machine P).move a h.reference
+  stop a h := (machine P).stop a h.reference
 
 /-- Exact world equality plus the lowering relation for every live frame. -/
 def StateRel (P : Program) (g : IRProgram) (E : List EffId) (R : Ty) (Inv : σ → Prop)
@@ -119,7 +123,7 @@ def StateRel (P : Program) (g : IRProgram) (E : List EffId) (R : Ty) (Inv : σ �
 
 private theorem ticks (hp : P.WellTyped) (low : ProgRel P g) (bound : Boundary P E R)
     (h : Host P g E Inv) {a : Config × σ} {b : State σ} (rel : StateRel P g E R Inv a b) :
-    let x := tick P (handler h.act) a
+    let x := tick P h.reference a
     let y := observe g h.act b
     x.events = y.events ∧ x.result = y.result ∧ StateRel P g E R Inv x.state y.state := by
   rcases a with ⟨c, s⟩
@@ -143,7 +147,8 @@ private theorem ticks (hp : P.WellTyped) (low : ProgRel P g) (bound : Boundary P
     obtain ⟨hop, sig, hs, ha, stack⟩ := ok
     have heq := read_value hv (bound.argument hop hs ha)
     obtain ⟨hi', resp⟩ := h.typed.ok s op v sig hi hop hs ha
-    simp only [heq, handler] at hi' resp ⊢
+    rw [h.agree s op v sig hi hop hs ha] at hi' resp
+    simp only [heq, h.agree s op v sig hi hop hs ha, handler] at hi' resp ⊢
     rcases hact : h.act s op v with ⟨s', ans⟩
     rw [hact] at hi' resp
     cases ans with
@@ -154,10 +159,10 @@ private theorem ticks (hp : P.WellTyped) (low : ProgRel P g) (bound : Boundary P
 private theorem bisim (hp : P.WellTyped) (low : ProgRel P g) (bound : Boundary P E R) :
     Bisimulation (source P g E Inv) (target P g E Inv) (StateRel P g E R Inv) Eq := by
   have same {a b} (h : Host P g E Inv) (rel : StateRel P g E R Inv a b) :
-      ∃ t x f d, tick P (handler h.act) a = ⟨t, x, f⟩ ∧
+      ∃ t x f d, tick P h.reference a = ⟨t, x, f⟩ ∧
         observe g h.act b = ⟨t, x, d⟩ ∧ StateRel P g E R Inv f d := by
     have eq := ticks hp low bound h rel
-    generalize tick P (handler h.act) a = x at eq ⊢
+    generalize tick P h.reference a = x at eq ⊢
     generalize observe g h.act b = y at eq ⊢
     cases x
     cases y
@@ -167,12 +172,12 @@ private theorem bisim (hp : P.WellTyped) (low : ProgRel P g) (bound : Boundary P
   constructor <;> constructor
   · intro a b h t f rel step
     obtain ⟨_, _, _, d, first, second, hr⟩ := same h rel
-    change tick P (handler h.act) a = ⟨t, none, f⟩ at step
+    change tick P h.reference a = ⟨t, none, f⟩ at step
     cases first.symm.trans step
     exact ⟨d, second, hr⟩
   · intro a b h t x f rel step
     obtain ⟨_, _, _, d, first, second, hr⟩ := same h rel
-    change tick P (handler h.act) a = ⟨t, some x, f⟩ at step
+    change tick P h.reference a = ⟨t, some x, f⟩ at step
     cases first.symm.trans step
     exact ⟨x, d, second, rfl, hr⟩
   · intro b a h t d rel step
@@ -187,7 +192,7 @@ private theorem bisim (hp : P.WellTyped) (low : ProgRel P g) (bound : Boundary P
     exact ⟨x, f, first, rfl, hr⟩
 
 def handlers (u : History (Host P g E Inv)) : History (Handler σ) :=
-  fun n => handler (u n).act
+  fun n => (u n).reference
 
 private theorem runs {u : History (Host P g E Inv)} {a n t x f} :
     Run (source P g E Inv) u a n t x f ↔ Run (machine P) (handlers u) a n t x f := by
@@ -215,14 +220,14 @@ private theorem related_eq {x y : Option Exit} (h : Related Eq x y) : x = y := b
 tick count, ordered events, optional exit and world state. Keep each
 resumable machine configuration related, in both directions. -/
 structure Agreement (P : Program) (g : IRProgram) (E : List EffId) (R : Ty) (Inv : σ → Prop)
-    (u : History (Host P g E Inv)) (a : Config × σ) (b : State σ) : Prop where
-  forward : ∀ {n t x f}, Run (machine P) (handlers u) a n t x f →
+    (hs : History (Handler σ)) (u : History (Host P g E Inv)) (a : Config × σ) (b : State σ) : Prop where
+  forward : ∀ {n t x f}, Run (machine P) hs a n t x f →
     ∃ d, Run (target P g E Inv) u b n t x d ∧ StateRel P g E R Inv f d
   backward : ∀ {n t x d}, Run (target P g E Inv) u b n t x d →
-    ∃ f, Run (machine P) (handlers u) a n t x f ∧ StateRel P g E R Inv f d
-  prefixes : ∀ t, Prefix (machine P) (handlers u) a t ↔ Prefix (target P g E Inv) u b t
-  infinite : ∀ ts, Infinite (machine P) (handlers u) a ts ↔ Infinite (target P g E Inv) u b ts
-  diverges : Diverges (machine P) (handlers u) a ↔ Diverges (target P g E Inv) u b
+    ∃ f, Run (machine P) hs a n t x f ∧ StateRel P g E R Inv f d
+  prefixes : ∀ t, Prefix (machine P) hs a t ↔ Prefix (target P g E Inv) u b t
+  infinite : ∀ ts, Infinite (machine P) hs a ts ↔ Infinite (target P g E Inv) u b ts
+  diverges : Diverges (machine P) hs a ↔ Diverges (target P g E Inv) u b
 
 variable {s : Snapshot} {e : Expr}
 
@@ -231,7 +236,7 @@ There is no simulation, termination or confluence hypothesis. -/
 theorem lower_agreement (hp : s.toProgram.WellTyped) (ht : HasType s.toProgram [] E e R)
     (low : lower s e = .ok g) (bound : Boundary s.toProgram E R)
     (u : History (Host s.toProgram g E Inv)) {z : σ} (hz : Inv z) :
-    Agreement s.toProgram g E R Inv u (Config.start e, z) (g.start, z) := by
+    Agreement s.toProgram g E R Inv (handlers u) u (Config.start e, z) (g.start, z) := by
   obtain ⟨prog, entry, _⟩ := lower_sound low
   have rel : StateRel s.toProgram g E R Inv (Config.start e, z) (g.start, z) :=
     ⟨rfl, hz, start_safe ht, start_sim entry⟩
@@ -251,6 +256,47 @@ theorem lower_agreement (hp : s.toProgram.WellTyped) (ht : HasType s.toProgram [
     rw [← pre]
     simp only [Prefix, runs]
 
+/-- An ordinary reference handler supplies the environment independently of
+the target. A nonliteral reply is explicitly refused outside the typed
+domain. On that domain the reply type rules this branch out. -/
+def liftBase (base : ∀ op ∈ E, ∀ sig, P.eff? op = some sig → sig.res.isBase = true)
+    (h : Handler σ) (wt : HandlerWT P E h Inv) : Host P g E Inv where
+  reference := h
+  typed := wt
+  act s op v := match h.handle s op v with
+    | (z, .abort why) => (z, .abort why)
+    | (z, .respond (.lit l)) => (z, .respond (.lit l) (.lit l) .lit)
+    | (z, .respond _) => (z, .abort "expected a literal host reply")
+  agree s op v sig hi hop hs hv := by
+    have hr := (wt.ok s op v sig hi hop hs hv).2
+    simp only [handler]
+    rcases he : h.handle s op v with ⟨z, ans⟩
+    rw [he] at hr
+    cases ans with
+    | abort => rfl
+    | respond r =>
+      obtain ⟨l, rfl, _⟩ := (hr r rfl).base (base op hop sig hs)
+      rfl
+
+/-- A callback returned by an external host cannot be smuggled into
+an empty lifted function table, even when its source type is correct. -/
+theorem no_callback (empty : g.funs = []) (env : List Value) (body : Expr) (w : IRValue) :
+    ¬ ValRel g (.clo env body) w := by
+  intro rel
+  cases rel with
+  | clo _ code _ => simp [empty] at code
+
+/-- Quantify directly over independent source handler histories. No
+paired host, code table coverage or response representation is assumed. -/
+theorem lower_base_history (hp : s.toProgram.WellTyped) (ht : HasType s.toProgram [] E e R)
+    (low : lower s e = .ok g) (bound : Boundary s.toProgram E R)
+    (base : ∀ op ∈ E, ∀ sig, s.toProgram.eff? op = some sig → sig.res.isBase = true)
+    (u : History (Handler σ)) (wt : ∀ n, HandlerWT s.toProgram E (u n) Inv)
+    {z : σ} (hz : Inv z) :
+    Agreement s.toProgram g E R Inv u (fun n => liftBase base (u n) (wt n))
+      (Config.start e, z) (g.start, z) :=
+  lower_agreement hp ht low bound (fun n => liftBase base (u n) (wt n)) hz
+
 /-- Every drive has a matching target cut. Conversely, for each target
 run, the same source continuation works at every fitting budget. We
 retain the actual continuation because erasure need not be injective. -/
@@ -259,24 +305,24 @@ theorem lower_drive (hp : s.toProgram.WellTyped) (ht : HasType s.toProgram [] E 
     (h : Host s.toProgram g E Inv) {z : σ} (hz : Inv z) :
     (∀ fuel, ∃ n t x f b, Run (target s.toProgram g E Inv) (fun _ => h) (g.start, z) n t x b ∧
         StateRel s.toProgram g E R Inv f b ∧ Fits fuel n x ∧
-        drive s.toProgram (handler h.act) z fuel (Config.start e) = render n t x f) ∧
+        drive s.toProgram h.reference z fuel (Config.start e) = render n t x f) ∧
     (∀ {n t x b}, Run (target s.toProgram g E Inv) (fun _ => h) (g.start, z) n t x b →
       ∃ f, StateRel s.toProgram g E R Inv f b ∧ ∀ fuel, Fits fuel n x →
-        drive s.toProgram (handler h.act) z fuel (Config.start e) = render n t x f) ∧
+        drive s.toProgram h.reference z fuel (Config.start e) = render n t x f) ∧
     (Diverges (target s.toProgram g E Inv) (fun _ => h) (g.start, z) ↔
-      ∀ fuel, ∃ c, (drive s.toProgram (handler h.act) z fuel (Config.start e)).outcome =
+      ∀ fuel, ∃ c, (drive s.toProgram h.reference z fuel (Config.start e)).outcome =
         .exhausted c) := by
   have eq := lower_agreement hp ht low bound (fun _ => h) hz
   refine ⟨?_, ?_, eq.diverges.symm.trans (diverges_iff _ _ _)⟩
   · intro fuel
     obtain ⟨n, t, x, f, run, fit, out⟩ :=
-      (drive_iff s.toProgram (handler h.act) (Config.start e, z) fuel _).mp rfl
+      (drive_iff s.toProgram h.reference (Config.start e, z) fuel _).mp rfl
     obtain ⟨b, next, rel⟩ := eq.forward run
     exact ⟨n, t, x, f, b, next, rel, fit, out.symm⟩
   · intro n t x b next
     obtain ⟨f, run, rel⟩ := eq.backward next
     exact ⟨f, rel, fun fuel fit =>
-      (drive_iff s.toProgram (handler h.act) (Config.start e, z) fuel _).mpr
+      (drive_iff s.toProgram h.reference (Config.start e, z) fuel _).mpr
         ⟨n, t, x, f, run, fit, rfl⟩⟩
 
 
@@ -312,16 +358,21 @@ private theorem typed : HasType store.toProgram [] ["pulse"] entry .unit :=
 private theorem boundary : Boundary store.toProgram ["pulse"] .unit :=
   base_boundary rfl (fun _ _ _ hs => by cases lookup hs; rfl)
 
-def count : Host store.toProgram compiled ["pulse"] (fun _ : Nat => True) where
-  act s _ _ := (s + 1, .respond (.lit .unit) (.lit .unit) .lit)
-  typed := by
-    constructor
-    intro s op v sig _ _ hs _
-    cases lookup hs
-    refine ⟨trivial, ?_⟩
-    intro r hr
-    cases hr
-    exact .lit
+def counter : Handler Nat where
+  handle s _ _ := (s + 1, .respond (.lit .unit))
+
+private theorem counter_typed :
+    HandlerWT store.toProgram ["pulse"] counter (fun _ => True) := by
+  constructor
+  intro s op v sig _ _ hs _
+  cases lookup hs
+  refine ⟨trivial, ?_⟩
+  intro r hr
+  cases hr
+  exact .lit
+
+def count : Host store.toProgram compiled ["pulse"] (fun _ : Nat => True) :=
+  liftBase (fun _ _ _ hs => by cases lookup hs; rfl) counter counter_typed
 
 private def again : Config := .eval body [.lit .unit, .clo [] body] []
 
@@ -330,7 +381,7 @@ def events : Nat → Trace
   | n + 1 => .request "pulse" (.lit .unit) :: .response (.lit .unit) :: events n
 
 private theorem rounds : ∀ n z : Nat,
-    Run (machine store.toProgram) (fixed (handler count.act)) (again, z)
+    Run (machine store.toProgram) (fixed counter) (again, z)
       (n * 7) (events n) none (again, z + n)
   | 0, _ => .pause ..
   | n + 1, z => by
@@ -345,22 +396,24 @@ closure, with the exact replies, counter value and resumable boundary. -/
 theorem trace (n z : Nat) :
     ∃ c, Run (target store.toProgram compiled ["pulse"] (fun _ : Nat => True))
       (fun _ => count) (compiled.start, z) (n * 7 + 5) (events n) none (c, z + n) := by
-  have run : Run (machine store.toProgram) (fixed (handler count.act))
+  have run : Run (machine store.toProgram) (fixed counter)
       (Config.start entry, z) (n * 7 + 5) (events n) none (again, z + n) :=
     .move (t := []) rfl (.move (t := []) rfl (.move (t := []) rfl
       (.move (t := []) rfl (.move (t := []) rfl (rounds n z)))))
-  have eq := lower_agreement wf typed (g := compiled) rfl boundary (fun _ => count) (z := z) trivial
+  have eq := lower_base_history wf typed (g := compiled) rfl boundary
+    (fun _ _ _ hs => by cases lookup hs; rfl) (fixed counter) (fun _ => counter_typed)
+    (z := z) trivial
   obtain ⟨⟨c, w⟩, path, rel⟩ := eq.forward run
   have hw : z + n = w := rel.1
   exact ⟨c, hw.symm ▸ path⟩
 
 private theorem endless : ∀ (fuel z : Nat), ∃ c,
-    (drive store.toProgram (handler count.act) z fuel again).outcome = .exhausted c
+    (drive store.toProgram counter z fuel again).outcome = .exhausted c
   | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ => ⟨_, rfl⟩
   | n + 7, z => endless n (z + 1)
 
 private theorem starts : ∀ (fuel z : Nat), ∃ c,
-    (drive store.toProgram (handler count.act) z fuel (Config.start entry)).outcome = .exhausted c
+    (drive store.toProgram counter z fuel (Config.start entry)).outcome = .exhausted c
   | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ => ⟨_, rfl⟩
   | n + 5, z => endless n z
 
