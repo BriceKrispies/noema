@@ -12,6 +12,8 @@ toolchain binaries directly. --rustc defaults to cargo's sibling rustc. The stan
 registry/cache/<id> and registry/src/<id> layout is required. Freeze the resulting
 policy hash outside the evidence directory before running check. This is a
 partial build-input witness, never a closure verdict. Only use trusted tools.
+For an inventory captured with an explicit installation, pass the same
+--subject ABSOLUTE_BIN SHA256 and --repo at preparation, check and challenge.
 """
 import argparse
 from pathlib import Path
@@ -38,21 +40,34 @@ CENSUS = FILES["CENSUS"]
 SYNTAX = "elaborator:syntax"
 
 
-def checker(lean, cargo):
-    require((LIB / "NoemaDist/CargoProof.olean").is_file(), "missing build replay library")
+def checker(args, base, plan):
+    # bindings() starts Lean. Resolve and separate every selected observer
+    # before that first subprocess, even when the policy is being prepared.
+    require(not args.subject or args.repo is not None, "explicit installation requires --repo")
+    subject = CENSUS["select_subject"](args.subject, args.repo, args.lean)
+    CENSUS["check_selection"](base, subject)
+    scripts = (Path(__file__), HERE / "check-formal-files.py", HERE / "BuildReplay.lean",
+               HERE / "cargo_observer.py", HERE / "cargo_lock.py", HERE / "cargo_archives.py",
+               HERE / "cargo_products.py", HERE / "cargo_items.py", HERE / "formal_replay.py",
+               HERE / "inventory_products.py", HERE / "inventory_ownership.py",
+               HERE / "inventory_artifacts.py", HERE / "InventoryArtifacts.lean",
+               HERE / "cargo_requirements.py", HERE / "cargo_targets.py", HERE / "challenge-build-inputs.py",
+               HERE / "challenge-formal-files.py", HERE / "check-blind-lean.py")
     parser = Path(tomllib.__file__).resolve(strict=True).parent
+    if subject.pin:
+        require(_digest(subject.exe) == base["tools"]["executable"] and
+                _digest(subject.catalog) == base["tools"]["catalog"], "different inventory executable or catalog")
+        tools = [args.cargo]
+        if plan.get("binaries") or args.rustc is not None:
+            tools.append(_rustc(args))
+        subject.separate_observers([*tools, *scripts, parser, SYNTAX_EXE])
+        subject.check_libraries(parser)
+    require((LIB / "NoemaDist/CargoProof.olean").is_file(), "missing build replay library")
     parser_files = {p.relative_to(parser).as_posix(): _digest(p) for p in parser.rglob("*")
                     if p.is_file() and p.suffix in (".py", ".so", ".pyd")}
     require(parser_files, "unbound TOML decoder")
-    return dict(compiler=CENSUS["bindings"](lean), verifier=FILES["checker"](),
-                cargo=_digest(cargo), toml=parser_files, scripts={p.name: _digest(p) for p in
-                (Path(__file__), HERE / "check-formal-files.py", HERE / "BuildReplay.lean",
-                 HERE / "cargo_observer.py", HERE / "cargo_lock.py", HERE / "cargo_archives.py",
-                 HERE / "cargo_products.py", HERE / "cargo_items.py", HERE / "formal_replay.py",
-                 HERE / "inventory_products.py", HERE / "inventory_ownership.py",
-                 HERE / "inventory_artifacts.py", HERE / "InventoryArtifacts.lean",
-                 HERE / "cargo_requirements.py", HERE / "cargo_targets.py", HERE / "challenge-build-inputs.py",
-                 HERE / "challenge-formal-files.py", HERE / "check-blind-lean.py")})
+    return dict(compiler=CENSUS["bindings"](args.lean, subject), verifier=FILES["checker"](),
+                cargo=_digest(args.cargo), toml=parser_files, scripts={p.name: _digest(p) for p in scripts})
 
 
 def paths(plan):
@@ -201,11 +216,11 @@ def rust_owners(observed, rpc, regular, ids, get, probe):
 
 
 def check(args, policy):
-    require(policy["version"] == 1 and encode(checker(args.lean, args.cargo)) == encode(policy["checker"]),
-            "changed build verifier")
+    require(policy["version"] == 1, "unsupported build policy")
     plan = policy["selection"]
     doc = _pinned(args.out / "report.json", policy["inventory"])
     base = doc["policy"]
+    require(encode(checker(args, base, plan)) == encode(policy["checker"]), "changed build verifier")
     require(sorted(base["assumptions"]) == ["Classical.choice", "Quot.sound", "propext"],
             "unexpected assumptions")
     current = policy["checker"]["compiler"]
@@ -258,7 +273,7 @@ def check(args, policy):
                 and binary["lock"] in graphs and all(binary["configuration"][k] == config[k]
                 for k in ("features", "activatedDependencies", "requirements")), "wrong replayed binary")
     observed = compare(args.cargo, policy["checker"]["cargo"], result["packages"], regular)
-    require(encode(checker(args.lean, args.cargo)) == encode(policy["checker"]), "changed verifier")
+    require(encode(checker(args, base, plan)) == encode(policy["checker"]), "changed verifier")
     ownership = supplement((args.out / "ownership.json").read_bytes(), doc, observed_bins, owners,
                            args.role_pin, rpc=rpc,
                            runtime_images=runtime_images(args.out, doc["policy"])) if observed_bins else None
@@ -284,6 +299,7 @@ def main():
         for name in ("lean", "cargo", "policy", "out"):
             sub.add_argument("--" + name, type=Path, required=True)
         sub.add_argument("--rustc", type=Path)
+        sub.add_argument("--subject", nargs=2, metavar=("BIN", "SHA256"))
         if mode == "prepare":
             sub.add_argument("--repo", type=Path)
             sub.add_argument("--selection", type=Path, required=True)
@@ -304,7 +320,7 @@ def main():
         require(type(registries) is dict and all(type(v) is str and Path(v).is_absolute()
                                                 for v in registries.values()), "invalid registry map")
         policy = dict(version=1, inventory=args.report_pin, selection=plan, registries=registries,
-                      checker=checker(args.lean, args.cargo))
+                      checker=checker(args, doc["policy"], plan))
         if plan.get("binaries"):
             require(args.repo is not None, "binary observation requires --repo")
             base = doc["policy"]
