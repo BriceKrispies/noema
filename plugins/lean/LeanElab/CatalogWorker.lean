@@ -151,7 +151,8 @@ accepts equality to the original safe definition. Never run target code. -/
 private def witness (env : Environment) (d : DefinitionVal) : Option DataVal := do
   guard (d.safety == .safe && d.levelParams.isEmpty &&
     (d.type.isConstOf ``Nat || d.type.isConstOf ``Bool))
-  guard ((Proof.axiomDependencies env d.name).all Proof.allowed.contains)
+  let assumptions ← (Proof.axiomDependencies env d.name).toOption
+  guard (assumptions.all Proof.allowed.contains)
   let mut candidates : Array Noema.Lit := #[]
   if d.type.isConstOf ``Bool then candidates := #[.bool false,.bool true]
   else
