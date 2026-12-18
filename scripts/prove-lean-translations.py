@@ -8,7 +8,12 @@ For list traversals, a mapped arithmetic callback, or signed quotient and
 remainder calls, add --extraction --snapshot HASH --foundation HASH. These
 require a fresh linear store. Check kernel encodings against independently
 rehashable bytes, evaluate the quoted closed IR, and prove the result for all
-live snapshots with the same checked transitive dependencies.
+live snapshots with the same checked transitive dependencies. Replay proves
+the result or resumable exhaustion at every fuel. The wire theorem requires a
+replayed source receipt and table and a successful decoding of the exact
+encoded source argument. A bounded invocation may still refuse. The mapped
+helper is also checked on all captured natural adders, after its first
+application and when reused as a callback on lists of lists.
 
 Add --extraction for a closed, acyclic graph of natural arithmetic functions
 or projections from acyclic monomorphic records with Nat, Int, UInt8, Bool
@@ -1212,9 +1217,9 @@ def render_linked(batch, records, canonical):
     prologue, replay, required = linked_obligations.emit(batch, records, canonical)
     require(required and replay and prologue, "missing independent replay")
     modules = {t["module"] for t in batch["tasks"]} | {
-        "LeanElab.BoundedEval", "LeanElab.ExtractClosure", "LeanElab.ExtractNat",
+        "LeanElab.Application", "LeanElab.BoundedEval", "LeanElab.ExtractClosure", "LeanElab.ExtractNat",
         "Noema.Api.Codec", "Noema.Graph.Canon", "Noema.Ingest.CallComposition",
-        "Noema.Ingest.LiveBytes", "Noema.Ingest.LiveLink", "Noema.Ingest.MapSemantics",
+        "Noema.Ingest.Application", "Noema.Ingest.LiveBytes", "Noema.Ingest.LiveLink", "Noema.Ingest.MapSemantics",
         "Noema.Ingest.NatEvaluation", "Noema.Ingest.PrimitiveSemantics",
         "Noema.Ingest.RecursiveCalls", "Noema.Ingest.ScalarCoverage", "Noema.Ingest.Translation"}
     lines = ["import " + m for m in sorted(modules)]
@@ -1350,11 +1355,13 @@ def check_source(batch, source, names, extraction=False):
         paths += ("Noema/Ingest/CallComposition.lean", "Noema/Ingest/NatEvaluation.lean",
                   "plugins/lean/LeanElab/ExtractNat.lean")
     if extraction and any(map(linked_task, batch["tasks"])):
-        library.update({"Noema.Incr.Local", "Noema.Graph.SnapshotFacts", "Noema.Graph.Canon",
+        library.update({"LeanElab.Proof", "Noema.Incr.Local", "Noema.Graph.SnapshotFacts", "Noema.Graph.Canon",
                         "Noema.Core.Safety", "Noema.Ingest.IR", "Noema.Ingest.FormalCoverage"})
         paths += ("Noema/Ingest/LinkedProgram.lean", "Noema/Ingest/LiveLink.lean",
                   "Noema/Ingest/LiveBytes.lean", "Noema/Ingest/ScalarCoverage.lean",
                   "Noema/Ingest/LogicalRelation.lean", "Noema/Ingest/RecursiveCalls.lean",
+                  "Noema/Ingest/Application.lean", "plugins/lean/LeanElab/Finite.lean",
+                  "plugins/lean/LeanElab/Proof.lean", "plugins/lean/LeanElab/Application.lean",
                   "plugins/lean/LeanElab/ExtractClosure.lean")
     if has_records(batch):
         library.add("Noema.Core.Safety")
