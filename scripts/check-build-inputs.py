@@ -1,7 +1,10 @@
 """Check a local library family against an authenticated full-root inventory.
 
 Prepare a policy with an external inventory report pin, a selection document
-{manifests, lock, other}, and a trusted Cargo executable. Freeze the resulting
+{manifests, lock, other, selections}, and a trusted Cargo executable. Each
+optional selection names a manifest, complete positive target facts, a defaults
+switch and requested root features. An optional registry map associates exact
+source IDs with absolute directories containing local crate archives. Freeze the resulting
 policy hash outside the evidence directory before running check. This is a
 partial build-input witness, never a closure verdict. Only use trusted tools.
 """
@@ -12,7 +15,8 @@ import sqlite3
 import subprocess
 import sys
 
-import cargo_lock
+import cargo_archives
+import cargo_requirements
 from cargo_observer import compare, tomllib
 from formal_replay import HERE, LIB, TEXT, _syntax, run_worker
 from inventory_audit import authenticate, encode, git_sources, parse, verified_result
@@ -34,16 +38,26 @@ def checker(lean, cargo):
     return dict(compiler=CENSUS["bindings"](lean), verifier=FILES["checker"](),
                 cargo=_digest(cargo), toml=parser_files, scripts={p.name: _digest(p) for p in
                 (Path(__file__), HERE / "check-formal-files.py", HERE / "BuildReplay.lean",
-                 HERE / "cargo_observer.py", HERE / "cargo_lock.py")})
+                 HERE / "cargo_observer.py", HERE / "cargo_lock.py", HERE / "cargo_archives.py",
+                 HERE / "cargo_requirements.py", HERE / "challenge-build-inputs.py",
+                 HERE / "challenge-formal-files.py", HERE / "check-blind-lean.py")})
 
 
 def paths(plan):
-    require(type(plan) is dict and set(plan) == {"manifests", "lock", "other"}
+    require(type(plan) is dict and set(plan) - {"selections"} == {"manifests", "lock", "other"}
             and type(plan["manifests"]) is list and plan["manifests"]
             and type(plan["other"]) is list, "invalid selection")
     selected = [*plan["manifests"], plan["lock"], *plan["other"]]
     require(all(type(p) is str and p for p in selected) and len(selected) == len(set(selected)),
             "empty or duplicate path")
+    selections = plan.get("selections", [])
+    require(type(selections) is list and len({encode(s) for s in selections}) == len(selections),
+            "ambiguous root configurations")
+    for s in selections:
+        require(type(s) is dict and set(s) == {"manifest", "facts", "defaults", "requested"}
+                and s["manifest"] in selected and s["manifest"].split("/")[-1] == "Cargo.toml"
+                and type(s["defaults"]) is bool and type(s["requested"]) is list and type(s["facts"]) is list,
+                "unexpected root configuration")
     return selected
 
 
@@ -91,7 +105,24 @@ def request(plan, rpc, regular, ids, get):
     lock = document(plan["lock"])
     other = [document(p) for p in plan["other"]]
     return dict(files=sorted(regular), objects=sorted(objects.items()), manifests=manifests,
-                lock=lock, other=other)
+                lock=lock, other=other, selections=plan.get("selections", []))
+
+
+def selections(batch, result, regular):
+    checked = []
+    for query, actual in zip(batch["selections"], result["selections"], strict=True):
+        p = query["manifest"]
+        require(actual["manifest"] == p and type(actual["active"]) is list
+                and all(type(x) is str for x in actual["active"]), "wrong feature response")
+        seen = set(actual["active"])
+        require(len(seen) == len(actual["active"]), "noncanonical activated feature set")
+        projection = dict(features=sorted(s for s in seen if not s.startswith("dep:")),
+                          activatedDependencies=sorted(s[4:] for s in seen if s.startswith("dep:")),
+                          requirements=actual["requirements"])
+        cargo_requirements.verify(p, regular[p], query["facts"], query["defaults"], query["requested"],
+                                  projection)
+        checked.append(dict(query=query, **projection))
+    return checked
 
 
 def check(args, policy):
@@ -128,18 +159,20 @@ def check(args, policy):
     require([p for p, _ in result["graphs"]] == locks, "missing or reordered lock graph")
     graphs = {}
     for p, nodes in result["graphs"]:
-        cargo_lock.verify(regular[p], nodes)
+        archives = cargo_archives.check(regular[p], nodes, policy["registries"])
         graphs[p] = dict(sha256=digest(encode(nodes)), packages=len(nodes),
                          edges=sum(len(n["dependencies"]) for n in nodes),
-                         registry=sum(n["source"] is not None for n in nodes))
+                         registry=sum(n["source"] is not None for n in nodes), archives=archives)
+    configs = selections(batch, result, regular)
     observed = compare(args.cargo, policy["checker"]["cargo"], result["packages"], regular)
     require(encode(checker(args.lean, args.cargo)) == encode(policy["checker"]), "changed verifier")
     return dict(policySha256=args.pin, inventorySha256=policy["inventory"], root=base["root"],
                 commit=base["commit"], snapshot=doc["snapshot"], requestSha256=digest(encode(batch)),
-                documents=paths(plan), localMetadata=observed, lockGraphs=graphs,
+                documents=paths(plan), localMetadata=observed, lockGraphs=graphs, directRequirements=configs,
                 rules=["NoemaDist.CargoProof.check_sound", "NoemaDist.CargoProof.checkLock_sound",
-                       "NoemaDist.StructuredProof.check_sound", "NoemaDist.CargoProof.syntaxCheck_sound"],
-                scope="Typed inputs, lock edges and local metadata only. Artifacts, activation and execution remain open.")
+                       "NoemaDist.StructuredProof.check_sound", "NoemaDist.CargoProof.syntaxCheck_sound",
+                       "DataFormats.CargoRequirements.check_sound", "DataFormats.CargoRequirements.activation_sound"],
+                scope="Typed inputs, lock edges, direct selections and archive observations. Build and execution remain open.")
 
 
 def main():
@@ -151,6 +184,7 @@ def main():
             sub.add_argument("--" + name, type=Path, required=True)
         if mode == "prepare":
             sub.add_argument("--selection", type=Path, required=True)
+            sub.add_argument("--registry-map", type=Path)
             sub.add_argument("--report-pin", required=True)
         else:
             sub.add_argument("--repo", type=Path, required=True)
@@ -162,7 +196,11 @@ def main():
         selected = paths(plan)
         doc = _pinned(args.out / "report.json", args.report_pin)
         require(set(selected) <= doc["paths"].keys(), "selection outside inventory")
-        policy = dict(version=1, inventory=args.report_pin, selection=plan, checker=checker(args.lean, args.cargo))
+        registries = parse(args.registry_map.read_bytes()) if args.registry_map else {}
+        require(type(registries) is dict and all(type(v) is str and Path(v).is_absolute()
+                                                for v in registries.values()), "invalid registry map")
+        policy = dict(version=1, inventory=args.report_pin, selection=plan, registries=registries,
+                      checker=checker(args.lean, args.cargo))
         result = dict(pin=FILES["write_new"](args.policy, policy), selected=selected, root=doc["root"])
     else:
         result = check(args, CENSUS["pinned"](args.policy, args.pin))

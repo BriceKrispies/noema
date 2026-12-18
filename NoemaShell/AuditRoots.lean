@@ -191,6 +191,7 @@ import RustThreads.PoolProof
 import NoemaDist.DataProof
 import NlSource.ProgramProof
 import NoemaDist.CargoProof
+import DataFormats.CargoRequirements
 
 /-!
 # Audit roots (WG-6273)
