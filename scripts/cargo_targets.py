@@ -109,6 +109,43 @@ def dep_info(raw: bytes, outputs: list[Path], *, rustc: bool) -> list[Path]:
     return [Path(p) for p in rows[0][1]]
 
 
+def fingerprint_inputs(raw: bytes) -> list[tuple[int, str]]:
+    """Cargo's v1 binary dep-info for native, non-checksummed builds.
+
+    Root 0 denotes the package, 1 the target directory. Registry sources
+    are immutable to Cargo and omitted here. Their rustc inputs are checked
+    separately against the locked archive. Refuse environment observations
+    until their values can be independently reconciled.
+    """
+    offset = 0
+
+    def take(size):
+        nonlocal offset
+        end = offset + size
+        _require(end <= len(raw), "truncated Cargo dep-info")
+        data = raw[offset:end]
+        offset = end
+        return data
+
+    def number():
+        return int.from_bytes(take(4), "little")
+
+    _require(take(6) == b"\x01\x00\x00\x00\xff\x01", "unknown Cargo dep-info format")
+    paths = []
+    for _ in range(number()):
+        base = take(1)[0]
+        name = take(number()).decode("utf8")
+        path = Path(name)
+        _require(base in (0, 1) and not path.anchor and path.parts and ".." not in path.parts
+                 and str(path) == name and not any(c in name for c in ":\x00\r\n")
+                 and "\\" not in path.as_posix() and take(1) == b"\x00",
+                 "unsupported Cargo dep-info input")
+        paths.append((base, path.as_posix()))
+    _require(number() == 0 and offset == len(raw) and len(paths) == len(set(paths)),
+             "unexpected Cargo dep-info environment, extra bytes or duplicate input")
+    return sorted(paths)
+
+
 def declarations(raw, source, kinds):
     """Index Rust syntax item occurrences by byte range. These include
     cfg-inactive items. Dep-info only establishes file membership.
