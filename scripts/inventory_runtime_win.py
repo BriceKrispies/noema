@@ -5,10 +5,12 @@ plan, --repo, --rev and a fresh external --out directory. Only the launched
 tree is debugged. No attach mode, machine-wide trace or raw argv/environment
 log. A failed capture leaves no usable trace. The run, database and private
 temporary tree are retained for review. Requires 64-bit Windows and psutil.
+Use the same --subject BIN SHA256 as the inventory for an external installation.
 Optional --recipes JSON maps executable SHA-256 to an ordered list of
 [relative path with / separators, SHA-256] pairs for its private cwd.
 """
 import argparse
+from contextlib import closing
 import ctypes as c
 from ctypes import wintypes as w
 import hashlib
@@ -16,14 +18,15 @@ import os
 from pathlib import Path
 import re
 import secrets
+import sqlite3
 import stat
 import struct
 import subprocess
 import sys
 
 from inventory_audit import encode, parse
-from inventory_runtime import _absolute, _components, _staged_paths, argument, invocation, recipes
-from inventory_store import digest, require
+from inventory_runtime import _absolute, _components, _staged_paths, argument, invocation, recipes, replay
+from inventory_store import Reader, digest, require, snapshot
 
 
 def _file(stream):
@@ -205,7 +208,7 @@ class _Temp:
         return dict(created=created, files=files)
 
 
-def observe(argv, temporary, log):
+def observe(argv, temporary, log, *, cwd=None, env=None):
     """Attach at creation only. The outer job counts even short-lived descendants."""
     require(sys.platform == "win32" and c.sizeof(c.c_void_p) == 8, "requires 64-bit Windows")
     import psutil
@@ -220,8 +223,9 @@ def observe(argv, temporary, log):
     temp = _Temp(k, temporary)
     events, live, pending = [], {}, set()
     try:
-        env = dict(os.environ, TMP=str(temporary), TEMP=str(temporary), TMPDIR=str(temporary))
-        child = subprocess.Popen(argv, env=env, creationflags=1, stdin=subprocess.DEVNULL,
+        env = dict(os.environ if env is None else env,
+                   TMP=str(temporary), TEMP=str(temporary), TMPDIR=str(temporary))
+        child = subprocess.Popen(argv, cwd=cwd, env=env, creationflags=1, stdin=subprocess.DEVNULL,
                                  stdout=log, stderr=subprocess.DEVNULL)  # DEBUG_PROCESS
         while live or not events:
             event = _Event()
@@ -276,29 +280,65 @@ def observe(argv, temporary, log):
         k.CloseHandle(job)
 
 
+def committed_store(db, repo, root):
+    """Measure the traced ingest's own store. The stdout log is not a receipt.
+
+    The inventory separately authenticates the genesis, snapshot and root
+    content. These locally measured identifiers cannot authorize a generation.
+    """
+    with closing(sqlite3.connect(db.resolve(strict=True).as_uri() + "?mode=ro", uri=True)) as con:
+        con.execute("PRAGMA trusted_schema=OFF")
+        (foundation,), (head,) = con.execute(
+            "SELECT snapshot_id FROM revisions WHERE id IN (1,2) ORDER BY id")
+    with snapshot(db, 2, head, foundation) as (ids, get):
+        key = "ingest.head:" + repo
+        require(key in ids and root in ids and
+                Reader(get(key)).value("ingest.Head") == [root], "wrong runtime ingest root")
+        owner, path, tree, _, tool, _ = Reader(get(root)).value("ingest.Root")
+        require(owner == repo and path == "" and re.fullmatch("[0-9a-f]{40}", tree) and
+                re.fullmatch("ingest[.]tool:[0-9a-f]{64}", tool) and
+                root == f"ingest.root:{repo}:{tree}:{tool.split(':')[1]}", "wrong runtime root identity")
+        return dict(foundation=foundation, snapshot=head, rootContent=ids[root])
+
+
 def main():
+    from inventory_ownership import Graph
+    from inventory_subject import Subject
+
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("repo", "out"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--root", required=True)
     parser.add_argument("--rev", required=True)
     parser.add_argument("--recipes", type=Path)
+    parser.add_argument("--subject", nargs=2, metavar=("BIN", "SHA256"))
     args = parser.parse_args()
     home = Path(__file__).resolve().parent.parent
-    exe = (home / ".lake/build/bin/noema.exe").resolve(strict=True)
     repo, out = args.repo.resolve(strict=True), args.out.resolve()
+    subject = Subject.select(args.subject, repo)
+    exe = subject.exe.resolve(strict=True)
     require(args.root and re.fullmatch("[0-9a-f]{40}", args.rev) and
-            not out.is_relative_to(home) and not out.is_relative_to(repo), "invalid run inputs")
+            not out.is_relative_to(home) and not out.is_relative_to(repo) and
+            not out.is_relative_to(subject.binary), "invalid run inputs")
     plans = recipes(parse(args.recipes.read_bytes())) if args.recipes else {}
     temporary, db = out / "temp", out / "store.db"
     _absolute(str(db))
     out.mkdir()
     temporary.mkdir()
-    with (out / "ingest.json").open("xb") as log:
-        observed = observe(invocation(exe, db, repo, args.rev), temporary, log)
-    body = dict(schema=2, root=args.root, db=str(db), recipes=plans, **observed)
+    with (out / "ingest.json").open("xb") as log, subject.launch() as options:
+        observed = observe(invocation(exe, db, repo, args.rev), temporary, log, **options)
+    store = committed_store(db, repo.name, args.root)
+    body = dict(schema=3, root=args.root, db=str(db), store=store, recipes=plans, **observed)
+    trace = dict(body, sha256=digest(encode(body)))
+    # Refuse malformed events and failed roots before publishing the trace.
+    # Its independent cross-run bindings are checked again by the inventory.
+    executable = _hash(exe)
+    replay(Graph(), trace, dict(root=args.root, repositoryPath=str(repo), commit=args.rev,
+           tools=dict(executable=executable), toolHashes=[executable], foundation=store["foundation"],
+           checker={"inventory_runtime_win.py": _hash(__file__)},
+           observers=dict(python=_hash(sys.executable), **subject.binding())), generation=store)
     with (out / "trace.json").open("xb") as f:
-        f.write(encode(dict(body, sha256=digest(encode(body)))))
+        f.write(encode(trace))
 
 
 if __name__ == "__main__":

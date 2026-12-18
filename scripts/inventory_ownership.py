@@ -267,7 +267,7 @@ def generation(policy, rpc, images, expected, role_pin=None):
     observed = {}
     if type(trace) is dict and "schema" in trace:
         from inventory_runtime import replay
-        observed["runtimeObservation"] = replay(g, trace, policy)
+        observed["runtimeObservation"] = replay(g, trace, policy, generation=rpc)
     elif trace is not None:
         require(type(trace) is dict and set(trace) == {"root", "events", "sha256"} and
                 trace["root"] == rpc["root"], "foreign process trace")
