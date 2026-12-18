@@ -22,5 +22,14 @@
       "The result is conservative within the indexed graph. Missing imports and unindexed sources may hide further callers. Multiple visible owners do not identify which proof Lean retained.",
       "This read-only diagnostic supplies no proof, program replay, impact fingerprint or authority to edit. Strict impact and edit queries still reject ambiguous owners."
     ]
+  },
+  {
+    "capability": "Observe shared theorem records for requested consumers in a compiler import pool. Retain each imported proof, the module index owner and the exact proof Lean selected.",
+    "status": "partial",
+    "modules": ["LeanElab.ImportPool", "LeanElab.SharedTheorems"],
+    "limitations": [
+      "Discovery covers names with multiple visible theorem records in the supplied project set. The observer rejects additional owners for a discovered name.",
+      "The observation is in memory only. It does not establish generator provenance, certify proofs, resolve stored impact or authorize an edit."
+    ]
   }
 ]
