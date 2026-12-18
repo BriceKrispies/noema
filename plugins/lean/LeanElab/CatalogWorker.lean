@@ -81,32 +81,61 @@ private def extras (root : FilePath) (origin : String) (inputs : Array Lean.Json
     -- An opaque build target must not prevent indexing unrelated modules.
     return SourceSeq.pack #[.con "Refused" 0 []]
 
-private def source (root file : FilePath) (mn : Name) : IO (String × String × String × DataVal) := do
+private def checkPart (file : FilePath) (ext : String) (value : Lean.Json) : IO Unit := do
+  let part := file.withExtension ext
+  let hash := Lake.Hash.ofByteArray (← IO.FS.readBinFile part)
+  unless value == .str (hash.hex ++ "." ++ ext) do
+    throw (IO.userError s!"stale compiler output {part}")
+
+private def localText (root : FilePath) (rel : String) : IO (Option String) := do
+  let mut file := root
+  for part in rel.splitOn "/" do
+    if part.isEmpty || part == "." || part == ".." || part.contains ':' then
+      throw (IO.userError s!"invalid compiler source {rel}")
+    file := file / part
+    unless ← file.pathExists do return none
+    if (← file.symlinkMetadata).type == .symlink then throw (IO.userError s!"linked source {rel}")
+  return some (← IO.FS.readFile file)
+
+private def source (root file : FilePath) (mn : Name) (declared : Option String) :
+    IO (String × String × String × DataVal) := do
   let trace ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile (file.withExtension "trace")))
+  unless (← IO.ofExcept (trace.getObjVal? "synthetic")) == .bool false do
+    throw (IO.userError s!"{mn}: synthetic build trace")
   let outputs ← IO.ofExcept (trace.getObjVal? "outputs")
   let os ← IO.ofExcept ((← IO.ofExcept (outputs.getObjVal? "o")).getArr?)
-  let expected := (Lake.Hash.ofByteArray (← IO.FS.readBinFile file)).hex ++ ".olean"
-  unless os[0]? == some (.str expected) do throw (IO.userError s!"{mn}: stale compiled output")
+  let modular ← IO.ofExcept ((← IO.ofExcept (outputs.getObjVal? "m")).getBool?)
+  -- The private importer consumes the split module, not just its public part.
+  let parts := if modular then #["olean", "olean.server", "olean.private"] else #["olean"]
+  unless os.size == parts.size do throw (IO.userError s!"{mn}: incomplete module outputs")
+  for ext in parts, value in os do checkPart file ext value
+  if modular then
+    checkPart file "ir" (← IO.ofExcept (outputs.getObjVal? "r"))
+    checkPart file "ir.sig" (← IO.ofExcept (outputs.getObjVal? "rs"))
   let inputs ← IO.ofExcept ((← IO.ofExcept (trace.getObjVal? "inputs")).getArr?)
   let suffix := mn.toString.replace "." "/" ++ ".lean"
+  let mut matchesFound := #[]
   for input in inputs do
     let .arr #[.str raw,.str digest] := input | continue
     let path := raw.replace "\\" "/"
     unless path == suffix || path.endsWith ("/" ++ suffix) do continue
-    -- A relocated Lake cache can name another checkout. Only read files
-    -- under this package, never the original absolute path.
-    let mut rel := ""
-    for part in (path.splitOn "/").reverse do
-      if part.isEmpty || part == ".." || part == "." || part.contains ':' then break
-      rel := if rel.isEmpty then part else part ++ "/" ++ rel
-      unless rel == suffix || rel.endsWith ("/" ++ suffix) do continue
-      let f := root / rel
-      unless ← f.pathExists do continue
-      let txt ← IO.FS.readFile f
-      if (Lake.Hash.ofText txt).hex == digest then
-        return (rel, Hash.sha256HexBA txt.crlfToLf.toUTF8,txt,
-          ← extras root (path.dropEnd rel.length).toString inputs)
-  throw (IO.userError s!"{mn}: missing or stale source in build trace")
+    matchesFound := matchesFound.push (path,digest)
+  let #[(path,digest)] := matchesFound | throw (IO.userError s!"{mn}: expected one source input")
+  -- Lake supplies the authoritative relative path. Standalone workers can
+  -- also index a relocated build, but must refuse ambiguous suffixes.
+  let base := ((← IO.FS.realPath root).toString.replace "\\" "/") ++ "/"
+  let mut candidates := #[]
+  let mut rel := ""
+  for part in (path.splitOn "/").reverse do
+    if part.isEmpty || part == ".." || part == "." || part.contains ':' then break
+    rel := if rel.isEmpty then part else part ++ "/" ++ rel
+    unless rel == suffix || rel.endsWith ("/" ++ suffix) do continue
+    unless declared.all (· == rel) do continue
+    if path.startsWith base && path != base ++ rel then continue
+    let some txt ← localText root rel | continue
+    if (Lake.Hash.ofText txt).hex == digest then candidates := candidates.push (rel,txt)
+  let #[(chosen,txt)] := candidates | throw (IO.userError s!"{mn}: missing, ambiguous or stale source in build trace")
+  return (chosen, Hash.sha256HexBA txt.crlfToLf.toUTF8,txt, ← extras root (path.dropEnd chosen.length).toString inputs)
 
 /-- A suggested constant is not a translated program. Try only small source
 literals and the two base cases, and keep a candidate only when the kernel
@@ -137,8 +166,18 @@ private def witness (env : Environment) (d : DefinitionVal) : Option DataVal := 
   none
 
 def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 := do
-  let roots := args.takeWhile (· != "--modules")
-  let extra := args.drop (roots.length + 1)
+  let roots := args.takeWhile (fun s => s != "--modules" && s != "--sources")
+  let mut owners : Std.HashMap String String := {}
+  let mut extra := args.drop (roots.length + 1)
+  let mapped := args[roots.length]? == some "--sources"
+  if mapped then
+    let [manifest] := extra | throw (IO.userError "expected one source table")
+    let data ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile manifest))
+    let rows : Array (String × String) ← IO.ofExcept (fromJson? data)
+    extra := rows.toList.map Prod.fst
+    for (name,path) in rows do
+      if owners.contains name then throw (IO.userError s!"duplicate module {name}")
+      owners := owners.insert name path
   let builtin := sysroot / "lib" / "lean"
   searchPathRef.set [lib, builtin]
   let imports ← roots.toArray.mapM fun s => do
@@ -158,7 +197,9 @@ def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 :
   let mut localNames : NameSet := {}
   let verbose := (← IO.getEnv "NOEMA_CATALOG_TRACE") == some "1"
   for (mn,md,file) in ordered do
-    let (path,sha,txt,other) ← source root file mn
+    let declared := owners[mn.toString]?
+    if mapped && declared.isNone then throw (IO.userError s!"{mn}: missing source mapping")
+    let (path,sha,txt,other) ← source root file mn declared
     localNames := localNames.insert mn
     let defs := md.constants.qsort fun a b => Name.quickLt a.name b.name
     let imps := md.imports.map (fun i => strD i.module.toString)
