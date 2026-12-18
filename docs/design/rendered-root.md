@@ -47,12 +47,18 @@ For the included digest, sort paths by UTF-8 bytes and concatenate
 with SHA-256. Use lowercase hexadecimal and Git modes `100644` and
 `100755`. Never case-fold or normalize the stored path spelling.
 
-Supply only the first omitted entry on each branch of the predecessor
-tree. For example, an ignored `docs/` directory contributes its
+Supply a non-overlapping frontier of omitted entries. Stop at every
+directory excluded by a rule. For example, an ignored `docs/` contributes its
 `docs` tree entry with mode `040000` and its Git object name.
 No excluded object is fetched. A census permits only omissions covered
-by the rendered policy. A release may also omit other entries, reported
-separately in `omitted`. Include the root policy file whenever present.
+by the rendered policy. For separate file rules within an included
+directory, supply each excluded file. A normalized rule beginning with
+`#` or `!` is a literal path anchored with `/` in the policy file.
+A release may also omit other entries, reported separately in `omitted`.
+Prefer a single tree entry for a wholly omitted release directory.
+The report lists the pinned frontier, so listing descendants instead
+can change the reported paths while preserving both tree identities.
+Include the root policy file whenever present.
 The release selection authority determines which files the release needs.
 
 ## What the receipt measures
