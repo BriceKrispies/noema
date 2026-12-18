@@ -4,6 +4,9 @@ Example:
   python scripts/verify-lean-proposal.py --repo . --proposal edit.json \
     --root-module NoemaShell.AuditRoots --root-module LeanElab.Exporter --allow-build
 
+For a typed edit use --db STORE --staged STAGE_RESULT in place of --proposal.
+The stored draft and revision are replayed before the writer emits a file.
+
 Run only for a trusted project and reviewed replacement. Lake and Lean elaboration
 can execute project code. A separate checkout isolates files, not OS permissions.
 No result authorizes a merge or establishes general semantic equivalence.
@@ -76,7 +79,7 @@ def clone(repo, dest, commit):
     assert_clean(dest, commit)
 
 
-def patch_bytes(repo, commit, p):
+def original_bytes(repo, commit, p):
     path = p["path"]
     rel = PurePosixPath(path)
     require(rel.as_posix() == path and not rel.is_absolute() and rel.suffix == ".lean"
@@ -89,6 +92,11 @@ def patch_bytes(repo, commit, p):
             mode.startswith((b"100644 blob ", b"100755 blob ")), "not a tracked regular file")
     original = git(repo, "cat-file", "blob", mode.split()[-1].decode())
     require(sha256(original).hexdigest() == p["sourceSha256"], "stale source hash")
+    return original
+
+
+def patch_bytes(repo, commit, p):
+    original = original_bytes(repo, commit, p)
     a, b = p["startByte"], p["endByte"]
     require(type(a) is int and type(b) is int and 0 <= a < b <= len(original), "invalid byte span")
     old = original[a:b].decode("utf-8")
@@ -206,13 +214,18 @@ def verify(args, tmp):
                 "--out must be a new directory outside the baseline")
     commit = git(repo, "rev-parse", "--verify", "HEAD").decode().strip()
     assert_clean(repo, commit)
-    p = json.loads(args.proposal.read_bytes())
+    p = json.loads((args.staged or args.proposal).read_bytes())
     if "result" in p:
         p = p["result"]
-    require(isinstance(p, dict) and all(k in p for k in FIELDS) and
-            all(isinstance(p[k], str) for k in FIELDS if k not in ("startByte", "endByte")),
-            "incomplete or invalid proposal")
-    original, edited = patch_bytes(repo, commit, p)
+    if args.staged:
+        require(args.db and args.db.is_file() and isinstance(p, dict) and p.get("state") == "pending"
+                and all(type(p.get(k)) is int for k in ("rev", "proposal")), "expected a stored pending edit")
+        draft = {k: p[k] for k in ("rev", "proposal")}
+    else:
+        require(isinstance(p, dict) and all(k in p for k in FIELDS) and
+                all(isinstance(p[k], str) for k in FIELDS if k not in ("startByte", "endByte")),
+                "incomplete or invalid proposal")
+        original, edited = patch_bytes(repo, commit, p)
     source = (args.noema or repo / ".lake/build/bin" / ("noema" + EXE)).resolve(strict=True)
     system = Path(os.environ.get("LEAN_SYSROOT") or
                   run(repo, "lean", "--print-prefix").decode().strip()).resolve(strict=True)
@@ -239,14 +252,28 @@ def verify(args, tmp):
     copy_db(args.db, db)
     with checker(exe, db, env) as call:
         before, old_levels, old_missing = measure(call, repo, commit)
+        if args.staged:
+            rev = call("rev.get", rev=draft["rev"])
+            require(json.loads(rev["message"].split("/", 2)[2]) == p["change"],
+                    "submitted change differs from stored edit")
+            # There is no external splice for a typed edit. Obtain the
+            # complete candidate from the authenticated writer and bind
+            # it again after the fresh compiler export and ingest.
+            p = call("lean.regenerateEdit", **draft)
+            original = original_bytes(repo, commit, p)
+            edited = p.pop("source").encode("utf-8")
+            require(edited != original and sha256(edited).hexdigest() == p["candidateSha256"],
+                    "unexpected writer output")
+            p["strategy"] = "typed"
+        else:
+            request = {key: p[key] for key in ("root", "path", "name", "sourceSha256")}
+            if p["strategy"] == "explicit":
+                request["replacement"] = p["replacement"]
+            preview = call("lean.proposeEdit", **request)
+            require(all(preview[k] == p[k] for k in FIELDS) and
+                    all(json.dumps(preview[k], sort_keys=True) == json.dumps(p.get(k), sort_keys=True)
+                        for k in ("module", "binding", "impact")), "trusted proposal replay differs")
         require(before["root"] == p["root"], "proposal does not belong to this baseline and toolchain")
-        request = {key: p[key] for key in ("root", "path", "name", "sourceSha256")}
-        if p["strategy"] == "explicit":
-            request["replacement"] = p["replacement"]
-        preview = call("lean.proposeEdit", **request)
-        require(all(preview[k] == p[k] for k in FIELDS) and
-                all(json.dumps(preview[k], sort_keys=True) == json.dumps(p.get(k), sort_keys=True)
-                    for k in ("module", "binding", "impact")), "trusted proposal replay differs")
         sources = call("lean.sourceDeclarations", root=p["root"], name=p["name"])["sources"]
         modules = {s["path"]: s["module"] for s in sources}
         require(p["path"] in modules and set(args.root_module) <= set(modules.values()),
@@ -280,8 +307,11 @@ def verify(args, tmp):
     indexed.replace(catalog)
     with checker(exe, db, env) as call:
         after, new_levels, new_missing = measure(call, candidate, revised)
+        if args.staged:
+            relation = call("lean.rebindEdit", **draft, after=after["root"])
         new = target_evidence(call, after["root"], p, module)
-        delta = call("lean.compareCoverage", before=before["root"], after=after["root"])
+        delta = relation["coverage"] if args.staged else call(
+            "lean.compareCoverage", before=before["root"], after=after["root"])
     assert_clean(repo, commit)
     assert_clean(candidate, revised)
     after["catalogSha256"] = digest(catalog)
@@ -308,13 +338,16 @@ def verify(args, tmp):
     if p["strategy"] == "kernelLiteral":
         require("kernelLiteral" in old and observed is not None,
                 "no baseline kernel literal or candidate executable result")
-    ok = not lost and behavior != "changedClosedResult" and (gained or args.allow_no_gain)
+    ok = not lost and behavior != "changedClosedResult" and (gained or args.allow_no_gain or bool(args.staged))
     result = dict(before=before, after=after, tools=pins, rootModules=args.root_module,
                   path=p["path"], name=p["name"], strategy=p["strategy"], coverage=delta,
                   levelChanges=changed, lostWriters=lost_writers, regression=lost,
                   baselineTarget=old, candidateTarget=new, behavior=behavior,
                   coverageGain=bool(delta["gained"]), targetGained=gained, accepted=False,
                   verification="coverage only, no general semantic equivalence", ok=ok)
+    if args.staged:
+        result.update(draft=draft, relation=relation,
+                      verification="typed writer and re-ingest correspondence, no promotion or equivalence")
     if ok and args.out:
         dest = args.out.resolve()
         clone(candidate, dest, revised)
@@ -329,7 +362,9 @@ def main():
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument("--noema", type=Path, help="installed baseline noema beside its worker and catalog")
     parser.add_argument("--db", type=Path, help="optional baseline SQLite store, copied read-only")
-    parser.add_argument("--proposal", type=Path, required=True, help="lean.proposeEdit result or RPC response")
+    inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--proposal", type=Path, help="lean.proposeEdit result or RPC response")
+    inputs.add_argument("--staged", type=Path, help="pending lean.stageEdit result or RPC response, requires --db")
     parser.add_argument("--root-module", action="append", required=True,
                         help="trusted baseline catalog root, repeat in original order")
     parser.add_argument("--allow-build", action="store_true", required=True,

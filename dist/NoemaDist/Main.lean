@@ -6,6 +6,7 @@ import LeanElab.Negative
 import LeanElab.Grammar
 import LeanElab.Proposal
 import LeanElab.Intent
+import LeanElab.Regenerate
 import LeanElab.Closure
 import SyntaxLang.Document
 import NlSource.Writer
@@ -145,7 +146,7 @@ private def nlSource : NoemaShell.Plugin :=
 private def leanEdits : NoemaShell.Plugin where
   name := "lean-proposals"
   editRules := [LeanElab.Intent.rule]
-  methods := fun _ => [("lean.proposeEdit",
+  methods := fun _ => LeanElab.Regenerate.methods ++ [("lean.proposeEdit",
     "Preview an unverified Lean definition body edit. Params root, path, name, optional sourceSha256 and replacement. Omit replacement to synthesize a candidate. Never writes or runs the proposed code.",
     fun sv p => pure do
       let some snap := NoemaShell.Repo.headSnapshot sv | NoemaShell.Repo.errOf Noema.Api.eNotFound "no snapshot"
