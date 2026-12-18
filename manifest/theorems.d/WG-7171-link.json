@@ -2,9 +2,22 @@
   {
     "id": "NoemaDist.CargoProof.syntaxCheck_sound",
     "statement": "∀ {snap : Noema.Snapshot} {input : NoemaDist.CargoProof.Input}, NoemaDist.CargoProof.syntaxCheck snap input = true → NoemaDist.CargoProof.SyntaxReplay snap input.path input.bytes input.parsed",
-    "intent": "Require a syntax result exactly when the registered grammar claims the input. For a claimed TOML input bind the supplied parser tree to the complete typed output table and the exact syntax writer.",
+    "intent": "Require a syntax result exactly when the registered grammar claims the input. Bind the pinned TOML or JSON parser tree to the complete typed output table and the exact syntax writer.",
     "module": "NoemaDist.CargoProof",
     "depends_on": [
+      "Noema.DataVal.check_sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "NoemaDist.CargoProof.checkLock_sound",
+    "statement": "∀ {snap : Noema.Snapshot} {i : NoemaDist.CargoProof.Input} {graph : List DataFormats.CargoLock.Node}, NoemaDist.CargoProof.checkLock snap i = some graph → ∃ v, NoemaDist.CargoProof.DocumentProof snap i v ∧ ∃ xs rows, DataFormats.CargoLock.Exact v graph xs rows",
+    "intent": "Resolve every dependency against the same live lock document whose data, syntax and reconstruction were checked. Preserve row order and verify each resolved target.",
+    "module": "NoemaDist.CargoProof",
+    "depends_on": [
+      "NoemaDist.StructuredProof.decode_sound",
+      "DataFormats.CargoLock.check_sound",
       "Noema.DataVal.check_sound"
     ],
     "assumptions": [],
