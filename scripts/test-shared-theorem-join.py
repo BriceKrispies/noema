@@ -16,16 +16,16 @@ def value(node):
     return b"\x0e\x07" + string(node[0]) + b"\0" + pack(node)
 
 
-def terms(helper, extra=False):
+def terms(helper, extra=False, name="law"):
     # One archive has an additional unrelated name before the selected DAG.
-    names = (["unused"] if extra else []) + ["law", "P", helper]
+    names = (["unused"] if extra else []) + [name, "P", helper]
     rows = [{"in": i, "str": dict(pre=0, str=n)} for i, n in enumerate(names, 1)]
-    i = names.index("law") + 1
+    i = names.index(name) + 1
     return rows + [dict(ie=0, const=dict(name=i + 1, us=[])), dict(ie=1, const=dict(name=i + 2, us=[])),
                    dict(thm=dict(name=i, levelParams=[], type=0, value=1, all=[i]))]
 
 
-def fixture(*, mixed=False):
+def fixture(*, mixed=False, checked_z=None, checked_a=(), withhold_a=False):
     pin = "leanprover/lean4:v4.36.0"
     sources = {"lean-toolchain": pin.encode(), "lakefile.lean": b""}
     catalog, headers, entries, records = [], [], [], []
@@ -40,17 +40,24 @@ def fixture(*, mixed=False):
         body = refs if m == "Join" else [m]
         kind = 1 if m == "X" or (mixed and m == "Z") else 2
         decl = ("lean.graph.Declaration", kind, [name, False, 3, 7, [], refs[:1], refs])
-        model = ("lean.graph.Module", 0, [m, imports, [decl]])
+        declarations = [decl]
+        roles = [("Roles", 0, [name, body, [], False])]
+        member = name
+        if m == "A" and withhold_a:
+            member = "other"
+            declarations.append(("lean.graph.Declaration", kind, [member, False, 3, 7, [], refs[:1], refs]))
+            roles.append(("Roles", 0, [member, body, [], False]))
+        model = ("lean.graph.Module", 0, [m, imports, declarations])
         node = ("lean.graph.SourceModule", 0, [path, sha, "4.36.0", model])
         graph = GRAPH + _data_hash(node)
-        roles = [("Roles", 0, [name, body, [], False])]
         payload = pack(("DependencyRoles", 0, [graph, roles]))
         outputs = {graph: value(node), "lean.roles:" + digest(payload): b"\x0e\x0f" + pack(payload)}
         proofs = []
-        if m == "A":
-            archive = terms(m, extra=True)
+        if m == "A" or (m == "Z" and checked_z is not None):
+            archive = terms(m, extra=True, name=member)
             data = b"".join(encode(r) + b"\n" for r in archive)
-            checked = ("lean.proof.CheckedDeclaration", 0, [name, "P", [], []])
+            axioms = list(checked_a if m == "A" else checked_z)
+            checked = ("lean.proof.CheckedDeclaration", 0, [member, "P", axioms, []])
             proofs = [("lean.proof.ReplayedModule", 0, [m, "4.36.0", sha, False, [], [checked],
                        ("lean.proof.KernelTerms", 0, [len(archive), data]), _data_hash(model), True])]
             proof = receipt_id(proofs)
@@ -159,6 +166,10 @@ class Join(unittest.TestCase):
         first, last = law["realizations"]
         self.assertEqual((first["owner"], last["owner"]), ("Z", "A"))
         self.assertIsNone(first["checkedMember"])
+        self.assertEqual(first["proofStatus"], "absent")
+        self.assertIsNone(first["moduleReceipt"])
+        self.assertIsNone(first["recordedAssumptions"])
+        self.assertEqual(law["assumptionAgreement"], "unknown")
         self.assertIn("checkedMember", first["unknown"])
         self.assertTrue(last["checkedMember"].startswith("lean.proof.checked:"))
         self.assertEqual([r["dependencies"][1]["name"] for r in (first, last)], ["Z", "A"])
@@ -166,6 +177,30 @@ class Join(unittest.TestCase):
                                              ownerCandidates=["A", "Z"])])
         self.assertIs(result["diagnosticOnly"], True)
         self.assertNotIn("impactSha256", result)
+
+    def test_checks_each_owners_assumptions_and_preserves_missing_members(self):
+        for left, right, withheld, agreement in (
+                ([], [], False, "same"),
+                (["Classical.choice"], ["Classical.choice"], False, "same"),
+                (["Classical.choice"], ["propext"], False, "different"),
+                ([], ["Classical.choice"], False, "different"),
+                ([], ["Classical.choice"], True, "unknown")):
+            with self.subTest(left=left, right=right, withheld=withheld):
+                result = join_shared_theorems(**fixture(checked_z=left, checked_a=right, withhold_a=withheld))
+                law, = result["consumers"][0]["theorems"]
+                first, last = law["realizations"]
+                self.assertEqual(law["assumptionAgreement"], agreement)
+                self.assertEqual(first["recordedAssumptions"], left)
+                self.assertEqual(first["proofStatus"], "checked")
+                self.assertEqual(first["moduleReceipt"], first["checkedMember"])
+                self.assertTrue(last["moduleReceipt"].startswith(PROOF))
+                self.assertEqual(last["proofStatus"], "withheld" if withheld else "checked")
+                self.assertEqual(last["recordedAssumptions"], None if withheld else right)
+                self.assertEqual(last["checkedMember"], None if withheld else last["moduleReceipt"])
+                self.assertEqual("checkedMember" in last["unknown"], withheld)
+                self.assertIs(result["diagnosticOnly"], True)
+        with self.assertRaisesRegex(ValueError, "invalid recorded assumptions"):
+            join_shared_theorems(**fixture(checked_z=["untrusted"]))
 
     def test_wrong_pin_or_incomplete_diagnostic(self):
         for key in ("observation_sha256", "catalog_sha256", "root", "consumers"):
@@ -185,22 +220,34 @@ class Join(unittest.TestCase):
                 join_shared_theorems(**args)
 
     def test_inconsistent_capture_even_with_recomputed_digest(self):
-        def rewrite(law, change):
-            row = law["realizations"][-1]
+        def rewrite(law, change, index=-1):
+            row = law["realizations"][index]
             obj = parse(row["record"])
             change(obj["terms"])
             row["record"] = encode(obj).decode()
-            row["recordSha256"] = law["selectedRecordSha256"] = digest(encode(obj))
+            row["recordSha256"] = digest(encode(obj))
+            if index == -1:
+                law["selectedRecordSha256"] = row["recordSha256"]
 
         def swap_term(rows):
             rows.insert(-1, dict(ie=2, app=dict(fn=1, arg=1)))
             rows[-1]["thm"]["value"] = 2
+
+        # The nonselected owner's DAG is just as binding. Preserve its
+        # dependencies and reported graph hashes while changing the term.
+        args = fixture(checked_z=["Classical.choice"])
+        obs = parse(args["observation"])
+        rewrite(obs["consumers"][0]["theorems"][0], swap_term, 0)
+        args.update(observation=encode(obs), observation_sha256=digest(encode(obs)))
+        with self.assertRaisesRegex(ValueError, "different stored theorem terms"):
+            join_shared_theorems(**args)
 
         for change in (lambda o, t: o["modules"][-1]["imports"].reverse(),
                        lambda o, t: o["modules"][0].update(isModule=True),
                        lambda o, t: o["consumers"][0].update(theorems=[]),
                        lambda o, t: t.update(selectedOwner="A"),
                        lambda o, t: t.update(proofOwner="Z"),
+                       lambda o, t: t["realizations"][0].update(recordedAssumptions=[]),
                        lambda o, t: t.update(selectedRecordSha256=t["realizations"][0]["recordSha256"]),
                        lambda o, t: t["realizations"].pop(),
                        lambda o, t: t["realizations"].reverse(),
