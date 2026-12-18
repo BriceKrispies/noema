@@ -17,7 +17,9 @@ A bounded run may still refuse. Pinned Nat calls use domain "Nat" with scalar
 inputs. Proof search covers variables, literals, addition, multiplication and
 the supported maximum expression. Unpinned Nat proofs are diagnostic only.
 Separately, the first pinned input for each linked declaration must succeed
-through the catalog and match the Lean source by kernel equality. The mapped
+through the catalog and match the Lean source by kernel equality. The catalog
+table must retain the exact source carriers. List calls require a structural
+table with a concrete carrier graph, including on empty lists. The mapped
 helper is also checked on all captured natural adders, after its first
 application and when reused as a callback on lists of lists.
 
@@ -137,14 +139,43 @@ def linked_batch(batch, pinned):
     return True
 
 
-def check_nat_table(task, entry, content, table):
-    # The machine's integer type erases the distinction between Nat and Int.
-    # Reconstruct the same complete table as the independent Lean target.
-    require(task["domain"] == task["result"] == "Nat"
-            and entry == "lean.eval." + task["sha256"] + "." + task["name"]
-            and table == ("lean.checked.ScalarBody", 0,
-                          [task["name"], entry, ["Nat", "Nat"], content]),
-            "expected an exact unary natural scalar table")
+def check_application_table(task, entry, content, table):
+    """Check the source carriers in the authenticated table, before integer erasure."""
+    from inventory_store import fields_of
+    prefix = "lean.eval." + task["sha256"] + "."
+    domain, result = task["domain"], task["result"]
+    require(entry == prefix + task["name"], "wrong application entry")
+    if domain in ("Nat", "Int"):
+        # ScalarBody stores the return carrier first. A nonnegative example
+        # cannot distinguish the two possible argument carriers.
+        expected = ("lean.checked.ScalarBody", 0, [task["name"], entry, [result, domain], content])
+        require(result == "Nat" and table == expected, "expected an exact unary scalar table")
+        return
+
+    # Structural.replay reports erased machine types. Check both roots and
+    # every edge of the concrete carrier graph, even for a call on [].
+    owner, key, scope, _ = fields_of(table, "lean.checked.StructuralDefinitionV2")
+    _, roots, nodes = fields_of(scope, "lean.checked.StructuralScope")
+    require(owner == task["name"] and key == entry and domain in ("List Nat", "List UInt8")
+            and result in ("Nat", "List Nat") and type(roots) is list and len(roots) == 2
+            and type(nodes) is list, "wrong structural application signature")
+    reached = set()
+
+    def check_node(index, carrier):
+        require(type(index) is int and 0 <= index < len(nodes), "invalid structural carrier index")
+        reached.add(index)
+        tag, params, branches = fields_of(nodes[index], "lean.checked.StructuralCarrier")
+        if carrier.startswith("List "):
+            require(tag == prefix + "List" and type(params) is list and len(params) == 1
+                    and base.encode(branches) == base.encode([[], [params[0], index]]),
+                    "wrong list carrier or constructor fields")
+            check_node(params[0], carrier.split()[1])
+        else:
+            require(tag == carrier and params == branches == [], "wrong structural scalar carrier")
+
+    check_node(roots[0], result)
+    check_node(roots[1], domain)
+    require(len(reached) == len(nodes), "detached structural carriers")
 
 
 def catalog_call(task, report, row, args):
@@ -155,9 +186,18 @@ def catalog_call(task, report, row, args):
             and definition["name"] == task["name"] and definition["executableAgreement"] is True,
             "missing bound executable receipt")
     prefix = "lean.eval." + task["sha256"] + "."
-    if task["domain"] == "Nat":
-        require(row.get("agreement") == "kernelDefEq" and row.get("domains") == ["Nat"]
-                and row.get("returns") == "Nat", "wrong natural application carrier")
+    if task["domain"] in ("Nat", "Int"):
+        require(row.get("agreement") == "kernelDefEq" and row.get("domains") == [task["domain"]]
+                and row.get("returns") == task["result"], "wrong scalar application carrier")
+    else:
+        def machine_type(ty):
+            if ty.startswith("List "):
+                return {"adt": [prefix + "List", [base.SCALARS[ty.split()[1]]]]}
+            return base.SCALARS[ty]
+
+        require(row.get("agreement") == "structuralKernelDefEq"
+                and row.get("domains") == [machine_type(task["domain"])]
+                and row.get("returns") == machine_type(task["result"]), "wrong list application carrier")
     binding = row.get("applicationBinding")
     require(type(binding) is dict and set(binding) == {"step", "proof", "table", "entry", "inputs"}
             and binding["entry"] == prefix + task["name"]
@@ -198,8 +238,7 @@ def authenticate_call(task, binding, steps, ids, read, records):
     _program(task["name"], links, {binding["table"]}, "lean.eval." + sha + ".", members, read)
     table = _hashed(binding["table"], CALL, read)
     require(table[2][1] == binding["entry"], "application table selected a different entry")
-    if task["domain"] == "Nat":
-        check_nat_table(task, binding["entry"], ids[binding["entry"]], table)
+    check_application_table(task, binding["entry"], ids[binding["entry"]], table)
     linked = dict(fields_of(item, "lean.proof.ProgramMember") for item in links)
     pending, reached = [binding["entry"]], set()
     while pending:
