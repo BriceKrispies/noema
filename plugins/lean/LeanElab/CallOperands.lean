@@ -12,7 +12,7 @@ The macro and the choice of definitions remain trusted inputs.
 -/
 namespace LeanElab.CallOperands
 open Lean Meta Elab Noema.Ingest
-open NoemaShell.Ingest (ingest irName primArity)
+open NoemaShell.Ingest (ingest irName primArity0)
 
 inductive Operand where
   | literal (value : Nat)
@@ -114,8 +114,6 @@ elab "compiler_operands% " ident:ident : term => do
     return (irName n, row)
   return toExpr rows
 
-private def binder (x : String) : Bool := !x.isEmpty && !x.contains '$'
-
 private def operand (ctx : List String) : IngestTerm → Option Operand
   | .natLit n => some (.literal n)
   | .var x => (ctx.findIdx? (· == x)).map Operand.bound
@@ -133,10 +131,9 @@ private def events (ds : List IngestDecl) (ctx : List String) : IngestTerm → O
     return [.call n (← args.mapM (operand ctx))]
   | .prim op args => do
     guard (["Nat.add", "Nat.sub", "Nat.mul", "Nat.div", "Nat.mod", "Nat.succ", "Nat.pred"].contains op &&
-      args.length == primArity op)
+      args.length == primArity0 op)
     eventArgs ds ctx args
   | .letE x v b => do
-    guard (binder x && !ctx.contains x)
     return [.letValue] ++ (← events ds ctx v) ++ [.letBody] ++ (← events ds (x :: ctx) b) ++ [.letEnd]
   | _ => none
 private def eventArgs (ds : List IngestDecl) (ctx : List String) :
@@ -150,7 +147,7 @@ def project (ds : List IngestDecl) : Option (List (String × Nat × List Event))
   ds.mapM fun d => do
     let .func n [] ps .nat b := d | none
     let ctx := (ps.map Prod.fst).reverse
-    guard (!n.isEmpty && ps.all (fun p => p.2 matches .nat) && ctx.all binder && decide ctx.Nodup)
+    guard (!n.isEmpty && ps.all (fun p => p.2 matches .nat) && CallArguments.hygienic d)
     return (n, ps.length, ← events ds ctx b)
 
 abbrev Compiler := Noema.Ingest.CallOccurrences.Compiler
