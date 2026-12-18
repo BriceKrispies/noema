@@ -172,4 +172,12 @@ private def checkoutNfc (s : String) : String := Id.run do
 key is never used as an output name. -/
 def checkoutFold (s : String) : String := checkoutRawFold (checkoutNfc s)
 
+/-- Keep both original fold keys and their canonical forms. Folding can
+expand a letter next to a combining mark, creating a new composition. -/
+def checkoutCollisionKeys (s : String) : List String :=
+  let raw := checkoutRawFold s
+  if s.utf8ByteSize == s.length then [raw] else
+    let folded := checkoutFold s
+    [raw, folded, checkoutNfc raw, checkoutNfc folded].eraseDups
+
 end NoemaShell.Repo

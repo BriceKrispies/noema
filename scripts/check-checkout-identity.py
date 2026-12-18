@@ -55,17 +55,26 @@ def check(work):
         ("marks/D\u0307\u0323.txt", "marks/\u1e0c\u0307.txt"),
         ("hangul/각.txt", "hangul/\u1100\u1161\u11a8.txt"),
         ("raw/ß\u0301.txt", "raw/ss\u0301.txt"),
+        ("postleaf/ß\u0301.txt", "postleaf/sś.txt"),
+        ("postdir/ß\u0301/a.txt", "postdir/sś/b.txt"),
+        ("postparent/ß\u0301.txt", "postparent/sś.txt/child.txt"),
         ("cross/ss\u0301.txt", "cross/ß\u0341.txt"),
     ]
     for x, y in pairs:
         a, b = x.split("/")[1], y.split("/")[1]
         raw = a.casefold() == b.casefold()
         nfc = unicodedata.normalize("NFC", a).casefold() == unicodedata.normalize("NFC", b).casefold()
-        if x.startswith("cross/"):
+        if x.startswith("post"):
+            left = {a.casefold(), unicodedata.normalize("NFC", a).casefold()}
+            right = {b.casefold(), unicodedata.normalize("NFC", b).casefold()}
+            assert left.isdisjoint(right)
+            assert unicodedata.normalize("NFC", a.casefold()) == unicodedata.normalize("NFC", b.casefold())
+        elif x.startswith("cross/"):
             assert not raw and not nfc and a.casefold() == unicodedata.normalize("NFC", b).casefold()
         else:
             assert raw != nfc and raw == x.startswith("raw/")
-    good = ["a/same.txt", "b/same.txt", "a/é.txt", "b/e\u0301.txt", "a/😀/same.txt", "a/.g\u200citkeep.txt"]
+    good = ["a/same.txt", "b/same.txt", "a/é.txt", "b/e\u0301.txt", "a/😀/same.txt", "a/.g\u200citkeep.txt",
+            "a/ß\u0301.txt", "b/sś.txt"]
     # Exercise each endpoint in isolation. Keep a mixed case containing
     # several ignored scalars. All leaves have the same registered writer.
     reserved = [".g\u200cit/file.txt", "nested/.git\u200f/file.txt",

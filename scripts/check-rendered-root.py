@@ -94,8 +94,12 @@ def check(work):
     dup = b'{"repo":"fixture",' + raw[1:]
     refused("duplicate JSON", bridge.plan, dup, sha(dup), selection)
     for pair in [("src/a", "Src/b"), ("a", "A/b"), ("ß", "ss"), ("Å/x", "A\u030a/y"),
-                 ("ss\u0301.txt", "ß\u0341.txt"), ("x", "x")]:
+                 ("ss\u0301.txt", "ß\u0341.txt"), ("x", "x"), ("ß\u0301.txt", "sś.txt"),
+                 ("ß\u0301/a", "sś/b"), ("sś/b", "ß\u0301")]:
         refused("path", bridge.layout, [(p, ("100644", blobs["a.txt"])) for p in pair])
+    distinct = ["a/ß\u0301.txt", "b/sś.txt"]
+    kept = bridge.layout([(p, ("100644", blobs["a.txt"])) for p in distinct])
+    assert list(kept["a"]) == ["ß\u0301.txt"] and list(kept["b"]) == ["sś.txt"]
     for bad in ("../x", ".GIT/objects", "x/GIT~1", "AUX.txt", "x:stream", "a.",
                 ".g\u200cit/objects", "nested/\ufeff.GiT\u202c", "src/.gi\u206ft/config"):
         refused("unsafe", bridge.components, bad)

@@ -817,9 +817,9 @@ private structure CheckoutPlan where
   dirs : Array (Nat × String) := #[]
   leaves : Array (Nat × String) := #[]
 
-/-- Index every component, including intermediate directories. Compare both
-folds in one namespace since a raw fold can match another name's NFC fold. A shared
-directory has to be spelled identically, and a file can never be a parent. -/
+/-- Compare all fold and normalization aliases in one namespace per parent.
+After that check, index nodes by exact spelling. A shared directory has to
+be spelled identically, and a file can never be a parent. -/
 private def pathPlan (paths : List String) : Except (String × String) CheckoutPlan := do
   let mut seen : Std.HashMap (Nat × String) (String × Option Nat) := {}
   let mut spellings : Std.HashMap (Nat × String) String := {}
@@ -828,11 +828,12 @@ private def pathPlan (paths : List String) : Except (String × String) CheckoutP
     let mut parent := 0
     let parts := path.splitOn "/"
     for name in parts, i in [:parts.length] do
-      let key := (parent, checkoutFold name)
-      for alias in [(parent, checkoutRawFold name), key] do
+      for spelling in checkoutCollisionKeys name do
+        let alias := (parent, spelling)
         if let some old := spellings[alias]? then
           if old != name then throw (old, path)
         else spellings := spellings.insert alias name
+      let key := (parent, name)
       let file := i + 1 == parts.length
       if let some (old, child) := seen[key]? then
         let some index := child | throw (old, path)
