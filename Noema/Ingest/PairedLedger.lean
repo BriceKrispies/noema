@@ -1,0 +1,276 @@
+import Noema.Ingest.LiveLink
+import Noema.Ingest.ObligationGraph
+import Noema.Proof.Decide
+import Noema.Rev.Snap
+import Noema.Semantics.Machine
+
+/-!
+# Independent edit obligation replay (WG-7210)
+
+The verifier supplies two authenticated tables and the owner's exact change
+set, key relation and trust pins. The submitter supplies only a ledger and
+proofs. Enumerate both snapshots in full, so even disconnected proofs,
+removed callers and newly reachable helpers receive dispositions. Record
+the reverse impact set and its forward closure separately on each side.
+Replay *all* rows, including those outside the impact set.
+
+Native replay supports closed first-order results, finite propositions with
+stored decision proofs and machine invariants under runtime enforcement.
+External roles require Graph witnesses at each original and candidate key.
+This checks ledger completeness and replay, not application proof transport,
+authorization to promote, or the authenticity of the verifier's inputs.
+-/
+namespace Noema.Ingest.PairedLedger
+
+open FormalCoverage
+
+abbrev Relation := List (String × String)
+
+structure Change where
+  key : ObjId
+  original : Option SemObject
+  candidate : Option SemObject
+  deriving DecidableEq
+
+structure Approval where
+  /-- Pinned original context. Only the snapshot root may vary. -/
+  trust : Pins
+  changes : List Change
+  objects : Relation
+  roles : Relation
+  fuel : Nat
+
+/-- Old and new keys occupy different columns. A merge retains a separate
+original row for each predecessor and lists all of them on the new row. -/
+structure Disposition where
+  key : ObjId
+  obj : SemObject
+  counterparts : List ObjId
+  deriving DecidableEq
+
+structure Side where
+  pins : Pins
+  callers : List ObjId
+  closure : List ObjId
+  objects : List Disposition
+  invariants : List (ObjId × Expr × Nat)
+  roles : Inventory
+  deriving DecidableEq
+
+structure Ledger where
+  original : Side
+  candidate : Side
+  roleMoves : Relation
+  deriving DecidableEq
+
+abbrev Proofs (t : Graph.Table) := Certificates (Graph.Witness t)
+
+private def peers (other : Snapshot) (moves : Relation) (key : ObjId) : List ObjId :=
+  if (other.get? key).isSome then [key]
+  else moves.filterMap fun p => if p.1 = key then some p.2 else none
+
+private def side (t : Graph.Table) (other : Snapshot) (moves : Relation)
+    (changed : List ObjId) : Side :=
+  let s := t.snapshot
+  let callers := s.affected changed
+  let rows := s.entries.map fun (k, o) => Disposition.mk k o (peers other moves k)
+  let invs := s.entries.flatMap fun (k, o) => match o with
+    | .machine m => m.invariants.zipIdx.map fun i => (k, i)
+    | _ => []
+  ⟨t.pins, callers, s.closure callers, rows, invs, t.inventory⟩
+
+def derive (a : Approval) (old new : Graph.Table) : Ledger :=
+  let changed := changedIds old.snapshot new.snapshot
+  ⟨side old new.snapshot a.objects changed,
+   side new old.snapshot (a.objects.map Prod.swap) changed, a.roles⟩
+
+private def target (moves : Relation) (k : String) := (moves.lookup k).getD k
+
+/-- A move must leave its old slot and enter a fresh slot. Shared destinations
+are allowed only for exact copies. Never fold evidence or role identities. -/
+private def movesOk (a : Approval) (old new : Graph.Table) : Bool :=
+  decide (a.objects.map Prod.fst).Nodup &&
+  a.objects.all (fun (k, v) =>
+    (new.snapshot.get? k).isNone && (old.snapshot.get? v).isNone &&
+    match old.snapshot.get? k, new.snapshot.get? v with
+    | some x, some y => decide (x = y) &&
+        (match x with
+        | .defn _ => true
+        | _ => (a.objects.filter fun p => p.2 == v).length == 1)
+    | _, _ => false) &&
+  decide (a.roles.map Prod.fst).Nodup && decide (a.roles.map Prod.snd).Nodup &&
+  a.roles.all (fun (k, v) => (old.inventory.lookup k).isSome &&
+    (old.inventory.lookup v).isNone && (new.inventory.lookup k).isNone &&
+    (new.inventory.lookup v).isSome) &&
+  old.inventory.all fun (k, o) =>
+    (new.inventory.lookup (target a.roles k)).any fun r =>
+      decide (r.kind = o.kind ∧ r.owner = o.owner ∧ r.statement = o.statement ∧
+        r.objectId = target a.objects o.objectId)
+
+private def typed (p : Program) (ctx : List Ty) (e : Expr) (ty : Ty) : Bool :=
+  (Check.wfTy p 0 "claim" ty).isEmpty && (Check.wfExpr p 0 e).isEmpty &&
+    (Check.infer p ctx [] e).toOption == some ty
+
+private def typedClaim (p : Program) (ctx : List Ty) : PropExpr → Bool
+  | .holds e => typed p ctx e .bool
+  | .all ty body => (enumerate p ty).toOption.any (fun vs => !vs.isEmpty) &&
+      typedClaim p (ty :: ctx) body
+  | .obsEq x y => (Check.infer p ctx [] x).toOption.any fun ty =>
+      (Check.wfExpr p 0 x).isEmpty && typed p ctx y ty
+  | .imp x y | .and x y => typedClaim p ctx x && typedClaim p ctx y
+
+private def decided (s : Snapshot) (fuel : Nat) (p : PropExpr) : Bool :=
+  decide (checkDecide s.toProgram fuel [] p = .proven)
+
+private def hasProof (s : Snapshot) (k : ObjId) : Bool :=
+  (s.dependents k).any fun d => match s.get? d with
+    | some (.evidence ⟨prop, .decide _⟩) => k == prop
+    | _ => false
+
+private def observation (s : Snapshot) (fuel : Nat) (k : ObjId) : Option ObsVal :=
+  match (run s.toProgram fuel (LiveLink.config k [] [])).1 with
+  | .value v => if v.observe.firstOrder then some v.observe else none
+  | _ => none
+
+private def replayObject (t : Graph.Table) (fuel : Nat) (k : ObjId) (o : SemObject) : Bool :=
+  let s := t.snapshot
+  match o with
+  | .defn _ =>
+    LiveLink.checkContext s s k [] [] &&
+      ((observation s fuel k).isSome || t.inventory.any fun (_, r) =>
+        r.objectId == k && decide (r.kind = .allInputs))
+  | .prop p =>
+    let attached := match p.role with
+      | .invariant m => match s.get? m with | some (.machine _) => true | _ => false
+      | _ => true
+    attached && hasProof s k && typedClaim s.toProgram [] p.stmt && decided s fuel p.stmt
+  | .evidence ⟨prop, .decide n⟩ => match s.get? prop with
+    | some (.prop p) => n ≤ fuel && decided s n p.stmt
+    | _ => false
+  | .machine m =>
+    typed s.toProgram [] m.init m.state &&
+    decide (m.transitions.map TransitionDecl.name).Nodup &&
+    m.transitions.all (fun tr => tr.eff.isEmpty &&
+      typed s.toProgram [] tr.guard (.arrow m.state [] (.arrow tr.param [] .bool)) &&
+      typed s.toProgram [] tr.update (.arrow m.state [] (.arrow tr.param [] m.state))) &&
+    (initState s.toProgram m fuel).any fun v => m.invariants.all fun inv =>
+      typed s.toProgram [] inv (.arrow m.state [] .bool) && invHolds s.toProgram fuel inv v
+  | .type _ => true
+  | .value v => DataVal.check s.toProgram v.ty v.val
+  | .source src => decide (t.files.get? src.path = some src) &&
+      t.inventory.any fun (_, r) => r.owner == src.path && decide (r.kind = .reconstruction)
+  | _ => false
+
+/-- A ledger cannot delete a proof by removing its evidence, weakening the
+claim, changing an invariant, replacing a caller with a different object
+kind, or silently treating a closure as a first-order result. -/
+private def preserved (a : Approval) (s u : Snapshot) (k : ObjId) (o : SemObject) : Bool :=
+  let v := target a.objects k
+  match o, u.get? v with
+  | .defn x, some (.defn y) =>
+    decide (x.ty = y.ty) &&
+      match observation s a.fuel k, observation u a.fuel v with
+      | some l, some r => decide (l = r)
+      | none, none => LiveLink.checkContext s u k [] []
+      | _, _ => false
+  | .defn _, none => true -- only with the exact approved removal in changes
+  | .source _, some (.source _) | .value _, some (.value _) => true
+  | _, some z => decide (o = z)
+  | _, _ => false
+
+private def replaySide (t : Graph.Table) (fuel : Nat) (proofs : Proofs t) : Bool :=
+  let s := t.snapshot
+  let verdict := Graph.batch t proofs
+  !s.entries.isEmpty && (Check.checkSnapshot s).toOption.isSome && (Check.wfSnapshot s).isEmpty &&
+  decide (proofs.map Prod.fst = t.inventory.map Prod.fst) &&
+  t.inventory.all (fun e => verdict e.2.owner) &&
+  s.entries.all fun (k, o) => !k.isEmpty &&
+    o.deps.all (fun d => (s.get? d).isSome) && replayObject t fuel k o
+
+private def approved (a : Approval) (old new : Graph.Table) : Bool :=
+  let s := old.snapshot
+  let u := new.snapshot
+  let changes := (changedIds s u).map fun k => Change.mk k (s.get? k) (u.get? k)
+  a.trust.present && decide (old.pins = a.trust) &&
+    decide (a.trust.snapshotRoot = (Hash.snapshotId s).hex) &&
+    decide (new.pins = {a.trust with snapshotRoot := (Hash.snapshotId u).hex}) &&
+    !changes.isEmpty && decide (a.changes = changes) && movesOk a old new &&
+    s.entries.all fun (k, o) => preserved a s u k o
+
+/-- The verifier's inputs precede the submission. No transaction verdict,
+status bit, submitted dependency list or submitted trust policy is read. -/
+def check (a : Approval) (old new : Graph.Table) (ledger : Ledger)
+    (before : Proofs old) (after : Proofs new) : Bool :=
+  decide (ledger = derive a old new) && approved a old new &&
+    replaySide old a.fuel before && replaySide new a.fuel after
+
+/-- In particular, all propositions are true in the program on their own
+side. Every role in the external inventory has a proof for its closure. -/
+structure Replayed (t : Graph.Table) (proofs : Proofs t) (fuel : Nat) (rows : Side) : Prop where
+  objects : ∀ k o, t.snapshot.get? k = some o → ∃ peers, ⟨k, o, peers⟩ ∈ rows.objects
+  claims : ∀ k p, t.snapshot.get? k = some (.prop p) →
+    p.stmt.denote t.snapshot.toProgram []
+  machines : ∀ k m, t.snapshot.get? k = some (.machine m) →
+    ∃ v, initState t.snapshot.toProgram m fuel = some v ∧
+      ∀ (σ : Type) (host : Handler σ) (hs : σ) (requests : List TransReq),
+        ∀ s ∈ statesFrom t.snapshot.toProgram m fuel host (hs, v) requests,
+          m.InvOk t.snapshot.toProgram fuel s
+  roles : ∀ k o, (k, o) ∈ t.inventory → ∀ d, Required t.inventory o.owner d →
+    Graph.Covered t o.owner proofs d
+
+private theorem replayed {t : Graph.Table} {proofs : Proofs t} {fuel : Nat}
+    (other : Snapshot) (moves : Relation) (changed : List ObjId)
+    (h : replaySide t fuel proofs = true) : Replayed t proofs fuel (side t other moves changed) := by
+  simp only [replaySide, Bool.and_eq_true, List.all_eq_true] at h
+  constructor
+  · intro k o hk
+    exact ⟨peers other moves k, List.mem_map.mpr ⟨(k, o), Snapshot.mem_of_get? hk, rfl⟩⟩
+  · intro k p hk
+    have row := h.2 (k, .prop p) (Snapshot.mem_of_get? hk)
+    simp only [replayObject, Bool.and_eq_true, decided, decide_eq_true_eq] at row
+    exact checkDecide_sound row.2.2
+  · intro k m hk
+    have row := h.2 (k, .machine m) (Snapshot.mem_of_get? hk)
+    cases init : initState t.snapshot.toProgram m fuel with
+    | none => simp [replayObject, init] at row
+    | some v =>
+      simp only [replayObject, init, Option.any, Bool.and_eq_true, List.all_eq_true] at row
+      exact ⟨v, rfl, fun _ host hs =>
+        reachable_from_init _ _ _ host hs v init (fun inv hi => (row.2.2 inv hi).2)⟩
+  · intro k o mem
+    exact (Graph.score_sound (t := t) (certs := proofs) (path := o.owner)
+      (h.1.2 (k, o) mem)).2.2.2.2.2.2
+
+theorem check_sound {a : Approval} {old new : Graph.Table} {ledger : Ledger}
+    {before : Proofs old} {after : Proofs new}
+    (ok : check a old new ledger before after = true) :
+    ledger = derive a old new ∧ Replayed old before a.fuel ledger.original ∧
+      Replayed new after a.fuel ledger.candidate := by
+  simp only [check, Bool.and_eq_true, decide_eq_true_eq] at ok
+  rw [ok.1.1.1]
+  exact ⟨rfl, replayed _ _ _ ok.1.2, replayed _ _ _ ok.2⟩
+
+/-- Any live caller reaching a changed identity is marked on this side,
+along with every helper reachable from that caller, including cycles. -/
+private theorem impact (t : Graph.Table) (other : Snapshot) (moves : Relation)
+    {changed : List ObjId} {caller key helper : ObjId}
+    (live : caller ∈ t.snapshot.keys) (edited : key ∈ changed)
+    (uses : Reach t.snapshot caller key) (needs : Reach t.snapshot caller helper) :
+    caller ∈ (side t other moves changed).callers ∧
+      helper ∈ (side t other moves changed).closure := by
+  have h := t.snapshot.affected_complete changed live edited uses
+  exact ⟨h, t.snapshot.closure_complete _ h needs⟩
+
+theorem check_impact {a : Approval} {old new : Graph.Table} {ledger : Ledger}
+    {before : Proofs old} {after : Proofs new}
+    (ok : check a old new ledger before after = true)
+    {caller key helper : ObjId} (edited : old.snapshot.get? key ≠ new.snapshot.get? key) :
+    (caller ∈ old.snapshot.keys → Reach old.snapshot caller key → Reach old.snapshot caller helper →
+      caller ∈ ledger.original.callers ∧ helper ∈ ledger.original.closure) ∧
+    (caller ∈ new.snapshot.keys → Reach new.snapshot caller key → Reach new.snapshot caller helper →
+      caller ∈ ledger.candidate.callers ∧ helper ∈ ledger.candidate.closure) := by
+  rw [(check_sound ok).1]
+  exact ⟨fun h => impact old _ _ h (mem_changedIds.mpr edited),
+         fun h => impact new _ _ h (mem_changedIds.mpr edited)⟩
+
+end Noema.Ingest.PairedLedger
