@@ -16,6 +16,9 @@ result validation from the exact table and declaration for every natural.
 A bounded run may still refuse. Pinned Nat calls use domain "Nat" with scalar
 inputs. Proof search covers variables, literals, addition, multiplication and
 the supported maximum expression. Unpinned Nat proofs are diagnostic only.
+Scalar extraction checks each direct call operand from the extracted IR to
+the stored expression and route. The compiler observer supplies reference
+positions only. It does not establish operand provenance through normalization.
 Separately, the first pinned input for each linked declaration must succeed
 through the catalog and match the Lean source by kernel equality. The catalog
 table must retain the exact source carriers. List calls require a structural
@@ -142,7 +145,7 @@ def linked_batch(batch, pinned):
 def check_application_table(task, entry, content, table):
     """Check the source carriers in the authenticated table, before integer erasure."""
     from inventory_store import fields_of
-    prefix = "lean.eval." + task["sha256"] + "."
+    prefix = base.eval_prefix(task)
     domain, result = task["domain"], task["result"]
     require(entry == prefix + task["name"], "wrong application entry")
     if domain in ("Nat", "Int"):
@@ -182,10 +185,10 @@ def catalog_call(task, report, row, args):
     """Keep a pointwise witness separate from the universal translation proof."""
     receipt, = report["kernelBodies"]
     definition, = receipt["definitions"]
-    require(receipt["module"] == task["module"] and receipt["sourceLF"] == task["sha256"]
+    require(receipt["module"] == task["module"] and receipt["sourceLF"] == base.source_lf(task)
             and definition["name"] == task["name"] and definition["executableAgreement"] is True,
             "missing bound executable receipt")
-    prefix = "lean.eval." + task["sha256"] + "."
+    prefix = base.eval_prefix(task)
     if task["domain"] in ("Nat", "Int"):
         require(row.get("agreement") == "kernelDefEq" and row.get("domains") == [task["domain"]]
                 and row.get("returns") == task["result"], "wrong scalar application carrier")
@@ -246,13 +249,13 @@ def authenticate_call(task, binding, steps, ids, read, records):
     require(any(d["name"] == task["name"] and d["kind"] == 1 and not d["unsafe"] and d["bodyHash"] >= 0
                 for d in actual["declarations"]), "missing safe application declaration")
     schema, fields, _ = _unwrap(_hashed(proof, PROOF, read))
-    require(fields[:3] == [task["module"], version, sha] and fields[7] == _data_hash(model),
+    require(fields[:3] == [task["module"], version, base.source_lf(task)] and fields[7] == _data_hash(model),
             "different application module or graph")
     row_type, roles = SCHEMAS[schema]
     (ty, tag, (_, _, _, links)), = (row for row in fields[5] if row[2][0] == task["name"])
     require(ty == "lean.proof." + row_type and tag in roles and tag in (1, 10, 11, 14) and links,
             "wrong executable declaration role")
-    _program(task["name"], links, {binding["table"]}, "lean.eval." + sha + ".", members, read)
+    _program(task["name"], links, {binding["table"]}, base.eval_prefix(task), members, read)
     table = _hashed(binding["table"], CALL, read)
     require(table[2][1] == binding["entry"], "application table selected a different entry")
     check_application_table(task, binding["entry"], ids[binding["entry"]], table)
@@ -291,7 +294,7 @@ def retrieve(batch, db, catalog_calls=None):
             for task in batch["tasks"]:
                 query = base.query_binding(task)
                 if catalog_calls is not None:
-                    prefix = "lean.eval." + task["sha256"] + "."
+                    prefix = base.eval_prefix(task)
                     query["arguments"] = [base.wire(task["domain"], task["inputs"][0], prefix)]
                     query["applicationBinding"] = True
                 report = rpc("lean.sourceDeclarations", root=batch["root"], path=task["path"], **query)
@@ -304,7 +307,7 @@ def retrieve(batch, db, catalog_calls=None):
                 pending = [(key, "defn")]
                 domain = record_domain(task)
                 if domain is not None:
-                    prefix = "lean.eval." + task["sha256"] + "."
+                    prefix = base.eval_prefix(task)
                     pending.extend((prefix + ty["record"], "type") for ty in base.record_types(domain))
                 while pending:
                     oid, kind = pending.pop()
@@ -411,7 +414,7 @@ def callback_term(e):
 
 def linked_evidence(t, records, ids, args, out, variable, binders, body, canonical):
     """Reconstruct the expected propositions. No theorem or domain comes from a producer."""
-    prefix = "lean.eval." + t["sha256"] + "."
+    prefix = base.eval_prefix(t)
     src, name = "_root_." + t["name"], string(t["name"])
     dom = t["domain"]
     extract = f"_root_.Expected_{t['id']}.extracted" if canonical is not None else f"extract_closure% {src}"
@@ -558,7 +561,7 @@ def modulus(body):
 def proof_task(t, records, linked=False, canonical=None):
     ns = "Certificate_" + t["id"]
     src = "_root_." + t["name"]
-    prefix = "lean.eval." + t["sha256"] + "."
+    prefix = base.eval_prefix(t)
     key = prefix + t["name"]
     obj = records[key]
     tree = obj["defn"]["body"]
@@ -729,7 +732,8 @@ def nat_step(e, env, calls):
 
 
 def extraction_task(t, records):
-    prefix = "lean.eval." + t["sha256"] + "."
+    import linked_obligations
+    prefix = base.eval_prefix(t)
     keys = nat_dependencies(prefix + t["name"], prefix, records)
     ns = "Certificate_" + t["id"]
     lines = ["namespace " + ns, f'def extracted : List IngestDecl := extract_nat% _root_.{t["name"]}']
@@ -790,6 +794,7 @@ def extraction_task(t, records):
               f"  have ok : CallOccurrences.reconcile {string(prefix[:-1])} extracted compilerUses "
               "(Snapshot.ofList objects) useRows = true := rfl",
               "  exact (CallOccurrences.reconcile_sound (fun _ _ h => h) ok).2.2.2",
+              linked_obligations.operand_evidence(prefix, keys, records),
               f"theorem agreement (P : Program) {hypotheses} {binders} :",
               f"    ∃ fuel, (Noema.run P fuel {cfg}).1 = .value {out} := by",
               *steps, f"  exact c{i}.run {xs}",
@@ -807,7 +812,7 @@ theorem bounded (P : Program) {hypotheses} {binders} (v : Value)
     v = {out} := by
   obtain ⟨_, hv⟩ := LeanElab.BoundedEval.run_sound accepted
   exact call_unique (agreement P {' '.join(instances)} {xs}) hv"""]
-    checks += ["lowered", "orderedUses", "agreement", "stored", "linked", "bounded"]
+    checks += ["lowered", "orderedUses", "orderedArguments", "agreement", "stored", "linked", "bounded"]
     lines.extend("#print axioms " + name for name in checks)
     lines.append("end " + ns)
     return "\n".join(lines), [ns + "." + name for name in checks]
@@ -984,7 +989,7 @@ def finish(ns, lines, checks):
 def record_program(t, records, layouts, closure, extraction, lowering="rfl", dependencies=()):
     """Relate the complete extracted declaration and its layouts to the stored snapshot."""
     ns = "Certificate_" + t["id"]
-    prefix = "lean.eval." + t["sha256"] + "."
+    prefix = base.eval_prefix(t)
     key = prefix + base.entry_name(t)
     obj = records[key]
     record = record_domain(t)["record"]
@@ -1031,7 +1036,7 @@ theorem lookup : Links actual ∧ actual.def? key = some decl := by
 
 
 def field_task(t, records, layouts, closure):
-    prefix = "lean.eval." + t["sha256"] + "."
+    prefix = base.eval_prefix(t)
     record, fields = t["domain"]["record"], t["domain"]["fields"]
     fn = records[prefix + t["name"]]["defn"]["body"]["fn"]
     scrutinee, (arm,) = fn["body"]["case"]
@@ -1173,7 +1178,7 @@ def closed_dependencies(prefix, fields, args, records):
 def closed_task(t, records, layouts, closure):
     """Recheck a closed constructor, its container layouts and referenced literals."""
     require(len(closure) == 1 and "args" not in t["result"], "expected one monomorphic closed record")
-    prefix = "lean.eval." + t["sha256"] + "."
+    prefix = base.eval_prefix(t)
     body = records[prefix + t["name"]]["defn"]["body"]
     fields = t["result"]["fields"]
     require(set(body) == {"con"} and len(body["con"]["args"]) == len(fields), "expected constructor fields")
@@ -1378,7 +1383,7 @@ theorem stored (x y : {typ}) :
     ∃ fuel, (Noema.run (Snapshot.ofList objects).toProgram fuel {cfg}).1 = .value {value} :=
   (checked actual lookup.1 lookup.2).2.run x y
 theorem linked :
-    ∃ es, translate {string("lean.eval." + t["sha256"])} extracted = .ok es ∧
+    ∃ es, translate {string(base.eval_prefix(t)[:-1])} extracted = .ok es ∧
       ∀ x y : {typ}, ∃ fuel, (Noema.run (Snapshot.ofList es).toProgram fuel {cfg}).1 = .value {value} :=
   ⟨objects, lowered, stored⟩
 theorem bounded (P : Program) (ht : Links P) (hd : P.def? key = some decl)
@@ -1421,7 +1426,7 @@ def render_linked(batch, records, canonical):
     modules = {t["module"] for t in batch["tasks"]} | {
         "LeanElab.Application", "LeanElab.BoundedEval", "LeanElab.ExtractClosure", "LeanElab.ExtractNat",
         "Noema.Api.Codec", "Noema.Graph.Canon", "Noema.Ingest.CallComposition",
-        "Noema.Ingest.CallOccurrences", "LeanElab.CallOccurrences",
+        "Noema.Ingest.CallOccurrences", "Noema.Ingest.CallArguments", "LeanElab.CallOccurrences",
         "Noema.Ingest.Application", "Noema.Ingest.LiveBytes", "Noema.Ingest.LiveLink", "Noema.Ingest.MapSemantics",
         "Noema.Ingest.NatEvaluation", "Noema.Ingest.PrimitiveSemantics",
         "Noema.Ingest.RecursiveCalls", "Noema.Ingest.ScalarCoverage", "Noema.Ingest.Translation"}
@@ -1442,7 +1447,7 @@ def generate(batch, records, extraction=False, canonical=None):
         require(extraction, "expected linked extraction")
         return render_linked(batch, records, canonical)
     extra = {"Noema.Ingest.CallComposition", "Noema.Ingest.NatEvaluation",
-             "Noema.Ingest.CallOccurrences", "LeanElab.CallOccurrences",
+             "Noema.Ingest.CallOccurrences", "Noema.Ingest.CallArguments", "LeanElab.CallOccurrences",
              "LeanElab.ExtractNat"} if extraction else set()
     if extraction and any(map(linked_task, batch["tasks"])):
         extra.update({"Noema.Ingest.LiveLink", "Noema.Ingest.RecursiveCalls",
@@ -1472,7 +1477,7 @@ def generate(batch, records, extraction=False, canonical=None):
             # A single generic declaration serves every element type at this prefix.
             for ty in [*generic, *closure]:
                 name = ty if type(ty) is str else ty["record"]
-                key = "lean.eval." + t["sha256"] + "." + name
+                key = base.eval_prefix(t) + name
                 instance = (key, () if type(ty) is str else tuple(ty.get("args", [])))
                 if instance not in shared:
                     layouts[name] = "Layout_" + str(len(shared))
@@ -1579,7 +1584,8 @@ def check_source(batch, source, names, extraction=False, *, linked=False):
     if extraction:
         library.update({"NoemaShell.Ingest", "Noema.Core.Arr"})
         paths += ("Noema/Ingest/CallComposition.lean", "Noema/Ingest/NatEvaluation.lean",
-                  "Noema/Ingest/CallOccurrences.lean", "plugins/lean/LeanElab/CallOccurrences.lean",
+                  "Noema/Ingest/CallOccurrences.lean", "Noema/Ingest/CallArguments.lean",
+                  "plugins/lean/LeanElab/CallOccurrences.lean",
                   "plugins/lean/LeanElab/ExtractNat.lean")
     if extraction and (linked or any(map(linked_task, batch["tasks"]))):
         library.update({"LeanElab.Catalog", "Noema.Incr.Local", "Noema.Graph.SnapshotFacts", "Noema.Graph.Canon",
@@ -1671,7 +1677,7 @@ def inventory_targets(batch, path, pin, revision, snapshot, foundation, ids):
         claim = found[key]
         dk = declaration_id(owner, name)
         decl = found[dk]
-        entry = "lean.eval." + t["sha256"] + "." + name
+        entry = base.eval_prefix(t) + name
         require(claim["kind"] == "allInputs" and claim["statement"] == "behavior " + name
                 and claim["owner"] == decl["owner"] == owner and dk in claim["deps"]
                 and decl["kind"] == "source" and decl["statement"] == "declaration " + name
@@ -1704,8 +1710,7 @@ def main():
     require(not os.path.lexists(args.out) and not args.out.resolve().is_relative_to(base.REPO),
             "choose a new output directory outside the project")
     raw = args.batch.read_bytes()
-    batch = base.parse(raw)
-    base.validate(batch)
+    batch = base.validate(base.parse(raw))
     require(bool(args.inventory) == bool(args.inventory_pin), "pin the inventory report independently")
     catalog_calls = None
     if args.extraction and linked_batch(batch, bool(args.snapshot or args.foundation)):

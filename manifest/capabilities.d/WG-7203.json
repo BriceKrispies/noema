@@ -8,7 +8,8 @@
     ],
     "limitations": [
       "Argument correspondence starts with the supplied extracted IR. The compiler observer supplies reference routes only. No claim covers argument transformations during frontend normalization.",
-      "The checker requires a separate argument report for every declaration. Existing reference-only reports do not establish operand provenance. The check grants no execution or coverage credit."
+      "Scalar extraction generates argument reports from stored application spines, including empty reports for leaves. Replay requires closed terms and nonempty, distinct in-scope binders without the reserved dollar character. Existing reference-only reports do not establish operand provenance.",
+      "Pinned replay transfers the relation to live snapshots with matching canonical dependency bytes. Unpinned arithmetic evidence remains diagnostic. The check grants no execution or coverage credit."
     ]
   },
   {

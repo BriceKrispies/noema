@@ -54,6 +54,25 @@ example : inspect (useAt 1 [2, 4, 3] 1 1) = some false := by decide
 example : inspect (useAt 1 [2, 4, 3] 0 2) = some false := by decide
 example : inspect (useAt 0 [2, 3] 0 1) = some false := by decide
 
+-- $a names the temporary holding 7. Resolving the source variable only
+-- after lowering would validate .var 0, even when that name was free.
+private def capture (param arg : String) (idx : Nat) : Option Bool := do
+  let ds : List IngestDecl :=
+    [.func "id" [] [("n", .nat)] .nat (.var "n"),
+     .func "caller" [] [(param, .nat)] .nat
+       (.prim "Nat.sub" [.natLit 7, .call "id" [] [.var arg]])]
+  let compiler : CallOccurrences.Compiler := [("id", []), ("caller", [([0], "id")])]
+  let os ← (translate "scope" ds).toOption
+  let live := Snapshot.ofList os
+  let rows ← CallOccurrences.inventory "scope" ds compiler live
+  return replay "scope" ds compiler live rows
+    [[], [⟨[8, 1], [2, 4, 3], [⟨[8, 1, 1, 0], [2, 4, 3, 1], .var idx⟩]⟩]]
+
+example : capture "x" "x" 1 = some true := by decide
+example : capture "$a" "$a" 0 = some false := by decide
+example : capture "x" "$a" 0 = some false := by decide
+example : hygienic (.func "bad" [] [] .nat (.letE "$a" (.natLit 0) (.var "$a"))) = false := by decide
+
 end ArgumentFixture
 
 /-- `noema`, built next to this test. -/
