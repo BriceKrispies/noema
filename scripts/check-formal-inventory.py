@@ -7,6 +7,10 @@ reauthenticate a retained database. "delta" compares different cohorts.
 Pass --link-image BASENAME to prepare for each trusted Lake executable to
 reconcile with the stored compiler graph. Include the ingest executable. This
 pins the image, objects, archives, observers and traces for capture and replay.
+For a separate trusted installation pass --subject ABSOLUTE_BIN SHA256 at every
+stage. The pin is the digest returned by inventory_subject.installation. A
+delta accepts one selection per report, in order. This does not attest to OS
+access isolation, the actual loaded providers or process ancestry.
 No command accepts a candidate-supplied proof count or formal verdict.
 """
 import argparse
@@ -32,13 +36,14 @@ from inventory_native import enumerate_native, _digest, _llvm
 from inventory_compare import LINK_PREFIX, bundles, compare, link_pins
 from inventory_regions import enumerate_regions
 from inventory_ownership import check_roles, generation
+from inventory_subject import Subject
 
 
 HERE = Path(__file__).resolve().parent
 BINARY = HERE.parent / ".lake/build/bin"
 SUFFIX = ".exe" if os.name == "nt" else ""
 EXE = BINARY / ("noema" + SUFFIX)
-CATALOG = BINARY / "lean.catalog"
+DEFAULT = Subject(BINARY)
 
 
 def pinned(path, sha):
@@ -47,7 +52,7 @@ def pinned(path, sha):
     return parse(data)
 
 
-def bindings(lean):
+def bindings(lean, subject=DEFAULT):
     lean = lean.resolve(strict=True)
     sysroot = lean.parent.parent
     require(Path(os.environ["LEAN_SYSROOT"]).resolve(strict=True) == sysroot and
@@ -73,26 +78,27 @@ def bindings(lean):
     return dict(target=dict(system=platform.system(), machine=platform.machine(),
                             release=platform.release(), byteOrder=sys.byteorder,
                             lean=subprocess.check_output([lean, "--version"]).decode().strip()),
-                environment=env, observers=dict(leanImports=library_digest, **{
+                environment=env, observers=dict(leanImports=library_digest, **subject.binding(), **{
                     name: _digest(p) if p else "absent" for name, p in observers.items()}),
                 models=dict(snapshot="canonical ordered objects / SQLite 3", evidence="open obligations v1",
                             source="Git blob / path / mode", compiler="Lean catalog + parser",
                             linker="Lake traces + LLVM symbols and COFF imports"),
                 checker={p.name: _digest(p) for p in scripts},
-                tools=dict(executable=_digest(EXE), catalog=_digest(CATALOG), compiler=_digest(lean)))
+                tools=dict(executable=_digest(subject.exe), catalog=_digest(subject.catalog), compiler=_digest(lean)))
 
 
-def preflight(repo, commit):
+def preflight(repo, commit, subject=DEFAULT):
     with tempfile.TemporaryDirectory() as d:
-        cmd = [EXE, "--db", Path(d) / "plan.db", "ingest", repo, "--rev", commit, "--plan", "--json"]
-        plan = parse(subprocess.check_output(cmd))
+        cmd = [subject.exe, "--db", Path(d) / "plan.db", "ingest", repo, "--rev", commit, "--plan", "--json"]
+        with subject.launch() as options:
+            plan = parse(subprocess.check_output(cmd, **options))
     require("result" in plan and "error" not in plan, "preflight refused")
     return plan["result"]
 
 
-def link_observations(names, lean, files, sources):
+def link_observations(names, lean, files, sources, subject=DEFAULT):
     """Only explicitly selected executables from the trusted build, never from Git."""
-    require(not names or EXE.name in names, "linked inventory must include the ingest executable")
+    require(not names or subject.exe.name in names, "linked inventory must include the ingest executable")
     keys = set()
     for name in names:
         require(re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*", name) and
@@ -100,19 +106,22 @@ def link_observations(names, lean, files, sources):
         keys.add(name.casefold())
     images = {}
     for name in sorted(names):
-        path = BINARY / name
-        require(path.resolve(strict=True) == BINARY.resolve(strict=True) / name and
+        path = subject.binary / name
+        require(path.resolve(strict=True) == subject.binary.resolve(strict=True) / name and
                 path.is_file() and not path.is_symlink(), "untrusted image path")
-        require(not any(path.samefile(BINARY / k[len(LINK_PREFIX):]) for k in images), "aliased images")
+        require(not any(path.samefile(subject.binary / k[len(LINK_PREFIX):]) for k in images), "aliased images")
         images[LINK_PREFIX + name] = observe_link(path)
     if images:
         from inventory_artifacts import bind_artifacts, verify_native_sources
-        bind_artifacts(BINARY.parent.resolve(strict=True), images, lean)
+        bind_artifacts(subject.binary.parent.resolve(strict=True), images, lean)
         verify_native_sources(images, files, sources, lean)
     return images
 
 
-def anchor(policy, lean, repo, files, sources):
+def anchor(policy, lean, repo, files, sources, subject=DEFAULT):
+    subject.check()
+    require({k: v for k, v in policy["observers"].items() if k.startswith("subject")} == subject.binding(),
+            "different subject selection")
     check_roles(policy["sourceRoles"], files, sources)
     require(re.fullmatch("[0-9a-f]{64}", policy["foundation"]), "unbound genesis")
     assumptions = policy["assumptions"]
@@ -120,12 +129,12 @@ def anchor(policy, lean, repo, files, sources):
             and len(set(assumptions)) == len(assumptions), "invalid assumptions")
     require(str(repo) == policy["repositoryPath"] and repo.name == policy["repo"], "wrong repository")
     images = link_observations([key[len(LINK_PREFIX):] for key in policy["observers"]
-                                if key.startswith(LINK_PREFIX)], lean, files, sources)
-    bound = bindings(lean)
+                                if key.startswith(LINK_PREFIX)], lean, files, sources, subject)
+    bound = bindings(lean, subject)
     bound["observers"].update(link_pins(images))
     for name, actual in bound.items():
         require(encode(policy[name]) == encode(actual), "different " + name)
-    plan = preflight(repo, policy["commit"])
+    plan = preflight(repo, policy["commit"], subject)
     for name in ("files", "root", "repo", "exclusions", "toolHashes"):
         require(encode(plan[name]) == encode(policy[name]), "different plan " + name)
     require(plan["gitCommit"] == policy["commit"] and not plan["rootStored"] and
@@ -138,21 +147,22 @@ def anchor(policy, lean, repo, files, sources):
 
 def prepare(args):
     repo = args.repo.resolve(strict=True)
+    subject = Subject.select(args.subject, repo)
     excluded = sorted(args.exclude)
     tree, files, sources, skipped = git_sources(repo, args.rev, excluded)
     roles = parse(args.source_roles.read_bytes()) if args.source_roles else None
     require(not args.source_roles or roles is not None, "empty source role manifest")
     check_roles(roles, files, sources)
-    plan = preflight(repo, args.rev)
+    plan = preflight(repo, args.rev, subject)
     policy = dict(repo=repo.name, repositoryPath=str(repo), commit=args.rev, tree=tree,
                   exclusions=excluded, files=len(files), excludedCounts=skipped,
                   root=plan["root"], toolHashes=plan["toolHashes"], foundation=args.foundation,
                   assumptions=sorted(args.assumption), sourceRoles=roles,
                   runtimeTrace=parse(args.runtime_trace.read_bytes()) if args.runtime_trace else None,
-                  **bindings(args.lean))
+                  **bindings(args.lean, subject))
     require(not args.runtime_trace or policy["runtimeTrace"] is not None, "empty runtime trace")
-    policy["observers"].update(link_pins(link_observations(args.link_image, args.lean, files, sources)))
-    anchor(policy, args.lean, repo, files, sources)
+    policy["observers"].update(link_pins(link_observations(args.link_image, args.lean, files, sources, subject)))
+    anchor(policy, args.lean, repo, files, sources, subject)
     data = encode(policy)
     with args.policy.open("xb") as out:
         out.write(data)
@@ -160,8 +170,10 @@ def prepare(args):
                       excludedCounts=skipped, tree=tree)).decode())
 
 
-def verify(cmd, folder, replay):
-    process = subprocess.run(cmd + ["--verify", "--depth", "meaning", "--inventory"], capture_output=True)
+def verify(cmd, folder, replay, subject=DEFAULT):
+    with subject.launch() as options:
+        process = subprocess.run(cmd + ["--verify", "--depth", "meaning", "--inventory"],
+                                 capture_output=True, **options)
     if not replay:
         (folder / "response.json").write_bytes(process.stdout)
         (folder / "verify.err").write_bytes(process.stderr)
@@ -175,22 +187,23 @@ def verify(cmd, folder, replay):
     return r
 
 
-def capture(repo, commit, folder):
+def capture(repo, commit, folder, subject=DEFAULT):
     folder.mkdir()
     store = folder / "store.db"
-    cmd = [EXE, "--db", store, "ingest", repo, "--rev", commit, "--json"]
+    cmd = [subject.exe, "--db", store, "ingest", repo, "--rev", commit, "--json"]
     # The write response is a log only. Get the head directly under SQLite,
     # never from a commit field in a submitted or cached JSON response.
-    with (folder / "ingest.json").open("xb") as log:
-        subprocess.run(cmd, stdout=log, check=True)
+    with (folder / "ingest.json").open("xb") as log, subject.launch() as options:
+        subprocess.run(cmd, stdout=log, check=True, **options)
     with closing(sqlite3.connect(store.resolve(strict=True).as_uri() + "?mode=ro", uri=True)) as db:
         (head,), = db.execute("SELECT snapshot_id FROM revisions WHERE id=2")
-    return head, verify(cmd, folder, False)
+    return head, verify(cmd, folder, False, subject)
 
 
 def collect(args, policy):
     folder = args.out.resolve()
     repo = args.repo.resolve(strict=True)
+    subject = Subject.select(args.subject, repo)
     require(repo.name == policy["repo"] and (repo / ".git").exists(), "wrong repository")
     require(not folder.is_relative_to(repo) and not folder.is_relative_to(HERE.parent),
             "choose an external evidence directory")
@@ -198,9 +211,9 @@ def collect(args, policy):
     tree, files, sources, skipped = git_sources(repo, commit, policy["exclusions"])
     require(tree == policy["tree"] and len(files) == policy["files"] and
             skipped == policy["excludedCounts"], "different Git cohort")
-    images = anchor(policy, args.lean, repo, files, sources)
+    images = anchor(policy, args.lean, repo, files, sources, subject)
     if args.mode == "capture":
-        head, report = capture(repo, commit, folder)
+        head, report = capture(repo, commit, folder, subject)
         previous = None
     else:
         previous = pinned(folder / "report.json", args.report_pin)
@@ -209,8 +222,8 @@ def collect(args, policy):
         with tempfile.TemporaryDirectory() as directory:
             replica = Path(directory) / "verified.db"
             with snapshot(folder / "store.db", 2, head, policy["foundation"], copy_to=replica):
-                report = verify([EXE, "--db", replica, "ingest", repo, "--rev", commit, "--json"],
-                                folder, True)
+                report = verify([subject.exe, "--db", replica, "ingest", repo, "--rev", commit, "--json"],
+                                folder, True, subject)
     response = parse((folder / "response.json").read_bytes())
     require(encode(verified_result(response)) == encode(report), "forged verification response")
     require("error" not in response and report["snapshot"] == head and report["revision"] == 2,
@@ -225,7 +238,7 @@ def collect(args, policy):
         else:
             with observed.open("xb") as out:
                 out.write(encode(images))
-    expected = read_inventory(sources, CATALOG, policy["tools"]["catalog"], args.lean)
+    expected = read_inventory(sources, subject.catalog, policy["tools"]["catalog"], args.lean)
     if images:
         from inventory_artifacts import verify_embedded_inputs
         verify_embedded_inputs(images, expected, files, sources, args.lean)
@@ -233,7 +246,7 @@ def collect(args, policy):
         by_path = authenticate(report, repo=repo.name, commit=commit, tree=tree, files=files,
                                sources=sources, exclusions=policy["exclusions"],
                                tool_hashes=policy["toolHashes"], ids=ids, get=get)
-        native = enumerate_native(sources, EXE)
+        native = enumerate_native(sources, subject.exe)
         regions = enumerate_regions(sources, by_path, ids, get)
         items, summary = inventory(report, sources, expected, native, regions, ids, get,
                                    policy["assumptions"], images)
@@ -246,7 +259,7 @@ def collect(args, policy):
         with graph_path.open("xb") as out:
             out.write(graph)
     del graph
-    anchor(policy, args.lean, repo, files, sources)
+    anchor(policy, args.lean, repo, files, sources, subject)
     # Reference the full input and proof graph by content, independently of
     # the order in which a reader or a worker returned its entries.
     obligations = folder / "obligations.jsonl"
@@ -288,9 +301,13 @@ def reproduce(args):
     # Hashes and the two reports may agree on a fabricated graph. Reconstruct
     # both graphs from the pinned readers before releasing a comparison.
     result = bundles(args.before, args.after, args.pins, args.mode == "compare")
-    for path, pin in zip((args.before, args.after), args.pins, strict=True):
+    subjects = args.subject or [None, None]
+    if len(subjects) == 1:
+        subjects = subjects * 2
+    require(len(subjects) == 2, "supply one subject per report")
+    for path, pin, pair in zip((args.before, args.after), args.pins, subjects, strict=True):
         doc = pinned(path, pin)
-        collect(argparse.Namespace(mode="replay", repo=args.repo, lean=args.lean, out=path.parent,
+        collect(argparse.Namespace(mode="replay", subject=pair, repo=args.repo, lean=args.lean, out=path.parent,
                                    pin=doc["policySha256"], report_pin=pin), doc["policy"])
     return result
 
@@ -301,6 +318,7 @@ def main():
     setup = modes.add_parser("prepare")
     for arg in ("repo", "policy", "lean"):
         setup.add_argument("--" + arg, type=Path, required=True)
+    setup.add_argument("--subject", nargs=2, metavar=("BIN", "SHA256"))
     setup.add_argument("--rev", required=True, help="full Git commit ID")
     setup.add_argument("--source-roles", type=Path,
                        help="pin exhaustive path -> {mode, sha256, roles, basis} JSON. Omit for unclassified observations")
@@ -315,6 +333,7 @@ def main():
         cmd = modes.add_parser(mode)
         for arg in ("repo", "out", "policy", "lean"):
             cmd.add_argument("--" + arg, type=Path, required=True)
+        cmd.add_argument("--subject", nargs=2, metavar=("BIN", "SHA256"))
         cmd.add_argument("--pin", required=True, help="externally recorded SHA256 of policy JSON")
         if mode == "replay":
             cmd.add_argument("--report-pin", required=True)
@@ -322,6 +341,7 @@ def main():
         cmd = modes.add_parser(mode)
         cmd.add_argument("before", type=Path)
         cmd.add_argument("after", type=Path)
+        cmd.add_argument("--subject", action="append", nargs=2, metavar=("BIN", "SHA256"))
         cmd.add_argument("--pins", nargs=2, required=True)
         cmd.add_argument("--lean", type=Path, required=True)
         cmd.add_argument("--repo", type=Path, required=True)
