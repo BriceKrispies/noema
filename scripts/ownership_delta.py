@@ -9,7 +9,7 @@ import sqlite3
 from inventory_audit import REGULAR_MODES, encode
 from inventory_lean import _check_extras, _decode, _text_hash
 from inventory_receipts import GRAPH, _data_hash, _hashed
-from inventory_store import KINDS, Reader, digest, fields_of, nat, require, snapshot_hash, string
+from inventory_store import KINDS, Reader, digest, fields_of, history, nat, require, snapshot_hash, string
 
 
 PATH = "ownership.InputPath.v1"
@@ -217,26 +217,6 @@ def readonly(path):
         db.execute("PRAGMA query_only=ON")
         db.execute("BEGIN")
         yield db.execute
-
-
-def history(sql, revision):
-    expected_tables = {"objects", "meta", "revisions", "revision_edits", "branches", "proposals",
-                       "deployments", "provenance", "traces", "verification_results", "artifacts"}
-    schema = sql("SELECT type,name,sql FROM sqlite_schema ORDER BY type,name").fetchall()
-    require({name for ty, name, _ in schema if ty == "table"} == expected_tables and
-            all(ty == "table" or ty == "index" and ddl is None for ty, _, ddl in schema),
-            "unexpected store schema")
-    for table in expected_tables - {"objects", "meta", "revisions", "revision_edits", "branches"}:
-        require(sql("SELECT 1 FROM " + table + " LIMIT 1").fetchone() is None, "unexpected " + table)
-    require(sql("SELECT name,rev,pos FROM branches").fetchall() == [("main", revision, 0)] and
-            dict(sql("SELECT key,value FROM meta")) == dict(schema_version="3", clock=str(revision + 1),
-                                                               next_proposal="0"), "wrong store state")
-    rows = sql("SELECT id,parents,snapshot_id,meta FROM revisions ORDER BY id").fetchall()
-    require(len(rows) == revision + 1 and not sql(
-        "SELECT 1 FROM revision_edits WHERE rev NOT IN (SELECT id FROM revisions)").fetchone(),
-        "extra or missing revisions")
-    base = sql("SELECT rev,seq,op,n,obj_id,content_id FROM revision_edits WHERE rev<=2 ORDER BY rev,seq").fetchall()
-    return schema, rows[:3], base
 
 
 def _additive_edits(expected, extra):

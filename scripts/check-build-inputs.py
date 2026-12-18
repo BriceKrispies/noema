@@ -31,7 +31,7 @@ from formal_replay import HERE, LIB, TEXT, SYNTAX as SYNTAX_EXE, _syntax, run_wo
 from inventory_audit import authenticate, encode, git_sources, parse, verified_result
 from inventory_compare import _pinned
 from inventory_native import _digest
-from inventory_store import Reader, digest, require, snapshot
+from inventory_store import Reader, capture_history, digest, require, snapshot
 
 FILES = runpy.run_path(str(HERE / "check-formal-files.py"))
 CENSUS = FILES["CENSUS"]
@@ -221,7 +221,8 @@ def check(args, policy):
     check_roles(base, files, sources, args.role_pin)
     regular = {p: sources[p] for p, (mode, _) in files.items() if mode in ("100644", "100755")}
     require(len(regular) == len(files), "build topology includes nonregular files")
-    with snapshot(args.out / "store.db", 2, doc["snapshot"], base["foundation"]) as (ids, get):
+    with snapshot(args.out / "store.db", 2, doc["snapshot"], base["foundation"],
+                  history_pin=capture_history(doc)) as (ids, get):
         authenticate(rpc, repo=base["repo"], commit=base["commit"], tree=tree, files=files,
                      sources=sources, exclusions=base["exclusions"], tool_hashes=base["toolHashes"],
                      ids=ids, get=get)

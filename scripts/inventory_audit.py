@@ -6,14 +6,10 @@ import re
 import subprocess
 
 from inventory_regions import template_writer
-from inventory_store import Reader, digest, fields_of, require, source_id, string
+from inventory_store import Reader, digest, encode, fields_of, require, source_id, string
 
 LEVELS = ("bytes", "syntax", "semantics", "meaning")
 REGULAR_MODES = ("100644", "100755")
-
-
-def encode(obj):
-    return json.dumps(obj, ensure_ascii=True, allow_nan=False, sort_keys=True, separators=(",", ":")).encode()
 
 
 def parse(data):
