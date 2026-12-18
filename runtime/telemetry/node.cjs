@@ -173,33 +173,53 @@ function startProfile() {
     if (observer) { gc(observer.takeRecords()); observer.disconnect(); }
     session.disconnect();
   };
-  function beginWindow() {
-    post("HeapProfiler.startSampling", {samplingInterval:1048576,
-      includeObjectsCollectedByMajorGC:true,includeObjectsCollectedByMinorGC:true});
+  // V8 may collect a large heap when ending a sampling session. Keep it
+  // running across CPU windows and back off after expensive checkpoints.
+  let heapNext = 0;
+  function beginWindow(restartHeap, interval) {
+    if (restartHeap) {
+      post("HeapProfiler.startSampling", {samplingInterval:4194304,
+        includeObjectsCollectedByMajorGC:true,includeObjectsCollectedByMinorGC:true});
+      heapNext = Date.now() + Math.max(45000, interval);
+    }
     started = Number(now());
     post("Profiler.start");
-    next = Date.now() + 3000;
+    next = Date.now() + interval;
   }
   try {
     post("Profiler.enable");
     post("Profiler.setSamplingInterval", {interval: 1000 * (Number.isInteger(period) && period >= 5 && period <= 1000 ? period : 20)});
     observer = new (require("node:perf_hooks").PerformanceObserver)(list => gc(list.getEntries()));
     observer.observe({entryTypes:["gc"]});
-    beginWindow();
+    beginWindow(true, 15000);
     checkpoint = final => {
       if (busy || (!final && Date.now() < next)) return;
       busy = true;
+      const id = begin("profile.checkpoint");
       const before = now();
       try {
+        const closeHeap = final || Date.now() >= heapNext;
         const p = post("Profiler.stop").profile;
-        const h = post("HeapProfiler.stopSampling").profile;
         cpu(p,started);
-        heap(h);
+        if (closeHeap) {
+          const h = post("HeapProfiler.stopSampling").profile;
+          heap(h);
+          count("profile.heap_windows",1);
+        }
         gc(observer.takeRecords());
         count("profile.windows",1);
-        if (final) close(); else beginWindow();
+        if (final) close();
+        else {
+          const costMs = Number(now()-before) / 1e6;
+          beginWindow(closeHeap, Math.min(60000, Math.max(15000, 30 * costMs)));
+        }
       } catch (_) { count("profile.unavailable",1); close(); }
-      finally { busy = false; count("profile.checkpoint_ns",Number(now()-before)); }
+      finally {
+        count("profile.checkpoint_ns",Number(now()-before));
+        end(id);
+        flush();
+        busy = false;
+      }
     };
     timer = setInterval(() => checkpoint(false), 3000);
     timer.unref();
@@ -319,7 +339,9 @@ function count(name, v) {
 }
 
 if (on) {
+  const startup = begin("profile.start");
   try { startProfile(); } catch (_) { count("profile.unavailable",1); }
+  finally { end(startup); }
   observeReads();
 }
 module.exports = { on, span, spanAsync, begin, end, attr, count, flush };
