@@ -1,4 +1,5 @@
 import Lake.Build.Trace
+import Init.System.Platform
 
 /-! Recompute Lake hashes in batches, without loading a project. -/
 
@@ -37,9 +38,24 @@ private def hashNativeText : IO Unit := do
   repeat
     let line ← stdin.getLine
     if line.isEmpty then break
-    let .arr #[.str label, .str source] ← IO.ofExcept (Lean.Json.parse line)
-      | throw (IO.userError "invalid native text input")
-    IO.println (Lean.Json.arr #[.str label, .str (Lake.Hash.ofText source).hex]).compress
+    match ← IO.ofExcept (Lean.Json.parse line) with
+    | .arr #[.str label, .str source] =>
+      IO.println (Lean.Json.arr #[.str label, .str (Lake.Hash.ofText source).hex]).compress
+    | .arr #[.str label, .str source, .arr options, .str stamp] =>
+      -- Reconstruct recordedObject's three addTrace calls, including the
+      -- typed Array String hash rather than a hash of its printed caption.
+      let flags ← IO.ofExcept (options.mapM Lean.Json.getStr?)
+      let target := System.Platform.target
+      let src := Lake.Hash.ofText source
+      let platform := Lake.pureHash target
+      let args := Lake.pureHash flags
+      let native := Lake.pureHash stamp
+      let inputs := #[(target, platform.hex), (s!"traceArgs: {flags}", args.hex),
+                      (s!"native: {stamp}", native.hex)]
+      let dep := #[src, platform, args, native].foldl Lake.Hash.mix Lake.Hash.nil
+      let result := Lean.Json.arr #[.str src.hex, Lean.toJson inputs, .str dep.hex]
+      IO.println (Lean.Json.arr #[.str label, result]).compress
+    | _ => throw (IO.userError "invalid native text input")
 
 def main (args : List String) : IO Unit := do
   if args == ["--inputs"] then return ← hashInputs

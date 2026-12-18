@@ -45,19 +45,28 @@ class Compilation(unittest.TestCase):
         self.obs = dict(
             compiler=cc.identity(self.gcc), python=cc.identity(self.python), cwd=str(self.checkout),
             programs={"cc1": cc.identity(self.cc1), "as": cc.identity(self.assembler)},
-            environment={}, target="x86_64-w64-mingw32",
+            environment={k: cc.sha(cc.encode(v)) for k, v in cc.environment(self.gcc).items()},
+            target="x86_64-w64-mingw32",
             argv=cc.invocation(self.gcc, self.checkout / ".lake/build" / self.obj, src, self.flags),
             inputs=[cc.identity(p) if p == self.system else
                     dict(path=str(p), sha256=cc.sha(self.sources[p.relative_to(self.checkout).as_posix()]))
                     for p in files],
             recorderSha256=cc.sha(self.sources["scripts/inventory_cc.py"]),
             depfileSha256=cc.sha(self.dep), macroSha256=cc.sha(self.macros))
+        self.fresh = deepcopy(self.obs)
+        stage = base / "fresh scan"
+        self.fresh["cwd"] = str(stage)
+        self.fresh["argv"] = [a.replace(str(self.checkout), str(stage)) for a in self.obs["argv"]]
+        for item in self.fresh["inputs"]:
+            item["path"] = item["path"].replace(str(self.checkout), str(stage))
+        self.fresh["depfileSha256"] = cc.sha(b"relocated depfile")
         self.value = "a" * 16
         self.trace = [[str(src), self.value], ["x86_64-w64-windows-gnu", "b" * 16],
                       ["traceArgs: #[" + ", ".join(self.flags) + "]", "c" * 16],
                       ["native: " + cc.sha(cc.encode(self.obs)), "d" * 16]]
+        self.leaves = deepcopy(self.trace[1:])
         self.row = dict(sha256=cc.sha(b"object"), sourceCheckout=self.root.parent.parent.as_posix(),
-                        sourcePath=str(src), sourceLakeHash=self.value)
+                        sourcePath=str(src), sourceLakeHash=self.value, nativeDepHash="e" * 16)
         self.report = dict(objects=[dict(object=self.obj, sha256=self.row["sha256"])],
                            artifactHashes={self.obj: self.row})
         self.images = {"app": self.report}
@@ -70,11 +79,14 @@ class Compilation(unittest.TestCase):
 
     def verify(self):
         tools = {"gcc": str(self.gcc), "python": str(self.python), "python3": str(self.python)}
+        hashes = {self.path: [self.value, self.leaves, "e" * 16]}
         with patch.object(artifacts.shutil, "which", side_effect=tools.get), \
-             patch.object(artifacts, "_hash_batch", return_value={self.path: self.value}) as worker:
+             patch.object(artifacts, "_observer_gcc", return_value=self.gcc), \
+             patch.object(artifacts, "_scan_native", return_value=self.fresh), \
+             patch.object(artifacts, "_hash_batch", return_value=hashes) as worker:
             artifacts.verify_native_sources(self.images, self.files, self.sources, self.python)
-            worker.assert_called_once_with(self.python, "--native-text",
-                                           {self.path: [self.path, self.sources[self.path].decode()]})
+            request = [self.path, self.sources[self.path].decode(), self.flags, cc.sha(cc.encode(self.obs))]
+            worker.assert_called_once_with(self.python, "--native-text", {self.path: request})
 
     def test_relocated_build(self):
         self.assertEqual(artifacts._native_input(self.trace, self.obj), (self.row["sourcePath"], self.value))
@@ -139,6 +151,82 @@ class Compilation(unittest.TestCase):
         self.trace[2][0] = "traceArgs: #[-O3]"
         with self.assertRaises(ValueError):
             self.read()
+        self.trace[2][0] = self.leaves[1][0]
+        for index in (1, 2, 3):
+            with self.subTest(index=index), self.assertRaisesRegex(ValueError, "stale native trace"):
+                self.trace[index][1] = "f" * 16
+                self.read()
+                self.verify()
+            self.trace[index][1] = self.leaves[index - 1][1]
+        with patch.dict(self.row, nativeDepHash="f" * 16), self.assertRaisesRegex(ValueError, "stale native trace"):
+            self.read()
+            self.verify()
+
+    def test_reject_consistently_rehashed_sidecars(self):
+        for change in ("environment", "target", "compiler", "macros", "flags", "omitted", "resequenced"):
+            with self.subTest(change=change):
+                obs = deepcopy(self.obs)
+                dep, macros = self.dep, self.macros
+                if change == "environment":
+                    obs["environment"] = {}
+                elif change == "target":
+                    obs["target"] = "other-platform"
+                elif change == "compiler":
+                    obs["compiler"]["path"] = obs["argv"][0] = str(self.checkout / "untrusted.exe")
+                elif change == "macros":
+                    macros = b"#define N 5\n"
+                elif change == "flags":
+                    obs["argv"][7] = "@untrusted.rsp"
+                elif change in ("omitted", "resequenced"):
+                    items = obs["inputs"]
+                    if change == "omitted":
+                        del items[2]
+                    else:
+                        items[2], items[3] = items[3], items[2]
+                    dep = ("native: " + " ".join(Path(i["path"]).as_posix().replace(" ", "\\ ")
+                                                for i in items) + "\n").encode()
+                obs.update(macroSha256=cc.sha(macros), depfileSha256=cc.sha(dep))
+                self.trace[2][0] = "traceArgs: #[" + ", ".join(obs["argv"][5:-5]) + "]"
+                self.trace[3][0] = "native: " + cc.sha(cc.encode(obs))
+                record = cc.encode(dict(observation=obs, objectSha256=self.row["sha256"]))
+                for suffix, raw in ((".d", dep), (".macros", macros), (".native.json", record)):
+                    (self.root / (self.obj + suffix)).write_bytes(raw)
+                self.read()
+                with self.assertRaisesRegex(ValueError, "replay disagrees|changed native build tool"):
+                    self.verify()
+
+    def test_observer_controls_replay(self):
+        observer = Path(artifacts.__file__).resolve().parent.parent
+        labels = [p.relative_to(observer).as_posix() for d in ("ffi", "third_party/sqlite", "codegen/runtime")
+                  for p in (observer / d).iterdir() if p.is_file()] + ["lakefile.lean"]
+        sources = {p: (observer / p).read_bytes() for p in labels}
+        files = dict.fromkeys(labels, ("100644", "blob"))
+        obj = "ffi/noema_sqlite.o"
+        owner = "ffi/noema_sqlite.c"
+        stage = self.root / "staging area"
+        with patch.object(cc, "observe", return_value=({}, b"")) as scan:
+            for altered in (owner, "third_party/sqlite/sqlite3.h", "codegen/runtime/noema_appc.c",
+                            "ffi/sqlite3.h", "lakefile.lean"):
+                with self.subTest(altered=altered), patch.dict(sources, {altered: b"#error untrusted\n"}), \
+                     self.assertRaises(ValueError):
+                    artifacts._scan_native(obj, owner, stage / altered, files, sources, self.python, {}, self.gcc)
+            with self.assertRaises(ValueError):
+                artifacts._scan_native("ffi/noema_entry.o", "codegen/runtime/noema_entry.c",
+                                       stage, files, sources, self.python, {}, self.gcc)
+            scan.assert_not_called()
+            work = stage / "clean tree"
+            cache = {}
+            for _ in range(2):
+                artifacts._scan_native(obj, owner, work, files, sources, self.python, cache, self.gcc)
+            scan.assert_called_once_with(self.gcc, work / ".lake/build" / obj, work / owner,
+                                         ["-I", str(self.python.parent.parent / "include"),
+                                          "-I", str(work / "third_party/sqlite"), "-O2"], cwd=work)
+            self.assertEqual((work / owner).read_bytes(), sources[owner])
+        with patch.dict(os.environ, {"CPATH": str(self.checkout), "GCC_EXEC_PREFIX": str(self.checkout),
+                                    "DEPENDENCIES_OUTPUT": str(self.checkout)}):
+            env = cc.environment(self.gcc)
+            self.assertTrue(set(env).isdisjoint({"CPATH", "GCC_EXEC_PREFIX", "DEPENDENCIES_OUTPUT"}))
+            self.assertEqual(env["PATH"], str(self.gcc.parent))
 
     def test_path_resolution(self):
         files = {"src/x.c", "x.c"}
