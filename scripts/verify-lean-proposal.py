@@ -37,6 +37,20 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        require(key not in result, f"duplicate JSON field {key!r}")
+        result[key] = value
+    return result
+
+
+def same_json(left, right):
+    # Python equality identifies True, 1 and 1.0. The RPC distinguishes them.
+    return json.dumps(left, sort_keys=True, allow_nan=False) == json.dumps(
+        right, sort_keys=True, allow_nan=False)
+
+
 def digest(path):
     h = sha256()
     with path.open("rb") as f:
@@ -150,13 +164,19 @@ def checker(exe, db, env):
             require(child.wait() == 0, "verification process failed")
 
 
-def measure(call, repo, commit):
+def measure(call, repo, commit, *, inventory=False, fresh=False):
     receipt = call("ingest.run", root=str(repo), rev=commit)
+    if fresh:
+        require(receipt["stepsRun"] > 0 and receipt["stepsReused"] == 0 and receipt["written"] > 0,
+                "candidate ingest reused cached evidence")
     if receipt["written"]:
         require(isinstance(receipt["commit"], dict) and receipt["commit"].get("committed") is True,
                 "ingest transaction did not commit")
     status = call("ingest.status", root=str(repo), commit=commit)
-    report = call("ingest.verify", root=str(repo), rev=commit, depth="meaning")
+    report = call("ingest.verify", root=str(repo), rev=commit, depth="meaning", inventory=inventory)
+    if inventory:
+        require(report["root"] == receipt["root"] and report["gitCommit"] == commit,
+                "verified inventory does not match the ingest")
     tree = receipt["tree"]
     require(receipt["gitCommit"] == commit and report["commit"] == commit and
             tree == status["census"]["tree"] == report["tree"] and
@@ -214,11 +234,13 @@ def verify(args, tmp):
                 "--out must be a new directory outside the baseline")
     commit = git(repo, "rev-parse", "--verify", "HEAD").decode().strip()
     assert_clean(repo, commit)
-    p = json.loads((args.staged or args.proposal).read_bytes())
+    p = json.loads((args.staged or args.proposal).read_bytes(), object_pairs_hook=unique_object)
     if "result" in p:
         p = p["result"]
     if args.staged:
-        require(args.db and args.db.is_file() and isinstance(p, dict) and p.get("state") == "pending"
+        require(args.db and args.db.is_file() and isinstance(p, dict)
+                and set(p) == {"state", "proposal", "rev", "verified", "change", "preview"}
+                and p["state"] == "pending" and p["verified"] is False
                 and all(type(p.get(k)) is int for k in ("rev", "proposal")), "expected a stored pending edit")
         draft = {k: p[k] for k in ("rev", "proposal")}
     else:
@@ -251,11 +273,17 @@ def verify(args, tmp):
     db = tmp / "verification.db"
     copy_db(args.db, db)
     with checker(exe, db, env) as call:
-        before, old_levels, old_missing = measure(call, repo, commit)
+        before, old_levels, old_missing = measure(call, repo, commit, inventory=bool(args.staged))
         if args.staged:
             rev = call("rev.get", rev=draft["rev"])
-            require(json.loads(rev["message"].split("/", 2)[2]) == p["change"],
+            marker = f"noema.isolated.v1/{draft['rev']}/"
+            require(rev["message"].startswith(marker), "expected an isolated revision")
+            record = json.loads(rev["message"][len(marker):], object_pairs_hook=unique_object)
+            require(same_json(record, p["change"]) and same_json(record["proposal"], draft["proposal"]),
                     "submitted change differs from stored edit")
+            proposals = [d for d in call("proposal.list") if d["proposal"] == draft["proposal"]]
+            require(len(proposals) == 1 and same_json(proposals[0]["preview"], p["preview"]),
+                    "submitted preview differs from stored edit")
             # There is no external splice for a typed edit. Obtain the
             # complete candidate from the authenticated writer and bind
             # it again after the fresh compiler export and ingest.
@@ -306,7 +334,8 @@ def verify(args, tmp):
         candidate / ".lake/build/lib/lean", system, *args.root_module, "--modules", *names, env=env)
     indexed.replace(catalog)
     with checker(exe, db, env) as call:
-        after, new_levels, new_missing = measure(call, candidate, revised)
+        after, new_levels, new_missing = measure(call, candidate, revised, inventory=bool(args.staged),
+                                                fresh=bool(args.staged))
         if args.staged:
             relation = call("lean.rebindEdit", **draft, after=after["root"])
         new = target_evidence(call, after["root"], p, module)

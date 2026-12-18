@@ -84,9 +84,10 @@ theorem isolation {s fork pending next : Store} {v : Verifier} {p : CommitPolicy
       rw [Txn.branch_isolation hc hb]
       exact (Store.createBranch_other hf hb).trans hh
 
-/-- Stable record shared by staging and read-only replay of a draft. -/
-def record (rule : Rule) (i : Intent) (after : SemObject) (binding : J) : J :=
-  .obj [("method",.str rule.name),("base",.num i.base),("snapshot",.str i.snapshot),
+/-- Bind the proposal allocated by this stage to its immutable revision.
+Preview predicts the next id without reserving it. -/
+def record (rule : Rule) (pid : Nat) (i : Intent) (after : SemObject) (binding : J) : J :=
+  .obj [("method",.str rule.name),("proposal",.num pid),("base",.num i.base),("snapshot",.str i.snapshot),
     ("root",.str i.root),("rootContent",.str i.rootContent),("target",.str i.target),
     ("targetContent",.str i.targetContent),("newContent",.str (Hash.contentIdOfBA after).hex),
     ("branch",.str i.branch),("intent",.str i.intent),("role",.str "agent"),
@@ -115,12 +116,13 @@ def run (rule : Rule) (st : ApiState) (p : J) : R (ApiState × J) := do
   let (body,binding) ← (rule.construct snap i before).mapError fun msg => (eRejected,msg,.null)
   let after := SemObject.defn { before with body }
   if Hash.sameContent (.defn before) after then fail eRejected "unchanged definition"
-  let record := record rule i after binding
+  let record := record rule s.nextProposal i after binding
   let txn : Txn := {
     branch := i.branch, base := i.base, ops := [.put i.target after],
     author := "agent", role := "agent", time := s.clock, authorizedChanges := [i.target],
     message := candidateMarker s.revs.length ++ record.render }
   let (pending,pid) ← checked (fork.propose verifier { txn with draft := true })
+  unless pid == s.nextProposal do fail eRejected "unexpected proposal identity"
   let some pr := pending.findProposal pid | fail eRejected "missing draft"
   let report := [("change",record),("preview",encPreview pr.preview)]
   if !stage then return (st,.obj (("state",.str "preview") :: report))

@@ -28,11 +28,16 @@ private def recover (s : Store) (p : J) : Except String Edit := do
   let t := pr.txn
   let some staged := s.getRev rev | throw "missing candidate revision"
   let some parent := s.getRev t.base | throw "missing candidate parent"
-  unless pr.state == .pending && Api.candidatePair pr staged && s.head t.branch == some rev &&
-      t.role == "agent" && t.author == "agent" do throw "stale or inactive draft"
+  unless pr.state == .pending && pr.approvals.isEmpty && Api.candidatePair pr staged &&
+      s.head t.branch == some rev && t.base > 1 && t.role == "agent" && t.author == "agent" &&
+      staged.info.author == t.author && staged.info.time == t.time && staged.info.txnId == t.time &&
+      t.extraParents.isEmpty && t.protectedContracts.isEmpty && t.requiredProps.isEmpty &&
+      t.evidence.isEmpty do throw "stale or inactive draft"
   let [.put target (.defn after)] := t.ops | throw "expected one definition edit"
   unless t.authorizedChanges == [target] && staged.snapshot.get? target == some (.defn after) &&
-      diffIdx parent.snapshot staged.snapshot == ⟨[],[],[target]⟩ do throw "candidate differs from draft"
+      diffIdx parent.snapshot staged.snapshot == ⟨[],[],[target]⟩ && pr.preview.diff == ⟨[],[],[target]⟩ &&
+      pr.preview.problems.isEmpty && diffIdx pr.preview.result staged.snapshot == ⟨[],[],[]⟩ do
+    throw "candidate differs from draft"
   let record ← Json.parse (t.message.drop (Api.candidateMarker rev).length).toString
   let root ← field record "root"
   let some rule := record.get? "rule" | throw "missing typed rule"
@@ -42,7 +47,7 @@ private def recover (s : Store) (p : J) : Except String Edit := do
     Repo.contentHex (.defn before),t.branch,← field record "intent",rule⟩
   let (body,binding) ← Intent.rule.construct parent.snapshot i before
   unless after == {before with body} && t.message == Api.candidateMarker rev ++
-      (Api.Candidate.record Intent.rule i (.defn after) binding).render do throw "draft replay differs"
+      (Api.Candidate.record Intent.rule pid i (.defn after) binding).render do throw "draft replay differs"
   let path ← field rule "path"
   let name ← field rule "name"
   let source ← field rule "sourceSha256"

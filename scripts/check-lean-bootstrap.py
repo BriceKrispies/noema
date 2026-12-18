@@ -204,6 +204,7 @@ def check(tmp):
                     {"authorizedChanges": [entry, entry]}, {"authorizedChanges": [root]},
                     {"role": "admin"}, {"rule": {"replacement": "x + 2"}},
                     {"rule": rule | {"to": 1}}, {"rule": rule | {"from": 3}},
+                    {"rule": rule | {"from": True}}, {"rule": rule | {"to": False}},
                     {"rule": rule | {"impactSha256": "bad"}}, {"rule": rule | {"to": -1}},
                     {"rule": rule | {"name": "Example.answer"}},
                     {"rule": rule | {"replacement": "x + 2"}},
@@ -213,6 +214,8 @@ def check(tmp):
     kernel = stage | {"rule": rule | {"path": "Noema/Core/Syntax.lean"}}
     assert "kernel" in rpc(method, **kernel, fail=True)["message"]
     duplicate = json.dumps(stage)[:-1] + ', "target": ' + json.dumps(entry) + '}'
+    assert "error" in json.loads(run(cli, "--db", db, "call", method, duplicate))
+    duplicate = json.dumps(stage).replace('"from": 1', '"from": 0, "from": 1')
     assert "error" in json.loads(run(cli, "--db", db, "call", method, duplicate))
     assert rpc("branch.list") == branches and rpc("proposal.list") == proposals
 
@@ -232,7 +235,9 @@ def check(tmp):
     assert rpc("branch.list") == branches and rpc("proposal.list")[-1]["proposal"] == other
     staged = rpc(method, **stage)
     assert staged["state"] == "pending" and not staged["verified"]
-    assert staged["preview"] == dry["preview"] and staged["change"] == dry["change"]
+    assert dry["change"]["proposal"] == other and staged["change"]["proposal"] == staged["proposal"]
+    assert staged["preview"] == dry["preview"]
+    assert staged["change"] == dry["change"] | {"proposal": staged["proposal"]}
     revision = rpc("rev.get", branch=stage["branch"])
     assert revision["rev"] == staged["rev"] and revision["parents"] == [parent["rev"]]
     assert rpc("rev.diff", a=parent["rev"], b=staged["rev"]) == diff
@@ -257,8 +262,14 @@ def check(tmp):
     rpc("lean.rebindEdit", **pins, after=root, fail=True)
     typed = command[:-2].copy()
     typed[typed.index("--proposal")] = "--staged"
-    preview.write_text(json.dumps(staged | {"change": staged["change"] | {"newContent": "bad"}}), encoding="utf8")
-    assert not json.loads(run(*typed, rc=1))["ok"]
+    for changed in ({"newContent": "bad"}, {"rule": rule | {"from": True}},
+                    {"rule": rule | {"to": 2.0}}, {"promotionAuthorized": 0}, {"proposal": other}):
+        preview.write_text(json.dumps(staged | {"change": staged["change"] | changed}), encoding="utf8")
+        assert "submitted change differs" in json.loads(run(*typed, rc=1))["error"]
+    preview.write_text(json.dumps(staged).replace('"from": 1', '"from": 0, "from": 1'), encoding="utf8")
+    assert "duplicate JSON field" in json.loads(run(*typed, rc=1))["error"]
+    preview.write_text(json.dumps(staged | {"preview": {}}), encoding="utf8")
+    assert "submitted preview differs" in json.loads(run(*typed, rc=1))["error"]
     preview.write_text(json.dumps(staged), encoding="utf8")
     rebuilt = json.loads(run(*typed))
     relation = rebuilt["relation"]
@@ -307,12 +318,32 @@ def check(tmp):
     child = rpc("txn.commit", branch="alias", ops=[])["rev"]
     rpc("proposal.reject", proposal=staged["proposal"])
     rpc("lean.regenerateEdit", **pins, fail=True)
+    # A rejected edit cannot be revived by proposing the same transaction
+    # against its old base, or by issuing its marker on a generic commit.
+    edited = rpc("object.get", rev=staged["rev"], id=entry)["object"]
+    copied = dict(branch=stage["branch"], base=parent["rev"], message=revision["message"],
+                  authorizedChanges=[entry], ops=[{"put": [entry, edited]}])
+    assert "reserved" in rpc("txn.propose", draft=True, **copied, fail=True)["message"]
+    assert "reserved" in rpc("txn.commit", **(copied | {"branch": "main"}), fail=True)["message"]
+    copied["message"] = "ordinary draft"
+    clone = rpc("txn.propose", draft=True, **copied)["proposal"]
+    rpc("lean.regenerateEdit", proposal=clone, rev=staged["rev"], fail=True)
+    rpc("lean.rebindEdit", proposal=clone, rev=staged["rev"], after=root, fail=True)
     rpc("merge", source="alias", target="main", fail=True)
     rpc("rev.rollback", target=child, fail=True)
     assert "isolated" in rpc("deploy.create", name="test", machine="unused", rev=child, fail=True)["message"]
     assert rpc("rev.get") == parent == rpc("rev.get", rev=parent["rev"])
     assert rpc("object.get", id=root) == root_before and rpc("object.get", id=entry) == before
     assert (project / path).read_bytes() == source and run(*git, "rev-parse", "HEAD") == initial
+    # Old root objects survive in subsequent snapshots. Even current revision
+    # and snapshot pins cannot turn an inactive root back into the ingest head.
+    head_key = "ingest.head:" + receipt["repo"]
+    old_head = rpc("object.get", id=head_key)["object"]
+    assert rpc("txn.commit", authorizedChanges=[head_key], ops=[{"remove": head_key}])["committed"]
+    moved = rpc("rev.get")
+    stale_root = stage | {"branch": "candidate/historical", "base": moved["rev"], "snapshot": moved["snapshot"]}
+    assert "stale ingest root" in rpc(method, **stale_root, fail=True)["message"]
+    assert rpc("txn.commit", authorizedChanges=[head_key], ops=[{"put": [head_key, old_head]}])["committed"]
     # Alter a stored diagnostic without changing its key. No stale proposal,
     # rank or coverage comparison should survive.
     rows = rpc("object.list", prefix="lean.diagnostics:")["objects"]
