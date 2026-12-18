@@ -145,7 +145,8 @@ def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 :
     let some n := Syntax.decodeNameLit ("`" ++ s) | throw (IO.userError "invalid module name")
     return ({module := n} : Import)
   let parser ← Proof.parserEnvironment builtin
-  let pool ← ImportPool.load (imports ++ extra.toArray.map fun s => {module := s.toName})
+  let requested := imports ++ extra.toArray.map fun s => {module := s.toName}
+  let pool ← ImportPool.load requested
   let env ← pool.environment imports
   let project := (← IO.FS.realPath lib).components
   let mut ordered := #[]
@@ -218,7 +219,9 @@ def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 :
     if verbose then IO.eprintln s!"{mn} export {payload.size}"
     mods := mods.push (.con "Entry" 0 [strD mn.toString, strD path, strD sha,
       SourceSeq.pack deps, other, bytesD payload])
-  unless roots.all (fun s => localNames.contains s.toName) do throw (IO.userError "missing project root")
+  for i in requested do
+    unless localNames.contains i.module do
+      throw (IO.userError s!"missing project module {i.module}")
   let pin := (← IO.FS.readFile (root / "lean-toolchain")).trimAscii.toString
   unless pin == "leanprover/lean4:v" ++ Lean.versionString do throw (IO.userError "toolchain pin mismatch")
   let config := Hash.sha256HexBA (← IO.FS.readFile (root / "lakefile.lean")).crlfToLf.toUTF8
