@@ -10,7 +10,9 @@ from dataclasses import dataclass
 import os
 from pathlib import Path
 import re
+import shutil
 import stat
+import sys
 import tempfile
 
 from inventory_audit import encode
@@ -73,11 +75,78 @@ class Subject:
                     "subject overlaps the observer or source repository")
         subject = cls(root, pin)
         subject.check()
+        subject.separate_observers([OBSERVER, repo])
+        subject.host_tools()
         return subject
 
     def check(self):
         if self.pin:
             require(installation(self.binary) == self.pin, "subject installation changed")
+
+    def host_tools(self):
+        """Also protect callers that use Python and Git without a Lean parser."""
+        git = shutil.which("git")
+        tools = {"python": Path(sys.executable), "git": Path(git) if git else None}
+        if self.pin:
+            paths = [p for p in tools.values() if p]
+            if os.name == "nt":
+                # The Git reader launches bare "git". CreateProcess can prefer
+                # the application or working directory over a PATH result.
+                for directory in (Path(sys.executable).parent, Path.cwd()):
+                    if (directory / "git.exe").is_file():
+                        paths.append(directory / "git.exe")
+                found_exe = shutil.which("git.exe")
+                if found_exe:
+                    paths.append(found_exe)
+            self.separate_observers(paths)
+        return tools
+
+    def separate_observers(self, paths):
+        """Check resolved files and directories in both directions.
+
+        Also compare physical parents. On Windows two drive spellings can
+        name the same directory even when neither string contains the other.
+        This assumes stationary inputs and does not observe runtime loads.
+        """
+        if not self.pin:
+            return
+        root = self.binary.resolve(strict=True)
+        parent_info = [p.stat() for p in (root, *root.parents)]
+        seen = set()
+        for path in paths:
+            real = Path(path).resolve(strict=True)
+            info = real.stat()
+            require(not any(os.path.samestat(info, parent) for parent in parent_info),
+                    "observer contains subject: " + str(path))
+            for parent in real.parents:
+                info = parent.stat()
+                key = (info.st_dev, info.st_ino)
+                if key in seen:
+                    break
+                require(not os.path.samestat(info, parent_info[0]),
+                        "observer inside subject: " + str(path))
+                seen.add(key)
+
+    def check_libraries(self, library):
+        """A nested import directory or individual olean can itself be a link."""
+        def links():
+            pending, seen = [library], set()
+            while pending:
+                folder = pending.pop()
+                info = folder.stat()
+                key = (info.st_dev, info.st_ino)
+                if key in seen:
+                    continue
+                seen.add(key)
+                with os.scandir(folder) as entries:
+                    for entry in entries:
+                        if entry.is_symlink() or (os.name == "nt" and
+                                entry.stat(follow_symlinks=False).st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+                            yield entry.path
+                        if entry.is_dir():
+                            pending.append(Path(entry.path))
+
+        self.separate_observers(links())
 
     def binding(self):
         if not self.pin:
