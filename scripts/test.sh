@@ -25,6 +25,8 @@ fi
 
 # exe  lane
 # Two lanes run at once; the total is the longer lane.  Rebalance by re-measuring the wall times.
+# Keep the tool test's parallel staging away from the gcc test's sandbox cleanup.
+# Their overlapping filesystem stalls showed up in telemetry_span (WG-7235).
 # The C backend test, the gcc test and the gate test compile through the pinned gcc tool object; the data copy and
 # the compiled C backend batches (the compile cache out/cbackend-cache) are made in the untimed build step first
 # (`noema-cbackend-test --warm`).
@@ -38,13 +40,13 @@ noema-store-test A
 noema-primitive-test B
 noema-target-test B
 noema-container-test B
-noema-tool-test B
 noema-native-test B
 noema-wasm-num-diff B
 noema-replay-test A
 noema-startup-test B
 noema-nyn-render-test B
 noema-lang-test B
+noema-tool-test B
 noema-rust-target-test A
 noema-host-test B
 noema-docs A
