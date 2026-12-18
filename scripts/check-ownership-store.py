@@ -10,6 +10,8 @@ lean.catalog. Repeat --source PATH to choose reverse queries, or use
 --all-sources. Each image must have a selected-provider observation.
 Replay takes the same inputs and --receipt-pin RECEIPT_SHA. Both receipt
 versions bind the original schema, revision headers and parent edits.
+The externally pinned source report binds these from capture when it contains
+captureHistorySha256. Legacy reports only bind history from ownership recording.
 Schema 3 records --all-sources with ordered batches. Schema 2 retains the
 original scalar request and response format, including on legacy replay.
 
@@ -31,9 +33,9 @@ from inventory_audit import authenticate, encode, git_sources, parse, verified_r
 from inventory_compare import LINK_PREFIX, _pinned, link_pins
 from inventory_native import _digest
 from inventory_ownership import generation
-from inventory_store import digest, require, snapshot_hash, snapshot_view
+from inventory_store import capture_history, digest, history, require, snapshot_hash, snapshot_view
 from inventory_subject import OBSERVER, Subject
-from ownership_delta import (AUTHOR, MESSAGE, additions, catalog_owners, history, projection,
+from ownership_delta import (AUTHOR, MESSAGE, additions, catalog_owners, projection,
                              selected_providers, verify_delta)
 
 
@@ -90,8 +92,10 @@ def source_bundle(args, folder, repo, catalog, copy_to):
     require(type(images) is dict and raw == encode(images) and link_pins(images) == links, "unbound link evidence")
     check_images(images, policy)
     base = file(folder, "store.db")
-    with snapshot_view(base, 2, report["snapshot"], policy["foundation"], copy_to=copy_to) as (ids, get, sql):
-        history_pin = digest(encode(history(sql, 2)))
+    captured = capture_history(report)
+    with snapshot_view(base, 2, report["snapshot"], policy["foundation"],
+                       copy_to=copy_to, history_pin=captured) as (ids, get, sql):
+        history_pin = captured or digest(encode(history(sql, 2)))
         authenticate(rpc, repo=repo.name, commit=policy["commit"], tree=tree, files=files,
                      sources=sources, exclusions=policy["exclusions"], tool_hashes=policy["toolHashes"],
                      ids=ids, get=get)
@@ -108,7 +112,7 @@ def source_bundle(args, folder, repo, catalog, copy_to):
     request = dict(graph=regenerated.decode(), graphSha256=args.graph_pin, policySha256=args.policy_pin,
                    baseSnapshot=report["snapshot"], commit=policy["commit"], toolHashes=policy["toolHashes"],
                    images=image_pins)
-    return base, ids, request, value, answers, history_pin
+    return base, ids, request, value, answers, history_pin, captured
 
 
 def invoke(subject, host, database, calls):
@@ -220,7 +224,7 @@ def run(args):
                 "expected a schema-2 or schema-3 ownership receipt")
         schema = retained["schema"]
     database = out / "store.db"
-    base, ids, params, value, answers, history_pin = source_bundle(
+    base, ids, params, value, answers, history_pin, captured = source_bundle(
         args, capture, repo, catalog, database if recording else None)
     if not recording:
         require(retained.get("baseHistorySha256") == history_pin, "retained parent history changed")
@@ -277,6 +281,7 @@ def run(args):
             stream.write(encode(receipt))
     checked_pin = verify_receipts(out, receipt, args.receipt_pin)
     print(encode(dict(receiptSha256=checked_pin, snapshot=sid, images=len(params["images"]),
+                      historyScope="capture" if captured else "ownership-record-only",
                       paths=len(answers), reverseQueries=len(sources), complete=False)).decode())
 
 

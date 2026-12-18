@@ -6,6 +6,7 @@ specified revision and snapshot hash. Unknown encodings fail closed.
 """
 from contextlib import contextmanager, closing
 from hashlib import sha256
+import json
 import re
 import sqlite3
 from dataclasses import dataclass
@@ -27,6 +28,40 @@ def require(ok, why):
 
 def digest(data):
     return sha256(data).hexdigest()
+
+
+def encode(obj):
+    return json.dumps(obj, ensure_ascii=True, allow_nan=False, sort_keys=True, separators=(",", ":")).encode()
+
+
+def history(sql, revision):
+    """Validate the fresh store or its ownership child and return the common history through revision 2."""
+    expected_tables = {"objects", "meta", "revisions", "revision_edits", "branches", "proposals",
+                       "deployments", "provenance", "traces", "verification_results", "artifacts"}
+    schema = sql("SELECT type,name,sql FROM sqlite_schema ORDER BY type,name").fetchall()
+    require({name for ty, name, _ in schema if ty == "table"} == expected_tables and
+            all(ty == "table" or ty == "index" and ddl is None for ty, _, ddl in schema),
+            "unexpected store schema")
+    for table in expected_tables - {"objects", "meta", "revisions", "revision_edits", "branches"}:
+        require(sql("SELECT 1 FROM " + table + " LIMIT 1").fetchone() is None, "unexpected " + table)
+    require(sql("SELECT name,rev,pos FROM branches").fetchall() == [("main", revision, 0)] and
+            dict(sql("SELECT key,value FROM meta")) == dict(schema_version="3", clock=str(revision + 1),
+                                                               next_proposal="0"), "wrong store state")
+    rows = sql("SELECT id,parents,snapshot_id,meta FROM revisions ORDER BY id").fetchall()
+    require(len(rows) == revision + 1 and not sql(
+        "SELECT 1 FROM revision_edits WHERE rev NOT IN (SELECT id FROM revisions)").fetchone(),
+        "extra or missing revisions")
+    base = sql("SELECT rev,seq,op,n,obj_id,content_id FROM revision_edits WHERE rev<=2 ORDER BY rev,seq").fetchall()
+    return schema, rows[:3], base
+
+
+def capture_history(report):
+    """Legacy reports bind only the snapshot. A present history pin must be valid."""
+    if "captureHistorySha256" not in report:
+        return None
+    pin = report["captureHistorySha256"]
+    require(type(pin) is str and re.fullmatch("[0-9a-f]{64}", pin), "invalid capture history pin")
+    return pin
 
 
 def nat(n):
@@ -73,14 +108,15 @@ def apply(base, edits):
 
 
 @contextmanager
-def snapshot(path, revision, expected, foundation, *, copy_to=None):
+def snapshot(path, revision, expected, foundation, *, copy_to=None, history_pin=None):
     """Replay edits under one read transaction and rehash every live object."""
-    with snapshot_view(path, revision, expected, foundation, copy_to=copy_to) as (ids, get, _):
+    with snapshot_view(path, revision, expected, foundation,
+                       copy_to=copy_to, history_pin=history_pin) as (ids, get, _):
         yield ids, get
 
 
 @contextmanager
-def snapshot_view(path, revision, expected, foundation, *, copy_to=None):
+def snapshot_view(path, revision, expected, foundation, *, copy_to=None, history_pin=None):
     """Expose the same read transaction for additional checks on the authenticated backup view."""
     with closing(sqlite3.connect(path.resolve(strict=True).as_uri() + "?mode=ro", uri=True)) as db:
         db.execute("PRAGMA trusted_schema=OFF")
@@ -92,20 +128,22 @@ def snapshot_view(path, revision, expected, foundation, *, copy_to=None):
         require(type(revision) is int and revision == 2 and
                 sql("SELECT name,rev FROM branches").fetchall() == [("main", revision)],
                 "expected pinned main head in a fresh store")
-        history = sql("SELECT id,parents,snapshot_id FROM revisions ORDER BY id").fetchall()
-        require(len(history) == revision + 1, "expected linear history")
-        require(history[0][2] == snapshot_hash([]) and history[1][2] == foundation,
+        if history_pin is not None:
+            require(digest(encode(history(sql, revision))) == history_pin, "changed capture history")
+        headers = sql("SELECT id,parents,snapshot_id FROM revisions ORDER BY id").fetchall()
+        require(len(headers) == revision + 1, "expected linear history")
+        require(headers[0][2] == snapshot_hash([]) and headers[1][2] == foundation,
                 "different genesis")
         require(not sql("SELECT 1 FROM revision_edits WHERE rev NOT IN (SELECT id FROM revisions)").fetchone(),
                 "orphan revision edits")
         pairs = []
-        for i, (rev, parents, sid) in enumerate(history):
+        for i, (rev, parents, sid) in enumerate(headers):
             require(rev == i and parents == ("00" if i == 0 else "01" + nat(i-1).hex()),
                     "unexpected revision parent")
             pairs = apply(pairs, sql("SELECT seq,op,n,obj_id,content_id FROM revision_edits "
                                      "WHERE rev=? ORDER BY seq", (i,)))
             require(snapshot_hash(pairs) == sid, "different snapshot membership")
-        require(history[-1][2] == expected, "wrong pinned snapshot")
+        require(headers[-1][2] == expected, "wrong pinned snapshot")
         ids = dict(pairs)
 
         def read(cid):

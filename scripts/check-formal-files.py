@@ -23,7 +23,7 @@ from formal_scoring import score
 from inventory_audit import authenticate, encode, git_sources, parse, verified_result
 from inventory_compare import ARTIFACTS, LINK_PREFIX, _pinned, _summary
 from inventory_native import _digest
-from inventory_store import digest, require, snapshot
+from inventory_store import capture_history, digest, require, snapshot
 from inventory_subject import _ordinary
 
 CENSUS = runpy.run_path(str(HERE / "check-formal-inventory.py"))
@@ -164,7 +164,8 @@ def collect(args):
     tree, files, sources, skipped = git_sources(args.repo.resolve(), base["commit"], base["exclusions"])
     require(tree == base["tree"] and len(files) == base["files"] and skipped == base["excludedCounts"],
             "different inventory scope")
-    with snapshot(folder / "store.db", 2, doc["snapshot"], base["foundation"]) as (ids, get):
+    with snapshot(folder / "store.db", 2, doc["snapshot"], base["foundation"],
+                  history_pin=capture_history(doc)) as (ids, get):
         authenticate(rpc, repo=base["repo"], commit=base["commit"], tree=tree, files=files,
                      sources=sources, exclusions=base["exclusions"], tool_hashes=base["toolHashes"],
                      ids=ids, get=get)

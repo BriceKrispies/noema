@@ -16,7 +16,7 @@ import runpy
 from formal_replay import _request, _worker
 from inventory_audit import authenticate, encode, git_sources, parse, verified_result
 from inventory_native import _digest
-from inventory_store import digest, require, snapshot
+from inventory_store import capture_history, digest, require, snapshot
 from inventory_subject import Subject
 
 HERE = Path(__file__).resolve().parent
@@ -68,7 +68,8 @@ def observe(batch, args):
     requests = []
     tasks = batch["tasks"]
     require(tasks and len({t["id"] for t in tasks}) == len(tasks), "empty or duplicate challenge")
-    with snapshot(folder / "store.db", 2, doc["snapshot"], base["foundation"]) as (ids, get):
+    with snapshot(folder / "store.db", 2, doc["snapshot"], base["foundation"],
+                  history_pin=capture_history(doc)) as (ids, get):
         authenticate(rpc, repo=base["repo"], commit=base["commit"], tree=tree, files=files,
                      sources=sources, exclusions=base["exclusions"], tool_hashes=base["toolHashes"],
                      ids=ids, get=get)

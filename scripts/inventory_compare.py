@@ -15,7 +15,7 @@ from inventory_evidence import (declaration_id, key_of, native_members, needs_be
 import inventory_graph_delta
 from inventory_lean import command_bindings, command_owner, compare_graph, family_origins
 from inventory_receipts import stored_receipts
-from inventory_store import digest, require, snapshot
+from inventory_store import capture_history, digest, require, snapshot
 from inventory_ownership import checked_ingest
 from inventory_roles import check_roles
 
@@ -106,7 +106,9 @@ def _pinned(path, pin):
     data = path.read_bytes()
     require(_hash(pin) and digest(data) == pin, "external report pin mismatch")
     doc = parse(data)
-    require(type(doc) is dict and set(doc) == REPORT and data == encode(doc), "invalid report schema")
+    require(type(doc) is dict and set(doc) in (REPORT, REPORT | {"captureHistorySha256"})
+            and data == encode(doc), "invalid report schema")
+    capture_history(doc)
     require(all(_hash(doc[k]) for k in ("captureId", "snapshot", "policySha256", "importsSha256",
                                         "graphSha256", "reportSha256")), "invalid report digest or capture ID")
     policy = doc["policy"]
@@ -460,7 +462,8 @@ def _verify(folder, doc, role_pin, expected, *, delta_pin=None):
     require(tree == policy["tree"] and len(files) == doc["files"] and
             encode(skipped) == encode(policy["excludedCounts"]), "Git cohort differs from policy")
     check_roles(policy, files, sources, role_pin)
-    with snapshot(folder / "store.db", 2, doc["snapshot"], policy["foundation"]) as (ids, get):
+    with snapshot(folder / "store.db", 2, doc["snapshot"], policy["foundation"],
+                  history_pin=capture_history(doc)) as (ids, get):
         authenticate(rpc, repo=policy["repo"], commit=policy["commit"], tree=tree, files=files,
                      sources=sources, exclusions=policy["exclusions"], tool_hashes=policy["toolHashes"],
                      ids=ids, get=get)
@@ -482,6 +485,7 @@ def bundles(before, after, pins, identical, role_pins=(None, None), *, replay=No
         projections.append(_verify(path.parent, doc, role_pin, replay(i, path, doc, role_pin) if replay else None,
                                    delta_pin=None if identical else pins[i]))
     result = compare(a, b, identical)
+    result["captureHistorySha256"] = [capture_history(a), capture_history(b)]
     if not identical:
         result["ownership"] = inventory_graph_delta.delta(*projections)
     return result

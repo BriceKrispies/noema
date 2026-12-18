@@ -9,6 +9,9 @@ by path and plugin, images by artifact path, and repeated edges in occurrence
 order. Ordinals are zero-based under the indicated before and after origins.
 Moves can also change bindings. Direct Git source edits are reported separately
 from changes in origin evidence. Neither implies a causal or release claim.
+New reports bind the schema, revision headers and ordered edits at capture.
+Legacy reports retain snapshot-only scope. Their captureHistorySha256 is
+null in command summaries and absent from the original report bytes.
 Pass --link-image BASENAME to prepare for each trusted Lake executable to
 reconcile with the stored compiler graph. Include the ingest executable. This
 pins the image, objects, archives, observers and traces for capture and replay.
@@ -36,7 +39,7 @@ import subprocess
 import sys
 
 from inventory_audit import authenticate, encode, git_sources, parse, verified_result
-from inventory_store import digest, require, snapshot
+from inventory_store import capture_history, digest, history, require, snapshot
 from inventory_evidence import inventory
 from inventory_lean import read_inventory
 from inventory_link import observe_link
@@ -206,8 +209,11 @@ def capture(repo, commit, folder, subject=DEFAULT):
     with (folder / "ingest.json").open("xb") as log, subject.launch() as options:
         subprocess.run(cmd, stdout=log, check=True, **options)
     with closing(sqlite3.connect(store.resolve(strict=True).as_uri() + "?mode=ro", uri=True)) as db:
+        db.execute("PRAGMA trusted_schema=OFF")
+        db.execute("BEGIN")
         (head,), = db.execute("SELECT snapshot_id FROM revisions WHERE id=2")
-    return head, verify(cmd, folder, False, subject)
+        history_pin = digest(encode(history(db.execute, 2)))
+    return head, verify(cmd, folder, False, subject), history_pin
 
 
 def collect(args, policy, *, return_inventory=False):
@@ -223,15 +229,17 @@ def collect(args, policy, *, return_inventory=False):
             skipped == policy["excludedCounts"], "different Git cohort")
     images = anchor(policy, args.lean, repo, files, sources, subject, args.role_pin)
     if args.mode == "capture":
-        head, report = capture(repo, commit, folder, subject)
+        head, report, history_pin = capture(repo, commit, folder, subject)
         previous = None
     else:
         previous = pinned(folder / "report.json", args.report_pin)
         head = previous["snapshot"]
+        history_pin = capture_history(previous)
         require(previous["policySha256"] == args.pin, "wrong replay policy")
         with tempfile.TemporaryDirectory() as directory:
             replica = Path(directory) / "verified.db"
-            with snapshot(folder / "store.db", 2, head, policy["foundation"], copy_to=replica):
+            with snapshot(folder / "store.db", 2, head, policy["foundation"],
+                          copy_to=replica, history_pin=history_pin):
                 report = verify([subject.exe, "--db", replica, "ingest", repo, "--rev", commit, "--json"],
                                 folder, True, subject)
     response = parse((folder / "response.json").read_bytes())
@@ -252,7 +260,7 @@ def collect(args, policy, *, return_inventory=False):
     if images:
         from inventory_artifacts import verify_embedded_inputs
         verify_embedded_inputs(images, expected, files, sources, args.lean)
-    with snapshot(folder / "store.db", 2, head, policy["foundation"]) as (ids, get):
+    with snapshot(folder / "store.db", 2, head, policy["foundation"], history_pin=history_pin) as (ids, get):
         by_path = authenticate(report, repo=repo.name, commit=commit, tree=tree, files=files,
                                sources=sources, exclusions=policy["exclusions"],
                                tool_hashes=policy["toolHashes"], ids=ids, get=get)
@@ -297,6 +305,8 @@ def collect(args, policy, *, return_inventory=False):
                   exactWrites=report["exactWrites"], pluginMeaning=report["ok"],
                   reportSha256=digest(encode(report)), graphSha256=h.hexdigest(), paths=paths,
                   importsSha256=digest(encode({p: v["imports"] for p, v in expected.items()})), **summary)
+    if history_pin is not None:
+        result["captureHistorySha256"] = history_pin
     data = encode(result)
     if previous:
         require(data == encode(previous), "pinned report changed")
@@ -304,7 +314,8 @@ def collect(args, policy, *, return_inventory=False):
             return expected
     else:
         (folder / "report.json").write_bytes(data)
-    return dict(sha256=digest(data), **{k: result[k] for k in (
+    return dict(sha256=digest(data), captureHistorySha256=history_pin,
+                historyScope="capture" if history_pin else "snapshot-only", **{k: result[k] for k in (
         "files", "levels", "exactWrites", "evidence", "obligations", "formallyClosed",
         "replayedAllInputProofs", "ownership")})
 
