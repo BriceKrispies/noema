@@ -149,23 +149,24 @@ private structure SharedIndex where
   imports : Std.HashMap Name (Array Import)
   byOwner : Std.HashMap Name (List ConstantInfo)
 
--- Index only repeated project theorems. The private environment may also
--- contain toolchain declarations. observe checks *all* its records for
--- each candidate, so an extra owner cannot be hidden by the project set.
-private def sharedIndex (pool : Pool) (project : Std.HashSet Name) : Except String SharedIndex := do
+-- Export must account for every repeated project name, even a mixed
+-- theorem/axiom pair. The ordinary probe asks only for repeated theorems.
+-- observe also checks every imported record for each requested name.
+private def sharedIndex (pool : Pool) (project : Std.HashSet Name) (allKinds : Bool) :
+    Except String SharedIndex := do
   let mut imports : Std.HashMap Name (Array Import) := {}
-  let mut theorems : Std.HashMap Name (List (Name × ConstantInfo)) := {}
+  let mut declarations : Std.HashMap Name (List (Name × ConstantInfo)) := {}
   for (owner,md) in pool.modules do
     if imports.contains owner then throw s!"duplicate pooled module {owner}"
     imports := imports.insert owner md.imports
     unless project.contains owner do continue
     for ci in md.constants do
-      if ci.isTheorem then
-        theorems := theorems.insert ci.name ((owner,ci) :: theorems.getD ci.name [])
+      if allKinds || ci.isTheorem then
+        declarations := declarations.insert ci.name ((owner,ci) :: declarations.getD ci.name [])
   for owner in project do
     unless imports.contains owner do throw s!"missing project module {owner}"
   let mut byOwner : Std.HashMap Name (List ConstantInfo) := {}
-  for (_,entries) in theorems do
+  for (_,entries) in declarations do
     unless entries matches _ :: _ :: _ do continue
     for (owner,ci) in entries do
       byOwner := byOwner.insert owner (ci :: byOwner.getD owner [])
@@ -200,11 +201,12 @@ inspect. A consumer with no candidate has an empty result and needs no
 environment. Otherwise finalize its exact private scope once, in native
 import order, for all candidate names. Keep every original TheoremVal,
 the module index owner and the owner of the selected proof separately.
+With `allKinds`, also submit non-theorem collisions so they fail closed.
 This is neither a provenance check nor permission to disambiguate edits. -/
-public def Pool.observeSharedTheorems (pool : Pool) (project consumers : Std.HashSet Name) :
-    IO (Std.HashMap Name (Std.HashMap Name Observation)) := do
+public def Pool.observeSharedTheorems (pool : Pool) (project consumers : Std.HashSet Name)
+    (allKinds : Bool := false) : IO (Std.HashMap Name (Std.HashMap Name Observation)) := do
   if consumers.isEmpty then return {}
-  let index ← IO.ofExcept (sharedIndex pool project)
+  let index ← IO.ofExcept (sharedIndex pool project allKinds)
   let mut result : Std.HashMap Name (Std.HashMap Name Observation) := {}
   for consumer in consumers do
     let requested ← IO.ofExcept (candidatesFor index consumer)

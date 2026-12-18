@@ -26,10 +26,11 @@
   {
     "capability": "Observe shared theorem records for requested consumers in a compiler import pool. Retain each imported proof, the module index owner and the exact proof Lean selected.",
     "status": "partial",
-    "modules": ["LeanElab.ImportPool", "LeanElab.SharedTheorems"],
+    "modules": ["LeanElab.ImportPool", "LeanElab.SharedTheorems", "LeanElab.SharedExport", "LeanElab.CatalogWorker"],
     "limitations": [
       "Discovery covers names with multiple visible theorem records in the supplied project set. The observer rejects additional owners for a discovered name.",
-      "The observation is in memory only. It does not establish generator provenance, certify proofs, resolve stored impact or authorize an edit."
+      "The catalog builder can emit a separate diagnostic for named consumers with --shared-theorems NEW-OUTPUT.json CONSUMERS.json. It rejects visible non-theorem collisions in the project and unsupported expression metadata.",
+      "The report binds the catalog bytes, compiler, sources and proof records. It does not establish generator provenance, certify proofs, resolve stored impact or authorize an edit."
     ]
   }
 ]
