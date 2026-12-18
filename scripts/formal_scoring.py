@@ -157,7 +157,9 @@ def _roles(report, sources, original, ids, get):
                 role = "command"
                 command = "lean.grammar.source:" + sha
                 require(claim == "source command " + digest(encode(row["details"])), "wrong command")
-                if command in compiler_outputs:
+                # The inventory attaches the tree only after checking the
+                # complete sequence of parser roots and physical spans.
+                if obj == command and command in compiler_outputs:
                     target = command
             elif kind == "source" and claim.startswith("declaration "):
                 role = "declaration"

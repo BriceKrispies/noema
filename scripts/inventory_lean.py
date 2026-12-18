@@ -86,16 +86,31 @@ def _commands(sources, lean, result, pin):
         file["imports"] = _names(imports)
         if error:
             file["blockers"].append("lean/syntax/" + error)
-        # Lean normalizes CRLF before parsing. Restore physical UTF-8 offsets
-        # so command IDs always refer to the bytes hashed in the Git tree.
-        cr = [m.start() - i for i, m in enumerate(re.finditer(b"\r\n", data))]
-        last = 0
-        for kind, start, end in commands:
-            require(kind and last <= start < end <= len(data) - len(cr), "invalid Lean command span")
-            file["commands"].append(dict(kind=kind, startByte=start + bisect_left(cr, start),
-                                         endByte=end + bisect_left(cr, end),
-                                         normalizedStart=start, normalizedEnd=end))
-            last = end
+        file["commands"] = command_spans(data, commands)
+
+
+def command_spans(data, commands):
+    """Map disjoint, scalar-aligned spans from Lean's LF text into Git bytes."""
+    cr = [m.start() - i for i, m in enumerate(re.finditer(b"\r\n", data))]
+    result, last = [], 0
+    for kind, start, end in commands:
+        require(type(kind) is str and kind and type(start) is type(end) is int and
+                last <= start < end <= len(data) - len(cr), "invalid Lean command span")
+        a, b = start + bisect_left(cr, start), end + bisect_left(cr, end)
+        require(all(i == len(data) or data[i] & 0xc0 != 0x80 for i in (a, b)),
+                "Lean command splits a Unicode scalar")
+        result.append(dict(kind=kind, startByte=a, endByte=b,
+                           normalizedStart=start, normalizedEnd=end))
+        last = end
+    return result
+
+
+def _check_coordinates(source, commands):
+    spans = command_spans(source, ((c["kind"], c["normalizedStart"], c["normalizedEnd"])
+                                   for c in commands))
+    require(spans == commands and all(type(c[k]) is int for c in commands
+                                      for k in ("startByte", "endByte")),
+            "inconsistent Lean command coordinates")
 
 
 def command_bindings(source, commands, declarations):
@@ -108,6 +123,7 @@ def command_bindings(source, commands, declarations):
     result = {}
     if not commands:
         return result
+    _check_coordinates(source, commands)
     text = source.replace(b"\r\n", b"\n").decode("utf-8")
     lines = text.split("\n")
     offsets, offset = [], 0
@@ -121,10 +137,14 @@ def command_bindings(source, commands, declarations):
             return offsets[line - 1] + len(lines[line - 1][:column].encode())
         return None
 
+    seen = set()
     for d in declarations:
+        require(d["name"] not in seen, "ambiguous compiler declaration")
+        seen.add(d["name"])
         if not d["range"]:
             continue
         a, b, c, e = d["range"]
+        require(all(type(i) is int for i in (a, b, c, e)), "invalid declaration coordinates")
         start, end = position(a, b), position(c, e)
         if start is None or end is None or end <= start:
             continue
@@ -132,6 +152,94 @@ def command_bindings(source, commands, declarations):
         if i >= 0 and end <= commands[i]["normalizedEnd"]:
             result[d["name"]] = i
     return result
+
+
+def check_command_tree(source, commands, compiler, kinds, packed):
+    """Cross-check the stored Lean NSYN command roots against the parser.
+
+    Compare the actual bytes, top-level branch kinds and token extents. A
+    match says nothing about the meaning or ownership of internal nodes.
+    """
+    from inventory_regions import _Stream
+
+    _check_coordinates(source, commands)
+    require(type(packed) is bytes and _names(kinds) and len(kinds) == len(set(kinds)),
+            "invalid Lean syntax dictionary")
+    r = _Stream(packed)
+    require(r.take(4) == b"NSYN" and r.number() == 1 and r.text() == "lean" and
+            r.text() == "leanprover/lean4:v" + compiler and r.number() == 1 and r.number() == len(kinds) and
+            r.number() == 0 and r.number() == len(source), "wrong Lean syntax header")
+    pos, cursor = 0, 0
+
+    def branch(expected=None):
+        k, form = divmod(r.number(), 4)
+        require(k < len(kinds) and form == 1 and (expected is None or kinds[k] == expected),
+                "wrong Lean syntax branch")
+        return kinds[k], r.number()
+
+    def command(expected=None, label=None):
+        nonlocal cursor, pos
+        kind, pending = branch(expected)
+        start = end = None
+        while pending:
+            k, form = divmod(r.number(), 4)
+            require(k < len(kinds) and form != 3, "unknown or missing Lean syntax node")
+            pending -= 1
+            if form == 1:
+                pending += r.number()
+                continue
+            data = r.blob()
+            require(source.startswith(data, pos), "stored Lean source differs from Git")
+            if form == 0:
+                require(kinds[k] in ("ident", "atom"), "unknown Lean token")
+                if start is None:
+                    start = pos
+                end = pos + len(data)
+            else:
+                require(k == 0, "invalid Lean trivia")
+            pos += len(data)
+        if kind == "Lean.Parser.Command.eoi":
+            require(expected == kind and start == end == len(source), "misplaced Lean end marker")
+            return
+        require(cursor < len(commands), "extra stored Lean command")
+        row = commands[cursor]
+        require((label or kind, start, end) == (row["kind"], row["startByte"], row["endByte"]),
+                f"stored Lean command differs at index {cursor}")
+        cursor += 1
+
+    require(kinds[0] == "Lean.Parser.Module.module" and branch(kinds[0])[1] == 2 and
+            branch("Lean.Parser.Module.header")[1] == 3, "wrong Lean module shape")
+    for node, label in (("moduleTk", "module"), ("prelude", "prelude"), ("import", "import")):
+        _, size = branch("null")
+        require(label == "import" or size <= 1, "duplicate Lean header directive")
+        for _ in range(size):
+            command("Lean.Parser.Module." + node, label)
+    _, size = branch("null")
+    require(size >= 1, "missing Lean end marker")
+    for _ in range(size - 1):
+        command()
+    command("Lean.Parser.Command.eoi")
+    r.end()
+    require(cursor == len(commands) and pos == len(source), "incomplete stored Lean commands")
+
+
+def command_owner(source, file, steps, ids, get, compiler):
+    """Return the unique matching compiler syntax output or a named gap."""
+    key = "lean.grammar.source:" + digest(source)
+    matches = [(step["plugin"], out["id"], out["content"]) for step in steps
+               for out in step["outputs"] if out["id"].startswith("lean.grammar.source:")]
+    if not matches:
+        return None, "missing Lean syntax tree"
+    if key not in ids or matches != [("elaborator:lean-compiler-syntax", key, ids[key])]:
+        return None, "ambiguous or stale Lean syntax tree"
+    if any(b.startswith(("lean/syntax/", "lean/invalid-utf8")) for b in file["blockers"]):
+        return None, "incomplete Lean parse"
+    try:
+        kinds, packed = Reader(get(key)).value("lean.grammar.Syntax")
+        check_command_tree(source, file["commands"], compiler, kinds, packed)
+    except (ValueError, TypeError, RecursionError) as exc:
+        return None, "invalid Lean syntax tree/" + str(exc)
+    return key, None
 
 
 def _decode(raw):

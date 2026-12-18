@@ -77,7 +77,7 @@ def native_rows(images, entries, sources, emit):
 
 def lean_rows(sources, expected, entries, ids, get, compiler, emit, assumptions, images=()):
     from inventory_receipts import read_receipts
-    from inventory_lean import command_bindings, compare_graph
+    from inventory_lean import command_bindings, command_owner, compare_graph
 
     owners = defaultdict(list)
     modules = {}
@@ -106,7 +106,6 @@ def lean_rows(sources, expected, entries, ids, get, compiler, emit, assumptions,
         proofs = sorted(name + ":" + r["typeHash"] for name, r in recorded.items() if r["role"] == 0)
         counts["recordedSourceProofs"] += len(proofs)
         counts["recordedAgreements"] += len(agreements)
-        counts["reportedCommandCoverage"] += int(commands)
         members[path] = dict(sourceProofs=proofs, agreements=agreements, allInputProofs=[])
         blockers = sorted(set(file["blockers"] + compare_graph(file, actual)))
         for label, pin, member in linked.get(path, []):
@@ -120,16 +119,22 @@ def lean_rows(sources, expected, entries, ids, get, compiler, emit, assumptions,
         counts["matchingModules"] += int(not blockers)
         for reason in blockers:
             emit(path, "unsupported", reason, "compiler inventory mismatch")
-        if not commands:
-            emit(path, "source", "complete command ownership", "uncovered commands")
         positions = command_bindings(sources[path], file["commands"], file["declarations"])
+        tree, gap = command_owner(sources[path], file, steps, ids, get, compiler)
+        complete = commands and tree is not None and len(positions) == len(file["declarations"])
+        counts["reportedCommandCoverage"] += int(commands)
+        counts["reconciledCommandCoverage"] += int(complete)
+        if not complete:
+            emit(path, "source", "complete command ownership", "uncovered commands",
+                 details=dict(reportedByCompiler=commands, syntaxBlocker=gap,
+                              unresolvedMembers=len(file["declarations"]) - len(positions)))
         command_keys = []
         for c in file["commands"]:
             counts["commands"] += 1
             label = "source command " + digest(encode(c))
             command_keys.append(key_of(path, "source", label))
             emit(path, "source", label, "source command verification",
-                 deps=deps, details=c)
+                 objectId=tree, deps=deps, details=c)
         counts["commandsWithoutRangedMembers"] += len(command_keys) - len(set(positions.values()))
         indexed = {d["name"]: d for d in file["declarations"]}
         # Keep every stored-only declaration visible even if its catalog source is stale.
