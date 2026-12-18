@@ -4,15 +4,51 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
+
+from inventory_store import Reader, fields_of, nat, string
 
 
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / ".lake/build/bin"
 EXE = ".exe" if os.name == "nt" else ""
+
+
+def step_outputs(obj):
+    reader = Reader(bytes.fromhex(obj["value"]["hex"]))
+    outputs = fields_of(reader.node_value(), "ingest.Step")[6]
+    reader.end()
+    return [tuple(fields_of(row, "ingest.Out")) for row in outputs]
+
+
+def change_outputs(obj, outputs):
+    # Keep the actual compiler step identity and read trace. Only replace
+    # its balanced sequence of output (identity, content digest) pairs.
+    value = obj["value"]
+    data = bytes.fromhex(value["hex"])
+    reader = Reader(data)
+    assert reader.number() == 1
+    table = [(reader.text(), reader.number(), reader.number()) for _ in range(reader.number())]
+    single, join = [nat(14 + table.index(("source.model.Sequence", i, i))) for i in (1, 2)]
+    out = nat(14 + table.index(("ingest.Out", 0, 2)))
+
+    def pack(rows):
+        if len(rows) == 1:
+            key, content = rows[0]
+            return single + out + b"\x03" + string(key) + b"\x03" + string(content)
+        mid = len(rows) // 2
+        return join + pack(rows[:mid]) + pack(rows[mid:])
+
+    original = pack(step_outputs(obj))
+    assert outputs and data.count(original) == 1
+    changed = {"value": value | {"hex": data.replace(original, pack(outputs)).hex()}}
+    assert step_outputs(changed) == outputs
+    return changed
 
 
 def check(tmp):
@@ -43,6 +79,7 @@ def check(tmp):
               "theorem sanity : pending = 4 := rfl\r\n"
               "def answer : Nat := 40 + 2 -- retain me\r\n"
               "def inc (x : Nat) := x  +   1 -- retain λ too\r\n"
+              "def grouped (x : Nat) := (x + 7)\r\n"
               "def twice (x : Nat) := inc (inc x)\r\n"
               "def applyOne (f : Nat → Nat) := f 1\r\n"
               "@[inline] def flag : Bool := true\r\n"
@@ -121,8 +158,8 @@ def check(tmp):
         return r["result"]
 
     @contextmanager
-    def live_rpc():
-        with subprocess.Popen([cli, "--db", db, "rpc"], cwd=project, env=env,
+    def live_rpc(store=db):
+        with subprocess.Popen([cli, "--db", store, "rpc"], cwd=project, env=env,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf8") as process:
             def request(name, params):
                 process.stdin.write(json.dumps(dict(jsonrpc="2.0", id=1, method=name, params=params)) + "\n")
@@ -280,7 +317,21 @@ def check(tmp):
     preview.write_text(json.dumps(staged | {"preview": {}}), encoding="utf8")
     assert "submitted preview differs" in json.loads(run(*typed, rc=1))["error"]
     preview.write_text(json.dumps(staged), encoding="utf8")
-    rebuilt = json.loads(run(*typed))
+    # Keep the verifier's private database until we have read the actual
+    # transaction. Reuse this successful build for all correspondence tests.
+    verifier = runpy.run_path(str(ROOT / "scripts/verify-lean-proposal.py"))
+    args = SimpleNamespace(repo=project, db=db, noema=cli, staged=preview, out=None,
+                           root_module=["Consumer"], allow_no_gain=False, allow_build=True)
+    with verifier["verification_directory"]() as directory:
+        rebuilt = verifier["verify"](args, directory)
+        with live_rpc(directory / "verification.db") as read:
+            head = read("rev.get", {})["result"]
+            assert head["parents"] == [parent["rev"]]
+            delta = read("rev.diff", {"a": parent["rev"], "b": head["rev"]})["result"]
+            assert not delta["removed"]
+            fresh = {key: read("object.get", {"id": key})["result"]
+                     for key in delta["added"] + delta["changed"]}
+            puts = {key: obj["object"] for key, obj in fresh.items()}
     relation = rebuilt["relation"]
     assert rebuilt["ok"] and not rebuilt["accepted"] and not relation["promotionAuthorized"]
     rows = relation["identities"]
@@ -291,14 +342,25 @@ def check(tmp):
     assert identities[root]["new"] == rebuilt["after"]["root"]
     assert relation["target"] == identities[entry]["new"] == entry.replace(old_key, new_key)
     assert identities[entry]["newContent"] == staged["change"]["newContent"]
-    for step in fixture["steps"]:
-        if step["plugin"] != "elaborator:lean-compiler-syntax":
-            continue
-        for output in step["outputs"]:
-            key = output["id"]
-            assert key in identities
-            if key.startswith("lean.eval."):
-                assert identities[key]["new"] == key.replace(old_key, new_key) != key
+    expected_ids = {inventory[k]: inventory[k + "Content"] for k in ("root", "tool", "census")}
+    for record in inventory["entries"]:
+        key = record["source"]
+        expected_ids[key] = record["sourceContent"]
+        assert (identities[key]["new"] != key) == (record["path"] == path)
+        for step in record["steps"]:
+            if step["plugin"] != "elaborator:lean-compiler-syntax":
+                continue
+            expected_ids[step["id"]] = step["content"]
+            for output in step["outputs"]:
+                key = output["id"]
+                expected_ids[key] = output["content"]
+                if key.startswith("lean.eval."):
+                    assert identities[key]["new"] == key.replace(old_key, new_key)
+                    assert (identities[key]["new"] != key) == (record["path"] == path)
+    assert {k: row["oldContent"] for k, row in identities.items()} == expected_ids
+    for row in rows:
+        key = row["new"]
+        assert row["newContent"] == (fresh[key]["contentId"] if key in fresh else expected_ids[key])
     sibling = identities[f"lean.eval.{old_key}.Example.answer"]
     assert sibling["oldContent"] == sibling["newContent"] and sibling["old"] != sibling["new"]
     imported = identities[f"lean.eval.{hashlib.sha256(consumer).hexdigest()}.Example.inc"]
@@ -307,6 +369,70 @@ def check(tmp):
     assert any(k.startswith("lean.calls:") and identities[k]["new"] != k for k in identities)
     assert any(k.startswith("lean.proof.source:") and identities[k]["new"] != k for k in identities)
     assert (project / path).read_bytes() == source and rpc("rev.get") == parent
+
+    def challenge(label, objects, refusal=None):
+        # A second commit on top of the candidate would always fail the
+        # parent check. Replay one transaction on a fresh copy of the draft.
+        store = tmp / (label + ".db")
+        verifier["copy_db"](db, store)
+        with live_rpc(store) as request:
+            assert request("lean.regenerateEdit", pins)["result"] == generated
+            result = request("txn.commit", dict(base=parent["rev"],
+                             authorizedChanges=[k for k in delta["changed"] if k in objects],
+                             ops=[{"put": [k, v]} for k, v in objects.items()]))
+            assert result.get("result", {}).get("committed"), str(result)[:500]
+            current = request("rev.get", {})["result"]
+            assert current["parents"] == [parent["rev"]]
+            reply = request("lean.rebindEdit", pins | {"after": relation["after"]})
+            if refusal is None:
+                assert current["snapshot"] == head["snapshot"]
+                assert reply["result"] == relation
+            else:
+                assert current["snapshot"] != head["snapshot"]
+                assert reply.get("error", {}).get("message") == refusal, (label, str(reply)[:500])
+            assert request("rev.get", {})["result"] == current
+
+    def compiler_step(file):
+        record, = [e for e in inventory["entries"] if e["path"] == file]
+        step, = [s for s in record["steps"] if s["plugin"] == "elaborator:lean-compiler-syntax"]
+        return identities[step["id"]]["new"], [(o["id"], o["content"]) for o in step["outputs"]]
+
+    challenge("intact", puts)
+    sid, _ = compiler_step(path)
+    outputs = step_outputs(puts[sid])
+    answer = (sibling["new"], sibling["newContent"])
+    assert outputs.count(answer) == 1
+    for label, changed, error in (
+            ("omitted", [o for o in outputs if o != answer], "missing program member " + answer[0]),
+            ("ambiguous", outputs + [answer], "ambiguous program in Fixture.lean: Example.answer"),
+            ("foreign", outputs + [(sibling["old"], sibling["oldContent"])], "foreign program member")):
+        challenge(label, puts | {sid: change_outputs(puts[sid], changed)}, error)
+
+    # Replay a coherent but outdated import. Retain the consumer's old
+    # executable, call tables, proof and receipt together, under the fresh
+    # step's exact read trace. All individual object hashes still agree.
+    sid, old_outputs = compiler_step("Consumer.lean")
+    retained = {k for k, _ in old_outputs}
+    assert imported["old"] in retained and imported["old"] in puts
+    stale = {k: v for k, v in puts.items() if k not in retained}
+    stale[sid] = change_outputs(puts[sid], old_outputs)
+    challenge("stale-import", stale, "rebound program differs at " + imported["old"])
+
+    # The kernel sees the same addition through parentheses. The writer
+    # cannot invert that token shape and must refuse an otherwise valid draft.
+    name = "Example.grouped"
+    grouped = rpc("lean.sourceDeclarations", root=root, path=path, name=name, impact=name)
+    definition, = grouped["checkedDefinitions"]
+    key = definition["id"]
+    unsupported = rpc(method, **(stage | {
+        "branch": "candidate/grouped", "target": key, "authorizedChanges": [key],
+        "targetContent": rpc("object.get", id=key)["contentId"],
+        "rule": rule | {"name": name, "from": 7, "to": 8, "impactSha256": grouped["impactSha256"]}}))
+    assert unsupported["state"] == "pending"
+    error = rpc("lean.regenerateEdit", proposal=unsupported["proposal"], rev=unsupported["rev"], fail=True)
+    assert error["message"] == "unsupported inverse for Nat addition", error
+    rpc("proposal.reject", proposal=unsupported["proposal"])
+    assert rpc("rev.get") == parent
     # An imported proof is a real elaboration gate. A candidate invalidating
     # that proof must never produce a successful relation or alter the parent.
     invalid = rpc(method, **(stage | {"branch": "candidate/invalid", "rule": rule | {"to": 3}}))
