@@ -7,7 +7,7 @@ no influence on enumeration, proof selection, dependency edges or verdicts.
 from collections import Counter, defaultdict, deque
 from hashlib import sha256
 
-from inventory_audit import active_writer, encode
+from inventory_audit import active_writer, encode, fixture_writer
 from inventory_evidence import key_of, rank_blockers, root_key
 from inventory_receipts import CALL, GRAPH, _hashed
 from inventory_regions import LAYOUT
@@ -19,25 +19,17 @@ def _unique(keys):
     return next(iter(choices)) if len(choices) == 1 else None
 
 
-def _writer(step, sha, version, path, sources):
+def _writer(step, sha, version, path, sources, get):
     """Identify the actual writer input. Never fall back to a stored SourceDecl."""
     if not step:
         return None
     plugin = step["plugin"]
     outputs = {o["id"] for o in step["outputs"]}
     if plugin == "elaborator:datalog-fixture":
-        key = "datalog.fixture:" + sha + ":" + path
-        sibling = path[:-len(".expected")] + ".dl"
-        if not path.lower().endswith(".expected") or sibling not in sources:
+        try:
+            return fixture_writer(step, path, sources, get) if digest(sources[path]) == sha else None
+        except (KeyError, ValueError, TypeError, RecursionError):
             return None
-        # check_steps already matched each read against Git. Bind this writer
-        # to the sibling's exact program even when multiple fixtures are empty.
-        reads = step["reads"]
-        if (len(reads) != 1 or reads[0]["kind"] != "blob" or
-                reads[0]["path"] != sibling or not reads[0]["gitBlob"]):
-            return None
-        program = "datalog.program:" + digest(sources[sibling])
-        return key if {key, "datalog.fixture.companion:" + sibling, program} <= outputs else None
     if plugin == "elaborator:data":
         return _unique(layout + ":" + sha for fmt, layout in LAYOUT.items()
                        if layout + ":" + sha in outputs and "data.value:" + fmt + ":" + sha in outputs)
@@ -131,7 +123,7 @@ def _roles(report, sources, original, ids, get):
                     local.add(key)
 
         step = steps.get(entry["writer"])
-        target = _writer(step, sha, report["leanVersion"], path, sources)
+        target = _writer(step, sha, report["leanVersion"], path, sources, get)
         bindings[source] = ("source", src)
         bindings[writer] = ("writer", target)
         if step:
