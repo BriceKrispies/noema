@@ -15,6 +15,9 @@ The producer also retains PRIVATE.rpc privately. Each run uses new copies of
 the authenticated initial snapshot and the locally built host. The hashes
 bind observations to bytes, not to a proof of how the host was built. No
 kernel equality, universal claim, coverage credit or edit authority follows.
+The strict success projection checks the fixture's indexed graph, compiler
+step pin and stored integer entry type. The unsafe bit does not distinguish
+partial definitions. No execution or kernel replay is performed here.
 """
 import argparse
 from contextlib import closing
@@ -29,8 +32,9 @@ import tempfile
 
 from inventory_audit import authenticate, git_sources, parse
 from inventory_native import _digest
-from inventory_receipts import stored_receipts
-from inventory_store import digest, encode, history, require, snapshot
+from inventory_lean import _decode
+from inventory_receipts import CALL, _data_hash, _hashed
+from inventory_store import Reader, digest, encode, fields_of, history, require, snapshot
 from check_lean_impact import SHARED_CONSUMERS
 
 HERE = Path(__file__).resolve().parent
@@ -160,7 +164,89 @@ def capture(folder, project, binaries, db, report, observation, observed_sha):
     print("Dependency batch SHA-256", digest(raw), flush=True)
 
 
+def impact_pin(root, target, ids, get):
+    """Use the authenticated root's exact step order, including unindexed files."""
+    _, subtree, _, census, _, steps = Reader(get(root)).value("ingest.Root")
+    require(subtree == "", "not a whole-tree capture")
+    pins = [ids[key] for key in steps
+            if Reader(get(key)).value("ingest.Step")[0] == "elaborator:lean-compiler-syntax"]
+    return _data_hash(("Impact", 0, [root, census, *target, pins]))
+
+
+def strict_metadata(data, steps, ids, get):
+    # _modules already bound the role table to the compiler catalog and
+    # verified all call tables against their checked program members.
+    derived, programs = {}, {}
+    for step in steps:
+        if step["plugin"] != "elaborator:lean-compiler-syntax":
+            continue
+        for output in step["outputs"]:
+            key = output["id"]
+            if key.startswith("lean.roles:"):
+                graph, rows = fields_of(_decode(_decode(get(key)[2:])), "DependencyRoles")
+                require(graph == data["graph"], "detached strict roles")
+                for row in rows:
+                    name, _, _, flag = fields_of(row, "Roles")
+                    require(name not in derived and type(flag) is bool, "invalid derivation flag")
+                    derived[name] = flag
+            if key.startswith(CALL):
+                _, _, (name, entry, _, _) = _hashed(key, CALL, get)
+                require(name not in programs and data["checked"][name]["linkedMembers"],
+                        "unbound or duplicate strict program")
+                # Canon SemObject.defn, zero type parameters, Ty.int.
+                # Authority.latentEffects is empty for this non-arrow type.
+                raw = get(entry)
+                require(raw.startswith(b"\x02\x00\x00") and len(raw) > 3 and digest(raw) == ids[entry],
+                        "unsupported strict program type or content")
+                programs[name] = dict(id=entry, content=ids[entry], type="int", entryEffects=[])
+    require(derived.keys() == data["decls"].keys(), "missing strict dependency roles")
+    require(programs.keys() == {n for n, r in data["checked"].items() if r["linkedMembers"]},
+            "incomplete strict programs")
+    return derived, programs
+
+
+def strict_reference(report, target, modules, sources, ids, get):
+    """Reconstruct the challenged impact fields without reading an RPC answer."""
+    from shared_theorem_join import _Index
+    scope = _Index(modules, get).diagnostic(report["root"], target, sources)
+    require(not scope["ambiguousOwners"], "ambiguous strict reference")
+    steps = {row["path"]: row["steps"] for row in report["entries"]}
+    metadata, proofs, declarations = {}, [], []
+    for row in scope["possibleDeclarations"]:
+        m, n = row["module"], row["name"]
+        data = modules[m]
+        if m not in metadata:
+            metadata[m] = strict_metadata(data, steps[data["path"]], ids, get)
+        derived, programs = metadata[m]
+        d = data["decls"][n]
+        require(m in MODULES and n in NAMES and MODULES[m] + NAMES[n] in QUESTIONS["references"]
+                and row["kind"] in ("definition", "theorem") and row["unsafe"] is False,
+                "unexpected strict binding")
+        for edge in row["dependencies"]:
+            candidates = edge.pop("ownerCandidates")
+            require(len(candidates) <= 1, "ambiguous strict dependency")
+            owner = candidates[0] if candidates else None
+            edge.update(module=owner, graph=modules[owner]["graph"] if owner else None)
+        member = data["proof"] if n in data["checked"] else None
+        if member is None:
+            row["unknown"].append("checkedMember")
+        if row["kind"] == "theorem":
+            proofs.append(dict(module=m, name=n))
+        elif n not in programs:
+            row["unknown"].append("storedProgramAndEffects")
+        origin = "derivedOperation" if derived[n] else "sourceRange" if d["range"] else "noSourceRange"
+        declarations.append(dict(row, graph=data["graph"], range=d["range"] or None, origin=origin,
+                                 derivedOperation=derived[n], rolesKnown=True, checkedMember=member,
+                                 storedProgram=programs.get(n), typeHash=str(d["typeHash"]),
+                                 bodyHash=None if d["bodyHash"] < 0 else str(d["bodyHash"])))
+    return dict(impactSha256=impact_pin(report["root"], target, ids, get), wholeTreeTraceChecked=True,
+                compiler=report["leanVersion"], unindexedLean=scope["unindexedLean"],
+                unindexedImports=scope["unindexedImports"], affectedDeclarations=declarations,
+                affectedProofs=proofs, affectedTheorems=[p["name"] for p in proofs])
+
+
 def validate(batch, folder, backup):
+    from shared_theorem_join import _modules
     require(batch["schema"] == "lean.dependencies.v2" and batch["commit"] == source_commit()
             and encode(batch["revision"]) == b"2" and encode(batch["questions"]) == encode(QUESTIONS)
             and encode(batch["tasks"]) == encode(tasks(batch["root"])), "changed challenge or host source")
@@ -180,18 +266,15 @@ def validate(batch, folder, backup):
                   history_pin=batch["history"], copy_to=backup) as (ids, get):
         authenticate(report, repo="example", commit=batch["fixture"], tree=batch["tree"], files=files,
                      sources=sources, exclusions=[], tool_hashes=hashes, ids=ids, get=get)
-        evidence = {}
-        for module in (*RECEIPTS, "Fixture.Right", "Fixture.RightUser"):
-            path = module.replace(".", "/") + ".lean"
-            entry, = (r for r in report["entries"] if r["path"] == path)
-            checked, graph, _, _, _, proof = stored_receipts(
-                path, entry["steps"], ids, get, report["leanVersion"], sources)
-            require(graph["module"] == module, "wrong stored receipt module")
-            graphs = [o["id"] for step in entry["steps"] for o in step["outputs"]
-                      if o["id"].startswith("lean.resolved:")]
-            key, = graphs
-            evidence[module] = checked, graph, key, proof
-    return report, sources, evidence
+        catalog = (folder / "lean.catalog").read_bytes()
+        observation = (folder / "observations.json").read_bytes()
+        require(digest(catalog) == batch["tools"]["lean.catalog"] and digest(observation) == batch["observation"],
+                "changed strict compiler evidence")
+        modules = _modules(catalog, parse(observation)["modules"], report, sources, ids, get)
+        evidence = {m: modules[m] for m in RECEIPTS}
+        target = ("Fixture.Right", "shared")
+        strict = {target: strict_reference(report, target, modules, sources, ids, get)}
+    return report, sources, evidence, strict
 
 
 def selected(batch, folder, db, report, sources, diagnostic, params):
@@ -263,10 +346,12 @@ def possible(report, params):
 
 
 def receipts(module, result, evidence):
-    checked, graph, _, receipt = evidence[module]
-    require(receipt, "missing receipt for challenged module")
+    data = evidence[module]
+    checked = data["checked"]
+    require(data["proof"] and data["path"] == module.replace(".", "/") + ".lean",
+            "missing or detached receipt for challenged module")
     subjects = {n: letter for n, letter in NAMES.items() if letter in RECEIPTS[module]}
-    declarations = {r["name"] for r in graph["declarations"] if r["kind"] == 2 and not r["unsafe"]}
+    declarations = {n for n, r in data["decls"].items() if r["kind"] == 2 and not r["unsafe"]}
     require(len(subjects) == len(RECEIPTS[module]) and subjects.keys() <= declarations,
             "missing or ambiguous receipt subject")
     proof, = result["proofs"]
@@ -291,7 +376,7 @@ def receipts(module, result, evidence):
     return out
 
 
-def project(call, reply, evidence=None):
+def project(call, reply, evidence=None, strict=None):
     require(reply["jsonrpc"] == "2.0" and encode(reply["id"]) == b"1", "wrong RPC envelope")
     if "error" in reply:
         error = reply["error"]
@@ -307,30 +392,14 @@ def project(call, reply, evidence=None):
         return possible(result, call["params"])
     if "impact" not in call["params"]:
         return receipts(call["params"]["module"], result, evidence)
-    require(re.fullmatch("[0-9a-f]{64}", result["impactSha256"]), "missing strict impact pin")
     params = call["params"]
     module = params.get("module") or params["path"][:-5].replace("/", ".")
-    bindings = [(r["module"], r["name"]) for r in result["affectedDeclarations"]]
-    require(len(set(bindings)) == len(bindings) and (module, params["impact"]) in bindings,
-            "wrong strict target or duplicate binding")
-    require(result["wholeTreeTraceChecked"] is True, "incomplete strict scope")
-    for row in result["affectedDeclarations"]:
-        m, n = row["module"], row["name"]
-        require(m in evidence and m in MODULES and n in NAMES and
-                MODULES[m] + NAMES[n] in QUESTIONS["references"], "unexpected strict binding")
-        checked, graph, graph_id, receipt = evidence[m]
-        decl, = (d for d in graph["declarations"] if d["name"] == n)
-        require(row["graph"] == graph_id and row["path"] == graph["path"] and row["unsafe"] is False
-                and not decl["unsafe"] and row["typeHash"] == str(decl["typeHash"])
-                and row["bodyHash"] == str(decl["bodyHash"])
-                and {1: "definition", 2: "theorem"}.get(decl["kind"]) == row["kind"]
-                and row["checkedMember"] == (receipt if n in checked else None),
-                "strict result differs from stored declaration")
-    proofs = [(r["module"], r["name"]) for r in result["affectedProofs"]]
-    require(len(set(proofs)) == len(proofs) and sorted(proofs) ==
-            sorted((r["module"], r["name"]) for r in result["affectedDeclarations"] if r["kind"] == "theorem"),
-            "inconsistent strict proofs")
-    return ["ok", sorted(MODULES[m] + NAMES[n] for m, n in proofs)]
+    target = (module, params["impact"])
+    require(strict and target in strict, "unexpected strict success")
+    expected = strict[target]
+    require(encode({k: result[k] for k in expected if k in result}) == encode(expected),
+            "strict result differs from compiler and stored impact")
+    return ["ok", sorted(MODULES[r["module"]] + NAMES[r["name"]] for r in result["affectedProofs"])]
 
 
 def run_call(directory, db, batch, call):
@@ -363,13 +432,13 @@ def observe(batch, args):
     with tempfile.TemporaryDirectory(prefix="dependency-observation-") as scratch:
         directory = Path(scratch).resolve()
         backup = directory / "initial.db"
-        report, sources, evidence = validate(batch, folder, backup)
+        report, sources, evidence, strict = validate(batch, folder, backup)
         for i, task in enumerate(batch["tasks"]):
             call, = task["inputs"]
             raw = run_call(directory / str(i), backup, batch, call)
             replies.append(raw)
             reply = parse(raw)
-            answers[task["id"]] = project(call, reply, evidence)
+            answers[task["id"]] = project(call, reply, evidence, strict)
             if call["method"] == INSPECT:
                 choices, joined = selected(batch, folder, backup, report, sources, reply["result"], call["params"])
                 if i == 0:
