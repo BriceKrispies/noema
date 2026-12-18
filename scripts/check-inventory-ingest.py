@@ -1,10 +1,11 @@
-"""Black-box controls for strict ingest.verify and writer receipts (WG-7156, WG-7195).
+"""Black-box controls for strict ingest.verify and writer receipts (WG-7156, WG-7195, WG-7199).
 
 After building noemacli, noemaleanindex and Noema, run
 lake env python -B scripts/check-inventory-ingest.py.
 All mutations go through transactions on a disposable store.
 """
 from collections import Counter
+from contextlib import contextmanager
 from copy import deepcopy
 from hashlib import sha256
 import json
@@ -163,16 +164,8 @@ def check_header_writer(tmp, rpc):
         assert rpc("rev.get")["snapshot"] == report["snapshot"]
 
 
-def check(tmp):
-    root = tmp / "input"
-    rev, tree, expected = fixture(root)
-    cmd = [EXE, "--db", tmp / "inventory.db"]
-    ingest = [*cmd, "ingest", root, "--rev", rev]
-    run = json.loads(subprocess.check_output(ingest))
-    cli = json.loads(subprocess.check_output([*ingest, "--verify", "--inventory"]))
-    for flag, value in (("--path", ""), ("--allow-shallow", "pkg")):
-        bad = subprocess.run([*ingest, "--verify", "--inventory", flag, value, "--json"], capture_output=True)
-        assert bad.returncode == 1 and "error" in json.loads(bad.stdout), bad
+@contextmanager
+def session(cmd):
     with subprocess.Popen([*cmd, "rpc"], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
         serial = 0
 
@@ -190,6 +183,133 @@ def check(tmp):
             assert "error" not in reply, reply
             return reply["result"]
 
+        try:
+            yield rpc
+        finally:
+            proc.stdin.close()
+        assert proc.wait() == 0
+
+
+def check_datalog_fixtures(tmp):
+    root = tmp / "datalog"
+    git = init_repo(root)
+    source = {
+        "rules/demo/helper.dl": b"sample_fact(1).\n",
+        "rules/demo/helper.expected": b"",
+        "rules/demo/token.dl": b"% exports: seen_token\nseen_token(X, S) :- literal(S, X).\n",
+        "rules/demo/token.expected": (
+            "derived\tseen_token\tλ\t\trule:demo/token.dl:2\tinput.ts:5\r\n"
+            "derived\tseen_token\tz\t\trule:demo/token.dl:2\tinput.ts:6").encode(),
+        "rules/demo/counts.dl": (
+            b"% exports: item_count\n% schema: item_count(N: nat, S: node)\n"
+            b"item_count(N, S) :- parent(S), N = count X : child(S, X).\n"),
+        "rules/demo/counts.expected": b"derived_row\titem_count\t3\trule:demo/counts.dl:3\tinput.ts:9\n",
+    }
+    (root / "rules/demo").mkdir(parents=True)
+    for path, data in source.items():
+        (root / path).write_bytes(data)
+    git("add", ".")
+    git("commit", "-qm", "Paired rule and fixture writers")
+    rev = git("rev-parse", "HEAD").decode().strip()
+    cmd = [EXE, "--db", tmp / "datalog.db"]
+    ingest = [*cmd, "ingest", root, "--rev", rev]
+    receipt = json.loads(subprocess.check_output(ingest))
+    # Reopen the persisted store. The in-memory elaborator check alone
+    # cannot detect a companion lost when writer inputs are projected.
+    report = json.loads(subprocess.check_output([*ingest, "--verify", "--inventory", "--depth", "syntax"]))
+    assert report["ok"] and not report["problems"] and report["root"] == receipt["root"]
+    assert report["files"] == report["exactWrites"] == len(source)
+    rows = {row["path"]: row for row in report["entries"]}
+    assert rows.keys() == source.keys()
+    selection = {k: report[k] for k in ("root", "rootContent", "toolHashes")}
+    selection["entries"] = []
+    steps = {}
+    for path, row in rows.items():
+        paired = path.endswith(".expected")
+        writer = "elaborator:datalog-fixture" if paired else "elaborator:datalog"
+        assert row["writer"] == writer and row["exactWrite"], row
+        assert row["sha256"] == sha256(source[path]).hexdigest()
+        step, = [s for s in row["steps"] if s["plugin"] == writer]
+        steps[path] = step
+        selected = {k: row[k] for k in ("path", "mode", "gitBlob", "sha256", "writer")}
+        selection["entries"].append(dict(selected, step=step["id"]))
+        rule = path.removesuffix(".expected") + ".dl" if paired else path
+        sibling = rows[rule]
+        outputs = {obj["id"] for obj in step["outputs"]}
+        assert "datalog.program:" + sibling["sha256"] in outputs
+        if rule.endswith("/counts.dl"):
+            assert "datalog.bare-aggregates:" + sibling["sha256"] in outputs
+        if paired:
+            assert step["reads"] == [dict(kind="blob", path=rule, mode=sibling["mode"],
+                                          gitBlob=sibling["gitBlob"])]
+            assert {"datalog.fixture.Companion", "datalog.fixture.companion:" + rule} <= outputs
+            assert f"datalog.fixture:{row['sha256']}:{path}" in outputs
+
+    with session(cmd) as rpc:
+        params = dict(root=str(root), rev=rev, inventory=True, depth="syntax")
+        assert rpc("ingest.verify", **params) == report
+
+        def project(dest, refusal=None):
+            raw = json.dumps(dict(selection, snapshot=rpc("rev.get")["snapshot"]))
+            result = rpc("checkout.print", commit=report["tree"], dir=str(dest), selection=raw,
+                         selectionSha256=sha256(raw.encode()).hexdigest(), refuse=bool(refusal))
+            if refusal:
+                assert refusal in result["message"] and not dest.exists(), result
+            else:
+                assert result["files"] == len(source)
+                actual = {p.relative_to(dest).as_posix(): p.read_bytes()
+                          for p in dest.rglob("*") if p.is_file()}
+                assert actual == source
+
+        project(tmp / "projected-rules")
+        key = "datalog.fixture.companion:rules/demo/helper.dl"
+        original = rpc("object.get", id=key)
+        wrong = rpc("object.get", id="datalog.fixture.companion:rules/demo/token.dl")
+        sid = steps["rules/demo/helper.expected"]["id"]
+        # Replace the companion and its output pin together. The step ID
+        # covers the source and read trace, which stay unchanged. Only the
+        # writer's sibling check should reject the substituted typed value.
+        redirected = replace_string(rpc("object.get", id=sid)["object"],
+                                    original["contentId"], wrong["contentId"])
+        for ops, reason in (
+                ([{"remove": key}], f"missing writer input '{key}'"),
+                ([{"put": [key, wrong["object"]]}, {"put": [sid, redirected]}], "wrong fixture companion")):
+            keys = [key] if len(ops) == 1 else [key, sid]
+            assert rpc("txn.commit", ops=ops, authorizedChanges=keys)["committed"]
+            failure = rpc("ingest.verify", refuse=True, **params)
+            assert reason in failure["message"], failure
+            project(tmp / "refused-rules", reason)
+            assert rpc("rev.rollback", target=report["revision"])["committed"]
+            assert rpc("rev.get")["snapshot"] == report["snapshot"]
+
+        # Reuse the valid blobs at other paths. An empty fixture still
+        # needs its own sibling, and located rows must cite that sibling.
+        demo = root / "rules/demo"
+        (demo / "orphan.expected").write_bytes(b"")
+        for suffix in ("dl", "expected"):
+            (demo / f"moved.{suffix}").write_bytes(source[f"rules/demo/token.{suffix}"])
+        git("add", ".")
+        git("commit", "-qm", "Unpaired and relocated query fixtures")
+        rpc("ingest.run", root=str(root), rev="HEAD")
+        invalid = rpc("ingest.verify", **(params | {"rev": "HEAD"}))
+        for name, reason in (("orphan", "missing input rules/demo/orphan.dl"), ("moved", "wrong rule path")):
+            row, = [e for e in invalid["entries"] if e["path"] == f"rules/demo/{name}.expected"]
+            step, = [s for s in row["steps"] if s["plugin"] == "elaborator:datalog-fixture"]
+            assert step["level"] == "bytes" and not step["outputs"] and reason in step["reason"], step
+            assert not row["exactWrite"] and row["writer"] is None
+
+
+def check(tmp):
+    root = tmp / "input"
+    rev, tree, expected = fixture(root)
+    cmd = [EXE, "--db", tmp / "inventory.db"]
+    ingest = [*cmd, "ingest", root, "--rev", rev]
+    run = json.loads(subprocess.check_output(ingest))
+    cli = json.loads(subprocess.check_output([*ingest, "--verify", "--inventory"]))
+    for flag, value in (("--path", ""), ("--allow-shallow", "pkg")):
+        bad = subprocess.run([*ingest, "--verify", "--inventory", flag, value, "--json"], capture_output=True)
+        assert bad.returncode == 1 and "error" in json.loads(bad.stdout), bad
+    with session(cmd) as rpc:
         params = dict(root=str(root), rev=rev, inventory=True)
         report = rpc("ingest.verify", **params)
         assert cli == report and report["ok"] is True and report["problems"] == []
@@ -302,8 +422,7 @@ def check(tmp):
             assert rpc("ingest.verify", **(sub | {"inventory": False}))["ok"]
             rpc("ingest.verify", refuse=True, **sub)
         check_header_writer(tmp, rpc)
-        proc.stdin.close()
-        assert proc.wait() == 0
+    check_datalog_fixtures(tmp)
 
 
 if __name__ == "__main__":
@@ -311,4 +430,4 @@ if __name__ == "__main__":
         raise SystemExit("Run without -O to enable fixture assertions")
     with tempfile.TemporaryDirectory() as tmpdir:
         check(Path(tmpdir))
-    print("PASS strict full-root inventory, identities, depth and scoped header writer receipts")
+    print("PASS strict full-root inventory, identities, depth, scoped header receipts and paired Datalog writers")
