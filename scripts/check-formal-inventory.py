@@ -28,8 +28,10 @@ reconcile with the stored compiler graph. Include the ingest executable. This
 pins the image, objects, archives, observers and traces for capture and replay.
 For a separate trusted installation pass --subject ABSOLUTE_BIN SHA256 at every
 stage. The pin is the digest returned by inventory_subject.installation. A
-delta accepts one selection per report, in order. This does not attest to OS
-access isolation, the actual loaded providers or process ancestry.
+delta accepts one selection per report, in order. Explicit installations
+must be separate from the observer programs, parser and Lean libraries.
+The default local checkout is diagnostic and provides no separation evidence.
+Neither mode attests to OS access isolation, loaded providers or process ancestry.
 Omit roles for diagnostic preparation. Its policy digest is the configuration
 pin for a separate authority (inventory_roles.py). Supply that authority's
 independently recorded SHA-256 on each operation that uses its roles.
@@ -75,11 +77,64 @@ def pinned(path, sha):
     return parse(data)
 
 
-def bindings(lean, subject=DEFAULT):
+def observer_tools(lean, subject=DEFAULT):
+    """Resolve tools without running them. Git is used before the initial plan."""
     lean = lean.resolve(strict=True)
+    tools = subject.host_tools()
+    found = shutil.which("lean")
+    require(tools["git"] and found and os.environ.get("LEAN_SYSROOT"), "missing Git or Lean observer")
+    require(Path(os.environ["LEAN_SYSROOT"]).resolve(strict=True) == lean.parent.parent and
+            Path(found).resolve(strict=True) == lean, "mixed Lean installations")
+    for name in ("llvm-nm", "llvm-readobj"):
+        tools[name] = _llvm(name)
+    if subject.pin:
+        from formal_replay import LIB, SYNTAX
+        from inventory_artifacts import _observer_gcc
+
+        for name in ("llvm-ar", "llvm-objdump"):
+            tools[name] = _llvm(name)
+        sysroot = lean.parent.parent
+        library = sysroot / "lib" / "lean"
+        paths = [lean, sysroot, sysroot / "bin", sysroot / "lib", library,
+                 *observer_scripts(subject), *(p for p in tools.values() if p)]
+        # The linked-image and formal replay callers can use additional
+        # observers. Bare inventory capture need not have those builds.
+        paths.extend(p for p in (SYNTAX, LIB) if os.path.lexists(p))
+        try:
+            paths.append(_observer_gcc())
+        except ValueError as exc:
+            if str(exc) != "missing observer GCC":
+                raise
+        python = shutil.which("python" if os.name == "nt" else "python3")
+        if python:
+            paths.append(Path(python))
+        subject.separate_observers(paths)
+        subject.separate_observers([*(sysroot / "bin").glob("*.dll"), *(sysroot / "lib").glob("*.so*"),
+                                    *(sysroot / "lib").glob("*.dylib")])
+        subject.check_libraries(library)
+        if LIB.is_dir():
+            subject.check_libraries(LIB)
+    return lean, tools
+
+
+def observer_scripts(subject):
+    files = [Path(__file__), HERE / "InventoryLean.lean", HERE / "InventoryArtifacts.lean", *HERE.glob("inventory_*.py")]
+    if subject.pin:
+        files.extend((HERE / "formal_replay.py", HERE / "FormalReplay.lean"))
+    return files
+
+
+def select_subject(pair, repo, lean):
+    """Reject candidate-controlled observer paths before the first subprocess."""
+    subject = Subject.select(pair, repo)
+    if subject.pin:
+        observer_tools(lean, subject)
+    return subject
+
+
+def bindings(lean, subject=DEFAULT):
+    lean, observers = observer_tools(lean, subject)
     sysroot = lean.parent.parent
-    require(Path(os.environ["LEAN_SYSROOT"]).resolve(strict=True) == sysroot and
-            Path(shutil.which("lean")).resolve(strict=True) == lean, "mixed Lean installations")
     library = sysroot / "lib" / "lean"
     imports = list(library.rglob("*.olean")) + list(library.rglob("*.olean.private"))
     imports.extend(library.rglob("*.olean.server"))
@@ -90,10 +145,7 @@ def bindings(lean, subject=DEFAULT):
     imports.extend((sysroot / "lib").glob("*.dylib"))
     require((library / "Lean.olean") in imports, "missing Lean library")
     library_digest = digest(encode({p.relative_to(sysroot).as_posix(): _digest(p) for p in imports}))
-    scripts = [Path(__file__), HERE / "InventoryLean.lean", HERE / "InventoryArtifacts.lean", *HERE.glob("inventory_*.py")]
-    observers = {"python": Path(sys.executable), "git": Path(shutil.which("git"))}
-    for name in ("llvm-nm", "llvm-readobj"):
-        observers[name] = _llvm(name)
+    scripts = observer_scripts(subject)
     # Hash search paths rather than exposing potentially private environment values.
     env = {name: digest(encode(os.environ.get(name))) for name in (
         "PATH", "LEAN_SYSROOT", "LEAN_NUM_THREADS", "LEAN_PATH", "LEAN_SRC_PATH",
@@ -142,19 +194,23 @@ def link_observations(names, lean, files, sources, subject=DEFAULT):
     return images
 
 
-def anchor(policy, lean, repo, files, sources, subject=DEFAULT, role_pin=None):
-    subject.check()
+def check_selection(policy, subject):
     require({k: v for k, v in policy["observers"].items() if k.startswith("subject")} == subject.binding(),
             "different subject selection")
+
+
+def anchor(policy, lean, repo, files, sources, subject=DEFAULT, role_pin=None):
+    subject.check()
+    check_selection(policy, subject)
     check_roles(policy, files, sources, role_pin)
     require(re.fullmatch("[0-9a-f]{64}", policy["foundation"]), "unbound genesis")
     assumptions = policy["assumptions"]
     require(type(assumptions) is list and all(type(a) is str and a.strip() for a in assumptions)
             and len(set(assumptions)) == len(assumptions), "invalid assumptions")
     require(str(repo) == policy["repositoryPath"] and repo.name == policy["repo"], "wrong repository")
+    bound = bindings(lean, subject)
     images = link_observations([key[len(LINK_PREFIX):] for key in policy["observers"]
                                 if key.startswith(LINK_PREFIX)], lean, files, sources, subject)
-    bound = bindings(lean, subject)
     bound["observers"].update(link_pins(images))
     for name, actual in bound.items():
         require(encode(policy[name]) == encode(actual), "different " + name)
@@ -171,7 +227,7 @@ def anchor(policy, lean, repo, files, sources, subject=DEFAULT, role_pin=None):
 
 def prepare(args):
     repo = args.repo.resolve(strict=True)
-    subject = Subject.select(args.subject, repo)
+    subject = select_subject(args.subject, repo, args.lean)
     excluded = sorted(args.exclude)
     tree, files, sources, skipped = git_sources(repo, args.rev, excluded)
     roles = pinned(args.source_roles, args.role_pin) if args.source_roles else None
@@ -230,7 +286,8 @@ def capture(repo, commit, folder, subject=DEFAULT):
 def collect(args, policy, *, return_inventory=False):
     folder = args.out.resolve()
     repo = args.repo.resolve(strict=True)
-    subject = Subject.select(args.subject, repo)
+    subject = select_subject(args.subject, repo, args.lean)
+    check_selection(policy, subject)
     require(repo.name == policy["repo"] and (repo / ".git").exists(), "wrong repository")
     require(not folder.is_relative_to(repo) and not folder.is_relative_to(HERE.parent),
             "choose an external evidence directory")
@@ -339,6 +396,11 @@ def reproduce(args):
     if len(subjects) == 1:
         subjects = subjects * 2
     require(len(subjects) == 2, "supply one subject per report")
+    # Either installation could supply the shared observer for the other
+    # report. Check both before replaying even the first one.
+    for pair in subjects:
+        if pair:
+            select_subject(pair, args.repo, args.lean)
 
     def replay(i, path, doc, role_pin):
         options = argparse.Namespace(mode="replay", subject=subjects[i], repo=args.repo, lean=args.lean,
@@ -356,8 +418,9 @@ def capture_pair(args):
             "choose a new, unaliased pair directory")
     repo = args.repo.resolve(strict=True)
     protected = [repo, HERE.parent]
-    if args.subject:
-        protected.append(Path(args.subject[0]).resolve(strict=True))
+    subject = select_subject(args.subject, repo, args.lean)
+    if subject.pin:
+        protected.append(subject.binary)
     require(not any(parent.samefile(p) for parent in root.parents for p in protected),
             "choose an external pair directory")
     root.mkdir()
@@ -401,6 +464,7 @@ def capture_pair(args):
     try:
         remember(root, True)
         policy = pinned(args.policy, args.pin)
+        check_selection(policy, subject)
         require(digest(encode(policy)) == args.pin, "noncanonical paired policy")
         # Shell.withIngestLock leaves its regular lock file after releasing the OS lock.
         artifacts = set(ARTIFACTS) | {"ingest.json", "verify.err", "store.db.ingest.lock"}

@@ -17,7 +17,6 @@ from formal_replay import _request, _worker
 from inventory_audit import authenticate, encode, git_sources, parse, verified_result
 from inventory_native import _digest
 from inventory_store import capture_history, digest, require, snapshot
-from inventory_subject import Subject
 
 HERE = Path(__file__).resolve().parent
 BLIND = runpy.run_path(str(HERE / "check-blind-lean.py"))
@@ -43,10 +42,12 @@ def change(req, variant):
 
 
 def observe(batch, args):
+    subject = FILES["CENSUS"]["select_subject"](args.subject, args.repo, args.lean)
     pinned = FILES["CENSUS"]["pinned"]
     policy = pinned(args.policy, batch["policy"])
     require(encode(policy["checker"]) == encode(FILES["checker"]()), "changed proof worker")
     base = policy["inventory"]
+    FILES["CENSUS"]["check_selection"](base, subject)
     folder, summary = FILES["read_formal"](args, base, batch["report"])
     require(summary["policySha256"] == batch["policy"] and summary["commit"] == batch["commit"]
             == base["commit"] and summary["root"] == batch["root"] == base["root"], "wrong subject")
@@ -62,8 +63,7 @@ def observe(batch, args):
             == summary["snapshot"], "changed reply")
     tree, files, sources, _ = git_sources(args.repo.resolve(), base["commit"], base["exclusions"])
     require(tree == base["tree"], "wrong Git tree")
-    FILES["CENSUS"]["anchor"](base, args.lean, args.repo.resolve(), files, sources,
-                              Subject.select(args.subject, args.repo), args.role_pin)
+    FILES["CENSUS"]["anchor"](base, args.lean, args.repo.resolve(), files, sources, subject, args.role_pin)
     entries = {e["path"]: e for e in rpc["entries"]}
     requests = []
     tasks = batch["tasks"]
