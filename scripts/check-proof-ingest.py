@@ -146,15 +146,24 @@ def checkReboundEvidence : Except String Unit := do
   RebindEvidence.checkCall ids old (structural "lean.eval.new.inc" "Nat")
   if (RebindEvidence.checkCall ids old (structural "lean.eval.new.inc" "Int")).toOption.isSome then
     throw "accepted a changed structural carrier"
-  let probe := fun (split changeProof : Bool) =>
+  let probe := fun (split : Bool) (mutation : String) =>
     let name := fun (n : Nat) (s : String) => Json.J.obj
       [("in",.num n),("str",.obj [("pre",.num 0),("str",.str s)])]
     let lit := fun (i : Nat) (s : String) => Json.J.obj [("ie",.num i),("natVal",.str s)]
-    let decl := fun (kind : String) (n i : Nat) => Json.J.obj [(kind,
-      .obj [("name",.num n),("type",.num 0),("value",.num i)])]
-    let rows := [name 1 "inc",name 2 "stable",lit 0 "0",lit 1 (if split then "2" else "1"),
-      decl "def" 1 1] ++ (if split then [lit 2 "1"] else []) ++
-      [decl "thm" 2 (if split && !changeProof then 2 else 1)]
+    let lam := fun (i n body : Nat) (mode : String) => Json.J.obj [("ie",.num i),("lam",
+      .obj [("binderInfo",.str mode),("body",.num body),("name",.num n),("type",.num 0)])]
+    let decl := fun (kind : String) (n ty i : Nat) => Json.J.obj [(kind,
+      .obj [("all",.arr [.num n]),("name",.num n),("type",.num ty),("value",.num i)])]
+    -- The original sibling shares inc's lambda. After splitting, a new
+    -- local binder name shifts all following names as well as expressions.
+    let n := if split then 4 else 3
+    let t : Nat := if split then 5 else 3
+    let rows := [name 1 "inc",name 2 "x",lit 0 "0",lit 1 (if split then "2" else "1"),
+      lam 2 2 1 "default",decl "def" 1 0 2] ++
+      (if split then [name 3 "n",lit 3 "1",lam 4 3 3 (if mutation == "binder" then "implicit" else "default")]
+       else []) ++ [name n "stable",name (n+1) (if mutation == "constant" then "Int" else "Nat"),
+       .obj [("ie",.num t),("const",.obj [("name",.num (n+1)),("us",.arr [])])],
+       decl "thm" n t (if split && mutation != "proof" then 4 else 2)]
     let text := String.join (rows.map fun j => j.render ++ "\n")
     DataVal.con Proof.termsTy 0 [natD rows.length,bytesD text.toUTF8]
   let row := fun (t : String) (ax : Array String) (k : Nat) => DataVal.con Proof.proofTy k
@@ -165,17 +174,18 @@ def checkReboundEvidence : Except String Unit := do
     DataVal.con Proof.moduleTy 0 [strD "M",strD "version",strD "source",.lit (.bool false),empty,
       SourceSeq.pack #[.con Proof.proofTy 1 [strD "inc",strD "Nat → Nat",empty,empty],member],
       archive,strD "graph",.lit (.bool covered)]
-  let a := receipt sibling (probe false false) true
+  let a := receipt sibling (probe false "") true
   let compare := RebindEvidence.checkProof ids Snapshot.empty (some "inc") a
-  compare (receipt sibling (probe true false) true)
+  compare (receipt sibling (probe true "") true)
   if (compare a).toOption.isSome then throw "accepted unchanged target archive"
   for bad in [row "another statement" accepted 0,row "stable statement" accepted.reverse 0,
       row "stable statement" #["propext"] 0,row "stable statement" accepted 1] do
-    if (compare (receipt bad (probe true false) true)).toOption.isSome then
+    if (compare (receipt bad (probe true "") true)).toOption.isSome then
       throw "accepted changed proof metadata"
-  if (compare (receipt sibling (probe true true) true)).toOption.isSome then
-    throw "accepted a changed sibling proof"
-  if (compare (receipt sibling (probe true false) false)).toOption.isSome then
+  for change in ["proof","binder","constant"] do
+    if (compare (receipt sibling (probe true change) true)).toOption.isSome then
+      throw s!"accepted a changed sibling {change}"
+  if (compare (receipt sibling (probe true "") false)).toOption.isSome then
     throw "accepted changed proof provenance"
 
 #guard checkReboundEvidence.toOption.isSome

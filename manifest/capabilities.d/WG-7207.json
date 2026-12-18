@@ -7,7 +7,7 @@
       "The inverse accepts a direct Nat argument plus a decimal numeral in the supported ordinary definition form. It refuses other syntax, ambiguous origins and missing or changed members.",
       "The comparison requires an active whole-tree original and an ingest on its direct child. The trusted verifier checks both inventories against Git, runs Lake and the baseline indexer in a disposable checkout using a copy of the store, and refuses cached candidate steps. The read-only RPC alone cannot attest how a stored ingest was produced. No candidate is promoted.",
       "A preview predicts the next proposal id without reserving it. Replay requires that id in the staged record and refuses older unbound drafts. Generic transaction messages cannot use the isolated edit prefix.",
-      "Rebinding preserves checked statements, ordered assumptions, dependency roles, observations, source carriers and unchanged kernel declarations. It supports expression renumbering in the edited module. Changes to names, levels, unedited module archives or unsupported kernel export shapes are refused.",
+      "Rebinding preserves checked statements, ordered assumptions, dependency roles, observations, source carriers and unchanged kernel declarations. It supports expression and name renumbering and local binder renaming in the edited module. Changes to referenced global names, level order, unedited module archives or unsupported kernel export shapes are refused.",
       "The result checks correspondence of the stored programs and replayed evidence within the indexed Lean scope. It does not certify semantic equivalence, discharge change obligations or establish independent verification."
     ]
   }

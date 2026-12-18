@@ -60,40 +60,64 @@ private def references (terms : Array Nat) (keys : List String) (j : J) : Except
     let some i := terms[← index j k]? | throw "unknown kernel term"
     return (k,.num i))
 
-private def expression (terms : Array Nat) (op : String) (v : J) : Except String J := do
+/-- LeanExport shares alpha-equivalent expressions. Splitting a shared
+lambda can expose a different local spelling and insert a new name before
+all later declarations. Validate that index, but compare binders by their
+de Bruijn references, type, body and binder information. -/
+private def binder (names : Array Nat) (v : J) : Except String J := do
+  let _ ← references names ["name"] v
+  return .obj ((← fields v).filter (·.1 != "name"))
+
+private def expression (terms names : Array Nat) (op : String) (v : J) : Except String J := do
   match op with
   | "app" => references terms ["fn","arg"] v
-  | "lam" | "forallE" => references terms ["type","body"] v
-  | "letE" => references terms ["type","value","body"] v
+  | "lam" | "forallE" => references terms ["type","body"] (← binder names v)
+  | "letE" => references terms ["type","value","body"] (← binder names v)
   | "mdata" => references terms ["expr"] v
-  | "proj" => references terms ["struct"] v
-  | "bvar" | "const" | "natVal" | "strVal" | "sort" => pure v
+  | "proj" => references terms ["struct"] (← references names ["typeName"] v)
+  | "const" => references names ["name"] v
+  | "bvar" | "natVal" | "strVal" | "sort" => pure v
   | _ => throw s!"unsupported kernel expression {op}"
 
-private def family (terms : Array Nat) (j : J) : Except String J := do
+private def declaration (names : Array Nat) (j : J) : Except String J := do
+  let row ← references names (if (j.get? "induct").isSome then ["name","induct"] else ["name"]) j
+  return .obj (← (← fields row).mapM fun (k,v) => do
+    unless ["all","ctors","levelParams"].contains k do return (k,v)
+    let .arr xs := v | throw s!"invalid kernel names in {k}"
+    let ids ← xs.mapM fun x => do
+      let some n := x.getNat?.bind (fun i => names[i]?) | throw s!"unknown kernel name in {k}"
+      return J.num n
+    return (k,.arr ids))
+
+private def family (terms names : Array Nat) (j : J) : Except String J := do
   let xs ← fields j
   return .obj (← xs.mapM fun (kind,items) => do
     unless ["types","ctors","recs"].contains kind do throw "unsupported kernel family"
     let .arr rows := items | throw "invalid kernel family"
     let rows ← rows.mapM fun row => do
-      let row ← references terms ["type"] row
+      let row ← references terms ["type"] (← declaration names row)
       unless kind == "recs" do return row
       let some (.arr rules) := row.get? "rules" | throw "invalid kernel recursor"
-      let rules ← rules.mapM (references terms ["rhs"])
+      let rules ← rules.mapM fun r => do references terms ["rhs"] (← references names ["ctor"] r)
       return J.obj ((← fields row).map fun (k,v) => (k,if k == "rules" then .arr rules else v))
     return (kind,.arr rows))
 
-/-- Intern exact expressions in a shared table. Changing one literal can
-change expression sharing and renumber every subsequent expression. Names
-and levels cannot change for the supported edit. -/
-private def archive (initial : Std.HashMap String Nat) (target : String) (v : DataVal) :
-    Except String (Std.HashMap String Nat × Array String × Nat) := do
+private structure Intern where
+  names : Std.HashMap Lean.Name Nat := {}
+  expressions : Std.HashMap String Nat := {}
+
+/-- Intern names structurally and expressions by their normalized fields.
+Both tables are shared by the two exports. Level order stays fixed. -/
+private def archive (initial : Intern) (target : String) (v : DataVal) :
+    Except String (Intern × Array String × Nat) := do
   let .con t 0 [size,.lit (.bytes data)] := v | throw "invalid kernel archive"
   let some expected := natOf? size | throw "invalid kernel archive size"
   unless t == Proof.termsTy do throw "invalid kernel archive schema"
-  let mut intern := initial
+  let mut intern := initial.expressions
+  let mut nameIds := initial.names
   let mut terms : Array Nat := #[]
   let mut names : Array Lean.Name := #[.anonymous]
+  let mut canonical := #[0]
   let mut rows := #[]
   let mut edited := none
   let mut start := 0
@@ -108,29 +132,40 @@ private def archive (initial : Std.HashMap String Nat) (target : String) (v : Da
     if (j.get? "ie").isSome then
       unless (← index j "ie") == terms.size do throw "invalid kernel term order"
       let [(op,body)] := xs.filter (·.1 != "ie") | throw "invalid kernel expression"
-      let key := (J.obj [(op,← expression terms op body)]).render
+      let key := (J.obj [(op,← expression terms canonical op body)]).render
       let id := intern.getD key intern.size
       intern := intern.insert key id
       terms := terms.push id
       continue
     if (j.get? "in").isSome then
       unless (← index j "in") == names.size do throw "invalid kernel name order"
-      let some part := j.get? "str" <|> j.get? "num" | throw "missing kernel name"
+      let [(kind,part)] := xs.filter (·.1 != "in") | throw "invalid kernel name record"
+      unless (← fields part).length == 2 do throw "invalid kernel name fields"
       let some pre := names[← index part "pre"]? | throw "invalid kernel name prefix"
-      if let some (.str s) := part.get? "str" then names := names.push (.str pre s)
-      else names := names.push (.num pre (← index part "i"))
-    if (j.get? "in").isSome || (j.get? "il").isSome || (j.get? "meta").isSome then
+      let n ← match kind with
+        | "str" => do
+          let some (.str s) := part.get? "str" | throw "invalid kernel name component"
+          pure (Lean.Name.str pre s)
+        | "num" => do pure (Lean.Name.num pre (← index part "i"))
+        | _ => throw "unknown kernel name component"
+      let id := nameIds.getD n (nameIds.size + 1)
+      names := names.push n
+      canonical := canonical.push id
+      nameIds := nameIds.insert n id
+      continue
+    if (j.get? "il").isSome || (j.get? "meta").isSome then
       unless (j.get? "def").isNone && (j.get? "thm").isNone && (j.get? "inductive").isNone do
         throw "ambiguous kernel metadata"
-      rows := rows.push j.render
+      let row ← if (j.get? "param").isSome then references canonical ["param"] j else pure j
+      rows := rows.push row.render
       continue
     let [(kind,entry)] := xs | throw "invalid kernel declaration"
     if kind == "inductive" then
-      rows := rows.push (J.obj [(kind,← family terms entry)]).render
+      rows := rows.push (J.obj [(kind,← family terms canonical entry)]).render
       continue
     unless kind == "def" || kind == "thm" do throw s!"unsupported kernel declaration {kind}"
     let some n := names[← index entry "name"]? | throw "unknown kernel declaration name"
-    let body ← references terms ["type","value"] entry
+    let body ← references terms ["type","value"] (← declaration canonical entry)
     let mut decl ← fields body
     if n.toString == target then
       unless edited.isNone && kind == "def" do throw "ambiguous edited kernel declaration"
@@ -139,7 +174,7 @@ private def archive (initial : Std.HashMap String Nat) (target : String) (v : Da
     rows := rows.push (J.obj [(kind,.obj decl)]).render
   let some body := edited | throw "missing edited kernel declaration"
   unless count == expected && start == data.size do throw "incomplete kernel archive"
-  return (intern,rows,body)
+  return (⟨nameIds,intern⟩,rows,body)
 
 /-- Compare the original receipt after replacing only the source and graph
 pins already checked by Proof.verifyStep, the typed references and the one
