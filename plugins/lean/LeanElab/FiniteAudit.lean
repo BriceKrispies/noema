@@ -18,8 +18,11 @@ public def Audit.roots (defs : Array ConstantInfo) : Array Name :=
     | .defnInfo d => if d.safety == .safe then some d.name else none
     | _ => none
 
+public def Audit.ofScope (scope : ImportPool.Scope) (roots : Array Name) : Audit :=
+  ⟨scope.env, Proof.auditScope scope roots (includeDependencies := true)⟩
+
 public def Audit.create (env : Environment) (roots : Array Name) : Audit :=
-  ⟨env, Proof.auditAxioms env roots (includeDependencies := true)⟩
+  ofScope (.unindexed env) roots
 
 public def Audit.axioms (audit : Audit) (n : Name) : Except String (Array Name) := do
   let some axs := (← audit.result).find? n | throw s!"missing or refused axiom audit for {n}"

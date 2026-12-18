@@ -1321,14 +1321,16 @@ private def proofHelper (env : Environment) (d : DefinitionVal) : Bool := Id.run
 /-- Replay a module against precisely its imports. The kernel rejects
 unresolved or ill-typed dependencies. No module declaration may already be
 present in that environment, even as a duplicate theorem. -/
-private def replayIn (md : ModuleData) (base : Environment) : IO Environment := do
+private def replayIn (md : ModuleData) (base : ImportPool.Scope) : IO ImportPool.Scope := do
+  unless base.env.header.imports == md.imports && !base.env.header.isModule do
+    throw (IO.userError "kernel replay requires the exact private imports")
   let mut decls : Std.HashMap Name ConstantInfo := {}
   for ci in md.constants do
     if ci.isUnsafe || ci.isPartial then continue
-    if decls.contains ci.name || (base.find? ci.name).isSome then
+    if decls.contains ci.name || (base.env.find? ci.name).isSome then
       throw (IO.userError s!"duplicate declaration before kernel replay: {ci.name}")
     decls := decls.insert ci.name ci
-  return Environment.ofKernelEnv (← base.toKernelEnv.replay decls)
+  base.replay decls
 
 /-- Archive the selected definitions and theorems as a shared term DAG.
 Other declarations remain named references, including unselected local
@@ -1594,7 +1596,8 @@ private def decisionObservation (env : Environment) (digest : String) (selected 
   discard <| shape.program digest r.toString m.toString
   return ⟨d.name.toString,r.toString,m.toString,"lean.eval." ++ digest ++ "." ++ name,some shape⟩
 
-def certify (load : Array Import → IO Environment) (env : Environment) (mn : Name) (md : ModuleData) (text : String)
+def certifyScoped (load : Array Import → IO ImportPool.Scope)
+    (env : Environment) (mn : Name) (md : ModuleData) (text : String)
     (m : DataVal) (verified : Array DataVal) (covered theoremOnly : Bool)
     (derived : NameSet := {}) : IO (Option DataVal) := do
   let src := text.crlfToLf
@@ -1613,7 +1616,7 @@ def certify (load : Array Import → IO Environment) (env : Environment) (mn : N
       else if (theoremOnly || extended) && isPrivateName d.name && d.safety == .safe && (rangeOf env ci).isNone then
         unknown := unknown.push ci
     if !unknown.isEmpty then
-      helpers := helpers ++ (← importedEquations load mn md unknown)
+      helpers := helpers ++ (← importedEquations (fun imports => do return (← load imports).env) mn md unknown)
   let embedded ← if covered && extended then embeddedProofs env md else pure {}
   let mut proofMatchers : NameSet := {}
   if covered && extended then
@@ -1622,8 +1625,8 @@ def certify (load : Array Import → IO Environment) (env : Environment) (mn : N
   -- The catalog union can select a different proof of an imported theorem
   -- even when it resolves every local name correctly. Audit and export
   -- from the same kernel replay against this module's exact imports.
-  let checked ← if defs.isEmpty then pure env else replayIn md (← load md.imports)
-  let assumptions ← axiomIndex checked <| defs.filterMap fun ci =>
+  let checked ← if defs.isEmpty then pure (ImportPool.Scope.unindexed env) else replayIn md (← load md.imports)
+  let assumptions ← IO.ofExcept <| auditScope checked <| defs.filterMap fun ci =>
     if ci.isUnsafe || ci.isPartial then none else some ci.name
   let logical := if covered && (links.isEmpty ||
       (extended && (fieldPrograms env (Hash.sha256HexBA src.toUTF8) verified).isSome)) then
@@ -1671,7 +1674,7 @@ def certify (load : Array Import → IO Environment) (env : Environment) (mn : N
       proofs := proofs.push (.con rowTy tag [strD ci.name.toString, strD (toString ci.type), deps, members])
       selected := selected.push ci
     if selected.isEmpty then return none
-    terms ← exportProofs checked selected
+    terms ← exportProofs checked.env selected
   let imports := SourceSeq.pack (md.imports.map Header.importD)
   let schema := if hasDerived then (if logical.isSome then derivedFamilyTy else derivedTy)
     else if selected.size != defs.size then moduleTy
@@ -1684,5 +1687,10 @@ def certify (load : Array Import → IO Environment) (env : Environment) (mn : N
   let observations := selected.filterMap fun ci =>
     beqObservation env digest names verified ci <|> decisionObservation env digest names derived ci
   return some (withObservations receipt observations)
+
+def certify (load : Array Import → IO Environment) (env : Environment) (mn : Name) (md : ModuleData) (text : String)
+    (m : DataVal) (verified : Array DataVal) (covered theoremOnly : Bool)
+    (derived : NameSet := {}) : IO (Option DataVal) :=
+  certifyScoped (fun imports => do return .unindexed (← load imports)) env mn md text m verified covered theoremOnly derived
 
 end LeanElab.Proof
