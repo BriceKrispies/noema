@@ -4,6 +4,7 @@ The catalog authenticates the entire receipt, including opaque exported terms
 and program member digests. This reader does no kernel or execution replay.
 """
 from hashlib import sha256
+import re
 
 from inventory_store import Reader, digest, fields_of, nat, require, string
 
@@ -12,10 +13,11 @@ GRAPH = "lean.resolved:"
 SOURCE = "lean.proof.source:"
 PROOF = "lean.proof.checked:"
 CALL = "lean.calls:"
+PROOF_HELPERS = "lean.proof.TheoremsWithMatchAuxiliaries"
 SCHEMAS = {
     "lean.proof.ReplayedModule": ("CheckedDeclaration", range(2)),
     "lean.proof.CheckedMatchModule": ("CheckedDeclaration", range(2)),
-    "lean.proof.TheoremsWithMatchAuxiliaries": ("CheckedDeclaration", range(2)),
+    PROOF_HELPERS: ("CheckedDeclaration", range(2)),
     "lean.proof.LogicalModule": ("LogicalDeclaration", range(6)),
     "lean.proof.CheckedFamilyModule": ("FamilyDeclaration", range(14)),
     "lean.proof.ReplayedDerivations": ("DerivedDeclaration", (0, 1, 14)),
@@ -25,6 +27,16 @@ KINDS = (2, 1, 1, 5, 6, 7, 5, 6, 7, 1, 1, 1, 1, 1, 1)
 WRAPPERS = ("lean.proof.WithObservations", "lean.proof.WithEqualityObservations")
 BASES = ("lean.proof.ReplayedModule", "lean.proof.ReplayedDerivations",
          "lean.proof.CheckedDerivedFamily")
+
+# Proof.check uses Lean.isPrivateName n.toName. A malformed suffix makes
+# the whole name anonymous. Mirror Lean 4.36 Init.Meta.Defs (isIdFirst,
+# isIdRest, splitNameLitAux), including numeric and escaped components.
+# Generator identity is established separately by the compiler worker.
+_ID_FIRST = (r"A-Za-z_\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u017f"
+             r"\u0391-\u039f\u03a1-\u03a2\u03a4-\u03a9\u03b1-\u03ba\u03bc-\u03fb"
+             r"\u1f00-\u1ffe\u2100-\u214f\U0001d49c-\U0001d59f")
+_ID_REST = _ID_FIRST + r"0-9'!?\u2080-\u2089\u2090-\u209c\u1d62-\u1d6a\u2c7c"
+_PRIVATE_NAME = re.compile(rf"(?:_private|«_private»)(?:\.(?:[0-9]+|«[^»]*»|[{_ID_FIRST}][{_ID_REST}]*))*")
 
 
 def _data_parts(root):
@@ -206,7 +218,7 @@ def check_declaration(schema, declaration, row):
     """
     ty, tag, (name, statement, assumptions, links) = row
     row_type, roles = SCHEMAS[schema]
-    require(ty == "lean.proof." + row_type and tag in roles and name == declaration["name"]
+    require(ty == "lean.proof." + row_type and type(tag) is int and tag in roles and name == declaration["name"]
             and type(statement) is str and statement, "invalid proof membership")
     require(not declaration["unsafe"] and declaration["kind"] == KINDS[tag]
             and (declaration["bodyHash"] >= 0) == (declaration["kind"] < 5),
@@ -219,7 +231,10 @@ def check_declaration(schema, declaration, row):
     logical = row_type in ("LogicalDeclaration", "FamilyDeclaration") or schema == BASES[2]
     if logical and tag != 14:
         require(bool(links) == (tag in (10, 11)), "incorrect executable role")
-    require(schema != "lean.proof.TheoremsWithMatchAuxiliaries" or not links, "executable proof helper")
+    if schema == PROOF_HELPERS and tag == 1:
+        require(not links, "executable proof helper")
+        require(_PRIVATE_NAME.fullmatch(name) and declaration["range"] == [],
+                "proof helper must be private and have no source range")
 
 
 def checked_rows(schema, fields, actual):
@@ -246,7 +261,7 @@ def checked_rows(schema, fields, actual):
     row_type, _ = SCHEMAS[schema]
     extended = row_type == "FamilyDeclaration" or schema == BASES[2]
     logical = row_type == "LogicalDeclaration" or extended
-    if logical or schema in ("lean.proof.TheoremsWithMatchAuxiliaries", "lean.proof.CheckedMatchModule"):
+    if logical or schema in (PROOF_HELPERS, "lean.proof.CheckedMatchModule"):
         require(commands and len(rows) == len(declarations), "incomplete checked module")
     checked = {}
     for row in rows:
@@ -255,6 +270,8 @@ def checked_rows(schema, fields, actual):
         check_declaration(schema, declarations[name], row)
         checked[name] = tag, statement, assumptions, links
     tags = [r[0] for r in checked.values()]
+    if schema == PROOF_HELPERS:
+        require(0 in tags and 1 in tags, "expected both theorem and proof helper")
     require((row_type == "DerivedDeclaration") == (14 in tags), "wrong derivation schema")
     if logical:
         families = tags.count(3) + tags.count(6)
