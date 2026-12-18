@@ -31,7 +31,7 @@ structure Live (snap : Snapshot) (ids : List ObjId) (os : Objects) : Prop where
   lookup : ∀ e ∈ os, snap.get? e.1 = some e.2
   typed : ∀ e ∈ os, ∀ d, e.2 = .value d → ValTy snap.toProgram d.val.toValue d.ty
 
-private def prove? (P : Prop) [Decidable P] : Option (PLift P) :=
+def prove? (P : Prop) [Decidable P] : Option (PLift P) :=
   if h : P then some ⟨h⟩ else none
 
 private def found? {α : Type} (x : Option α) : Option {a // x = some a} :=
@@ -44,7 +44,7 @@ private def wellTyped (snap : Snapshot) : SemObject → Bool
   | .type _ => true
   | _ => false
 
-private def live? (snap : Snapshot) (ids : List ObjId) (os : Objects) :
+def live? (snap : Snapshot) (ids : List ObjId) (os : Objects) :
     Option (PLift (Live snap ids os)) := do
   let ⟨keys⟩ ← prove? (ids = os.map Prod.fst)
   let ⟨lookup⟩ ← prove? (os.all (fun e => decide (snap.get? e.1 = some e.2)) = true)

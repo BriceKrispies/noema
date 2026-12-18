@@ -1,0 +1,14 @@
+[
+  {
+    "capability": "Prove typed data and layout correspondence for TOML, including Cargo lock files, and JSON. Expose the checked ordered value to consumer proofs.",
+    "status": "implemented",
+    "modules": [
+      "NoemaDist.StructuredProof"
+    ],
+    "limitations": [
+      "Limited to documents supported by both repository decoders for their format.",
+      "The caller authenticates the source, step and snapshot. Every additional syntax step needs its own evidence.",
+      "Cargo dependency resolution, selected build configuration, tool identity and behavior of consumers require separate proofs."
+    ]
+  }
+]
