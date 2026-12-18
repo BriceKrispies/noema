@@ -4,7 +4,7 @@ import unittest
 
 from inventory_audit import encode, parse
 from inventory_evidence import inventory, key_of, root_key
-from inventory_ownership import Graph, _paths, generation
+from inventory_ownership import Graph, _paths, checked_ingest, generation
 from inventory_roles import ROLES, check_live, check_projection, check_roles
 from inventory_store import digest
 
@@ -39,6 +39,20 @@ class Ownership(unittest.TestCase):
         changed = generation(self.policy, self.rpc, {}, {})[1]
         self.assertNotEqual(stats["sha256"], changed["sha256"])
         self.assertEqual(stats["occurrences"], changed["occurrences"] + 1)
+
+    def test_repeated_reader_is_not_another_input_occurrence(self):
+        self.rpc["entries"][0]["steps"].append(deepcopy(self.step))
+        with self.assertRaisesRegex(ValueError, "duplicate reader origin"):
+            generation(self.policy, self.rpc, {}, {})
+
+    def test_crossing_aliases_cannot_look_like_unrelated_misses(self):
+        miss = dict(kind="blob", path="Docs/ignored", mode="", gitBlob="")
+        walk = dict(kind="walk", prefix="PROJECTS/", filter="**", digest=digest(b""))
+        for reads in ([miss], [walk], [dict(walk, prefix="A/")],
+                      [dict(miss, path="missing/file"), dict(walk, prefix="Missing/")]):
+            self.step["reads"] = reads
+            with self.subTest(reads=reads), self.assertRaisesRegex(ValueError, "aliased path"):
+                generation(self.policy, self.rpc, {}, {})
 
     def test_absence_is_a_dependency_of_the_filtered_view(self):
         miss = dict(kind="blob", path="b", mode="", gitBlob="")
@@ -220,6 +234,13 @@ class Ownership(unittest.TestCase):
         self.policy["runtimeTrace"] = dict(root="root", events=events, sha256=digest(encode(events)))
         raw, summary = generation(self.policy, self.rpc, {"image": image}, {})
         self.assertTrue(summary["runtimeTracePinned"])
+        doc = dict(policy=self.policy, policySha256=digest(encode(self.policy)), ownership=summary,
+                   snapshot=self.rpc["snapshot"], root=self.rpc["root"], toolHashes=self.rpc["toolHashes"])
+        self.assertEqual(checked_ingest(raw, doc, self.rpc), parse(raw))
+        other = dict(image, exe="APP", artifactHashes={"APP": artifact, "obj": obj},
+                     jobs=[dict(path="APP", inputs=["obj"])])
+        with self.assertRaisesRegex(ValueError, "aliased path"):
+            generation(self.policy, self.rpc, {"image": image, "other": other}, {})
         self.assertEqual(2, sum(row[0] == "system-include"
                                 for group in parse(raw)["observations"].values() for row in group))
         self.assertTrue(any(row == ["compiled-from", "artifact:obj", "source:a"]

@@ -6,25 +6,16 @@ Build dependencies are not observations of runtime execution.
 """
 from pathlib import PurePosixPath
 
-from inventory_audit import encode, parse
-from inventory_ownership import Graph
-from inventory_roles import check_live, check_projection
+from inventory_audit import encode
+from inventory_ownership import Graph, checked_ingest
+from inventory_roles import check_live
 from inventory_store import digest, require
 
 
-def supplement(raw, doc, binaries, owners, role_pin=None):
-    pin = digest(raw)
-    require(pin == doc["ownership"]["sha256"], "wrong ownership graph")
-    base = parse(raw)
-    subject = base["subject"]
-    generation = digest(encode(subject))
-    require(generation == doc["ownership"]["generation"] and subject["snapshot"] == doc["snapshot"]
-            and subject["root"] == doc["root"] and subject["policy"] == doc["policySha256"],
-            "foreign build generation")
-    policy = doc["policy"]
-    require(digest(encode(policy)) == subject["policy"], "changed build policy")
-    check_projection(policy, base, doc["ownership"], role_pin)
-    manifest = policy["sourceRoles"]
+def supplement(raw, doc, binaries, owners, role_pin=None, *, rpc):
+    base = checked_ingest(raw, doc, rpc, role_pin)
+    pin, generation = doc["ownership"]["sha256"], doc["ownership"]["generation"]
+    manifest = doc["policy"]["sourceRoles"]
     g = Graph()
     imported = set()
 
