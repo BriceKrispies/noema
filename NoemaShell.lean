@@ -5,6 +5,7 @@ import NoemaShell.Audit
 import NoemaShell.Sandbox
 import NoemaShell.Ingest
 import NoemaShell.GitDir
+import NoemaShell.CheckoutFold
 import NoemaShell.Rpc
 import NoemaShell.Store
 import NoemaShell.Rt
