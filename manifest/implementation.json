@@ -4147,6 +4147,16 @@
    "capability":
    "Observe a Windows ingest process tree and project its ordered process, image, staging and exit events into the pinned ownership graph. Compare debug starts with job counts, loader handles with staged bytes and optional independent recipes with creation order."},
   {"status": "partial",
+   "source": "WG-7193.json",
+   "modules": ["LeanElab.CommandOrigins"],
+   "limitations":
+   ["Requires full snapshots from a trusted compiler invocation. Command positions refer to the compiler input. Header directives are excluded.",
+    "First-visible records must match the final local constants. Intermediate replacements that are later restored can go undetected.",
+    "A later command can force earlier work. First visibility alone does not establish the generating source expression or bind a compilation to a catalog, Git blob or stored module.",
+    "This opt-in observation leaves the parser-only inventory, receipts, ownership decisions and proof status unchanged."],
+   "capability":
+   "Observe when local Lean kernel constants first appear across top-level command snapshots, including constants without declaration ranges."},
+  {"status": "partial",
    "source": "WG-7194.json",
    "modules":
    ["Noema.Api.Ownership",
@@ -4253,9 +4263,13 @@
    "Query module-qualified reverse reachability across the indexed Lean sources of an ingest root. Bind source-filtered impact and edit previews to compiler steps, generated declarations, proof records, stored entry effects and direct type, body and inductive family dependencies."},
   {"status": "partial",
    "source": "WG-7203.json",
-   "modules": ["Noema.Ingest.CallArguments", "Noema.Ingest.CallOccurrences"],
+   "modules":
+   ["Noema.Ingest.CallArguments",
+    "Noema.Ingest.CallOccurrences",
+    "LeanElab.CallOperands"],
    "limitations":
-   ["Argument correspondence starts with the supplied extracted IR. The compiler observer supplies reference routes only. No claim covers argument transformations during frontend normalization.",
+   ["By default argument correspondence starts with the supplied extracted IR and the compiler observer supplies reference routes only. With --extraction --compiler-operands every selected Nat task also requires ordered compiler application heads, direct natural literals and lexical variable slots from the original bodies. Unsupported operands refuse the batch.",
+    "The additional check trusts the compiler observer and the selected declaration domain. It compares parameter counts and let boundaries. Binding values, surrounding computation and execution require separate proofs. Unpinned arithmetic helper proofs remain diagnostic.",
     "Scalar extraction generates argument reports from stored application spines, including empty reports for leaves. Replay requires closed terms and nonempty, distinct in-scope binders without the reserved dollar character. Existing reference-only reports do not establish operand provenance.",
     "Pinned replay transfers the relation to live snapshots with matching canonical dependency bytes. Unpinned arithmetic evidence remains diagnostic. The check grants no execution or coverage credit."],
    "capability":
@@ -4268,7 +4282,8 @@
     "LeanElab.Finite",
     "LeanElab.Application"],
    "limitations":
-   ["Linked replay handles pure list traversals, arithmetic map callers, signed arithmetic shapes and unary natural expressions built from variables, literals, addition, multiplication and the supported maximum shape. Natural replay checks the extracted Nat parameter and result before lowering and refuses helper calls. The nested witness uses every captured natural addend and every related implementation, with no machine-word bound.",
+   ["Linked replay handles pure list traversals, arithmetic map callers, signed arithmetic shapes and unary natural expressions built from variables, literals, addition, multiplication, the supported maximum shape and calls to unary natural helpers. The nested witness uses every captured natural addend and every related implementation, with no machine-word bound.",
+    "Pinned natural helpers must form an acyclic graph of checked Nat → Nat definitions from the same module and step. Each reachable declaration requires its own source row, scalar table and exact transitive program. The kernel checks each source signature and IR call, and every selected root has its own application and all-fuel theorems. Cross-module calls and explicit let expressions are outside this natural proof fragment.",
     "Function arguments and escaped closures are internal machine observations. The monomorphic wire API accepts only first-order data, may refuse for resource limits, and must decode the exact represented input. No claim covers unrestricted raw integers as naturals.",
     "Given the pinned executable bytes, unary natural replay derives preparation on every encoded natural for the exact symbolic carrier table. Invocation returns the encoded source result or the bounded evaluator's refusal. A separate theorem binds all these calls to a verified module step with that table. Unpinned natural arithmetic replay is diagnostic only.",
     "For signed and list calls, the wire theorem requires the checked source receipt, owned table, successful replay and exact decoding of the canonical input tuple. After preparation a call can refuse at bounded execution or result validation.",
@@ -4312,6 +4327,25 @@
    "capability":
    "Regenerate the source of a pending typed Lean edit from its compiler tree. Compare a fresh ingest against the immutable parent and staged definition. Report canonical old and new keys and content ids for source objects, Lean compiler steps and their outputs, including generated siblings and imported executable copies."},
   {"status": "partial",
+   "source": "WG-7208.json",
+   "modules":
+   ["LeanElab.Catalog",
+    "LeanElab.Closure",
+    "LeanElab.Proposal",
+    "LeanElab.Regenerate",
+    "LeanElab.RebindEvidence",
+    "LeanElab.RebindImpact",
+    "LeanElab.RebindLedger",
+    "NoemaDist.Main"],
+   "limitations":
+   ["The edit preserves the original compiler read sequence for each file, including repeated reads and directory walks. Only the edited file's blob may change. This comparison cannot establish that the original compiler recorded every input.",
+    "The direct Nat addend edit cannot add or remove obligations, change a proposition or alter entry effects. These changes are refused. Unindexed imports, missing evidence and unknown dependency roles remain pending.",
+    "Replay requires the active draft, its immutable parent, the regenerated main head and the exact single-note child on the ledger branch. It binds the source step, proof receipt, call table and entry for each affected stored program. It establishes no result for an application input.",
+    "The Git verifier runs in a private copy of the store. The optional --ledger-db argument retains that entire copy, including its history, in a new file. Without it the verification store is discarded. A stored note cannot authenticate the build that produced a candidate.",
+    "All obligations remain pending. The ledger grants no certificate, equivalence claim or promotion authority. Other writer additions are recorded separately from the indexed Lean correspondence."],
+   "capability":
+   "Recompute Lean edit impact from the original and regenerated compiler graphs and the actual revision delta. Preserve both dependency closures, import trace fingerprints, pending proof and caller obligations, entry effects and the reason for each retained or rekeyed obligation. Commit the result as a note on a separate branch and replay it against both snapshots."},
+  {"status": "partial",
    "source": "WG-7210.json",
    "modules": ["Noema.Ingest.PairedLedger"],
    "limitations":
@@ -4323,6 +4357,22 @@
     "Only structurally identical definitions may share a fresh destination. Application proof transport and external source enumeration remain separate obligations."],
    "capability":
    "Independently reconstruct and replay paired snapshot obligations for an approved edit"},
+  {"status": "partial",
+   "source": "WG-7211.json",
+   "modules":
+   ["Noema.Ingest.ApplicationTransport",
+    "Noema.Ingest.Application",
+    "Noema.Ingest.LiveLink",
+    "Noema.Ingest.CallArguments",
+    "Noema.Rewrite.Bisim",
+    "Noema.Rewrite.Sound"],
+   "limitations":
+   ["The verifier supplies both live snapshots, prefixes, intended calls, the shared extracted group and ordered compiler observations. Source extraction, completeness outside this group and the authority to change a contract remain separate obligations.",
+    "Each live head needs a kernel derivation for the same source function at one valid representation. Structural replay alone gives no execution agreement. Consumer rewrites must already be justified on their respective sides.",
+    "Only checkCallers binds the submitted arguments to evaluated consumer operands. It requires the entire caller body to be a direct application of the named reference to the ordered literals. Other contexts require separate execution proofs.",
+    "Checked occurrence replay covers direct monomorphic scalar groups. Arbitrary changes of IR, rekeyed data layouts and effectful applications are outside this rule. No edit is promoted and no change ledger is discharged."],
+   "capability":
+   "Relate two independently lowered copies of an extracted scalar declaration group under different key prefixes. Check each live dependency closure, caller inventory, ordered operands and submitted arguments. Relate curried and partial applications through a common source value and prove observational equivalence at identically encoded literal results. For nullary callers consisting of one direct call with literal operands, derive both stored caller results and their observational equivalence."},
   {"status": "partial",
    "source": "WG-7212.json",
    "modules": ["Noema.Sim.Administrative"],
@@ -4371,6 +4421,6 @@
    "Compare the ordered targets of scalar references in elaborated Lean bodies with the exact live lowering. Count each occurrence in a conditional's guard and both branches. Retain both route lists and expand each use in a census that already binds every declaration to its own unit and object."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 503,
-  "exported_theorems": 2531,
-  "constants_audited": 70308}}
+  "modules_audited": 504,
+  "exported_theorems": 2538,
+  "constants_audited": 70364}}

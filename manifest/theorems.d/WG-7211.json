@@ -119,5 +119,19 @@
       "Classical.choice",
       "Quot.sound"
     ]
+  },
+  {
+    "id": "Noema.Ingest.ApplicationTransport.SpinePair.brecOn",
+    "statement": "∀ {P Q : Noema.Program} {motive : {α : Type} → {a : Noema.Ty} → (a_1 : Noema.Ingest.LogicalRelation.Code α a) → (a_2 : α) → (a_3 a_4 : List Noema.Value) → {β : Type} → {b : Noema.Ty} → (a_5 : Noema.Ingest.LogicalRelation.Code β b) → (a_6 : β) → Noema.Ingest.ApplicationTransport.SpinePair P Q a_1 a_2 a_3 a_4 a_5 a_6 → Prop} {α : Type} {a : Noema.Ty} {a_1 : Noema.Ingest.LogicalRelation.Code α a} {a_2 : α} {a_3 a_4 : List Noema.Value} {β : Type} {b : Noema.Ty} {a_5 : Noema.Ingest.LogicalRelation.Code β b} {a_6 : β} (t : Noema.Ingest.ApplicationTransport.SpinePair P Q a_1 a_2 a_3 a_4 a_5 a_6), (∀ {α : Type} {a : Noema.Ty} (a_7 : Noema.Ingest.LogicalRelation.Code α a) (a_8 : α) (a_9 a_10 : List Noema.Value) {β : Type} {b : Noema.Ty} (a_11 : Noema.Ingest.LogicalRelation.Code β b) (a_12 : β) (t : Noema.Ingest.ApplicationTransport.SpinePair P Q a_7 a_8 a_9 a_10 a_11 a_12), Noema.Ingest.ApplicationTransport.SpinePair.below t → motive a_7 a_8 a_9 a_10 a_11 a_12 t) → motive a_1 a_2 a_3 a_4 a_5 a_6 t",
+    "intent": "Recurse over applications whose corresponding arguments represent the same source values in two programs.",
+    "module": "Noema.Ingest.ApplicationTransport",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
   }
 ]
