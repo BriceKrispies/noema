@@ -13,6 +13,7 @@ import Noema.Lang.PrintObj
 import Noema.Lang.Gate
 import Noema.Lang.Forms
 import NoemaShell.GitDir
+import NoemaShell.Denial
 import NoemaShell.Repo
 import Codegen.Code
 import Codegen.C
