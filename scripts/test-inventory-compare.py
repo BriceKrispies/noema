@@ -296,6 +296,17 @@ class Comparison(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unbound link evidence"):
             comparison._linked_rows(path.parent, policy)
 
+    def test_matching_reports_cannot_substitute_unclassified_source_content(self):
+        graph = parse((self.before.parent / "ownership.json").read_bytes())
+        graph["nodes"]["source:x"]["content"] = digest(b"other object")
+        raw = encode(graph)
+        data = dict(self.data, ownership=dict(self.data["ownership"], sha256=digest(raw)))
+        for path in (self.before, self.after):
+            (path.parent / "ownership.json").write_bytes(raw)
+        self.pins[:] = [self.write(path, data) for path in (self.before, self.after)]
+        with self.assertRaisesRegex(ValueError, "stale ownership endpoint"):
+            self.compare()
+
     def test_reader_dependencies_follow_regular_hits_only(self):
         reads = [dict(kind="blob", path="link", mode="", gitBlob=""),
                  dict(kind="blob", path="file", mode="100644", gitBlob="b" * 40)]

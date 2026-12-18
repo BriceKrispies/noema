@@ -15,7 +15,8 @@ from inventory_evidence import (declaration_id, key_of, native_members, needs_be
 from inventory_lean import command_bindings, command_owner, compare_graph, family_origins
 from inventory_receipts import stored_receipts
 from inventory_store import digest, require, snapshot
-from inventory_roles import check_projection, check_roles
+from inventory_ownership import checked_ingest
+from inventory_roles import check_roles
 
 MEMBERS = ("sourceProofs", "agreements", "allInputProofs")
 REPORT = set("""policy policySha256 snapshot root toolHashes files levels exactWrites pluginMeaning ownership
@@ -458,14 +459,11 @@ def _verify(folder, doc, role_pin, expected):
     require(tree == policy["tree"] and len(files) == doc["files"] and
             encode(skipped) == encode(policy["excludedCounts"]), "Git cohort differs from policy")
     check_roles(policy, files, sources, role_pin)
-    raw = (folder / "ownership.json").read_bytes()
-    require(digest(raw) == doc["ownership"]["sha256"], "ownership graph digest mismatch")
-    check_projection(policy, parse(raw), doc["ownership"], role_pin)
-    del raw
     with snapshot(folder / "store.db", 2, doc["snapshot"], policy["foundation"]) as (ids, get):
         authenticate(rpc, repo=policy["repo"], commit=policy["commit"], tree=tree, files=files,
                      sources=sources, exclusions=policy["exclusions"], tool_hashes=policy["toolHashes"],
                      ids=ids, get=get)
+        checked_ingest((folder / "ownership.json").read_bytes(), doc, rpc, role_pin)
         _graph(folder / "obligations.jsonl", doc, ids, rpc, sources, get, expected)
 
 
