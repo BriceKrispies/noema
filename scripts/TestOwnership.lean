@@ -79,6 +79,10 @@ def main : IO Unit := do
   let sid := sourceId "sample" source.mode source.gitBlob source.path
   let inc := { source with path := "a.h" }
   let iid := sourceId "sample" inc.mode inc.gitBlob inc.path
+  let config := { source with path := "config" }
+  let configId := sourceId "sample" config.mode config.gitBlob config.path
+  let toolPin := { source with path := "pin" }
+  let pinId := sourceId "sample" toolPin.mode toolPin.gitBlob toolPin.path
   -- A reader can own the Git symlink blob and still observe a miss when
   -- probing the same name through the regular-file lookup interface.
   let link := sourceOf "sample" ⟨"link", "120000", Git.objectName .blob "unit".toUTF8, "unit".toUTF8.toList⟩
@@ -86,10 +90,12 @@ def main : IO Unit := do
   let step : StepRec := ⟨"fixture", tool, link.path, link.mode, link.gitBlob,
     [.blob link.path "" ""], [], "bytes", "fixture"⟩
   let c : CensusDecl := ⟨"sample", tree, [⟨"a.h", iid, "bytes", "fixture"⟩,
-    ⟨"link", lid, "bytes", "fixture"⟩, ⟨"unit", sid, "bytes", "fixture"⟩]⟩
+    ⟨"config", configId, "bytes", "fixture"⟩, ⟨"link", lid, "bytes", "fixture"⟩,
+    ⟨"pin", pinId, "bytes", "fixture"⟩, ⟨"unit", sid, "bytes", "fixture"⟩]⟩
   let r : RootRec := ⟨"sample", "", tree, censusIdOf c, toolId tool, [step.id]⟩
   let worker := toolValue tool Lean.versionString
   let snap := (recordTypes ++ [(sid, .source source), (iid, .source inc), (lid, .source link), (step.id, step.toValue),
+    (configId, .source config), (pinId, .source toolPin),
     (r.census, .census c), (r.tool, worker),
     (rid, r.toValue), (headId "sample" "", headValue rid)]).foldl
       (fun s (id,o) => s.insert id o) genesisSnapshot
@@ -117,6 +123,12 @@ def main : IO Unit := do
     ("source:a.h", .obj [("kind", .str "source"), ("content", .str (cid (.source inc))),
       ("mode", .str inc.mode), ("gitBlob", .str inc.gitBlob), ("source", .str iid),
       ("sha256", .str inc.sha256)]),
+    ("source:config", .obj [("kind", .str "source"), ("content", .str (cid (.source config))),
+      ("mode", .str config.mode), ("gitBlob", .str config.gitBlob), ("source", .str configId),
+      ("sha256", .str config.sha256)]),
+    ("source:pin", .obj [("kind", .str "source"), ("content", .str (cid (.source toolPin))),
+      ("mode", .str toolPin.mode), ("gitBlob", .str toolPin.gitBlob), ("source", .str pinId),
+      ("sha256", .str toolPin.sha256)]),
     ("source:link", .obj [("kind", .str "source"), ("content", .str (cid (.source link))),
       ("mode", .str link.mode), ("gitBlob", .str link.gitBlob), ("source", .str lid),
       ("sha256", .str link.sha256)]),
@@ -131,6 +143,8 @@ def main : IO Unit := do
   let via := edge "generated-from" provider generated
   let embedded := edge "embedded" generated "source:unit"
   let generatedOwner := edge "compiled-from" generated "source:unit"
+  let configEdge := edge "build-config" generated "source:config"
+  let pinEdge := edge "toolchain-pin" generated "source:pin"
   let paramsOf := fun (origin : String) (es : List J) =>
     let graph := (J.obj [("schema", .num 1), ("nodes", ns), ("subject", subject), ("crossings", .arr []),
       ("observations", .obj [(h subject.render, .arr [edge "registration" root "tool:registered/0"]),
@@ -185,8 +199,13 @@ def main : IO Unit := do
   let p := params [selected, owner, header, header]
   let repeated := edge "include" provider "source:a.h"
   checkBatch sv (params [selected, owner, repeated, header, repeated])
-  let generatedRecord ← IO.ofExcept (project rev (params [selected, via, generatedOwner, embedded]))
+  let generatedInputs := [selected, via, generatedOwner]
+  let generatedRecord ← IO.ofExcept (project rev (params (generatedInputs ++ [configEdge, pinEdge, embedded])))
   unless attached generatedRecord.1 generatedRecord.2 == some rid do throw (IO.userError "orphan generation")
+  for tail in [[], [configEdge], [pinEdge], [pinEdge, configEdge], [configEdge, configEdge, pinEdge],
+               [configEdge, edge "toolchain-pin" generated "source:config"], [embedded, configEdge, pinEdge]] do
+    mustRefuse sv "ownership.record" (params (generatedInputs ++ tail))
+  mustRefuse sv "ownership.record" (params [selected, owner, edge "build-config" provider "source:config"])
   mustRefuse sv "ownership.record" (replaceField p "images" (.arr []))
   mustRefuse sv "ownership.record" (replaceField p "toolHashes" (.arr [.str (h "other")]))
   for k in ["graphSha256", "policySha256", "baseSnapshot", "commit"] do

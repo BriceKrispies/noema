@@ -14,11 +14,11 @@ from unittest.mock import Mock, patch
 from inventory_audit import encode, parse
 from inventory_compare import REPORT, link_pins
 from inventory_store import apply, digest, history, nat, snapshot_hash, snapshot_view, string
-from ownership_delta import (AUTHOR, GEN, IMAGE, MESSAGE, PATH, _types, additions, producer_records, projection,
-                             selected_providers, verify_delta)
+from ownership_delta import (AUTHOR, CURRENT, HISTORICAL, IMAGE, MESSAGE, PATH, _types, additions,
+                             producer_records, projection, selected_providers, verify_delta)
 
 
-def fixture(folder, *, graph_pin=None, policy_pin=None):
+def fixture(folder, *, graph_pin=None, policy_pin=None, inputs=CURRENT):
     """Hand-encode one direct input with singleton image and path sequences."""
     before, after = folder / "base.db", folder / "copy.db"
     old = b"\0\0\0"
@@ -28,9 +28,9 @@ def fixture(folder, *, graph_pin=None, policy_pin=None):
     header = [graph_pin or h, policy_pin or h, base, "c" * 40, "root", h, h]
     image = [h, "artifact:bin", h]
     path = [2, "artifact:o", h, -1, "artifact:o", h, 3, "a", "source:id", h]
-    value = header + [[(IMAGE, 0, image + [[(PATH, 0, path)]])]]
-    sigs = [(GEN, 0, 8), ("source.model.Sequence", 1, 1), (IMAGE, 0, 4), (PATH, 0, 10)]
-    raw = b"\x0e\x07" + string(GEN) + b"\0\x01\x04"
+    value = header + [[(inputs.image, 0, image + [[(inputs.path, 0, path)]])]]
+    sigs = [(inputs.generation, 0, 8), ("source.model.Sequence", 1, 1), (inputs.image, 0, 4), (inputs.path, 0, 10)]
+    raw = b"\x0e\x07" + string(inputs.generation) + b"\0\x01\x04"
     raw += b"".join(string(name) + nat(tag) + nat(n) for name, tag, n in sigs)
     def texts(xs):
         return b"".join(b"\x03" + string(x) for x in xs)
@@ -60,7 +60,7 @@ def fixture(folder, *, graph_pin=None, policy_pin=None):
         db.commit()
     with snapshot_view(before, 2, base, base, copy_to=after) as (_, _, sql):
         history_pin = digest(encode(history(sql, 2)))
-    extra = additions(value)
+    extra = additions(value, schema=inputs)
     sid = snapshot_hash(sorted((ids | extra).items()))
     with closing(sqlite3.connect(after)) as db:
         db.execute("UPDATE branches SET rev=3")
@@ -69,7 +69,7 @@ def fixture(folder, *, graph_pin=None, policy_pin=None):
         db.execute("INSERT INTO revisions VALUES (3,'0102',?,?)", (sid, meta))
         db.execute("INSERT INTO revision_edits VALUES (3,0,'k',2,NULL,NULL)")
         for i, (k, cid) in enumerate(sorted(extra.items()), 1):
-            b = _types().get(k, raw)
+            b = _types(schema=inputs).get(k, raw)
             db.execute("INSERT INTO objects VALUES (?,?,?)", (digest(b), "type" if b[0] == 0 else "value", b.hex()))
             db.execute("INSERT INTO revision_edits VALUES (3,?,'i',0,?,?)", (i, k, cid))
         db.execute("INSERT INTO revision_edits VALUES (3,5,'k',1,NULL,NULL)")
@@ -77,7 +77,7 @@ def fixture(folder, *, graph_pin=None, policy_pin=None):
     return before, after, ids, value, sid, history_pin
 
 
-def paired_fixture(root, api, *, legacy=False):
+def paired_fixture(root, api, *, legacy=False, inputs=CURRENT):
     """Two real parent/child store pairs. Stub the external source and compiler observations."""
     repo, binary = root / "repo", root / "bin"
     repo.mkdir()
@@ -105,7 +105,7 @@ def paired_fixture(root, api, *, legacy=False):
         capture.mkdir()
         out.mkdir()
         before, after, ids, value, sid, history_pin = fixture(
-            capture, graph_pin=args.graph_pin, policy_pin=args.policy_pin)
+            capture, graph_pin=args.graph_pin, policy_pin=args.policy_pin, inputs=inputs)
         before.rename(capture / "store.db")
         after.rename(out / "store.db")
         report = dict.fromkeys(REPORT, 0)
@@ -121,7 +121,7 @@ def paired_fixture(root, api, *, legacy=False):
         (capture / "link-images.json").write_bytes(encode(images))
         args.report_pins.append(digest(encode(report)))
         args.capture_ids.append(report["captureId"])
-        extra = additions(value)
+        extra = additions(value, schema=inputs)
         key = "ownership.generation:" + args.graph_pin
         revision = dict(rev=3, parents=[2], snapshot=sid, author=AUTHOR, message=MESSAGE,
                         time=3, verification=[], objects=len(ids) + 4)
@@ -150,6 +150,20 @@ def paired_fixture(root, api, *, legacy=False):
 
 
 class OwnershipStore(unittest.TestCase):
+    def test_historical_input_schema_only_replays_pinned_receipt(self):
+        api = runpy.run_path(str(Path(__file__).with_name("check-ownership-store.py")))
+        with tempfile.TemporaryDirectory() as tmp:
+            args, stubs = paired_fixture(Path(tmp).resolve(), api, inputs=HISTORICAL)
+            replay = SimpleNamespace(**vars(args), action="replay", report_pin=args.report_pins[0],
+                                     receipt_pin=args.receipt_pins[0])
+            with patch.dict(api["run"].__globals__, **stubs):
+                result = api["run"](replay)
+                self.assertEqual(result["inputSchema"], HISTORICAL.path)
+                self.assertFalse(result["complete"])
+                self.assertTrue(stubs["generation"].call_args.kwargs["historical_inputs"])
+                with self.assertRaisesRegex(ValueError, "historical ownership inputs require standalone replay"):
+                    api["compare_stores"](args)
+
     def test_producer_membership_is_independent_of_re_pinned_graph(self):
         h = digest(b"pin")
         names = ["main.o", "other.o", "static.o", "discarded.o"]
@@ -537,7 +551,7 @@ class OwnershipStore(unittest.TestCase):
         # compiler catalog independently specify the expected occurrences.
         h = digest(b"same")
         cwd = Path.cwd() / "checkout"
-        names = ["a.c", "a.h", "b.h", "record.py", "M.lean"]
+        names = ["a.c", "a.h", "b.h", "record.py", "M.lean", "lakefile.lean", "lean-toolchain"]
         entries = [dict(path=p, source="id:" + p, mode="100644", sourceContent=h, gitBlob="b" * 40,
                         sha256=h) for p in names]
         external = str(cwd.parent / "external.h")
@@ -563,6 +577,7 @@ class OwnershipStore(unittest.TestCase):
                  ["build-recorder", direct, "source:record.py"], ["include", direct, "source:a.h"],
                  ["include", direct, "source:b.h"], ["include", direct, "source:a.h"],
                  ["generated-from", lean, unit], ["compiled-from", unit, "source:M.lean"],
+                 ["build-config", unit, "source:lakefile.lean"], ["toolchain-pin", unit, "source:lean-toolchain"],
                  ["embedded", unit, "source:a.h"], ["embedded", unit, "source:a.h"]]
 
         def project(rows):
@@ -573,13 +588,23 @@ class OwnershipStore(unittest.TestCase):
 
         answers = project(edges)
         self.assertEqual([r["ordinals"] for r in answers],
-                         [[0, 1, i] for i in range(3, 8)] + [[0, 2, 8, i] for i in range(9, 12)])
+                         [[0, 1, i] for i in range(3, 8)] + [[0, 2, 8, i] for i in range(9, 14)])
+        self.assertEqual([(r["provider"], r["relation"], r["path"]) for r in answers
+                          if r["relation"] in ("build-config", "toolchain-pin")],
+                         [(lean, "build-config", "lakefile.lean"), (lean, "toolchain-pin", "lean-toolchain")])
         for name, changed in (
             ("missing recorder", edges[:4] + edges[5:]),
             ("missing repeated header", edges[:7] + edges[8:]),
             ("reordered headers", edges[:5] + [edges[6], edges[5]] + edges[7:]),
             ("wrong unit", edges[:8] + [["generated-from", lean, direct]] + edges[9:]),
             ("wrong owner", edges[:9] + [["compiled-from", unit, "source:a.c"]] + edges[10:]),
+            ("missing config", edges[:10] + edges[11:]),
+            ("missing toolchain pin", edges[:11] + edges[12:]),
+            ("reordered config", edges[:10] + [edges[11], edges[10]] + edges[12:]),
+            ("duplicate config", edges[:10] + edges[10:11] + edges[10:]),
+            ("substituted config", edges[:10] + [["build-config", unit, "source:b.h"]] + edges[11:]),
+            ("substituted pin", edges[:11] + [["toolchain-pin", unit, "source:b.h"]] + edges[12:]),
+            ("spurious native config", edges + [["build-config", direct, "source:lakefile.lean"]]),
             ("missing repeated embed", edges[:-1]),
             ("extra embed", edges + [edges[-1]]),
             ("substituted embed", edges[:-1] + [["embedded", unit, "source:b.h"]]),

@@ -5,6 +5,7 @@ from collections import defaultdict
 from contextlib import closing, contextmanager
 from pathlib import Path
 import sqlite3
+from typing import NamedTuple
 
 from inventory_audit import REGULAR_MODES, encode
 from inventory_lean import _check_extras, _decode, _text_hash
@@ -12,13 +13,21 @@ from inventory_receipts import GRAPH, _data_hash, _hashed
 from inventory_store import KINDS, Reader, digest, fields_of, history, nat, require, snapshot_hash, string
 
 
-PATH = "ownership.InputPath.v1"
-IMAGE = "ownership.Image.v1"
-GEN = "ownership.Generation.v1"
-PRODUCED = "ownership.Generation.v2"
+class InputSchema(NamedTuple):
+    path: str
+    image: str
+    generation: str
+    produced: str
+    relations: tuple
+
+
+HISTORICAL = InputSchema("ownership.InputPath.v1", "ownership.Image.v1", "ownership.Generation.v1",
+                         "ownership.Generation.v2", ("compiled-from", "include", "embedded", "build-recorder"))
+CURRENT = InputSchema("ownership.InputPath.v2", "ownership.Image.v2", "ownership.Generation.v3",
+                      "ownership.Generation.v4", HISTORICAL.relations + ("build-config", "toolchain-pin"))
+PATH, IMAGE, GEN, PRODUCED, KINDS_INPUT = CURRENT
 PRODUCER = "ownership.ImageProducer.v1"
 CONTRIBUTOR = "ownership.Contributor.v1"
-KINDS_INPUT = ("compiled-from", "include", "embedded", "build-recorder")
 AUTHOR = "noema-ingest"
 MESSAGE = "Record selected link inputs"
 
@@ -59,7 +68,7 @@ def catalog_owners(catalog, policy, sources, rpc, images, get):
     return expected
 
 
-def _types(produced=False):
+def _types(produced=False, *, schema=CURRENT):
     def seq(inner):
         return b"\x07" + string("source.model.Sequence") + b"\x01\x07" + string(inner) + b"\0"
 
@@ -68,14 +77,14 @@ def _types(produced=False):
             string(k) + nat(len(fields)) + b"".join(fields) for k in ctors)
 
     i, s = b"\0", b"\x02"
-    types = {PATH: decl(KINDS_INPUT, [i, s, s, i, s, s, i, s, s, s]),
-             IMAGE: decl(["Image"], [s, s, s, seq(PATH)]),
-             GEN: decl(["Generation"], [s] * 7 + [seq(IMAGE)])}
+    types = {schema.path: decl(schema.relations, [i, s, s, i, s, s, i, s, s, s]),
+             schema.image: decl(["Image"], [s, s, s, seq(schema.path)]),
+             schema.generation: decl(["Generation"], [s] * 7 + [seq(schema.image)])}
     if produced:
         strings = b"\x07" + string("source.model.Sequence") + b"\x01" + s
         types.update({CONTRIBUTOR: decl(["Selected", "UnresolvedSection"], [s, s]),
                       PRODUCER: decl(["ImageProducer"], [s] * 6 + [seq(CONTRIBUTOR)]),
-                      PRODUCED: decl(["Generation"], [s] * 7 + [seq(IMAGE), strings])})
+                      schema.produced: decl(["Generation"], [s] * 7 + [seq(schema.image), strings])})
     return types
 
 
@@ -114,7 +123,7 @@ def _native_inputs(row, entries):
     return rows
 
 
-def _provider_inputs(image, live, catalog, entries):
+def _provider_inputs(image, live, catalog, entries, schema):
     """Recover selected units and ordered Git inputs without consulting ownership edges."""
     owners = {row["module"]: path for path, row in catalog.items()}
     require(len(owners) == len(catalog), "ambiguous compiler owner")
@@ -128,7 +137,11 @@ def _provider_inputs(image, live, catalog, entries):
                 obj in {r["object"] for r in member["objectCandidates"]} and
                 image["artifactHashes"][unit]["sha256"] == member["generatedC"]["sha256"],
                 "ambiguous or stale generated unit")
+        # catalog_owners checked the config digest and the toolchain
+        # designation against these exact Git files before graph replay.
         inputs = [("compiled-from", "source:" + owner)]
+        if schema == CURRENT:
+            inputs.extend([("build-config", "source:lakefile.lean"), ("toolchain-pin", "source:lean-toolchain")])
         for kind, _, data in catalog[owner]["compilerInputs"]:
             if kind == "Input":
                 path, sha = data
@@ -151,7 +164,7 @@ def _provider_inputs(image, live, catalog, entries):
     return result
 
 
-def projection(doc, rpc, graph, images, catalog):
+def projection(doc, rpc, graph, images, catalog, *, schema=CURRENT):
     """Join per-image selections to ordered occurrences, independently of
     the candidate's stored value, proposed CIDs and responses.
     """
@@ -175,7 +188,7 @@ def projection(doc, rpc, graph, images, catalog):
         edges = graph["observations"][origin]
         require(edges[0] == ["image", "generation:" + rpc["root"], exe], "wrong image origin")
         live = selected_providers(exe, image)
-        observed = _provider_inputs(image, live, catalog, entries)
+        observed = _provider_inputs(image, live, catalog, entries, schema)
         selected = [(i, b) for i, (r, a, b) in enumerate(edges) if r == "selected-provider" and a == exe]
         require(live and [b for _, b in selected] == live, "different selected provider list")
         by_unit = defaultdict(list)
@@ -197,20 +210,20 @@ def projection(doc, rpc, graph, images, catalog):
                 require(e["mode"] in REGULAR_MODES, "nonregular selected input")
                 values = [position, provider, artifacts[provider], via, unit, artifacts[unit], index,
                           path, e["source"], e["sourceContent"]]
-                rows.append((PATH, KINDS_INPUT.index(relation), values))
+                rows.append((schema.path, schema.relations.index(relation), values))
                 answers.append(dict(origin=origin, image=exe, imageSha256=artifacts[exe],
                                     provider=provider, providerSha256=artifacts[provider],
                                     unit=unit, unitSha256=artifacts[unit], relation=relation,
                                     ordinals=[0, position] + ([] if via == -1 else [via]) + [index],
                                     **{k: e[k] for k in ("path", "source", "sourceContent", "gitBlob", "mode", "sha256")}))
-        image_rows.append((IMAGE, 0, [origin, exe, artifacts[exe], rows]))
+        image_rows.append((schema.image, 0, [origin, exe, artifacts[exe], rows]))
     pin = doc["ownership"]["sha256"]
     value = [pin, subject["policy"], subject["snapshot"], subject["commit"], subject["root"],
              subject["rootContent"], generation, image_rows]
     return image_pins, value, answers
 
 
-def producer_records(images, value):
+def producer_records(images, value, *, schema=CURRENT):
     """Recreate each typed producer directly from the pinned LLD observation.
 
     Check the exact projection without trusting its graph edges. A section
@@ -221,7 +234,7 @@ def producer_records(images, value):
     require(len(origins) == len(images) and origins, "missing or repeated producer images")
     raw, objects, records = [], {}, []
     for image_row in value[7]:
-        origin, exe, sha, paths = fields_of(image_row, IMAGE)
+        origin, exe, sha, paths = fields_of(image_row, schema.image)
         require(origin in origins, "unbound or repeated producer")
         label, image = origins.pop(origin)
         require(label.startswith("lake-image/") and image["exe"] == "bin/" + label.removeprefix("lake-image/")
@@ -254,7 +267,7 @@ def producer_records(images, value):
         ordinal = 0
         for ty, tag, path in paths:
             name, content = path[1:3]
-            require(ty == PATH and selected.get(name) == content, "unobserved provider")
+            require(ty == schema.path and selected.get(name) == content, "unobserved provider")
             if tag == 0:
                 require(path[0] > ordinal, "repeated or reordered producer owner")
                 owners.append(name)
@@ -270,10 +283,10 @@ def producer_records(images, value):
     return raw, objects, records
 
 
-def additions(value, producers=None):
+def additions(value, producers=None, *, schema=CURRENT):
     """Derive the entire allowed object set before contacting the plugin."""
-    extra = {k: digest(v) for k, v in _types(bool(producers)).items()}
-    ty = PRODUCED if producers else GEN
+    extra = {k: digest(v) for k, v in _types(bool(producers), schema=schema).items()}
+    ty = schema.produced if producers else schema.generation
     if producers:
         require(len(value) == 9 and value[8] == [cid for cid, _ in producers.values()],
                 "wrong ordered producer pins")
@@ -312,8 +325,8 @@ def _additive_edits(expected, extra):
     return rows
 
 
-def verify_delta(before, after, ids, value, history_pin, producers=None):
-    extra = additions(value, producers)
+def verify_delta(before, after, ids, value, history_pin, producers=None, *, schema=CURRENT):
+    extra = additions(value, producers, schema=schema)
     require(ids.keys().isdisjoint(extra), "ownership would replace existing objects")
     expected = sorted((ids | extra).items())
     pin = snapshot_hash(expected)
@@ -343,7 +356,7 @@ def verify_delta(before, after, ids, value, history_pin, producers=None):
             if cid in parent_cids:
                 require(next(parent_rows, None) == (cid, kind, text), "changed parent object")
         require(seen == expected_cids and next(parent_rows, None) is None, "missing or extra stored objects")
-        for key, raw in _types(bool(producers)).items():
+        for key, raw in _types(bool(producers), schema=schema).items():
             require(new("SELECT bytes FROM objects WHERE content_id=?", (extra[key],)).fetchone() == (raw.hex(),),
                     "changed ownership schema")
         for content, fields in (producers or {}).values():
@@ -351,6 +364,7 @@ def verify_delta(before, after, ids, value, history_pin, producers=None):
             require(encode(Reader(bytes.fromhex(raw)).value(PRODUCER)) == encode(fields), "different stored producer")
         generation = extra["ownership.generation:" + value[0]]
         raw, = new("SELECT bytes FROM objects WHERE content_id=?", (generation,)).fetchone()
-        require(encode(Reader(bytes.fromhex(raw)).value(PRODUCED if producers else GEN)) == encode(value),
+        ty = schema.produced if producers else schema.generation
+        require(encode(Reader(bytes.fromhex(raw)).value(ty)) == encode(value),
                 "different stored projection")
     return pin

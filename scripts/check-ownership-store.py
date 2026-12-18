@@ -20,6 +20,8 @@ original scalar request and response format, including on legacy replay.
       --report-pins REPORT_A REPORT_B --capture-ids ID_A ID_B --receipt-pins RECEIPT_A RECEIPT_B
 
 Compare replays each side with the same tool bindings and source selection.
+InputPath.v1 receipts are readable in pinned standalone replay only. New
+recordings and comparisons require the selected generated build configuration.
 Use --producers --all-sources for schema 4. The plugin consumes one original
 link observation per image and persists its selected and unresolved section
 contributors. The graph alone cannot establish this producer membership.
@@ -50,7 +52,7 @@ from inventory_native import _digest
 from inventory_ownership import generation
 from inventory_store import capture_history, digest, history, require, snapshot_hash, snapshot_view
 from inventory_subject import OBSERVER, Subject, _ordinary
-from ownership_delta import (AUTHOR, MESSAGE, additions, catalog_owners, producer_records, projection,
+from ownership_delta import (AUTHOR, CURRENT, HISTORICAL, MESSAGE, additions, catalog_owners, producer_records, projection,
                              selected_providers, verify_delta)
 
 
@@ -87,7 +89,7 @@ def check_images(images, policy):
             "missing original ingest image")
 
 
-def source_bundle(args, folder, repo, catalog, copy_to):
+def source_bundle(args, folder, repo, catalog, copy_to, *, inputs=CURRENT):
     report = _pinned(file(folder, "report.json"), args.report_pin)
     policy = report["policy"]
     require(report["policySha256"] == args.policy_pin and report["ownership"]["sha256"] == args.graph_pin,
@@ -120,16 +122,16 @@ def source_bundle(args, folder, repo, catalog, copy_to):
         require(policy["sourceRoles"] is not None and args.role_pin is not None,
                 "supply a separate role authority pin exactly for classified captures")
         params["role_pin"] = args.role_pin
-    regenerated, summary = generation(policy, rpc, images, expected, **params)
+    regenerated, summary = generation(policy, rpc, images, expected, historical_inputs=inputs == HISTORICAL, **params)
     require(digest(regenerated) == args.graph_pin and file(folder, "ownership.json").read_bytes() == regenerated
             and encode(summary) == encode(report["ownership"]), "ownership replay mismatch")
-    image_pins, value, answers = projection(report, rpc, parse(regenerated), images, expected)
+    image_pins, value, answers = projection(report, rpc, parse(regenerated), images, expected, schema=inputs)
     request = dict(graph=regenerated.decode(), graphSha256=args.graph_pin, policySha256=args.policy_pin,
                    baseSnapshot=report["snapshot"], commit=policy["commit"], toolHashes=policy["toolHashes"],
                    images=image_pins)
     objects, records = {}, []
     if getattr(args, "producers", False):
-        request["producers"], objects, records = producer_records(images, value)
+        request["producers"], objects, records = producer_records(images, value, schema=inputs)
         value = [*value, [row[2] for row in records]]
     return base, ids, request, value, answers, history_pin, captured, report, objects, records
 
@@ -239,6 +241,7 @@ def run(args):
     for root in (capture, repo, OBSERVER, subject.binary.resolve(strict=True)):
         require(not out.is_relative_to(root) and not root.is_relative_to(out), "output overlaps retained inputs")
     recording = args.action == "record"
+    inputs = CURRENT
     require(recording == (args.receipt_pin is None), "replay and compare require a separate receipt pin")
     if recording:
         schema = 4 if produced else 3 if args.all_sources else 2
@@ -250,9 +253,16 @@ def run(args):
         require(type(retained) is dict and type(retained.get("schema")) is int and
                 retained["schema"] in ((4,) if produced else (2, 3)), "different ownership receipt schema")
         schema = retained["schema"]
+        # An externally pinned old receipt can replay its exact narrower
+        # projection. Never retry a failed current check with fewer inputs.
+        require(type(retained.get("additions")) is dict, "missing ownership type bindings")
+        if HISTORICAL.path in retained["additions"]:
+            require(args.action == "replay" and CURRENT.path not in retained["additions"],
+                    "historical ownership inputs require standalone replay")
+            inputs = HISTORICAL
     database = out / "store.db"
     base, ids, params, value, answers, history_pin, captured, report, producers, records = source_bundle(
-        args, capture, repo, catalog, database if recording else None)
+        args, capture, repo, catalog, database if recording else None, inputs=inputs)
     if args.action == "compare":
         require(report["captureId"] == args.capture_id, "wrong retained capture ID")
         require(_digest(file(capture, "obligations.jsonl")) == report["graphSha256"],
@@ -264,7 +274,7 @@ def run(args):
     if args.host_sha256 or not args.subject:
         require(host == (args.host_sha256 or params["toolHashes"][0]),
                 "local plugin host differs from ingest, supply --host-sha256 or --subject")
-    extra = additions(value, producers)
+    extra = additions(value, producers, schema=inputs)
     require(ids.keys().isdisjoint(extra), "would replace existing store entries")
     sid = snapshot_hash(sorted((ids | extra).items()))
     key = "ownership.generation:" + args.graph_pin
@@ -281,7 +291,8 @@ def run(args):
     else:
         commit_bytes = file(out, "commit.json").read_bytes()
         result = parse(commit_bytes)
-    require(verify_delta(base, database, ids, value, history_pin, producers) == sid, "wrong stored snapshot")
+    require(verify_delta(base, database, ids, value, history_pin, producers, schema=inputs) == sid,
+            "wrong stored snapshot")
     require(set(result) == {"generationObject", "generationContent", "complete", "baseSnapshot", "commit"}
             and result["generationObject"] == key and result["generationContent"] == extra[key]
             and result["complete"] is False and result["baseSnapshot"] == value[2], "wrong write response")
@@ -295,7 +306,8 @@ def run(args):
     if recording:
         # Separate process. The plugin must resolve the just-committed rows from SQLite.
         observed = encode(invoke(subject, host, database, calls))
-        require(verify_delta(base, database, ids, value, history_pin, producers) == sid, "query mutated the copy")
+        require(verify_delta(base, database, ids, value, history_pin, producers, schema=inputs) == sid,
+                "query mutated the copy")
     else:
         observed = file(out, "queries.json").read_bytes()
     require(observed == encode(expected), "wrong query answers")
@@ -326,6 +338,7 @@ def run(args):
                     recordInputs={k: v for k, v in params.items() if k not in ("graph", "producers")},
                     receipt={k: v for k, v in receipt.items() if k != "sourceReport"})
     return dict(receiptSha256=checked_pin, snapshot=sid, images=len(params["images"]), historyScope=scope,
+                inputSchema=inputs.path,
                 paths=len(answers), reverseQueries=len(sources), complete=False)
 
 
