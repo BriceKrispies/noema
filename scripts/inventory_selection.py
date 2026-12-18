@@ -24,7 +24,6 @@ ROOTS = {
     "noema-lean-batch.exe": "NoemaShell.LeanBatch",
     "noema-ingest.exe": "NoemaShell.IngestMain",
 }
-WRAPPER = "ffi/noema_entry.o"
 AUTO = "initialize_noema_NoemaShell_AutoTelemetry"
 WRAPS = ("lean_io_mark_end_initialization", "lean_run_main")
 _LOAD = re.compile(r"\bLoaded ([^()\r\n]+)\(([^()\r\n]+)\) for (.+)$")
@@ -107,7 +106,22 @@ def _live(raw, base, definitions):
                       count=count, symbolsSha256=external.hexdigest())
 
 
-def _mapped(lines, direct, members, definitions, live, entry):
+def _spellings(inputs, direct):
+    """Clang can quote Windows separators a second time in long LLD jobs.
+    Admit only spellings derived from the actual response file arguments.
+    """
+    names = {}
+    for name in inputs:
+        path = name.replace("\\", "/")
+        if "/.lake/build/" in path:
+            obj = path.rsplit("/.lake/build/", 1)[1]
+            if obj in direct:
+                names[name] = names[name.replace("\\", "\\\\")] = obj
+    require(set(names.values()) == direct, "missing direct response path")
+    return names
+
+
+def _mapped(lines, spellings, members, definitions, live, entry):
     """Read LLD's output / input / symbol levels, preserving provider identity.
 
     LLD can print one symbol repeatedly for references to the same definition.
@@ -137,11 +151,8 @@ def _mapped(lines, direct, members, definitions, live, entry):
         elif line[24:32] == b" " * 8:
             name, sep, suffix = line[32:].rstrip().decode().partition(":(")
             require(sep and suffix.endswith(")"), f"invalid LLD input at {ordinal}")
-            name = name.replace("\\", "/")
-            obj = members.get(name)
-            if "/.lake/build/" in name:
-                obj = name.rsplit("/.lake/build/", 1)[1]
-                require(obj in direct, f"unknown direct map input {name}")
+            obj = spellings.get(name, members.get(name))
+            require(obj or ".lake" not in name, f"unknown direct map input {name}")
             chunk = None
             if obj is not None:
                 start, size = int(line[:8], 16), int(line[9:17], 16)
@@ -150,7 +161,7 @@ def _mapped(lines, direct, members, definitions, live, entry):
                 if size:
                     contributing.add(obj)
                 if ((obj == entry and section in (".text$main", ".text$run_main")) or
-                        (obj == WRAPPER and section == ".text")):
+                        (section == ".text" and "__wrap_lean_run_main" in definitions[obj])):
                     require((obj, section) not in sections, f"duplicate startup section {obj}:{section}")
                     sections[obj, section] = (start, size)
         else:
@@ -170,23 +181,27 @@ def _relative(stream, text, site, target, callback):
     require(opcode and site + 4 + disp == target, f"substituted startup target at RVA {site:x}")
 
 
-def _startup(root, exe, entry, init, live, sections, text):
-    tool = _llvm("llvm-objdump")
-    require(tool, "missing LLVM relocation observer")
+def _targets(name, entry, init, wrapper):
     # IngestMain's run_main inlines _lean_main in the pinned optimized build.
-    callback = ("lp_noema_NoemaShell_Telemetry_withSwitch" if exe.name == "noema-ingest.exe"
+    callback = ("lp_noema_NoemaShell_Telemetry_withSwitch" if name == "noema-ingest.exe"
                 else "_lean_main")
-    expected = {
+    return {
         (entry, ".text$main"): {init: init, "run_main": "run_main",
                                 **{name: "__wrap_" + name for name in WRAPS}},
         (entry, ".text$run_main"): {callback: callback},
-        (WRAPPER, ".text"): {AUTO: AUTO, "noema_record_main": "noema_record_main",
-                              **{"__real_" + name: name for name in WRAPS}},
+        (wrapper, ".text"): {AUTO: AUTO, "noema_record_main": "noema_record_main",
+                             **{"__real_" + name: name for name in WRAPS}},
     }
+
+
+def _startup(root, exe, entry, init, wrapper, live, sections, text):
+    tool = _llvm("llvm-objdump")
+    require(tool, "missing LLVM relocation observer")
+    expected = _targets(exe.name, entry, init, wrapper)
     required = {(obj, section, sym) for (obj, section), targets in expected.items() for sym in targets}
     observations, pins = [], {}
     with exe.open("rb") as stream:
-        for obj in (entry, WRAPPER):
+        for obj in (entry, wrapper):
             raw = _observe(tool, root / obj, "-r")
             pins[obj] = _sha(raw)
             section = None
@@ -232,10 +247,14 @@ def validate_selection(report, entry):
     providers = selection["providers"]
     source = selection.get("entryObject")
     require(source in direct and source == report["jobs"][0]["inputs"][0] and
-            WRAPPER in loaded and source in providers and selection.get("startup", {}).get("targets"),
+            source in providers and selection.get("startup", {}).get("targets"),
             f"missing post-link entry observation for {name}")
+    selected = {}
     for obj, symbols in providers.items():
         require(not symbols or obj in loaded, f"unextracted member claimed as provider {obj}")
+        for symbol, rva in symbols:
+            require(symbol not in selected, f"duplicate selected provider for {symbol}")
+            selected[symbol] = obj, rva
     for member in report["modules"]:
         obj = member.get("selectedObject")
         candidates = {item["object"] for item in member["objectCandidates"]}
@@ -244,6 +263,23 @@ def validate_selection(report, entry):
                 f"wrong selected object for {member['module']}")
     require([m.get("selectedObject") for m in report["modules"] if m["module"] == entry] == [source],
             f"unobserved entry initializer for {entry}")
+    wrapper = selected.get("__wrap_lean_run_main", (None,))[0]
+    require(wrapper and all(selected.get("__wrap_" + s, (None,))[0] == wrapper for s in WRAPS),
+            "missing or inconsistent wrapper provider")
+    targets = _targets(name, source, "initialize_noema_" + entry.replace(".", "_"), wrapper)
+    required = {(obj, sec, sym) for (obj, sec), pairs in targets.items() for sym in pairs}
+    seen = set()
+    for obj, sec, offset, sym, target, rva in selection["startup"]["targets"]:
+        require(targets.get((obj, sec), {}).get(sym) == target and (obj, sec, offset) not in seen,
+                f"wrong or repeated startup relocation for {sym}")
+        seen.add((obj, sec, offset))
+        required.discard((obj, sec, sym))
+        if target in WRAPS:
+            require(target not in selected and selection["external"]["runtime"][target] == rva,
+                    f"wrong runtime binding for {target}")
+        else:
+            require(target in selected and selected[target][1] == rva, f"wrong startup RVA for {target}")
+    require(not required, f"missing recorded startup relocation {min(required, default='')}")
 
 
 def select_providers(root, exe, report, definitions, raw):
@@ -262,21 +298,25 @@ def select_providers(root, exe, report, definitions, raw):
     members, extracted, discarded = _loads(report, definitions, trace.get("log", []))
     direct = {item["object"] for item in report["objects"] if item["direct"]}
     entry = report["jobs"][0]["inputs"][0]
-    require(entry in direct and entry.startswith("ir/" + module.replace(".", "/") + ".c.o")
-            and WRAPPER in members.values(), f"unselected deployment entry or wrapper for {module}")
+    require(entry in direct and entry.startswith("ir/" + module.replace(".", "/") + ".c.o"),
+            f"unselected deployment entry for {module}")
     base, text = _pe(exe)
     live, external = _live(raw, base, definitions)
     path = Path(str(exe) + ".map")
     require(path.is_file() and path.resolve() == path, "missing or redirected link map")
+    inputs = (json.loads(s) for s in _sidecar(root, exe, ".rsp").splitlines() if s.strip())
+    spellings = _spellings(inputs, direct)
     with path.open("rb") as stream:
-        provider, sections, contributing = _mapped(stream, direct, members, definitions, live, entry)
+        provider, sections, contributing = _mapped(stream, spellings, members, definitions, live, entry)
     init = "initialize_noema_" + module.replace(".", "_")
+    wrapper = provider.get("__wrap_lean_run_main")
     require(all(provider.get(s) == entry for s in ("main", "run_main", init)) and
-            all(provider.get("__wrap_" + s) == WRAPPER for s in WRAPS) and
-            provider.get("noema_invoke_main") == WRAPPER and AUTO in provider and
+            wrapper in members.values() and all(provider.get("__wrap_" + s) == wrapper for s in WRAPS) and
+            provider.get("noema_invoke_main") == wrapper and AUTO in provider and
             provider.get("noema_record_main") == provider[AUTO] and
             not set(WRAPS).intersection(provider), f"wrong startup provider for {module}")
-    startup = _startup(root, exe, entry, init, live, sections, text)
+    startup = _startup(root, exe, entry, init, wrapper, live, sections, text)
+    external["runtime"] = {name: live[name] for name in WRAPS}
     by_object = defaultdict(list)
     for symbol, obj in sorted(provider.items()):
         by_object[obj].append([symbol, live[symbol]])
