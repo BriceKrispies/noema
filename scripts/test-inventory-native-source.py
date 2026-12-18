@@ -2,8 +2,10 @@
 from copy import deepcopy
 import os
 from pathlib import Path
+import stat
 import subprocess
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -198,7 +200,7 @@ class Compilation(unittest.TestCase):
     def test_observer_controls_replay(self):
         observer = Path(artifacts.__file__).resolve().parent.parent
         labels = [p.relative_to(observer).as_posix() for d in ("ffi", "third_party/sqlite", "codegen/runtime")
-                  for p in (observer / d).iterdir() if p.is_file()] + ["lakefile.lean"]
+                  for p in (observer / d).rglob("*") if p.is_file()] + ["lakefile.lean"]
         sources = {p: (observer / p).read_bytes() for p in labels}
         files = dict.fromkeys(labels, ("100644", "blob"))
         obj = "ffi/noema_sqlite.o"
@@ -206,10 +208,23 @@ class Compilation(unittest.TestCase):
         stage = self.root / "staging area"
         with patch.object(cc, "observe", return_value=({}, b"")) as scan:
             for altered in (owner, "third_party/sqlite/sqlite3.h", "codegen/runtime/noema_appc.c",
-                            "ffi/sqlite3.h", "lakefile.lean"):
+                            "ffi/sqlite3.h", "ffi/gate/gate.h", "lakefile.lean"):
                 with self.subTest(altered=altered), patch.dict(sources, {altered: b"#error untrusted\n"}), \
                      self.assertRaises(ValueError):
                     artifacts._scan_native(obj, owner, stage / altered, files, sources, self.python, {}, self.gcc)
+            # MinGW's string.h includes <sec_api/string_s.h>. The SQLite
+            # include directory is searched before the system headers.
+            for shadow in ("third_party/sqlite/sec_api/string_s.h", "Third_Party/sqlite/sec_api/string_s.h"):
+                with self.subTest(shadow=shadow), patch.dict(files, {shadow: ("100644", "blob")}), \
+                     patch.dict(sources, {shadow: b"/* shadow */"}), self.assertRaisesRegex(ValueError, "source set"):
+                    artifacts._scan_native(obj, owner, stage, files, sources, self.python, {}, self.gcc)
+            with patch.dict(files, {"ffi/gate/gate.h": ("120000", "blob")}), \
+                 self.assertRaisesRegex(ValueError, "untrusted native replay input"):
+                artifacts._scan_native(obj, owner, stage / "link", files, sources, self.python, {}, self.gcc)
+            occupied = stage / "occupied"
+            (occupied / "third_party/sqlite/sec_api").mkdir(parents=True)
+            with self.assertRaisesRegex(ValueError, "not empty"):
+                artifacts._scan_native(obj, owner, occupied, files, sources, self.python, {}, self.gcc)
             with self.assertRaises(ValueError):
                 artifacts._scan_native("ffi/noema_entry.o", "codegen/runtime/noema_entry.c",
                                        stage, files, sources, self.python, {}, self.gcc)
@@ -222,11 +237,39 @@ class Compilation(unittest.TestCase):
                                          ["-I", str(self.python.parent.parent / "include"),
                                           "-I", str(work / "third_party/sqlite"), "-O2"], cwd=work)
             self.assertEqual((work / owner).read_bytes(), sources[owner])
+            self.assertEqual((work / "ffi/gate/gate.h").read_bytes(), sources["ffi/gate/gate.h"])
         with patch.dict(os.environ, {"CPATH": str(self.checkout), "GCC_EXEC_PREFIX": str(self.checkout),
                                     "DEPENDENCIES_OUTPUT": str(self.checkout)}):
             env = cc.environment(self.gcc)
             self.assertTrue(set(env).isdisjoint({"CPATH", "GCC_EXEC_PREFIX", "DEPENDENCIES_OUTPUT"}))
             self.assertEqual(env["PATH"], str(self.gcc.parent))
+
+    def test_native_tree_entries(self):
+        observer = self.root / "observer"
+        directory = observer / "third_party/sqlite/sec_api"
+        directory.mkdir(parents=True)
+        with self.assertRaisesRegex(ValueError, "empty native directory"):
+            artifacts._native_tree(observer, "third_party/sqlite")
+        header = directory / "string_s.h"
+        header.write_bytes(b"/* header */")
+        self.assertEqual(artifacts._native_tree(observer, "third_party/sqlite"),
+                         {"third_party/sqlite/sec_api/string_s.h"})
+
+        # Simulate a reparse point without requiring Windows symlink privileges.
+        original = Path.lstat
+        for target in (observer / "third_party", directory, header):
+            def redirected(path, target=target):
+                if path == target:
+                    return SimpleNamespace(st_mode=original(path).st_mode,
+                                           st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT)
+                return original(path)
+
+            with self.subTest(target=target), patch.object(Path, "lstat", redirected), \
+                 self.assertRaisesRegex(ValueError, "linked"):
+                artifacts._native_tree(observer, "third_party/sqlite")
+        os.link(header, observer / "alias")
+        with self.assertRaisesRegex(ValueError, "linked"):
+            artifacts._native_tree(observer, "third_party/sqlite")
 
     def test_path_resolution(self):
         files = {"src/x.c", "x.c"}

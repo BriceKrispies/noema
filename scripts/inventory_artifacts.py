@@ -11,14 +11,17 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import shutil
+import stat
 import subprocess
 import tempfile
 
 import inventory_cc
 from inventory_audit import encode, parse
 from inventory_native import NATIVE, _digest
+from inventory_ownership import _paths
 from inventory_selection import validate_selection
 from inventory_store import digest, require
+from inventory_subject import _ordinary
 
 
 def _file(root, label):
@@ -219,26 +222,57 @@ def _observer_gcc():
     raise ValueError("missing observer GCC")
 
 
+def _native_tree(observer, folder):
+    """Walk trusted names only. Check each component before descending."""
+    root = observer
+    for part in folder.split("/"):
+        root /= part
+        _ordinary(root, True)
+    pending, labels = [root], set()
+    while pending:
+        directory = pending.pop()
+        entries = list(directory.iterdir())
+        # Git records only directories with descendants. Even empty extra
+        # directories can change the result of an include search.
+        require(entries, f"unexpected empty native directory {directory}")
+        for child in entries:
+            is_dir = stat.S_ISDIR(child.lstat().st_mode)
+            _ordinary(child, is_dir)
+            if is_dir:
+                pending.append(child)
+            else:
+                labels.add(child.relative_to(observer).as_posix())
+    return labels
+
+
 def _stage_native(stage, files, sources):
     """Stage only Git bytes matching the independent observer's native tree.
 
-    Include sibling files so a header that shadows a system include cannot
-    silently disappear from the scan. No Git file is imported or run.
+    Include complete subtrees so even a nested header shadowing a system
+    include cannot silently disappear. No Git file is imported or run.
     """
     observer = Path(__file__).resolve().parent.parent
+    require(files.keys() == sources.keys(), "incomplete native source set")
+    labels = set()
     for folder in ("ffi", "third_party/sqlite", "codegen/runtime"):
-        labels = {folder + "/" + p.name for p in (observer / folder).iterdir() if p.is_file()}
-        require(labels == {s for s in sources if s.rpartition("/")[0] == folder},
-                f"unexpected native source set in {folder}")
-        (stage / folder).mkdir(parents=True)
-        for label in sorted(labels):
-            require(files[label][0] in ("100644", "100755") and
-                    _file(observer, label).read_bytes() == sources[label],
-                    f"untrusted native replay input {label}")
-            (stage / label).write_bytes(sources[label])
+        observed = _native_tree(observer, folder)
+        expected = {s for s in sources if s.replace("\\", "/").casefold().startswith(folder + "/")}
+        require(observed == expected, f"unexpected native source set in {folder}")
+        labels.update(observed)
+    _paths(labels)
+    _ordinary(observer / "lakefile.lean", False)
     require(files.get("lakefile.lean", ("",))[0] in ("100644", "100755") and
             sources.get("lakefile.lean") == _file(observer, "lakefile.lean").read_bytes(),
             "untrusted native build recipe")
+    stage.mkdir(parents=True, exist_ok=True)
+    _ordinary(stage, True)
+    require(not any(stage.iterdir()), "native replay directory is not empty")
+    for label in sorted(labels):
+        require(files.get(label, ("",))[0] in ("100644", "100755") and
+                _file(observer, label).read_bytes() == sources[label],
+                f"untrusted native replay input {label}")
+        (stage / label).parent.mkdir(parents=True, exist_ok=True)
+        (stage / label).write_bytes(sources[label])
 
 
 def _scan_native(obj, owner, stage, files, sources, lean, cache, compiler):
