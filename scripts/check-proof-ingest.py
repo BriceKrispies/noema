@@ -1,4 +1,8 @@
-"""Regression for the general Lean proof catalog, run after building noemacli.
+"""Regression for the general Lean proof catalog.
+
+From the repository root, build the prerequisites and run the probe with
+    lake build noemacli noemaleanindex Noema LeanElab.SharedTheorems
+    lake env python scripts/check-proof-ingest.py
 
 Only the explicit fixture build compiles source. Repository ingestion consumes
 its installed catalog and must discard stale evidence in a populated store.

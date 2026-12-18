@@ -1,6 +1,7 @@
 import LeanElab.CommandOrigins
 
-/-! WG-7193. Run with `lake env lean --run scripts/CheckCommandOrigins.lean`.
+/-! WG-7193. Build with `lake build LeanElab.CommandOrigins`, then run
+`lake env lean --run scripts/CheckCommandOrigins.lean`.
 Elaborate only fixed fixtures with the toolchain's Init, never a path or
 program supplied by an inventory request. -/
 open Lean Lean.Language.Lean LeanElab.CommandOrigins
