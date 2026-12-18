@@ -115,6 +115,11 @@ def check(tmp):
         assert "result" in r, str(r)[:500]
         return r["result"]
 
+    inventory = rpc("ingest.verify", root=str(project), inventory=True)
+    fixture, = [e for e in inventory["entries"] if e["path"] == path]
+    assert fixture["writer"] == "elaborator:lean-compiler-syntax", fixture
+    assert any(o["id"].startswith("lean.diagnostics:") for step in fixture["steps"]
+               for o in step["outputs"]), fixture
     report = rpc("lean.blockers", **target)
     assert report["total"] == 1 and report["blockers"][0]["kernelLiteral"], report
     rank, = report["ranking"]
@@ -179,6 +184,7 @@ def check(tmp):
     payload = bytes.fromhex(obj["value"]["hex"])
     obj["value"]["hex"] = payload.replace(b"Example.pending", b"Example.changed", 1).hex()
     assert rpc("txn.commit", authorizedChanges=[key], ops=[{"put": [key, obj]}])["committed"]
+    rpc("ingest.verify", root=str(project), inventory=True, fail=True)
     rpc("lean.proposeEdit", **target, fail=True)
     rpc("lean.blockers", root=root, fail=True)
     rpc("lean.compareCoverage", before=root, after=root, fail=True)

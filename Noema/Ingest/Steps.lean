@@ -188,27 +188,73 @@ def WriterCall.render (call : WriterCall) : Except String ByteArray := do
     throw s!"{call.name}: writer output has the wrong digest or Git blob identity"
   return bytes
 
+private def opaquePayload : SemObject → Bool
+  | .value ⟨_, .lit (.bytes _)⟩ | .value ⟨_, .lit (.str _)⟩
+  | .mir .. | .spirv .. | .tool .. | .note .. => true
+  | _ => false
+
 private def sourcePayload (obj : SemObject) : Bool :=
   match obj with
   | .source _ | .census _ => true
-  | .value ⟨_, .lit (.bytes _)⟩ => true
   | .value v => (Layer1.bytesOfObject? v.val).isSome
   | _ => false
 
 /-- Rebuild the isolated view used by the ingest-time writer check.
-Inspect object kinds even for an output with a harmless-looking alias. -/
+Check the contents of *every* output, including opaque ancillary evidence
+such as compiler diagnostics. Such evidence never enters the writer view.
+Source objects and raw source encodings are refused even under aliases. -/
 def writerView (foundation snap : Snapshot) (outputs : List (ObjId × Option String)) :
     Except String Snapshot := do
   let mut view := foundation
   for (id, expected) in outputs do
     let some obj := snap.get? id | throw s!"missing writer input '{id}'"
-    if sourcePayload obj then throw s!"source payload in writer input '{id}'"
     if let some cid := expected then
       unless (Hash.contentIdOfBA obj).hex == cid do throw s!"stale writer input '{id}'"
+    if sourcePayload obj then throw s!"source payload in writer input '{id}'"
+    if id.startsWith "ingest.writer:" then throw s!"reserved writer input '{id}'"
+    if opaquePayload obj then continue
     if let some old := view.get? id then
       unless old == obj do throw s!"conflicting writer input '{id}'"
     else view := view.insert id obj
   return view
+
+private def subjectPath (r : RootRec) (s : WriterSubject) :=
+  if r.path.isEmpty then s.path else r.path ++ "/" ++ s.path
+
+/-- The root content commits to the census, tool and complete ordered step list.
+The suffix distinguishes registrations, paths, modes and both source digests. -/
+private def independentScope (rootContent full : String) (s : WriterSubject) (w : IndependentWriter) :=
+  "ingest.writer:" ++ rootContent ++ ":" ++ stepIdentity w.name s.sha full s.mode s.blob
+
+/-- A post-ingest producer supplies its newly produced objects, never a list
+of arbitrary references into the store. Store them in a distinct namespace.
+The receipt hashes the scoped keys and canonical contents together. -/
+def independentObjects (r : RootRec) (s : WriterSubject) (w : IndependentWriter)
+    (fresh : List (ObjId × SemObject)) : Except String (List (ObjId × SemObject)) := do
+  let full := subjectPath r s
+  let ids := w.inputs full s.sha
+  unless !ids.isEmpty && ids.eraseDups == ids && fresh.map Prod.fst == ids do
+    throw s!"{full}: missing or ambiguous independent inputs"
+  if fresh.any (fun (_, obj) => sourcePayload obj || opaquePayload obj) then
+    throw s!"{full}: source payload or opaque independent input"
+  let scope := independentScope (Hash.contentIdOfBA r.toValue).hex full s w
+  let entries := fresh.map fun (id, obj) => (scope ++ ":" ++ id, obj)
+  let digest := (Hash.snapshotId (Snapshot.ofList entries)).hex
+  return (scope, .value ⟨.str, .lit (.str digest)⟩) :: entries
+
+/-- A matching blob in some other step, root or historical index cannot
+supply a standalone writer. Only its scoped dependencies are opened. -/
+def independentView (foundation snap : Snapshot) (r : RootRec) (s : WriterSubject)
+    (w : IndependentWriter) : Except String Snapshot := do
+  let full := subjectPath r s
+  let scope := independentScope (Hash.contentIdOfBA r.toValue).hex full s w
+  let ids := w.inputs full s.sha
+  let fresh ← ids.mapM fun id => do
+    let some obj := snap.get? (scope ++ ":" ++ id) | throw s!"{full}: missing independent input '{id}'"
+    return (id, obj)
+  let (key, receipt) :: _ ← independentObjects r s w fresh | throw "missing independent receipt"
+  unless snap.get? key == some receipt do throw s!"{full}: missing or stale independent receipt"
+  writerView foundation (Snapshot.ofList fresh) (ids.map (·, none))
 
 /-- Resolve the complete root against one immutable snapshot. A writer sees
 only its own step's canonical outputs, even when another root or another
@@ -217,7 +263,8 @@ Checkout must require a call for every file before writing. -/
 def projectWriters (foundation snap : Snapshot) (writers : List WriterSpec)
     (rid tool version : String) (r : RootRec) (c : CensusDecl) :
     Except String (Std.HashMap String WriterCall) := do
-  if foundation.entries.any (fun (_, o) => sourcePayload o) then throw "source payload in writer foundation"
+  if foundation.entries.any (fun (_, o) => sourcePayload o || opaquePayload o) then
+    throw "source payload in writer foundation"
   unless rid == rootId c.repo c.tree tool && snap.get? rid == some r.toValue &&
       r.repo == c.repo && r.tree == c.tree && r.census == censusIdOf c &&
       snap.get? r.census == some (.census c) do throw "wrong writer root or census"
@@ -262,14 +309,15 @@ def projectWriters (foundation snap : Snapshot) (writers : List WriterSpec)
         if !pre.startsWith base then continue
         if !walks.contains pre then walks := walks.insert pre (walkDigest regular pre filter)
       unless read.holds atPath (fun pre _ => walks.getD pre "") do throw s!"stale writer read '{sid}'"
-    if s.level == "bytes" || s.outputs.isEmpty then continue
     let view ← (writerView foundation snap (s.outputs.map fun (i, cid) => (i, some cid))).mapError
       (fun why => s!"{s.path}: {s.name}: {why}")
+    if s.level == "bytes" || s.outputs.isEmpty then continue
     views := views.insert (s.path, s.name) view
   let names := writers.map fun
     | .step name _ => name
     | .independent w => "independent:" ++ w.name
   unless names.eraseDups == names do throw "ambiguous writer registration"
+  let rootContent := (Hash.contentIdOfBA r.toValue).hex
   let mut calls : Std.HashMap String WriterCall := {}
   for (full, subject) in subjects.toList do
     for w in writers do
@@ -278,9 +326,9 @@ def projectWriters (foundation snap : Snapshot) (writers : List WriterSpec)
         let some inputs := views[(full, name)]? | continue
         calls := calls.insert subject.path {subject, fullPath := full, name, inputs, write}
       | .independent writer =>
-        let ids := writer.inputs full subject.sha
-        if !ids.any (fun id => (snap.get? id).isSome) then continue
-        let inputs ← writerView foundation snap (ids.map (·, none))
+        if (writer.inputs full subject.sha).isEmpty then continue
+        if (snap.get? (independentScope rootContent full subject writer)).isNone then continue
+        let inputs ← independentView foundation snap r subject writer
         let name := "independent:" ++ writer.name
         calls := calls.insert subject.path {subject, fullPath := full, name, inputs, write := writer.write}
       break

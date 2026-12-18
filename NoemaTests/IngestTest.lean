@@ -141,11 +141,43 @@ private def writerChecks (failures : IO.Ref (Array String)) : IO Unit := do
   let stale := {a with reads := [.blob path f.mode "old-blob"]}
   check failures "stale grammar input" (refused (prepare (put snap stale) stale specs) "stale writer read")
   check failures "ambiguous registration" (refused (prepare snap a (specs ++ specs)) "ambiguous writer")
-  let post := fun (id : String) => WriterSpec.independent {
-    name := "post", inputs := fun _ _ => [id], write := write "a" 0}
-  let call ← IO.ofExcept (prepare snap a [post "a"])
-  check failures "independent writer sees only declared model" (call.inputs.size == 2 && (← IO.ofExcept call.render) == bytes)
-  check failures "independent writer cannot declare a source alias" (refused (prepare snap a [post "alias"]) "source payload")
+  let diagnostic := SemObject.value ⟨.bytes, .lit (.bytes bytes)⟩
+  let enriched := {a with outputs := a.outputs ++ [("diagnostic", (Hash.contentIdOfBA diagnostic).hex)]}
+  let store := put (snap.insert "diagnostic" diagnostic) enriched
+  let call ← IO.ofExcept (prepare store enriched specs)
+  check failures "opaque diagnostics are checked without entering the writer view"
+    (call.inputs.get? "diagnostic" == none && (← IO.ofExcept call.render) == bytes)
+  check failures "stale opaque diagnostic" (refused (prepare (store.insert "diagnostic" (model 0)) enriched specs)
+    "stale writer input")
+  let untrusted := {enriched with level := "bytes"}
+  check failures "refused step cannot conceal a stale dependency"
+    (refused (prepare (put (store.erase "diagnostic") untrusted) untrusted specs) "missing writer input")
+  let raw := SemObject.value ⟨.adt Layer1.tRaw [], Layer1.rawD source "alias" bytes⟩
+  let rawStep := makeStep a.name "disguised" raw
+  check failures "raw source encoding under unrelated id"
+    (refused (prepare (put (snap.insert "disguised" raw) rawStep) rawStep specs) "source payload")
+  let post : IndependentWriter := {name := "post", inputs := fun _ _ => ["b"], write := write "b" 1}
+  let subject ← IO.ofExcept (writerSubject snap src.repo ⟨path, source, "syntax", a.name⟩)
+  check failures "independent writer cannot borrow the other grammar's output"
+    (refused (prepare snap a [.independent post]) "missing call")
+  check failures "independent writer cannot declare a source alias"
+    (refused (independentObjects (root a) subject post [("b", .source src)]) "source payload")
+  check failures "independent writer cannot declare opaque bytes"
+    (refused (independentObjects (root a) subject post [("b", diagnostic)]) "opaque")
+  let fresh ← IO.ofExcept (independentObjects (root a) subject post [("b", model 41)])
+  let [(_, _), (input, _)] := fresh | throw (IO.userError "missing independent receipt or input")
+  let bound := fresh.foldl (fun acc (key, obj) => acc.insert key obj) snap
+  let call ← IO.ofExcept (prepare bound a [.independent post])
+  let stripped := Snapshot.ofList fresh
+  let view ← IO.ofExcept (independentView foundation stripped (root a) subject post)
+  check failures "scoped post-ingest model renders without either source or the original store"
+    (view.size == 2 && (← IO.ofExcept ({call with inputs := view} : WriterCall).render) == bytes)
+  check failures "independent receipt cannot cross roots"
+    (refused (prepare bound b [.independent post]) "missing call")
+  check failures "independent receipt rejects a missing dependency even with an unscoped copy"
+    (refused (prepare (bound.erase input) a [.independent post]) "missing independent input")
+  check failures "independent receipt binds the dependency content"
+    (refused (prepare (bound.insert input (model 42)) a [.independent post]) "stale independent receipt")
 
 /-- Publish only the named objects. Leave a writable copy of the index for the corruption control. -/
 private def publish (repo : System.FilePath) (ids : List String) : IO System.FilePath := do
