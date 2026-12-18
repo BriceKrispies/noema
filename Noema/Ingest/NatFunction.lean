@@ -33,6 +33,23 @@ private theorem unary_env (x : String) (n : Nat) (self : Value) :
   · next hy => subst y; cases h; exact ⟨0, by simp [lookupIdx], rfl⟩
   · contradiction
 
+/-- The translated unary body evaluates at every natural argument, independently
+of the closure occupying the self slot. -/
+theorem nat_unary_body (pre name x : String) (sg : Sig) (term : IngestTerm) (f : Nat → Nat)
+    (h : ∀ n, NatMeaning (fun y => if y = x then some n else none) term (f n)) :
+    ∃ e : Expr, (IngestDecl.func name [] [(x, .nat)] .nat term).toObject pre sg =
+      .ok (objId pre name, .defn ⟨0, .arrow .int [] .int, .fn .int [] .int e⟩) ∧
+      ∀ P n self, Ev P [natValue n, self] (e.substTy []) (natValue (f n)) := by
+  obtain ⟨named, e, ht, hd, _⟩ :=
+    nat_translation pre sg [] Snapshot.empty.toProgram (h 0) (unary_env x 0 (.lit .unit))
+  refine ⟨e, ?_, ?_⟩
+  · rw [IngestDecl.toObject, ht]
+    simp only [List.mapM_cons, List.mapM_nil, IngestTy.toTy, pure, bind, Except.bind, Except.pure,
+      List.map_cons, List.map_nil, curryFn, arrows, NExpr.toDB, hd]
+    rfl
+  · intro P n self
+    exact ev_translated P ht hd (h n) (unary_env x n self)
+
 /-- A single stored object implements `f` for all inputs. The only program premise
 is lookup of that very object at the identifier assigned by the translator. -/
 theorem nat_unary_translation (pre name x : String) (sg : Sig) (term : IngestTerm) (f : Nat → Nat)
@@ -41,16 +58,10 @@ theorem nat_unary_translation (pre name x : String) (sg : Sig) (term : IngestTer
       .ok (objId pre name, .defn d) ∧
       ∀ P : Program, P.def? (objId pre name) = some d → ∀ n,
         ∃ fuel, (run P fuel (callConfig (objId pre name) [natValue n])).1 = .value (natValue (f n)) := by
-  obtain ⟨named, e, ht, hd, _⟩ :=
-    nat_translation pre sg [] Snapshot.empty.toProgram (h 0) (unary_env x 0 (.lit .unit))
-  refine ⟨⟨0, .arrow .int [] .int, .fn .int [] .int e⟩, ?_, ?_⟩
-  · rw [IngestDecl.toObject, ht]
-    simp only [List.mapM_cons, List.mapM_nil, IngestTy.toTy, pure, bind, Except.bind, Except.pure,
-      List.map_cons, List.map_nil, curryFn, arrows, NExpr.toDB, hd]
-    rfl
-  · intro P hp n
-    exact unary_run hp (body := e.substTy []) (a := .int) (b := .int) rfl
-      (ev_translated P ht hd (h n) (unary_env x n _))
+  obtain ⟨e, lower, body⟩ := nat_unary_body pre name x sg term f h
+  refine ⟨_, lower, ?_⟩
+  intro P hp n
+  exact unary_run hp (body := e.substTy []) (a := .int) (b := .int) rfl (body P n _)
 
 private theorem binary_env {x : String} (hx : x ≠ "$self") (y : String) (n m : Nat)
     (inner outer : Value) :

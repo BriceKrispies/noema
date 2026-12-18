@@ -272,6 +272,63 @@ example : ApplicationTransport.check (helperGroup 0) helperSites "caller"
 
 end RekeyFixture
 
+namespace UnaryNatFixture
+open Noema Noema.Ingest LogicalRelation ApplicationTransport
+
+private def square := IngestTerm.prim "Nat.mul" [.var "x", .var "x"]
+private def group : List IngestDecl :=
+  [.func "square" [] [("x",.nat)] .nat square,
+   .func "caller" [] [] .nat (.call "square" [] [.natLit 3])]
+private def compiler : CallOccurrences.Compiler := [("square", []), ("caller", [([], "square")])]
+
+private def endpoint (pre : String) : Side :=
+  let live := Snapshot.ofList ((translate pre group).toOption.getD [])
+  let rows := (CallOccurrences.inventory pre group compiler live).getD []
+  ⟨pre, live, live, rows, [[], [⟨[], [], [⟨[1,0], [1], .lit (.int 3)⟩]⟩]],
+    objId pre "square", [natValue 3]⟩
+
+private def old := endpoint "before"
+private def fresh := endpoint "after"
+
+private theorem accepted : checkCallers group compiler "caller" "square" old fresh [.int 3] .int = true := by
+  let rows := fun pre => (LiveLink.lowerRows pre (Sig.ofDecls group) group).getD []
+  refine Bool.and_eq_true_iff.mpr ⟨by decide, Bool.and_eq_true_iff.mpr ⟨?_, ?_⟩⟩
+  · refine Bool.and_eq_true_iff.mpr ⟨by decide, ?_⟩
+    exact LiveLink.check_of_rows (rows := rows "before") rfl rfl (by decide) (by decide) rfl
+  · refine Bool.and_eq_true_iff.mpr ⟨by decide, ?_⟩
+    exact LiveLink.check_of_rows (rows := rows "after") rfl rfl (by decide) (by decide) rfl
+
+private theorem meaning (n : Nat) :
+    NatMeaning (fun z => if z = "x" then some n else none) square (n * n) :=
+  .mul (.var rfl (by decide)) (.var rfl (by decide))
+
+example :
+    Application.Returns old.live.toProgram (LiveLink.config "before.caller" [] []) (natValue 9) ∧
+    Application.Returns fresh.live.toProgram (LiveLink.config "after.caller" [] []) (natValue 9) ∧
+    Rewrite.XObsEq old.live.toProgram fresh.live.toProgram
+      (LiveLink.config "before.caller" [] []) (LiveLink.config "after.caller" [] []) :=
+  unaryNatCallers (n := 3) (u := "x") (term := square) (g := fun n => n * n)
+    accepted (by decide) (by decide) (.head _) meaning
+
+-- The constant agrees at the stored argument. The live head must also
+-- realize the source at zero, which distinguishes the two functions.
+example : ¬ Head fresh "square" (.arrow .nat .nat) (fun _ => 9) := by
+  have right := (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp accepted).2).2
+  have h := unaryNatHead (u := "x") (term := square) (g := fun n => n * n)
+    (Bool.and_eq_true_iff.mp right).2 (by decide) (.head _) meaning
+  intro other
+  exact (by decide : (0 : Nat) ≠ 9) (congrFun (h.unique other) 0)
+
+example : fresh.unaryNatTyped "caller" = false ∧ fresh.binaryNatTyped "square" = false := by decide
+
+example : checkCallers group compiler "caller" "square" old
+    {fresh with arguments := [natValue 4]} [.int 3] .int = false := by
+  have bad : ({fresh with arguments := [natValue 4]} : Side).check
+      group compiler "square" [.lit (.int 3)] = false := by decide
+  simp only [checkCallers, ApplicationTransport.check, List.map_cons, List.map_nil, bad, Bool.and_false]
+
+end UnaryNatFixture
+
 /-- `noema`, built next to this test. -/
 def dist : IO String := do pure ((← IO.appDir) / "noema.exe").toString
 
