@@ -62,6 +62,7 @@ def _terms(rows, *, single=False):
             _fields(row, "thm")
             t = row["thm"]
             _fields(t, "name levelParams type value all")
+            require(type(t["levelParams"]) is list and type(t["all"]) is list, "invalid theorem name lists")
             name = _at(names, t["name"])
             require(name and name not in results, "duplicate theorem root")
             signature = [[_at(names, i) for i in t[k]] for k in ("levelParams", "all")]
