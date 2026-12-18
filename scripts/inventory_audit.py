@@ -8,6 +8,7 @@ import subprocess
 from inventory_store import Reader, digest, fields_of, require, source_id
 
 LEVELS = ("bytes", "syntax", "semantics", "meaning")
+REGULAR_MODES = ("100644", "100755")
 
 
 def encode(obj):
@@ -78,7 +79,7 @@ def check_read(read, regular, walks):
 
 def check_steps(ids, get, steps, tool_sha, files):
     by_path, walks = {}, {}
-    regular = {p: v for p, v in files.items() if v[0] in ("100644", "100755")}
+    regular = {p: v for p, v in files.items() if v[0] in REGULAR_MODES}
     last = ("", "")
     for key in steps:
         name, tool, path, mode, blob, reads, outputs, level, reason = Reader(get(key)).value("ingest.Step")

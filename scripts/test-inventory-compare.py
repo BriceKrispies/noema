@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import inventory_compare as comparison
 from inventory_audit import encode
-from inventory_evidence import key_of, rank_blockers, root_key
+from inventory_evidence import inventory, key_of, rank_blockers, root_key
 from inventory_store import digest, require
 
 
@@ -88,6 +88,33 @@ class Comparison(unittest.TestCase):
         path.write_bytes(encode({"lake-image/test": {"modules": []}}))
         with self.assertRaisesRegex(ValueError, "unbound link evidence"):
             comparison._linked_rows(path.parent, policy)
+
+    def test_reader_dependencies_follow_regular_hits_only(self):
+        reads = [dict(kind="blob", path="link", mode="", gitBlob=""),
+                 dict(kind="blob", path="file", mode="100644", gitBlob="b" * 40)]
+        step = dict(id="step", plugin="test", reads=reads, outputs=[])
+        entries = [dict(self.rpc["entries"][0], source=p, path=p, mode=mode, steps=[step] if p == "x" else [])
+                   for p, mode in (("x", "100644"), ("link", "120000"), ("file", "100644"))]
+        rpc = dict(leanVersion="v", entries=entries)
+        sources = {r["path"]: b"" for r in entries}
+        ids = {p: self.cid for p in [*sources, "step"]}
+        items, summary = inventory(rpc, sources, {}, [], [], ids, None)
+        paths = {p: dict(open=sum(i["owner"] == p for i in items.values()), sourceProofs=[], agreements=[])
+                 for p in sources}
+        path = self.before.parent / "obligations.jsonl"
+
+        def verify():
+            raw = b"".join(encode(dict(key=k, **items[k])) + b"\n" for k in sorted(items))
+            path.write_bytes(raw)
+            doc = dict(summary, policy=self.policy, paths=paths, graphSha256=digest(raw),
+                       blockers=rank_blockers(items, paths))
+            comparison._graph(path, doc, ids, rpc)
+
+        verify()
+        for deps in ([], [root_key("link")], sorted([root_key("link"), root_key("file")])):
+            items[key_of("x", "buildDependency", "reader test")]["deps"] = deps
+            with self.subTest(deps=deps), self.assertRaisesRegex(ValueError, "reader obligation"):
+                verify()
 
     def test_independent_captures_and_tampering(self):
         self.assertTrue(self.compare()["identical"])

@@ -23,7 +23,7 @@ def fixture(edges):
         for obj in (src, step, layout, program):
             ids[obj] = digest(obj.encode())
         reader = dict(id=step, content=ids[step], plugin=plugin, level="meaning",
-                      reads=[dict(kind="blob", path=d) for d in edges[path]],
+                      reads=[dict(kind="blob", path=d, mode="100644", gitBlob="c" * 40) for d in edges[path]],
                       outputs=[dict(id=k, content=ids[k]) for k in (layout, program)])
         entries.append(dict(path=path, source=src, sourceContent=ids[src], sha256=sha,
                             writer=plugin, exactWrite=True, level="meaning", steps=[reader]))

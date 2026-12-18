@@ -5,7 +5,7 @@ Only a verifier proved sound for a particular role can close that obligation.
 """
 from collections import Counter, defaultdict
 
-from inventory_audit import encode
+from inventory_audit import REGULAR_MODES, encode
 from inventory_selection import validate_selection
 from inventory_store import digest, require
 
@@ -184,6 +184,15 @@ def root_key(owner):
     return key_of(owner, "semantics", "complete file meaning")
 
 
+def reader_sources(reads):
+    """Only authenticated regular-file hits depend on a source's contents.
+
+    A miss can share a path with a symlink in the census. Misses and walks
+    remain ordered observations in the reader's trace.
+    """
+    return {r["path"] for r in reads if r["kind"] == "blob" and r["mode"] in REGULAR_MODES}
+
+
 def rank_blockers(items, entries):
     # Propagate reason bits only along actual obligation edges. A reference to
     # one declaration must not pull in unrelated failures from its owner.
@@ -251,10 +260,8 @@ def inventory(report, sources, expected, native, regions, ids, get, assumptions=
             emit(path, "unsupported", "reader inventory", "no registered reader evidence")
         for step in row["steps"]:
             reads = step["reads"]
-            deps = {r["path"] for r in reads if r["kind"] == "blob" and r["path"] in sources}
-            # A walk depends on directory membership, not on the contents of every file.
             emit(path, "buildDependency", "reader " + step["plugin"], "reader replay/" + step["plugin"],
-                 deps=deps, objectId=step["id"], details=dict(reads=reads, outputs=step["outputs"]))
+                 deps=reader_sources(reads), objectId=step["id"], details=dict(reads=reads, outputs=step["outputs"]))
 
     evidence, members = lean_rows(sources, expected, entries, ids, get, report["leanVersion"], emit, assumptions, images)
     if images:
