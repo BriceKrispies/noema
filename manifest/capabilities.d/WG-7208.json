@@ -1,0 +1,22 @@
+[
+  {
+    "capability": "Recompute Lean edit impact from the original and regenerated compiler graphs and the actual revision delta. Preserve both dependency closures, import trace fingerprints, pending proof and caller obligations, entry effects and the reason for each retained or rekeyed obligation. Commit the result as a note on a separate branch and replay it against both snapshots.",
+    "status": "partial",
+    "modules": [
+      "LeanElab.Catalog",
+      "LeanElab.Closure",
+      "LeanElab.Proposal",
+      "LeanElab.Regenerate",
+      "LeanElab.RebindEvidence",
+      "LeanElab.RebindImpact",
+      "LeanElab.RebindLedger",
+      "NoemaDist.Main"
+    ],
+    "limitations": [
+      "The direct Nat addend edit cannot add or remove obligations, change a proposition or alter entry effects. These changes are refused. Unindexed imports, missing evidence and unknown dependency roles remain pending.",
+      "Replay requires the active draft, its immutable parent, the regenerated main head and the exact single-note child on the ledger branch. It binds the source step, proof receipt, call table and entry for each affected stored program. It establishes no result for an application input.",
+      "The Git verifier runs in a private copy of the store. The optional --ledger-db argument retains that entire copy, including its history, in a new file. Without it the verification store is discarded. A stored note cannot authenticate the build that produced a candidate.",
+      "All obligations remain pending. The ledger grants no certificate, equivalence claim or promotion authority. Other writer additions are recorded separately from the indexed Lean correspondence."
+    ]
+  }
+]
