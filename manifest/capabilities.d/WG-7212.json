@@ -1,0 +1,13 @@
+[
+  {
+    "capability": "Prove two-way simulation with finite private work between scheduled transitions. Distinguish fuel exhaustion from termination when a budget is observable.",
+    "status": "partial",
+    "modules": [
+      "Noema.Sim.Administrative"
+    ],
+    "limitations": [
+      "Private steps cannot perform host effects, advance the external scheduler or diverge. Each actual program pair needs a simulation and independently justified interpretation of private work.",
+      "The charged observer counts private steps and scheduled transitions. Equal measured wall time or physical resource consumption does not follow."
+    ]
+  }
+]
