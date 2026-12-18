@@ -101,7 +101,7 @@ def _object_symbols(nm, paths):
         for path in batch:
             symbols = b"\n".join(rows[str(path).encode()])
             require(symbols, f"missing symbol table for {path}")
-            yield path, _initializers(_symbols(symbols)), _sha(symbols)
+            yield path, symbols
         start = end
 
 
@@ -163,7 +163,7 @@ def _variants(previous, candidate, symbol, source):
         source["path"] + ".o.export", source["path"] + ".o.noexport"}
 
 
-def observe_link(exe: Path) -> dict:
+def observe_link(exe: Path, *, require_selection=False) -> dict:
     """Return JSON-ready evidence or refuse incomplete or ambiguous local matches."""
     exe = Path(exe).resolve(strict=True)
     root = exe.parent.parent
@@ -196,12 +196,15 @@ def observe_link(exe: Path) -> dict:
                       "Multiple object candidates leave the providing object unresolved.",
                       "External arguments and other initializer prefixes are unresolved.",
                   ])
-    del raw
+    definitions = {}
     seen, modules, prefixes = set(), {}, set()
     direct = set(direct)
-    for path, names, digest in _object_symbols(nm, sorted(objects)):
+    for path, symbols in _object_symbols(nm, sorted(objects)):
+        names = _initializers(_symbols(symbols))
         row = dict(object=path.relative_to(root).as_posix(), sha256=_digest(path),
-                   direct=path in direct, archives=objects[path], symbolsSha256=digest)
+                   direct=path in direct, archives=objects[path], symbolsSha256=_sha(symbols))
+        if require_selection:
+            definitions[row["object"]] = {s for s, _ in _symbols(symbols)}
         report["objects"].append(row)
         info = _module(root, path, names)
         if info is None:
@@ -227,15 +230,20 @@ def observe_link(exe: Path) -> dict:
     for name in external:
         require(not name.startswith(tuple(prefixes)), f"unaccounted local initializer {name}")
     report["externalInitializers"] = external
+    if require_selection:
+        from inventory_selection import select_providers
+        select_providers(root, exe, report, definitions, raw)
     return report
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("exe", type=Path, help="trusted executable under .lake/build/bin")
+    parser.add_argument("--require-selection", action="store_true",
+                        help="require a mapped Windows deployment image and verified startup relocations")
     args = parser.parse_args()
     try:
-        report = observe_link(args.exe)
+        report = observe_link(args.exe, require_selection=args.require_selection)
     except (ValueError, OSError, subprocess.SubprocessError, RecursionError) as exc:
         parser.error(str(exc))
     print(json.dumps(report, sort_keys=True))

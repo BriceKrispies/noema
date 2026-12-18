@@ -6,6 +6,7 @@ Only a verifier proved sound for a particular role can close that obligation.
 from collections import Counter, defaultdict
 
 from inventory_audit import encode
+from inventory_selection import validate_selection
 from inventory_store import digest, require
 
 
@@ -29,6 +30,8 @@ def linked_modules(images, modules, expected):
     by_path = defaultdict(list)
     for label, image in sorted(images.items()):
         seen = set()
+        if "exe" in image:
+            validate_selection(image, image.get("entryModule"))
         pin = digest(encode(image))
         for member in image["modules"]:
             name = member["module"]
@@ -66,8 +69,9 @@ def native_rows(images, entries, sources, emit):
             owner = source["path"]
             require(owner in entries and source["mode"] == entries[owner]["mode"] and
                     source["sha256"] == digest(sources[owner]), f"stale native owner {owner}")
-            emit(owner, "buildDependency", statement,
-                 "headers, compilation and native provider selection unchecked",
+            reason = ("native code equivalence and execution unchecked" if "selection" in image
+                      else "headers, compilation and native provider selection unchecked")
+            emit(owner, "buildDependency", statement, reason,
                  details=dict(observationSha256=pin, source=source, member=member))
 
 
