@@ -187,7 +187,7 @@ run_one() {
   if [ "$exe" = typescript-rename-golden ]; then
     python scripts/check-typescript-store-edit.py --compiler-golden > "out/test/$exe.log" 2>&1
   elif [ "$exe" = auto-telemetry ]; then
-    python scripts/check-auto-telemetry.py > "out/test/$exe.log" 2>&1
+    (python scripts/check-auto-telemetry.py && node scripts/check-inputs.cjs) > "out/test/$exe.log" 2>&1
   elif [ "$exe" = native-branches ]; then
     (python scripts/check-native-branches.py && python scripts/check-native-branches-adversarial.py) > "out/test/$exe.log" 2>&1
   elif [ "$exe" = native-revisions ]; then
