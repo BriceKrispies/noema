@@ -1,6 +1,7 @@
-"""Black-box controls for strict ingest.verify (WG-7156).
+"""Black-box controls for strict ingest.verify and writer receipts (WG-7156, WG-7195).
 
-After building noemacli, run lake env python -B scripts/check-inventory-ingest.py.
+After building noemacli, noemaleanindex and Noema, run
+lake env python -B scripts/check-inventory-ingest.py.
 All mutations go through transactions on a disposable store.
 """
 from collections import Counter
@@ -17,7 +18,7 @@ import tempfile
 EXE = Path(".lake/build/bin", "noema.exe" if os.name == "nt" else "noema").resolve()
 
 
-def fixture(root):
+def init_repo(root):
     root.mkdir()
 
     def git(*args):
@@ -26,6 +27,11 @@ def fixture(root):
             "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", *args])
 
     git("init", "-q", "--object-format=sha1")
+    return git
+
+
+def fixture(root):
+    git = init_repo(root)
     # The same bytes occur under two paths and modes. Only the root vendor/ is excluded.
     data = {".gitignore": b"*.tmp\n", ".noemaignore": b"vendor/\n",
             "vendor/skip": b"skip", "asset.unknown": b"\xff\x00",
@@ -75,6 +81,88 @@ def census_id(census):
     return f"census:{census['repo']}:{sha256(raw).hexdigest()}"
 
 
+def check_header_writer(tmp, rpc):
+    root = tmp / "headers"
+    git = init_repo(root)
+    path, twin = "Noema.lean", "Twin.lean"
+    blob = Path(path).read_bytes()
+    digest = sha256(blob).hexdigest()
+    for name in (path, twin):
+        (root / name).write_bytes(blob)
+    # Keep the parser from supplying a competing syntax writer. The compiler
+    # exporter still has the built import table for the exact same source.
+    (root / "lean-toolchain").write_bytes(b"leanprover/lean4:v4.0.0\n")
+    git("add", ".")
+    git("commit", "-qm", "Header fixture")
+    first = dict(root=str(root), rev=git("rev-parse", "HEAD").decode().strip())
+    rid = rpc("ingest.run", **first)["root"]
+    (root / "marker.txt").write_bytes(b"other root\n")
+    git("add", "marker.txt")
+    git("commit", "-qm", "Keep both headers unchanged")
+    other = dict(root=str(root), rev="HEAD")
+    assert rpc("ingest.run", **other)["root"] != rid
+
+    def row(report, name):
+        entry, = (e for e in report["entries"] if e["path"] == name)
+        assert entry["sha256"] == digest
+        return entry
+
+    before = rpc("ingest.verify", inventory=True, **first)
+    assert row(before, path)["writer"] is None
+    bound = rpc("lean.ingestModule", module="Noema", sourceSha256=digest, writerRoot=rid, writerPath=path)
+    assert bound["exactHeader"] and bound["commit"]["committed"]
+    report = rpc("ingest.verify", inventory=True, **first)
+    foreign = rpc("ingest.verify", inventory=True, **other)
+    writer = "independent:lean-header"
+    entry = row(report, path)
+    assert entry["writer"] == writer and entry["exactWrite"]
+    assert row(report, twin)["writer"] is None and row(foreign, path)["writer"] is None
+    # Ordinary verification can inspect the unscoped header for either path.
+    live = rpc("ingest.verify", depth="meaning", **first)
+    assert any(e["path"] == twin and e["exactWrite"] for e in live["belowDepth"])
+
+    def select(inventory, name, error=None):
+        selected = {k: inventory[k] for k in ("root", "rootContent", "toolHashes")}
+        # Pin the *current* snapshot after each mutation. A stale snapshot
+        # rejection must never satisfy a missing or stale receipt control.
+        selected["snapshot"] = rpc("rev.get")["snapshot"]
+        source = row(inventory, name)
+        item = {k: source[k] for k in ("path", "mode", "gitBlob", "sha256")}
+        selected["entries"] = [dict(item, writer=writer, step=None)]
+        raw = json.dumps(selected)
+        dest = tmp / ("refused" if error else "published")
+        result = rpc("checkout.print", commit=inventory["tree"], dir=str(dest), selection=raw,
+                     selectionSha256=sha256(raw.encode()).hexdigest(), refuse=bool(error))
+        if error:
+            assert error in result["message"] and not dest.exists(), result
+        else:
+            assert result["files"] == 1 and (dest / name).read_bytes() == blob
+
+    select(report, path)
+    select(report, twin, "missing writer input 'ingest.writer:")
+    select(foreign, path, "missing writer input 'ingest.writer:")
+
+    identity = "\0".join(("lean-header", digest, path, entry["mode"], entry["gitBlob"]))
+    receipt = f"ingest.writer:{report['rootContent']}:{sha256(identity.encode()).hexdigest()}"
+    key = "lean.elab.source:" + digest
+    scoped = receipt + ":" + key
+    header = rpc("object.get", id=key)["object"]
+    assert rpc("object.get", id=scoped)["object"] == header
+    stale = replace_string(header, digest, "0" * 64)
+    for op, reason in [({"remove": receipt}, f"missing writer input '{receipt}'"),
+                       ({"remove": scoped}, f"missing writer input '{scoped}'"),
+                       ({"put": [scoped, stale]}, "stale independent receipt")]:
+        assert rpc("txn.commit", ops=[op], authorizedChanges=[op.get("remove", scoped)])["committed"]
+        assert rpc("object.get", id=key)["object"] == header
+        if op.get("remove") == receipt:
+            assert row(rpc("ingest.verify", inventory=True, **first), path)["writer"] is None
+        else:
+            rpc("ingest.verify", inventory=True, refuse=True, **first)
+        select(report, path, reason)
+        assert rpc("rev.rollback", target=report["revision"])["committed"]
+        assert rpc("rev.get")["snapshot"] == report["snapshot"]
+
+
 def check(tmp):
     root = tmp / "input"
     rev, tree, expected = fixture(root)
@@ -98,7 +186,7 @@ def check(tmp):
             assert reply["id"] == serial, reply
             if refuse:
                 assert "result" not in reply and reply["error"]["code"] in (1, -32602), reply
-                return
+                return reply["error"]
             assert "error" not in reply, reply
             return reply["result"]
 
@@ -138,7 +226,7 @@ def check(tmp):
             check_object(row["source"], row["sourceContent"])
             assert row["reason"] and row["exactWrite"] is (row["writer"] is not None)
             if row["writer"] is not None:
-                assert row["writer"] in ["independent", *(s["plugin"] for s in row["steps"])]
+                assert row["writer"] in [s["plugin"] for s in row["steps"]]
             for step in row["steps"]:
                 check_object(step["id"], step["content"])
                 assert step["level"] and step["reason"] and isinstance(step["reads"], list)
@@ -213,6 +301,7 @@ def check(tmp):
             rpc("ingest.run", **{k: v for k, v in sub.items() if k != "inventory"})
             assert rpc("ingest.verify", **(sub | {"inventory": False}))["ok"]
             rpc("ingest.verify", refuse=True, **sub)
+        check_header_writer(tmp, rpc)
         proc.stdin.close()
         assert proc.wait() == 0
 
@@ -222,4 +311,4 @@ if __name__ == "__main__":
         raise SystemExit("Run without -O to enable fixture assertions")
     with tempfile.TemporaryDirectory() as tmpdir:
         check(Path(tmpdir))
-    print("PASS strict full-root inventory, identities, depth and rejection controls")
+    print("PASS strict full-root inventory, identities, depth and scoped header writer receipts")
