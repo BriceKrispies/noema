@@ -1,0 +1,12 @@
+[
+  {
+    "capability": "Isolate self-contained rendering, building, execution and comparison in separate AppContainers and check a supervisor's access histories against frozen pins.",
+    "status": "partial",
+    "modules": ["NoemaShell.Sandbox"],
+    "limitations": [
+      "The trusted supervisor must supply an independent, complete access observer and authenticated pins. No host observer is bundled. Missing observation refuses replay.",
+      "The protocol uses four self-contained Windows executables and hex streams. It does not yet support a directory-based build toolchain or certify the repository build.",
+      "AppContainer can read ambient system resources. Detection of undeclared reads and denied attempts depends on the independent observer."
+    ]
+  }
+]
