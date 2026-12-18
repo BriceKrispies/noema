@@ -6,18 +6,19 @@ Registrations, compiler inputs and archive offers are not executions. Role
 assertions must come from a separately pinned, exhaustive source manifest.
 Without it we still report observations, but cannot certify a release scope.
 """
-from collections import Counter
 from pathlib import Path, PureWindowsPath
 import re
 import unicodedata
 
 from inventory_audit import REGULAR_MODES, encode
 from inventory_link_ownership import append_selection
+from inventory_roles import authority, check_live, declarations, role_summary
 from inventory_store import digest, require
 
 
-ROLES = {"authored", "generated", "vendored", "tool", "contract", "oracle", "fixture", "catalog-only"}
 RELATIONS = {
+    "declared-generator": ("source", "source"), "declared-input": ("source", "source"),
+    "build-recorder": ("artifact", "source"),
     "parsed-as": ("source", "object"), "registered-image": ("tool", "artifact"),
     "built-by": ("artifact", "build-unit"), "build-input": ("build-unit", "build-unit"),
     "subject": ("reader", "source"), "read": ("reader", "source"),
@@ -72,20 +73,6 @@ def _paths(names, *, probes=()):
         require(key.rpartition("/")[0] not in leaves, "file used as a directory")
     for name in probes:
         record(name)
-
-
-def check_roles(roles, files, sources):
-    if roles is None:
-        return
-    require(type(roles) is dict and roles.keys() == files.keys(), "incomplete source role manifest")
-    for path, record in roles.items():
-        require(type(record) is dict and set(record) == {"mode", "sha256", "roles", "basis"} and
-                files[path][0] == record["mode"] and digest(sources[path]) == record["sha256"],
-                "stale source role " + path)
-        labels = record["roles"]
-        require(type(labels) is list and labels and all(type(k) is str and k in ROLES for k in labels)
-                and labels == sorted(set(labels)) and type(record["basis"]) is str and record["basis"].strip(),
-                "unknown or duplicate source role " + path)
 
 
 class Graph:
@@ -212,12 +199,10 @@ def _build(g, root, images, files, expected):
                 # The compiler owner was checked by linked_modules. Preserve
                 # exactly that relative path, not a basename or suffix guess.
                 owner = owners[member["module"]]
-                classification = g.nodes["source:" + owner]["classification"]
-                require(not classification or "catalog-only" not in classification["roles"],
-                        "linked module classified as catalog-only")
                 g.append(origin, "compiled-from", "artifact:" + c, "source:" + owner)
                 for kind, _, data in expected[owner]["compilerInputs"]:
                     if kind == "Input":
+                        require(data[1] == g.nodes["source:" + data[0]]["sha256"], "stale embedded input")
                         g.append(origin, "embedded", "artifact:" + c, "source:" + data[0])
         for member in image["objects"]:
             obj = member["object"]
@@ -229,6 +214,9 @@ def _build(g, root, images, files, expected):
                     source["sha256"] == g.nodes[target]["sha256"], "stale compilation source")
             g.append(origin, "compiled-from", "artifact:" + obj, target)
             build = rows[obj]["nativeCompilation"]
+            recorder = "source:" + build["recorderPath"]
+            require(g.nodes[recorder]["sha256"] == build["recorderSha256"], "stale build recorder")
+            g.append(origin, "build-recorder", "artifact:" + obj, recorder)
             compiler = build["compiler"]
             cc = g.node("tool", compiler["path"], compiler["sha256"])
             g.append(origin, "uses-compiler", "artifact:" + obj, cc)
@@ -246,7 +234,7 @@ def _build(g, root, images, files, expected):
                     g.append(origin, "include", "artifact:" + obj, "source:" + path)
 
 
-def generation(policy, rpc, images, expected):
+def generation(policy, rpc, images, expected, role_pin=None):
     """Derive stable nodes and ordered evidence. Caller authenticates the data first."""
     require(policy["root"] == rpc["root"] and rpc["toolHashes"] == policy["toolHashes"]
             and policy["tools"]["executable"] == rpc["toolHashes"][0], "generation tool or root mismatch")
@@ -265,12 +253,14 @@ def generation(policy, rpc, images, expected):
         if content != "absent":
             registered = g.node("tool", "registered/" + str(slot), content)
             g.append(identity, "registration", root, registered)
-    roles = policy["sourceRoles"]
+    roles = authority(policy, {p: (e["mode"], e["sha256"]) for p, e in files.items()}, role_pin)
     for path, row in files.items():
         require(not any(path.startswith(p) for p in policy["exclusions"]), "excluded source in generation")
         require(row["mode"] in (*REGULAR_MODES, "120000"), "invalid Git blob mode")
         g.node("source", path, row["sourceContent"], mode=row["mode"], gitBlob=row["gitBlob"],
                source=row["source"], sha256=row["sha256"], classification=roles[path] if roles else None)
+    for edge in declarations(roles):
+        g.append(role_pin, *edge)
     _readers(g, rpc, tool, policy["exclusions"])
     _build(g, root, images, files, expected)
     trace = policy["runtimeTrace"]
@@ -283,10 +273,10 @@ def generation(policy, rpc, images, expected):
                 trace["root"] == rpc["root"], "foreign process trace")
         g.runtime(trace["events"], trace["sha256"])
         require(trace["events"][0]["content"] == policy["tools"]["executable"], "wrong process root")
+    check_live(policy["sourceRoles"], g.events)
     raw = encode(dict(schema=1, subject=subject, nodes=g.nodes, observations=g.events,
                       crossings=g.crossings))
     summary = dict(sha256=digest(raw), generation=identity, nodes=len(g.nodes),
                    occurrences=sum(map(len, g.events.values())), crossingEdges=len(g.crossings),
-                   runtimeTracePinned=trace is not None, classified=len(roles or {}),
-                   roles=dict(Counter(r for x in (roles or {}).values() for r in x["roles"])), **observed)
+                   runtimeTracePinned=trace is not None, **role_summary(policy["sourceRoles"], role_pin), **observed)
     return raw, summary

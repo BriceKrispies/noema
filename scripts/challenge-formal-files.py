@@ -14,6 +14,7 @@ import runpy
 from formal_replay import _request, _worker
 from inventory_audit import authenticate, encode, git_sources, parse, verified_result
 from inventory_store import digest, require, snapshot
+from inventory_subject import Subject
 
 HERE = Path(__file__).resolve().parent
 BLIND = runpy.run_path(str(HERE / "check-blind-lean.py"))
@@ -43,7 +44,6 @@ def observe(batch, args):
     policy = pinned(args.policy, batch["policy"])
     require(encode(policy["checker"]) == encode(FILES["checker"]()), "changed proof worker")
     base = policy["inventory"]
-    FILES["CENSUS"]["anchor"](base, args.lean, args.repo.resolve())
     summary = pinned(args.out / "formal.json", batch["report"])
     require(summary["policySha256"] == batch["policy"] and summary["commit"] == batch["commit"]
             == base["commit"] and summary["root"] == batch["root"] == base["root"], "wrong subject")
@@ -53,6 +53,8 @@ def observe(batch, args):
             == summary["snapshot"], "changed reply")
     tree, files, sources, _ = git_sources(args.repo.resolve(), base["commit"], base["exclusions"])
     require(tree == base["tree"], "wrong Git tree")
+    FILES["CENSUS"]["anchor"](base, args.lean, args.repo.resolve(), files, sources,
+                              Subject.select(args.subject, args.repo), args.role_pin)
     entries = {e["path"]: e for e in rpc["entries"]}
     requests = []
     tasks = batch["tasks"]
@@ -85,6 +87,8 @@ def main():
     for arg in ("batch", "producer", "policy", "out", "lean", "repo"):
         parser.add_argument("--" + arg, type=Path, required=True)
     parser.add_argument("--reviewer", type=Path)
+    parser.add_argument("--subject", nargs=2, metavar=("BIN", "SHA256"))
+    parser.add_argument("--role-pin", help="independent role authority SHA-256 for a classified inventory")
     parser.add_argument("--pins", nargs="+", required=True)
     args = parser.parse_args()
     challenge(args, observe)

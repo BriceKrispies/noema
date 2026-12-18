@@ -4,7 +4,8 @@ import unittest
 
 from inventory_audit import encode, parse
 from inventory_evidence import inventory, key_of, root_key
-from inventory_ownership import Graph, ROLES, _paths, check_roles, generation
+from inventory_ownership import Graph, _paths, generation
+from inventory_roles import ROLES, check_live, check_projection, check_roles
 from inventory_store import digest
 
 
@@ -106,20 +107,62 @@ class Ownership(unittest.TestCase):
             generation(self.policy, self.rpc, {}, {})
 
     def test_roles(self):
-        files, sources = {"a": ("100644", "c" * 40)}, {"a": b"pinned"}
-        for label in ROLES:
-            record = dict(roles=[label], sha256=self.sha, mode="100644", basis="signed manifest")
-            check_roles({"a": record}, files, sources)
-            self.policy["sourceRoles"] = {"a": record}
-            raw, summary = generation(self.policy, self.rpc, {}, {})
-            self.assertEqual(parse(raw)["nodes"]["source:a"]["classification"], record)
-            self.assertEqual(summary["roles"], {label: 1})
+        paths = ["a", "b", "c", "d", "e", "f", "g", "h"]
+        self.rpc["entries"].extend(dict(self.rpc["entries"][0], path=p, source=p, steps=[]) for p in paths[1:])
+        self.policy["files"] = len(paths)
+        files = dict.fromkeys(paths, ("100644", "c" * 40))
+        sources = dict.fromkeys(paths, b"pinned")
+        evidence = dict(path="b", sha256=self.sha)
+        labels = ["catalog-only", "contract", "fixture", "generated", "authored", "oracle", "tool", "vendored"]
+        records = {p: dict(mode="100644", sha256=self.sha, roles=[label], basis={label: evidence.copy()})
+                   for p, label in zip(paths, labels, strict=True)}
+        records["d"]["basis"]["generated"].update(producer="g", inputs=["e", "e"])
+        manifest = dict(schema=1, configurationSha256=digest(encode(self.policy)), sources=records,
+                        release=["d", "e", "g"], products=[])
+        policy = dict(self.policy, sourceRoles=manifest)
+        pin = digest(encode(manifest))
+        check_roles(policy, files, sources, pin)
+        raw, summary = generation(policy, self.rpc, {}, {}, pin)
+        graph = parse(raw)
+        self.assertEqual(summary["roles"], dict.fromkeys(ROLES, 1))
+        self.assertFalse(summary["releaseComplete"])
+        self.assertEqual(summary["roleAuthoritySha256"], pin)
+        self.assertEqual(graph["observations"][pin],
+                         [["declared-generator", "source:d", "source:g"]] +
+                         [["declared-input", "source:d", "source:e"]] * 2)
+        check_projection(policy, graph, summary, pin)
+        graph["observations"][pin].pop()
+        with self.assertRaisesRegex(ValueError, "occurrences"):
+            check_projection(policy, graph, summary, pin)
+        for changed, supplied in ((policy, None), (self.policy, pin), (policy, "f" * 64),
+                                  (dict(policy, tree="d" * 40), pin),
+                                  (dict(policy, toolHashes=[digest(b"new")]), pin)):
+            with self.subTest(supplied=supplied), self.assertRaises(ValueError):
+                check_roles(changed, files, sources, supplied)
+        with self.assertRaisesRegex(ValueError, "stale source"):
+            check_roles(policy, files, dict(sources, e=b"other"), pin)
+        with self.assertRaisesRegex(ValueError, "pin mismatch"):
+            generation(dict(policy, sourceRoles=dict(manifest, release=paths[1:])), self.rpc, {}, {}, pin)
         for change in (dict(roles=["unknown"]), dict(roles=["tool", "tool"]), dict(roles=[]),
-                       dict(mode="100755"), dict(sha256="0" * 64), dict(basis="")):
+                       dict(mode="100755"), dict(sha256="0" * 64), dict(basis="signed manifest"),
+                       dict(basis=dict(authored=dict(evidence, path="missing"))),
+                       dict(basis=dict(authored=dict(evidence, sha256="0" * 64)))):
+            altered = dict(manifest, sources=dict(records, e=dict(records["e"], **change)))
             with self.subTest(change=change), self.assertRaises(ValueError):
-                check_roles({"a": dict(record, **change)}, files, sources)
-        with self.assertRaises(ValueError):
-            check_roles({}, files, sources)
+                check_roles(dict(policy, sourceRoles=altered), files, sources, digest(encode(altered)))
+        for change in (dict(release=paths), dict(release=["d", "g"]), dict(release=["d", "e"]),
+                       dict(release=["d", "d"]), dict(sources={}), dict(schema=True)):
+            altered = dict(manifest, **change)
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                check_roles(dict(policy, sourceRoles=altered), files, sources, digest(encode(altered)))
+        for change in (dict(producer="e"), dict(producer="missing"), dict(inputs=["d"]), dict(inputs=["A"])):
+            altered = deepcopy(manifest)
+            altered["sources"]["d"]["basis"]["generated"].update(change)
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                check_roles(dict(policy, sourceRoles=altered), files, sources, digest(encode(altered)))
+        for relation in ("compiled-from", "include", "embedded", "build-recorder", "stages"):
+            with self.subTest(relation=relation), self.assertRaisesRegex(ValueError, "release scope"):
+                check_live(manifest, {pin: [[relation, "artifact:o", "source:a"]]})
 
     def test_paths_and_ends(self):
         for paths in (["a", "A/b"], ["a", "a/b"], ["A/x", "a/y"], ["d/../a"], ["u."],
@@ -167,7 +210,7 @@ class Ownership(unittest.TestCase):
         artifact = dict(sha256=self.sha, traceSha256=self.sha)
         native = dict(path="a", mode="100644", sha256=self.sha)
         header = dict(path="ext/h", sha256=self.sha)
-        build = dict(gitInputs={"a": native}, inputs=[native, header, header],
+        build = dict(gitInputs={"a": native}, inputs=[native, header, header], recorderPath="a", recorderSha256=self.sha,
                      systemInputs={"ext/h": self.sha}, compiler=dict(path="cc", sha256=self.sha))
         obj = dict(artifact, nativeSource=native, nativeCompilation=build)
         image = dict(exe="app", sha256=self.sha, artifactHashes={"app": artifact, "obj": obj},
@@ -181,6 +224,33 @@ class Ownership(unittest.TestCase):
                                 for group in parse(raw)["observations"].values() for row in group))
         self.assertTrue(any(row == ["compiled-from", "artifact:obj", "source:a"]
                             for group in parse(raw)["observations"].values() for row in group))
+        self.assertTrue(any(row == ["build-recorder", "artifact:obj", "source:a"]
+                            for group in parse(raw)["observations"].values() for row in group))
+        self.rpc["entries"].append(dict(self.rpc["entries"][0], path="h", source="h-id", steps=[]))
+        self.policy["files"] += 1
+        build.update(cwd="checkout", gitInputs=dict(build["gitInputs"], h=dict(native, path="h")))
+        build["inputs"].extend([dict(path="checkout/h", sha256=self.sha)] * 2)
+        evidence = dict(path="a", sha256=self.sha)
+        recorder = dict(mode="100644", sha256=self.sha, roles=["authored", "tool"],
+                        basis=dict(authored=evidence, tool=evidence))
+        included = dict(mode="100644", sha256=self.sha, roles=["catalog-only"], basis={"catalog-only": evidence})
+        manifest = dict(schema=1, configurationSha256=digest(encode(self.policy)), products=[],
+                        release=["a"], sources=dict(a=recorder, h=included))
+        policy = dict(self.policy, sourceRoles=manifest)
+
+        def classified():
+            return generation(policy, self.rpc, {"image": image}, {}, digest(encode(manifest)))
+
+        with self.assertRaisesRegex(ValueError, "include outside release"):
+            classified()
+        included.update(roles=["vendored"], basis=dict(vendored=evidence))
+        manifest["release"].append("h")
+        raw, _ = classified()
+        self.assertEqual(sum(row[0] == "include" for group in parse(raw)["observations"].values()
+                             for row in group), 2)
+        recorder.update(roles=["authored"], basis=dict(authored=evidence))
+        with self.assertRaisesRegex(ValueError, "recorder lacks tool role"):
+            classified()
         native["sha256"] = "0" * 64
         with self.assertRaisesRegex(ValueError, "stale compilation"):
             generation(self.policy, self.rpc, {"image": image}, {})

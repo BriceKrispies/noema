@@ -98,6 +98,7 @@ class Compilation(unittest.TestCase):
         self.assertEqual(self.row["nativeSource"], dict(
             path=self.path, mode="100755", lakeHash=self.value, sha256=cc.sha(self.sources[self.path])))
         record = self.row["nativeCompilation"]
+        self.assertEqual(record["recorderPath"], "scripts/inventory_cc.py")
         self.assertEqual(set(record["gitInputs"]), {self.path, self.header, self.generated})
         self.assertEqual(record["systemInputs"], {str(self.system): cc.sha(self.system.read_bytes())})
         self.assertEqual(len(record["inputs"]), 5)

@@ -26,6 +26,7 @@ import cargo_requirements
 import cargo_targets
 from cargo_observer import compare, native_probe, observe_binary, tomllib
 from inventory_products import supplement
+from inventory_roles import check_roles
 from formal_replay import HERE, LIB, TEXT, SYNTAX as SYNTAX_EXE, _syntax, run_worker
 from inventory_audit import authenticate, encode, git_sources, parse, verified_result
 from inventory_compare import _pinned
@@ -217,6 +218,7 @@ def check(args, policy):
     tree, files, sources, skipped = git_sources(args.repo.resolve(), base["commit"], base["exclusions"])
     require(tree == base["tree"] and len(files) == base["files"] and skipped == base["excludedCounts"],
             "changed build scope")
+    check_roles(base, files, sources, args.role_pin)
     regular = {p: sources[p] for p, (mode, _) in files.items() if mode in ("100644", "100755")}
     require(len(regular) == len(files), "build topology includes nonregular files")
     with snapshot(args.out / "store.db", 2, doc["snapshot"], base["foundation"]) as (ids, get):
@@ -256,7 +258,8 @@ def check(args, policy):
                 for k in ("features", "activatedDependencies", "requirements")), "wrong replayed binary")
     observed = compare(args.cargo, policy["checker"]["cargo"], result["packages"], regular)
     require(encode(checker(args.lean, args.cargo)) == encode(policy["checker"]), "changed verifier")
-    ownership = supplement((args.out / "ownership.json").read_bytes(), doc, observed_bins, owners) if observed_bins else None
+    ownership = supplement((args.out / "ownership.json").read_bytes(), doc, observed_bins, owners,
+                           args.role_pin) if observed_bins else None
     return dict(policySha256=args.pin, inventorySha256=policy["inventory"], root=base["root"],
                 productOwnership=ownership,
                 commit=base["commit"], snapshot=doc["snapshot"], requestSha256=digest(encode(batch)),
@@ -287,6 +290,7 @@ def main():
         else:
             sub.add_argument("--repo", type=Path, required=True)
             sub.add_argument("--pin", required=True)
+            sub.add_argument("--role-pin", help="independent role authority SHA-256 for a classified inventory")
     args = parser.parse_args()
     args.cargo = args.cargo.resolve(strict=True)
     if args.mode == "prepare":

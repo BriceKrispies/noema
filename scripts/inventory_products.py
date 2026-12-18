@@ -8,10 +8,11 @@ from pathlib import PurePosixPath
 
 from inventory_audit import encode, parse
 from inventory_ownership import Graph
+from inventory_roles import check_live, check_projection
 from inventory_store import digest, require
 
 
-def supplement(raw, doc, binaries, owners):
+def supplement(raw, doc, binaries, owners, role_pin=None):
     pin = digest(raw)
     require(pin == doc["ownership"]["sha256"], "wrong ownership graph")
     base = parse(raw)
@@ -20,6 +21,10 @@ def supplement(raw, doc, binaries, owners):
     require(generation == doc["ownership"]["generation"] and subject["snapshot"] == doc["snapshot"]
             and subject["root"] == doc["root"] and subject["policy"] == doc["policySha256"],
             "foreign build generation")
+    policy = doc["policy"]
+    require(digest(encode(policy)) == subject["policy"], "changed build policy")
+    check_projection(policy, base, doc["ownership"], role_pin)
+    manifest = policy["sourceRoles"]
     g = Graph()
     imported = set()
 
@@ -35,6 +40,7 @@ def supplement(raw, doc, binaries, owners):
     selections = {}
     for binary in binaries:
         origin = digest(encode(binary))
+        require(manifest is None or origin in manifest["products"], "product outside role configuration")
         for item in binary["sources"]:
             if item["path"].endswith(".rs"):
                 selections.setdefault(item["path"], []).append(origin)
@@ -104,5 +110,6 @@ def supplement(raw, doc, binaries, owners):
             if name.endswith(".rs"):
                 expected_trees.add(name)
     require(expected_trees == trees.keys(), "unreconciled Rust syntax owners")
+    check_live(manifest, g.events)
     return dict(schema=1, generation=generation, baseSha256=pin, imports=sorted(imported),
                 nodes={k: v for k, v in g.nodes.items() if k not in imported}, observations=g.events)
