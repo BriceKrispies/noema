@@ -6,9 +6,9 @@ import Noema.Ingest.IR
 
 The compiler observer walks the elaborated bodies independently of the IR.
 Lowering can insert applications, lets and guards, so the two routes need not
-look alike. Pair sites in order only after checking the complete lowering,
-both ordered reference lists and both routes. A name set suffices to discover
-the closure but cannot supply the occurrences within a declaration.
+look alike. Check the full lowering and compare target lists by ordinal.
+This preserves both route lists but does not establish the provenance of
+individual arguments through normalization.
 
 This is a structural obligation. It awards no execution or coverage credit.
 -/
@@ -17,6 +17,15 @@ namespace Noema.Ingest.CallOccurrences
 abbrev Route := List Nat
 abbrev Sites := List (Route × String)
 abbrev Compiler := List (String × Sites)
+
+/-- Compiler sites are leaves of a left-to-right traversal. Two leaf
+routes must diverge, with the earlier child visited first. -/
+private def precedes : Route → Route → Bool
+  | a :: as, b :: bs => if a == b then precedes as bs else decide (a < b)
+  | _, _ => false
+
+private def ordered (sites : Sites) : Bool :=
+  (sites.zip sites.tail).all fun (a, b) => precedes a.1 b.1
 
 structure Row where
   caller : ObjId
@@ -88,7 +97,8 @@ whole observation, never silently shorten the list. -/
 def inventory (pre : String) (ds : List IngestDecl) (compiler : Compiler)
     (s : Snapshot) : Option (List Row) := do
   guard (!ds.isEmpty && decide (ds.map IngestDecl.name).Nodup &&
-    decide (compiler.map Prod.fst = ds.map IngestDecl.name))
+    decide (compiler.map Prod.fst = ds.map IngestDecl.name) &&
+    compiler.all (fun row => ordered row.2))
   ds.mapM (inspect pre ds compiler s)
 
 /-- A supplied census must reproduce both routes, in order, at every use. -/
@@ -150,6 +160,6 @@ theorem reconcile_sound (bound : ∀ k o, s.get? k = some o → live.get? k = so
   split at pass <;> try contradiction
   next h =>
     simp at h
-    exact ⟨h.1.1, h.1.2, h.2, each bound pass⟩
+    exact ⟨h.1.1.1, h.1.1.2, h.1.2, each bound pass⟩
 
 end Noema.Ingest.CallOccurrences

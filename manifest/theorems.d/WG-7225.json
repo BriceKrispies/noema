@@ -20,7 +20,7 @@
   {
     "id": "Noema.Ingest.CallOccurrences.reconcile_sound",
     "statement": "∀ {pre : String} {ds : List Noema.Ingest.IngestDecl} {compiler : Noema.Ingest.CallOccurrences.Compiler} {s live : Noema.Snapshot} {rows : List Noema.Ingest.CallOccurrences.Row}, (∀ (k : Noema.ObjId) (o : Noema.SemObject), s.get? k = some o → live.get? k = some o) → Noema.Ingest.CallOccurrences.reconcile pre ds compiler s rows = true → ds ≠ [] ∧ (List.map Noema.Ingest.IngestDecl.name ds).Nodup ∧ List.map Prod.fst compiler = List.map Noema.Ingest.IngestDecl.name ds ∧ Noema.Forall2 (Noema.Ingest.CallOccurrences.Corresponds pre ds compiler live) ds rows",
-    "intent": "Matching reports preserve the ordered compiler sites, exact translated definitions, live structural routes and every repeated referenced object in every scalar declaration.",
+    "intent": "Matching reports preserve the supplied compiler routes, exact translated definitions, live structural routes and ordered reference lists including repeated targets. Pairing is by ordinal and does not prove argument provenance.",
     "module": "Noema.Ingest.CallOccurrences",
     "depends_on": [],
     "axioms": [

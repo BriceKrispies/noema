@@ -34,16 +34,20 @@ def Scope.inventory (s : Scope) : Inventory :=
   s.required.map fun o => (o.key s.configuration, o.claim)
 
 /-- Expand the independently observed uses before graph adjacency is
-deduplicated. Bind a use to the caller's unit and the callee's actual claim.
-The verifier owns both maps. A missing binding or unsupported traversal
-refuses the expansion. An explicit unsupported claim remains unprovable. -/
-def directUses (pre : String) (ds : List IngestDecl) (compiler : CallOccurrences.Compiler)
+deduplicated. Every declaration, including a leaf, needs its own base
+obligation in the assigned unit. A use of a callee cannot supply that
+obligation. The verifier owns the base and both maps. -/
+private def directUses (base : List Occurrence) (pre : String) (ds : List IngestDecl)
+    (compiler : CallOccurrences.Compiler)
     (live : Snapshot) (unitOf : ObjId → Option String)
     (claimOf : ObjId → Option Obligation) : Option (List Occurrence) := do
   let rows ← CallOccurrences.inventory pre ds compiler live
   let groups ← rows.mapM fun row => do
     let unit ← unitOf row.caller
-    guard (!unit.isEmpty)
+    guard (!unit.isEmpty && base.any fun o =>
+      o.unit == unit && !o.role.isEmpty && !o.role.startsWith "direct-use:" &&
+      o.claim.objectId == row.caller &&
+      decide (o.claim.kind = .allInputs ∨ o.claim.kind = .unsupported))
     (row.source.zip row.stored).zipIdx.mapM fun ((src, dst), i) => do
       let claim ← claimOf dst.2
       guard (claim.objectId == dst.2 && decide (claim.kind = .allInputs ∨ claim.kind = .unsupported))
@@ -58,7 +62,7 @@ def Scope.withDirectUses (s : Scope) (pre : String) (ds : List IngestDecl)
     (compiler : CallOccurrences.Compiler) (live : Snapshot) (unitOf : ObjId → Option String)
     (claimOf : ObjId → Option Obligation) : Option Scope := do
   guard (s.pins.present && !s.configuration.isEmpty && s.pins.snapshotRoot == (Hash.snapshotId live).hex)
-  let uses ← directUses pre ds compiler live unitOf claimOf
+  let uses ← directUses s.required pre ds compiler live unitOf claimOf
   let required := (s.required ++ uses).mergeSort fun a b =>
     decide (a.key s.configuration ≤ b.key s.configuration)
   let result := { s with required }
