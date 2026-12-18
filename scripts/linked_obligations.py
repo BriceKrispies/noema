@@ -85,12 +85,12 @@ def _applications(expr, path=()):
         raise ValueError("unsupported scalar operand shape")
 
 
-def operand_evidence(prefix, keys, records, *, live_pins=None):
+def operand_evidence(prefix, keys, records, *, live_pins=None, compiler_root=None):
     """Join IR routes to a separate projection of the authenticated readback.
 
     The expected call sites come from the IR. No operand value, de Bruijn
-    index or kernel path comes from the lowering being checked. The compiler
-    observer contributes reference positions only, before IR normalization.
+    index or kernel path comes from the lowering being checked. The optional
+    compiler check reads operands directly from the original application spines.
     """
     entries = []
     for key in keys:
@@ -112,9 +112,8 @@ def operand_evidence(prefix, keys, records, *, live_pins=None):
         binders, snap, live = f" (live : Snapshot) {pinned}", "slice", "live"
         setup = f"  have pins : LiveBytes.Pins live objects := {pins}\n"
         transport = "(fun _ _ h => LiveBytes.Pins.lookup (slice := slice) pins h)"
-    return f"""
--- Compiler positions describe references only. Operand provenance starts
--- with the extracted IR and ends at the independently decoded stored body.
+    replay = f"""
+-- orderedArguments relates extracted IR to the independently decoded body.
 def storedOperands : List (String × List (List Nat × String × List (List Nat × Json.J))) :=
   [{', '.join(entries)}]
 def readOperands : Option (List (List CallArguments.Application)) := do
@@ -136,6 +135,20 @@ theorem orderedArguments{binders} :
       (extracted.zip useRows) operandReports := by
 {setup}  have ok : CallArguments.replay {pre} extracted compilerUses {snap} useRows operandReports = true := rfl
   exact ⟨rfl, CallArguments.replay_sound {transport} ok⟩"""
+    if compiler_root is None:
+        return replay
+    if not _NAME.fullmatch(compiler_root) or prefix + compiler_root not in keys:
+        raise ValueError("invalid compiler operand root")
+    return replay + f"""
+def compilerOperands : LeanElab.CallOperands.Observations := compiler_operands% _root_.{compiler_root}
+theorem compilerArguments{binders} :
+    LeanElab.CallOperands.Agrees extracted compilerUses compilerOperands ∧
+    extracted ≠ [] ∧ extracted.length = useRows.length ∧
+    CallArguments.Paired (CallArguments.Verified {pre} extracted compilerUses {live})
+      (extracted.zip useRows) operandReports := by
+{setup}  have front : LeanElab.CallOperands.check extracted compilerUses compilerOperands = true := by decide
+  have back : CallArguments.replay {pre} extracted compilerUses {snap} useRows operandReports = true := rfl
+  exact LeanElab.CallOperands.linked {transport} front back"""
 
 
 def _require_pure(v, key):
@@ -191,7 +204,7 @@ def _map_claim():
       ∀ fuel w, (Noema.run P fuel c).1 = .value w → w = y"""
 
 
-def _task(t, records, canonical):
+def _task(t, records, canonical, *, compiler_operands=False):
     ident, name, sha = t["id"], t["name"], t["sha256"]
     # GitTask derives this attribute from the pinned blob. The source receipt
     # and verifyStep still use the digest of the original file bytes.
@@ -348,8 +361,11 @@ theorem orderedUses (live : Snapshot) {pinned} :
   have ok : CallOccurrences.reconcile {pre} extracted compilerUses slice useRows = true := rfl
   exact (CallOccurrences.reconcile_sound
     (fun _ _ h => LiveBytes.Pins.lookup (slice := slice) pins h) ok).2.2.2"""
-        checks += operand_evidence(prefix, keys, records, live_pins=(pinned, pins))
+        checks += operand_evidence(prefix, keys, records, live_pins=(pinned, pins),
+                                   compiler_root=name if compiler_operands else None)
         names.extend([ns + ".orderedUses", ns + ".orderedArguments"])
+        if compiler_operands:
+            names.append(ns + ".compilerArguments")
     checks += f"""
 theorem allFuel (live : Snapshot) {pinned} (x : {domain}) :
     Application.Returns live.toProgram (intended x) (output {src}) :=
@@ -434,7 +450,7 @@ theorem coverage (live : Snapshot) {pinned} (origin : SourceDecl) :
     return "\n".join(lines), "\n".join(replay), names
 
 
-def emit(batch, records, canonical):
+def emit(batch, records, canonical, *, compiler_operands=False):
     """Return (trusted prologue, trusted replay, replay audit names) as text and a list."""
     if not batch["tasks"] or canonical is None or set(canonical) != set(records):
         raise ValueError("missing linked obligations or canonical evidence")
@@ -442,6 +458,10 @@ def emit(batch, records, canonical):
     # own axiom reports as well as those for each generated specialization.
     names = ["LeanElab.Finite.invoke_sound", "LeanElab.Finite.invoke_exact",
              "LeanElab.Application.invocation"]
+    if compiler_operands:
+        if any((t["domain"], t["result"]) != ("Nat", "Nat") for t in batch["tasks"]):
+            raise ValueError("compiler operands require natural arithmetic")
+        names.append("LeanElab.CallOperands.linked")
     if any(t["domain"] == "Nat" for t in batch["tasks"]):
         names.append("LeanElab.Finite.prepare_nat")
     before, after = [], ["#print axioms " + name for name in names]
@@ -450,7 +470,7 @@ def emit(batch, records, canonical):
         if t["id"] in seen:
             raise ValueError("duplicate linked challenge")
         seen.add(t["id"])
-        prologue, replay, audits = _task(t, records, canonical)
+        prologue, replay, audits = _task(t, records, canonical, compiler_operands=compiler_operands)
         before.append(prologue)
         after.append(replay)
         names.extend(audits)
