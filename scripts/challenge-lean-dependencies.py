@@ -57,13 +57,14 @@ NAMES = dict(zip(("sharedFlip", EQ, "sharedLeftLaw", "sharedRightLaw", "sharedJo
                   "felrjwvkxabdpquohntcgyz", strict=True))
 RECEIPTS = {"Fixture.SharedJoin": "kp", "Fixture.SharedReverse": "quh",
             "Fixture.AxiomKnot": "nt", "Fixture.AxiomNested": "cgyz"}
+PATH_IMPACT = dict(path="Fixture/SharedLeft.lean", impact=EQ)
 
 
 def tasks(root):
     calls = [
         (INSPECT, dict(path="Fixture/SharedBase.lean", name="sharedFlip")),
         (INSPECT, dict(path="Fixture/SharedLeft.lean", name=EQ)),
-        (STRICT, dict(path="Fixture/SharedLeft.lean", impact=EQ)),
+        (STRICT, PATH_IMPACT),
         (STRICT, dict(module="Fixture.Right", impact="shared")),
         *((STRICT, dict(module=m, path=m.replace(".", "/") + ".lean")) for m in RECEIPTS),
     ]
@@ -376,25 +377,34 @@ def receipts(module, result, evidence):
     return out
 
 
+def impact_target(params):
+    module = params.get("module") or params["path"][:-5].replace("/", ".")
+    return module, params["impact"]
+
+
 def project(call, reply, evidence=None, strict=None):
     require(reply["jsonrpc"] == "2.0" and encode(reply["id"]) == b"1", "wrong RPC envelope")
     if "error" in reply:
         error = reply["error"]
-        require(set(reply) == {"jsonrpc", "id", "error"} and call["method"] == STRICT and "impact" in call["params"]
-                and set(error) == {"code", "data", "message"} and encode(error["code"]) == b"1"
-                and error["data"] is None and re.fullmatch(
-                    r"multiple visible definitions of " + re.escape(call["params"]["impact"]) +
+        # Only the frozen path query admits a visibility refusal. A plausible
+        # message must never replace a reconstructed successful impact.
+        root = call["params"].get("root")
+        require(set(reply) == {"jsonrpc", "id", "error"} and type(root) is str and root
+                and call == dict(method=STRICT, params=dict(PATH_IMPACT, root=root))
+                and (strict is None or impact_target(call["params"]) not in strict)
+                and type(error) is dict and set(error) == {"code", "data", "message"}
+                and encode(error["code"]) == b"1" and error["data"] is None
+                and type(error["message"]) is str and re.fullmatch(
+                    r"multiple visible definitions of " + re.escape(EQ) +
                     r" in Fixture(?:\.Shared(?:Join|Reverse))?", error["message"]), "unexpected refusal")
-        return ["ambiguous", NAMES[call["params"]["impact"]]]
+        return ["ambiguous", NAMES[EQ]]
     require(set(reply) == {"jsonrpc", "id", "result"}, "missing or mixed result")
     result = reply["result"]
     if call["method"] == INSPECT:
         return possible(result, call["params"])
     if "impact" not in call["params"]:
         return receipts(call["params"]["module"], result, evidence)
-    params = call["params"]
-    module = params.get("module") or params["path"][:-5].replace("/", ".")
-    target = (module, params["impact"])
+    target = impact_target(call["params"])
     require(strict and target in strict, "unexpected strict success")
     expected = strict[target]
     require(encode({k: result[k] for k in expected if k in result}) == encode(expected),
