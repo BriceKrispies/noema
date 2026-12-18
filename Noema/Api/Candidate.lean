@@ -28,6 +28,18 @@ theorem checkReport_sound {base : Snapshot} {t : Txn} {stored : Preview}
   rw [eq, Persist.decPreview_enc] at decoded
   exact (congrArg Prod.fst (Option.some.inj decoded)).symm
 
+/-- The revision stores a second view of the verdicts. Match every key and
+status, in commit order, against the draft whose metadata we replay. -/
+def checkStagedReport (base : Snapshot) (pr : Proposal) (info : RevInfo) : Bool :=
+  checkReport base pr.txn pr.preview && decide (info.summary = Txn.summaryOf pr.preview.verified)
+
+theorem checkStagedReport_sound {base : Snapshot} {pr : Proposal} {info : RevInfo}
+    (h : checkStagedReport base pr info = true) :
+    info.summary = Txn.summaryOf (Txn.preview verifier base pr.txn).verified := by
+  obtain ⟨replayed, matched⟩ := Bool.and_eq_true_iff.mp h
+  have verdicts := congrArg Preview.verified (checkReport_sound replayed)
+  exact (of_decide_eq_true matched).trans (congrArg Txn.summaryOf verdicts)
+
 structure Intent where
   base : RevId
   snapshot : String

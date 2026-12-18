@@ -240,8 +240,9 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
           verified := [] }
       approvals := ["erin"], state := .pending }
   let s5 : Store := { s4 with proposals := [prop], nextProposal := 1 }
-  let preview := Txn.preview Api.verifier snap1 prop.txn
-  let same := Api.Candidate.checkReport snap1 prop.txn
+  let some parent := s2.getRev prop.txn.base | return 1
+  let preview := Txn.preview Api.verifier parent.snapshot prop.txn
+  let same := Api.Candidate.checkReport parent.snapshot prop.txn
   c.report "preview recovery replays the parent transaction" (same preview)
   let ob : TxnObligation := ⟨"extra", .equivalence "app.a", none⟩
   let forged := { preview.analysis with changed := "unrelated" :: preview.analysis.changed }
@@ -251,6 +252,13 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
   c.report "preview recovery rejects extra obligations and verdicts independently"
     (!same {preview with obligations := ob :: preview.obligations} &&
       !same {preview with verified := ⟨ob, .unresolved, "extra"⟩ :: preview.verified})
+  let draft := {prop with preview, txn := {prop.txn with draft := true}, approvals := []}
+  let matchesSummary := fun summary =>
+    Api.Candidate.checkStagedReport parent.snapshot draft {parent.info with summary}
+  let key := Txn.equivKey "app.a"
+  c.report "staged summary binds each verdict to its replayed obligation"
+    (matchesSummary [(key, .unresolved)] && !matchesSummary [] &&
+      !matchesSummary [(key, .proven)] && !matchesSummary [("unrelated", .unresolved)])
   let (s6, _) := s5.commitRev "main" [2, 3] (snapOf [("app.a", .note "app.a" "merged")]) "alice" "merge feature" 40 []
   c.report "built a store with 5 revisions (4 commits), 2 branches and a proposal" (s6.revs.length == 5 && s6.branches.length == 2 && s6.proposals.length == 1)
   -- ---- persist step by step, reload, compare -------------------------------
