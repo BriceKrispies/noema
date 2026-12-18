@@ -6,8 +6,10 @@ import sqlite3
 import tempfile
 import unittest
 
-from inventory_store import digest, nat, snapshot_hash, string
-from ownership_delta import AUTHOR, GEN, IMAGE, MESSAGE, PATH, _types, additions, verify_delta
+from inventory_audit import encode
+from inventory_store import digest, nat, snapshot_hash, snapshot_view, string
+from ownership_delta import (AUTHOR, GEN, IMAGE, MESSAGE, PATH, _types, additions, history,
+                             selected_providers, verify_delta)
 
 
 def fixture(folder):
@@ -47,7 +49,8 @@ def fixture(folder):
         db.execute("INSERT INTO revision_edits VALUES (1,0,'i',0,'base',?)", (digest(old),))
         db.execute("INSERT INTO revision_edits VALUES (2,0,'k',1,NULL,NULL)")
         db.commit()
-    shutil.copyfile(before, after)
+    with snapshot_view(before, 2, base, base, copy_to=after) as (_, _, sql):
+        history_pin = digest(encode(history(sql, 2)))
     extra = additions(value)
     sid = snapshot_hash(sorted((ids | extra).items()))
     with closing(sqlite3.connect(after)) as db:
@@ -61,16 +64,21 @@ def fixture(folder):
             db.execute("INSERT INTO objects VALUES (?,?,?)", (digest(b), "type" if b[0] == 0 else "value", b.hex()))
             db.execute("INSERT INTO revision_edits VALUES (3,?,'i',0,?,?)", (i, k, cid))
         db.commit()
-    return before, after, ids, value, sid
+    return before, after, ids, value, sid, history_pin
 
 
 class OwnershipStore(unittest.TestCase):
+    def test_no_selected_providers(self):
+        for image in ({}, {"selection": {}}, {"selection": {"providers": {"unused.o": []}}}):
+            with self.assertRaisesRegex(ValueError, "missing selected-provider observation for image"):
+                selected_providers("image", image)
+
     def test_delta(self):
         with tempfile.TemporaryDirectory() as tmp:
-            base, copy, ids, value, sid = fixture(Path(tmp))
-            self.assertEqual(verify_delta(base, copy, ids, value), sid)
+            base, copy, ids, value, sid, pin = fixture(Path(tmp))
+            self.assertEqual(verify_delta(base, copy, ids, value, pin), sid)
             with self.assertRaises(ValueError):
-                verify_delta(base, base, ids, value)
+                verify_delta(base, base, ids, value, pin)
             for statement in (
                 "UPDATE revisions SET meta='00' WHERE id=2",
                 "UPDATE revisions SET parents='0101' WHERE id=3",
@@ -88,7 +96,23 @@ class OwnershipStore(unittest.TestCase):
                         db.execute(statement)
                         db.commit()
                     with self.assertRaises(ValueError):
-                        verify_delta(base, target, ids, value)
+                        verify_delta(base, target, ids, value, pin)
+            # The databases still agree and every snapshot hash still matches.
+            for path in (base, copy):
+                with closing(sqlite3.connect(path)) as db:
+                    db.execute("UPDATE revisions SET meta='00' WHERE id=2")
+                    db.commit()
+            with self.assertRaisesRegex(ValueError, "changed parent or schema"):
+                verify_delta(base, copy, ids, value, pin)
+
+    def test_parent_bytes_changed_after_backup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base, copy, ids, value, _, pin = fixture(Path(tmp))
+            with closing(sqlite3.connect(base)) as db:
+                db.execute("UPDATE objects SET bytes='00'")
+                db.commit()
+            with self.assertRaisesRegex(ValueError, "changed parent object"):
+                verify_delta(base, copy, ids, value, pin)
 
 
 if __name__ == "__main__":

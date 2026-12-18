@@ -70,6 +70,14 @@ def _types():
             GEN: decl(["Generation"], [s] * 7 + [seq(IMAGE)])}
 
 
+def selected_providers(label, image):
+    selection = image.get("selection") if type(image) is dict else None
+    providers = selection.get("providers") if type(selection) is dict else None
+    require(type(providers) is dict and any(providers.values()),
+            "missing selected-provider observation for " + label)
+    return sorted("artifact:" + k for k, symbols in providers.items() if symbols)
+
+
 def projection(doc, rpc, graph, images):
     """Join per-image selections to ordered occurrences, independently of
     the candidate's stored value, proposed CIDs and responses.
@@ -93,7 +101,7 @@ def projection(doc, rpc, graph, images):
         image_pins.append([origin, exe, artifacts[exe]])
         edges = graph["observations"][origin]
         require(edges[0] == ["image", "generation:" + rpc["root"], exe], "wrong image origin")
-        live = sorted("artifact:" + k for k, symbols in image["selection"]["providers"].items() if symbols)
+        live = selected_providers(exe, image)
         selected = [(i, b) for i, (r, a, b) in enumerate(edges) if r == "selected-provider" and a == exe]
         require(live and [b for _, b in selected] == live, "different selected provider list")
         by_unit = defaultdict(list)
@@ -166,7 +174,7 @@ def history(sql, revision):
     return schema, rows[:3], base
 
 
-def verify_delta(before, after, ids, value):
+def verify_delta(before, after, ids, value, history_pin):
     extra = additions(value)
     require(ids.keys().isdisjoint(extra), "ownership would replace existing objects")
     expected = sorted((ids | extra).items())
@@ -174,7 +182,8 @@ def verify_delta(before, after, ids, value):
     require(not before.samefile(after), "alias of original store")
     with readonly(before) as old, readonly(after) as new:
         original = history(old, 2)
-        require(original == history(new, 3) and original[1][2][2] == value[2] and
+        require(digest(encode(original)) == history_pin and original == history(new, 3) and
+                original[1][2][2] == value[2] and
                 snapshot_hash(sorted(ids.items())) == value[2], "changed parent or schema")
         metadata = (string(AUTHOR) + string(MESSAGE) + nat(3) + nat(3) + nat(0)).hex()
         require(new("SELECT id,parents,snapshot_id,meta FROM revisions WHERE id=3").fetchall() ==
@@ -182,16 +191,20 @@ def verify_delta(before, after, ids, value):
         edits = new("SELECT seq,op,n,obj_id,content_id FROM revision_edits WHERE rev=3 ORDER BY seq").fetchall()
         require(all(op in ("i", "k") for _, op, *_ in edits) and
                 apply(sorted(ids.items()), edits) == expected, "not the exact additive revision")
-        expected_cids = set(ids.values()) | set(extra.values())
+        parent_cids = set(ids.values())
+        expected_cids = parent_cids | set(extra.values())
         seen = set()
-        for cid, kind, text in new("SELECT content_id,kind,bytes FROM objects"):
+        objects = "SELECT content_id,kind,bytes FROM objects ORDER BY content_id"
+        parent_rows = old(objects)
+        for cid, kind, text in new(objects):
             b = bytes.fromhex(text)
             require(cid in expected_cids and cid not in seen and b and b[0] < len(KINDS)
                     and kind == KINDS[b[0]] and text == b.hex() and digest(b) == cid,
                     "foreign or corrupt object")
             seen.add(cid)
-        require(seen == expected_cids and set(old("SELECT content_id FROM objects")) ==
-                {(c,) for c in ids.values()}, "missing or extra stored objects")
+            if cid in parent_cids:
+                require(next(parent_rows, None) == (cid, kind, text), "changed parent object")
+        require(seen == expected_cids and next(parent_rows, None) is None, "missing or extra stored objects")
         for key, raw in _types().items():
             require(new("SELECT bytes FROM objects WHERE content_id=?", (extra[key],)).fetchone() == (raw.hex(),),
                     "changed ownership schema")
