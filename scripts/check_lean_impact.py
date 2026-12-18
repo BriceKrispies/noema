@@ -6,11 +6,13 @@ from hashlib import sha256
 import json
 import re
 
+from check_lean_axioms import AXIOM_FIXTURES, AXIOM_PROBE, check_axiom_receipts
 from inventory_receipts import _data_parts
 from inventory_store import Reader, fields_of
 
 
 FIXTURES = {
+    **AXIOM_FIXTURES,
     "ImpactBase": "inductive ImpactTree where\n  | leaf\n  | next (child : ImpactTree)\n"
                   "def impactSeed := true\n",
     "ImpactLeft": "import Fixture.ImpactBase\n"
@@ -25,27 +27,37 @@ FIXTURES = {
         "unsafe def impactUnsafe (b : Bool) : IO ImpactTree := pure (impactJoin b)\n"
     ),
     # Realize the same imported equation independently in two compiled
-    # modules. The second pair has deliberately different proof terms so a
-    # reader returning the first module's proof cannot pass by coincidence.
+    # modules. Other shared theorems differ in both their proof terms and
+    # their assumptions. One uses a permitted axiom and one a denied axiom.
     "SharedBase": "def sharedFlip (b : Bool) := if b then false else true\n",
     "SharedLeft": (
         "import Fixture.SharedBase\n"
         "theorem sharedLeftLaw (b : Bool) : sharedFlip b = (if b then false else true) :=\n"
         "  sharedFlip.eq_1 b\n"
         "theorem sharedWitness : True := True.intro\n"
+        "theorem sharedDenied : True := True.intro\n"
     ),
     "SharedRight": (
-        "import Fixture.SharedBase\n"
+        "import Fixture.SharedBase\nimport Fixture.Untrusted\n"
         "theorem sharedRightLaw (b : Bool) : sharedFlip b = (if b then false else true) :=\n"
         "  sharedFlip.eq_1 b\n"
-        "theorem rightWitness : True := True.intro\n"
+        "theorem rightWitness : True := Classical.choice (show Nonempty True from ⟨True.intro⟩)\n"
         "theorem sharedWitness : True := rightWitness\n"
+        "theorem sharedDenied : True := untrusted.elim\n"
+        "theorem rightOnly : True := sharedDenied\n"
     ),
     "SharedJoin": (
         "import Fixture.SharedLeft\nimport Fixture.SharedRight\n"
         "theorem sharedJoinLaw (b : Bool) : sharedFlip b = (if b then false else true) :=\n"
         "  sharedFlip.eq_1 b\n"
         "theorem sharedJoinWitness : True := sharedWitness\n"
+        "theorem sharedJoinDenied : True := sharedDenied\n"
+    ),
+    "SharedReverse": (
+        "import Fixture.SharedRight\nimport Fixture.SharedLeft\n"
+        "theorem sharedReverseWitness : True := sharedWitness\n"
+        "theorem sharedReverseAllowed : True := sharedDenied\n"
+        "theorem viaRight : True := rightOnly\n"
     ),
 }
 
@@ -127,8 +139,19 @@ run_meta do
     let scope ← pool.environment roots
     loaded.modify (·.push scope)
     return scope}
-  let batch ← counted.observeSharedTheorems {`Fixture.SharedBase,left,right,consumer} {left,consumer}
+  let batch ← counted.observeSharedTheorems {`Fixture.SharedBase,`Fixture.Untrusted,left,right,consumer}
+    {left,consumer}
   let #[scope] ← loaded.get | throwError "expected one environment for the entire batch"
+  let reverse ← pool.environment #[{module := right},{module := left}]
+  let checkAxioms (e : Environment) (names expected : Array Name) : CoreM Unit := do
+    let index ← LeanElab.Proof.axiomIndex e names
+    for n in names do
+      unless (LeanElab.Proof.axiomDependencies e n).toOption == some expected &&
+          index.find? n == some expected do
+        throwError "wrong assumptions for selected proof {n}"
+  checkAxioms scope #[witness,`sharedJoinWitness] #[``Classical.choice]
+  checkAxioms scope #[`sharedDenied,`sharedJoinDenied] #[`untrusted]
+  checkAxioms reverse #[witness,`sharedDenied] #[]
   let some isolated := batch[left]? | throwError "lost unaffected consumer"
   unless scope.header.imports == #[{module := consumer}] && batch.size == 2 && isolated.isEmpty do
     throwError "crossed the requested consumer scope"
@@ -161,7 +184,7 @@ run_meta do
   let changed := expected.insert witness (proofs.insert left (.thmInfo other))
   if (observe scope consumer changed).toOption.isSome then throwError "ignored changed nonselected proof"
   if (observe env consumer expected).toOption.isSome then throwError "accepted unrelated import roots"
-"""
+""" + AXIOM_PROBE
 
 
 def compare(rows, result, target="ImpactTree"):
@@ -215,6 +238,21 @@ def compare(rows, result, target="ImpactTree"):
 
 
 def check_shared_impact(declarations, root):
+    # The union of all imports can only choose one proof. Each receipt
+    # must follow its own import order through both transitive references.
+    def assumptions(module):
+        params = dict(root=root, path=f"Fixture/{module}.lean", module=f"Fixture.{module}")
+        proof, = declarations(params)["result"]["proofs"]
+        return {row["name"]: row["axioms"] for row in proof["matches"]}
+
+    forward = assumptions("SharedJoin")
+    assert forward["sharedJoinWitness"] == ["Classical.choice"], forward
+    assert "sharedJoinDenied" not in forward, forward
+    reverse = assumptions("SharedReverse")
+    assert reverse["sharedReverseWitness"] == reverse["sharedReverseAllowed"] == [], reverse
+    assert "viaRight" not in reverse, reverse
+    check_axiom_receipts(assumptions)
+
     # Starting at the definition reaches both compiled realizations. A
     # query pinned to either equation alone would only reach that sibling.
     request = dict(root=root, path="Fixture/SharedBase.lean", name="sharedFlip")
