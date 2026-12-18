@@ -469,6 +469,16 @@ class Comparison(unittest.TestCase):
             for artifact in comparison.ARTIFACTS:
                 if artifact != "report.json":
                     (folder / artifact).write_bytes((self.before.parent / artifact).read_bytes())
+            (folder / "ingest.json").write_bytes(b"{}")
+            (folder / "verify.err").write_bytes(b"")
+            (folder / "store.db.ingest.lock").write_bytes(b"")
+            # The mock replay authenticates logical agreement. Physical stores
+            # may have different layouts and must be sealed independently.
+            (folder / "store.db").write_bytes(folder.name.encode())
+            if any(k.startswith(comparison.LINK_PREFIX) for k in self.policy["observers"]):
+                (folder / "link-images.json").write_bytes(b"{}")
+            if fault == "sidecar":
+                (folder / "store.db-wal").write_bytes(b"unexpected")
             if fault == "reuse" and folder.name == "first":
                 (args.out / "second").mkdir()
             if fault == "replace" and folder.name == "second":
@@ -491,6 +501,7 @@ class Comparison(unittest.TestCase):
     def test_coordinator_requires_two_fresh_launches_and_full_replay(self):
         with self.paired_commands() as (coordinate, args, run, replay):
             result = coordinate(args)
+            self.assertEqual(result["schema"], 2)
             self.assertEqual(run.call_count, 2)
             self.assertEqual(replay.call_count, 2)
             pins = [row["reportSha256"] for row in result["launches"]]
@@ -498,6 +509,11 @@ class Comparison(unittest.TestCase):
             for row, call in zip(result["launches"], run.call_args_list, strict=True):
                 self.assertEqual(row["exitCode"], 0)
                 self.assertEqual(row["commandSha256"], digest(encode(call.args[0])))
+                folder = args.out / row["directory"]
+                self.assertEqual(row["artifactSha256"], {p.name: digest(p.read_bytes()) for p in folder.iterdir()})
+                self.assertEqual(row["artifactSha256"]["report.json"], row["reportSha256"])
+            first, second = result["launches"]
+            self.assertNotEqual(first["artifactSha256"]["store.db"], second["artifactSha256"]["store.db"])
             self.assertEqual([c.args[0].report_pin for c in replay.call_args_list], pins)
             self.assertTrue(all(c.args[0].mode == "replay" and c.kwargs["return_inventory"]
                                 for c in replay.call_args_list))
@@ -513,11 +529,41 @@ class Comparison(unittest.TestCase):
             self.assertEqual(run.call_count, 2)
             self.assertEqual((args.out / "pair.json").read_bytes(), receipt)
 
+    def test_coordinator_rechecks_the_first_capture_after_the_second_replay(self):
+        self.policy["observers"][comparison.LINK_PREFIX + "noema.exe"] = digest(b"image")
+        self.data["policySha256"] = digest(encode(self.policy))
+        for name in ("store.db", "response.json", "ownership.json", "obligations.jsonl",
+                     "ingest.json", "link-images.json", "store.db-journal"):
+            with self.subTest(name=name), self.paired_commands(name) as (coordinate, args, _, replay):
+                def tamper(options, policy, *, return_inventory):
+                    if options.out.name == "second":
+                        path = args.out / "first" / name
+                        if name == "store.db-journal":
+                            path.write_bytes(b"unexpected")
+                        else:
+                            # Keep inode, length and timestamp. A stat check cannot detect this.
+                            old = path.stat()
+                            data = path.read_bytes()
+                            path.write_bytes(bytes([data[0] ^ 1]) + data[1:])
+                            os.utime(path, ns=(old.st_atime_ns, old.st_mtime_ns))
+                            self.assertTrue(os.path.samestat(old, path.stat()))
+                    return {}
+
+                replay.side_effect = tamper
+                reason = ("unexpected paired capture file set" if name.endswith("-journal")
+                          else "changed paired capture evidence")
+                with self.assertRaisesRegex(ValueError, reason):
+                    coordinate(args)
+                self.assertEqual(replay.call_count, 2)
+                self.assertFalse((args.out / "pair.json").exists())
+                self.assertEqual(parse((args.out / "failure.json").read_bytes())["stage"], "compare")
+
     def test_coordinator_retains_failures_without_agreement(self):
         for fault, stage, count, reason in (
             ("policy", "policy", 0, "pin mismatch"),
             ("report", "first", 1, "external report pin mismatch"),
             ("history", "first", 1, "different capture policy or history"),
+            ("sidecar", "first", 1, "unexpected paired capture file set"),
             ("reuse", "second", 1, "capture directory already exists"),
             ("partial", "second", 2, "second capture exited 1"),
             ("id", "compare", 2, "capture ID reused"),
