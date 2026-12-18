@@ -68,20 +68,20 @@ def openServerLazy (path : String) :
     IO (Sqlite.Db × Api.Server × (Api.Server → IO Api.Server) × (Api.Server → Json.J → IO (Option String))) := do
   let db ← Telemetry.span "store.open" (orFail (Store.openStore path))
   let lz ← Telemetry.span "store.lazy" (orFail (Store.openLazy db))
-  if lz.heads.size == 1 then
+  let fresh := lz.heads.size == 1
+  if fresh then
     let s ← orFail lz.toStore
     Telemetry.span "store.persist.genesis" (orFail (Store.appendCommit db s Api.genesisStore))
-    return (db, { api := { store := Api.genesisStore, policy := Api.defaultPolicy } }, pure, fun _ _ => pure none)
   let built ← IO.mkRef false
   let ready := fun (sv : Api.Server) => do
     if ← built.get then pure sv
     else
-      let s ← Telemetry.span "store.load" (orFail lz.toStore)
+      let s ← if fresh then pure Api.genesisStore else Telemetry.span "store.load" (orFail lz.toStore)
       built.set true
       pure { sv with api := { sv.api with store := s } }
   let heads : Api.Heads := ⟨lz.heads.toList, lz.branches⟩
   let answer := fun (_ : Api.Server) (req : Json.J) => do
-    if ← built.get then return none
+    if fresh || (← built.get) then return none
     match Api.demandJ heads req with
     | none => return none
     | some (a, k) =>
@@ -93,7 +93,8 @@ def openServerLazy (path : String) :
       | .ok g => return some (k g).render
       | .error e =>
         return some (Api.err ((req.get? "id").getD .null) 4 "the store failed a check on read" (.str e.describe)).render
-  pure (db, { api := { store := Store.initial, policy := Api.defaultPolicy } }, ready, answer)
+  let store := if fresh then Api.genesisStore else Store.initial
+  pure (db, { api := { store, policy := Api.defaultPolicy } }, ready, answer)
 
 def dbHooks (db : Sqlite.Db) : Rpc.Hooks where
   persist a b := do
@@ -124,10 +125,33 @@ def runWith (ps : List Plugin) (db? : Option String) (k : Rpc.Hooks → Api.Serv
   | none => k { shell := sm, editRules, prepare := prep } { Api.Server.init with api := { Api.Server.init.api with permitted, primPolicy } }
   | some p =>
     if lazy then
-      let (db, sv, ready, answer) ← openServerLazy p
-      let r ← k { dbHooks db with shell := sm, editRules, prepare := prep, ready, answer } { sv with api := { sv.api with permitted, primPolicy } }
-      Sqlite.close db
-      pure r
+      -- A projection must not open a writable connection, create a new
+      -- database or migrate a store. Defer ordinary session initialization
+      -- until a request needs it, then keep its state for subsequent calls.
+      let session ← IO.mkRef (none : Option (Sqlite.Db × Rpc.Hooks))
+      let ordinary : IO Rpc.Hooks := do
+        if let some (_, hooks) ← session.get then return hooks
+        let (db, _, ready, answer) ← openServerLazy p
+        let hooks := { dbHooks db with ready, answer }
+        session.set (some (db, hooks))
+        return hooks
+      let writers := Repo.registeredWriters (ps.flatMap (·.writers)) (ps.flatMap (·.formats)) (ps.flatMap (·.elaborators))
+      let hooks : Rpc.Hooks := {
+        shell := sm, editRules, prepare := prep
+        readShell := fun method params =>
+          if method == "checkout.print" && Repo.hasSelection params then
+            if (sm.filter (·.1 == method)).length != 1 then
+              some (pure (.error (Api.eRejected, "ambiguous checkout method", .null)))
+            else some (Repo.checkoutH (ps.flatMap (·.ingestTools)) writers (.pinned p) params)
+          else none
+        ready := fun sv => do (← ordinary).ready sv
+        answer := fun sv req => do (← ordinary).answer sv req
+        persist := fun a b => do (← ordinary).persist a b
+        reload := fun sv => do (← ordinary).reload sv }
+      try
+        k hooks { api := { store := Store.initial, policy := Api.defaultPolicy, permitted, primPolicy } }
+      finally
+        if let some (db, _) ← session.get then Sqlite.close db
     else
       let (db, sv) ← openServer p
       let r ← k { dbHooks db with shell := sm, editRules, prepare := prep } { sv with api := { sv.api with permitted, primPolicy } }
@@ -168,7 +192,7 @@ def dispatch (ps : List Plugin) (db? : Option String) (permitted : Authority.Pol
   | "runs" :: rest => RunsCli.cli rest
   | "units" :: rest => BuildUnits.cli rest
   | "ingest" :: rest => withIngestLock db? (runWith ps db? (permitted := permitted) (primPolicy := pp) fun h sv => Repo.cliIngest h sv rest)
-  | "checkout" :: rest => runWith ps db? (permitted := permitted) (primPolicy := pp) fun h sv => Repo.cliCheckout h sv rest
+  | "checkout" :: rest => runWith ps db? (permitted := permitted) (primPolicy := pp) (lazy := true) fun h sv => Repo.cliCheckout h sv rest
   | "census" :: rest => runWith ps db? (permitted := permitted) (primPolicy := pp) fun h sv => Repo.cliCensus h sv rest
   | "toolchain" :: rest => Toolchain.cli rest
   | ["sandbox", "cleanup"] => do

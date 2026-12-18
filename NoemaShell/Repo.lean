@@ -1,4 +1,5 @@
 import NoemaShell.Rpc
+import NoemaShell.Store
 import NoemaShell.Plugin
 import NoemaShell.Ignore
 import Noema.Ingest.Repo
@@ -879,66 +880,100 @@ private def requiredString (j : J) (name : String) : Except String String := do
   let some value := param? j name | throw s!"checkout: invalid '{name}'"
   return value
 
-/-- A release selection is pinned by the authority that determined the
-required inputs, independently of the untrusted manifest. Check the entire
-pin before parsing. Look up just the named root, tool, steps and outputs.
-No census or source object is opened on this path. -/
-private def selectedCalls (writers : RegisteredWriters) (sv : Server) (tree raw pin : String) :
+/-- Gather only the inputs declared by a checked step or independent writer.
+The pure view constructors still check all identities and reject raw inputs. -/
+private def subset {m : Type → Type} [Monad m] (get : ObjId → m (Option SemObject))
+    (ids : List ObjId) : ExceptT String m Snapshot := do
+  let mut snap := Snapshot.empty
+  for id in ids do
+    if (snap.get? id).isSome then continue
+    let some obj ← get id | throw s!"missing writer input '{id}'"
+    snap := snap.insert id obj
+  return snap
+
+/-- Resolve the same checked writer calls over live in-memory objects or a
+read-only database transaction. No writer receives the lookup function. -/
+private def projectSelection {m : Type → Type} [Monad m] (get : ObjId → m (Option SemObject))
+    (writers : RegisteredWriters) (tree reader : String) (selection : J) :
+    ExceptT String m (List WriterCall) := do
+  let rid ← requiredString selection "root"
+  unless rid.startsWith "ingest.root:" do throw "checkout: invalid selected root identity"
+  let some obj ← get rid | throw "checkout: missing selected root"
+  let some r := RootRec.ofObject obj | throw "checkout: invalid selected root"
+  unless tree.length ≥ 40 && r.tree == tree &&
+      (← requiredString selection "rootContent") == contentHex obj && obj == r.toValue &&
+      (tree.drop 40).toString == (if r.path.isEmpty then "" else ":" ++ r.path) do
+    throw "checkout: selection does not match the pinned generation"
+  let some (.arr hashes) := selection.get? "toolHashes" | throw "checkout: invalid tool list"
+  let hashes ← hashes.mapM fun value => do
+    let .str s := value | throw "checkout: invalid tool digest"
+    return s
+  unless hashes.head? == some reader do throw "checkout: wrong generation reader"
+  let tool := if hashes.length == 1 then reader else Hash.sha256HexBA ("\n".intercalate hashes).toUTF8
+  unless rid == rootId r.repo tree tool && r.tool == toolId tool do throw "checkout: wrong generation tool"
+  unless (← get r.tool) == some (toolValue tool Lean.versionString) do throw "checkout: wrong generation tool"
+  let some (.arr entries) := selection.get? "entries" | throw "checkout: missing selected inputs"
+  if entries.isEmpty then throw "checkout: empty selection"
+  let members := Std.HashSet.ofList r.steps
+  let base := if r.path.isEmpty then "" else r.path ++ "/"
+  entries.mapM fun row => do
+    exactFields row ["path", "mode", "gitBlob", "sha256", "writer", "step"]
+    let path ← requiredString row "path"
+    let fullPath := base ++ path
+    let subject : WriterSubject := ⟨path, ← requiredString row "mode", ← requiredString row "gitBlob",
+      ← requiredString row "sha256"⟩
+    let name ← requiredString row "writer"
+    let matchesName := writers.filter fun
+      | .step n _ => n == name
+      | .independent w => "independent:" ++ w.name == name
+    let [writer] := matchesName | throw s!"{path}: missing or ambiguous writer"
+    match writer with
+    | .step _ write =>
+      let sid ← requiredString row "step"
+      let identity := stepIdentity name tool fullPath subject.mode subject.blob
+      unless members.contains sid && sid.startsWith (stepPrefix identity) do
+        throw s!"{path}: foreign writer step"
+      let some stepObj ← get sid | throw s!"{path}: missing selected step"
+      let some s := StepRec.ofObject stepObj | throw s!"{path}: invalid selected step"
+      unless s.id == sid && s.toValue == stepObj && s.name == name && s.path == fullPath &&
+          s.tool == tool && s.mode == subject.mode && s.blob == subject.blob &&
+          ["syntax","semantics","meaning"].contains s.level && !s.outputs.isEmpty do
+        throw s!"{path}: wrong selected step"
+      let snap ← subset get (s.outputs.map Prod.fst)
+      let inputs ← writerView genesisSnap snap (s.outputs.map fun (i,cid) => (i, some cid))
+      return {subject, fullPath, name, inputs, write}
+    | .independent w =>
+      let some .null := row.get? "step" | throw s!"{path}: independent writer cannot name a step"
+      let snap ← subset get (independentKeys r subject w)
+      let inputs ← independentView genesisSnap snap r subject w
+      return {subject, fullPath, name, inputs, write := w.write}
+
+inductive CheckoutSource where
+  | session (sv : Server)
+  | pinned (db : String)
+
+/-- Authenticate the complete manifest before parsing it. A database-backed
+selection always reads the current committed branch in a fresh transaction,
+including after other requests in the same RPC session. -/
+private def selectedCalls (writers : RegisteredWriters) (source : CheckoutSource) (tree raw pin : String) :
     IO (List WriterCall) := do
   unless Hash.sha256HexBA raw.toUTF8 == pin do throw (IO.userError "checkout: selection digest mismatch")
   let selection ← IO.ofExcept (parse raw)
-  let some rev := sv.api.store.head Noema.Store.mainBranch >>= sv.api.store.getRev
-    | throw (IO.userError "checkout: no current revision")
-  let snap := rev.snapshot
+  IO.ofExcept (exactFields selection ["snapshot", "root", "rootContent", "toolHashes", "entries"])
+  let snapshot ← IO.ofExcept (requiredString selection "snapshot")
   let reader := Hash.sha256HexBA (← IO.FS.readBinFile (← IO.appPath))
-  IO.ofExcept do
-    exactFields selection ["snapshot", "root", "rootContent", "toolHashes", "entries"]
-    let rid ← requiredString selection "root"
-    let some obj := snap.get? rid | throw "checkout: missing selected root"
-    let some r := RootRec.ofObject obj | throw "checkout: invalid selected root"
-    unless (← requiredString selection "snapshot") == rev.snapId.hex && r.tree == tree &&
-        (← requiredString selection "rootContent") == contentHex obj && obj == r.toValue &&
-        (tree.drop 40).toString == (if r.path.isEmpty then "" else ":" ++ r.path) do
-      throw "checkout: selection does not match the pinned generation"
-    let some (.arr hashes) := selection.get? "toolHashes" | throw "checkout: invalid tool list"
-    let hashes ← hashes.mapM fun value => do
-      let .str s := value | throw "checkout: invalid tool digest"
-      return s
-    unless hashes.head? == some reader do throw "checkout: wrong generation reader"
-    let tool := if hashes.length == 1 then reader else Hash.sha256HexBA ("\n".intercalate hashes).toUTF8
-    unless rid == rootId r.repo tree tool && r.tool == toolId tool &&
-        snap.get? r.tool == some (toolValue tool Lean.versionString) do throw "checkout: wrong generation tool"
-    let some (.arr entries) := selection.get? "entries" | throw "checkout: missing selected inputs"
-    if entries.isEmpty then throw "checkout: empty selection"
-    let members := Std.HashSet.ofList r.steps
-    let base := if r.path.isEmpty then "" else r.path ++ "/"
-    entries.mapM fun row => do
-      exactFields row ["path", "mode", "gitBlob", "sha256", "writer", "step"]
-      let path ← requiredString row "path"
-      let fullPath := base ++ path
-      let subject : WriterSubject := ⟨path, ← requiredString row "mode", ← requiredString row "gitBlob",
-        ← requiredString row "sha256"⟩
-      let name ← requiredString row "writer"
-      let matchesName := writers.filter fun
-        | .step n _ => n == name
-        | .independent w => "independent:" ++ w.name == name
-      let [writer] := matchesName | throw s!"{path}: missing or ambiguous writer"
-      match writer with
-      | .step _ write =>
-        let sid ← requiredString row "step"
-        unless members.contains sid do throw s!"{path}: foreign writer step"
-        let some stepObj := snap.get? sid | throw s!"{path}: missing selected step"
-        let some s := StepRec.ofObject stepObj | throw s!"{path}: invalid selected step"
-        unless s.id == sid && s.toValue == stepObj && s.name == name && s.path == fullPath &&
-            s.tool == tool && s.mode == subject.mode && s.blob == subject.blob &&
-            ["syntax","semantics","meaning"].contains s.level && !s.outputs.isEmpty do
-          throw s!"{path}: wrong selected step"
-        let inputs ← writerView genesisSnap snap (s.outputs.map fun (i,cid) => (i, some cid))
-        return {subject, fullPath, name, inputs, write}
-      | .independent w =>
-        let some .null := row.get? "step" | throw s!"{path}: independent writer cannot name a step"
-        let inputs ← independentView genesisSnap snap r subject w
-        return {subject, fullPath, name, inputs, write := w.write}
+  match source with
+  | .session sv =>
+    let some rev := sv.api.store.head Noema.Store.mainBranch >>= sv.api.store.getRev
+      | throw (IO.userError "checkout: no current revision")
+    unless snapshot == rev.snapId.hex do throw (IO.userError "checkout: wrong snapshot")
+    IO.ofExcept (projectSelection (m := Id) rev.snapshot.get? writers tree reader selection).run
+  | .pinned db =>
+    let read := Store.withPinnedRead db Noema.Store.mainBranch snapshot fun get =>
+      (projectSelection get writers tree reader selection).run
+    match ← read.run with
+    | .ok calls => IO.ofExcept calls
+    | .error e => throw (IO.userError s!"checkout: {e.describe}")
 
 private def printCalls (dir : String) (calls : List WriterCall) : IO J := do
   let rendered ← calls.mapM fun call => do
@@ -949,7 +984,10 @@ private def printCalls (dir : String) (calls : List WriterCall) : IO J := do
   return .obj [("dir", .str dir), ("files", .num rendered.length),
     ("modesCertified", .bool (!System.Platform.isWindows))]
 
-def checkoutH (tools : List IngestTool) (writers : RegisteredWriters) (sv : Server) (p : J) :
+def hasSelection (p : J) : Bool :=
+  (p.get? "selection").isSome || (p.get? "selectionSha256").isSome
+
+def checkoutH (tools : List IngestTool) (writers : RegisteredWriters) (source : CheckoutSource) (p : J) :
     IO (Except (Int × String × J) J) := ioErr do
   let .obj fields := p | throw (IO.userError "checkout expects an object")
   let names := fields.map Prod.fst
@@ -964,14 +1002,15 @@ def checkoutH (tools : List IngestTool) (writers : RegisteredWriters) (sv : Serv
     let .bool cert := value | throw (IO.userError "certifyModes must be a boolean")
     if cert && System.Platform.isWindows then
       throw (IO.userError "checkout: cannot certify Unix modes on Windows")
-  if (p.get? "selection").isSome || (p.get? "selectionSha256").isSome then
+  if hasSelection p then
     if (p.get? "root").isSome || (p.get? "path").isSome then
       throw (IO.userError "checkout: selection requires an exact stored tree key")
     let raw ← IO.ofExcept (requiredString p "selection")
     let pin ← IO.ofExcept (requiredString p "selectionSha256")
-    let calls ← selectedCalls writers sv k raw pin
+    let calls ← selectedCalls writers source k raw pin
     let .obj receipt ← printCalls dir calls | throw (IO.userError "invalid checkout receipt")
     return .obj ([("sourceTree", .str k), ("selectionSha256", .str pin)] ++ receipt)
+  let .session sv := source | throw (IO.userError "checkout: missing pinned selection")
   for field in ["root","path"] do
     if (p.get? field).isSome && (param? p field).isNone then throw (IO.userError s!"invalid checkout {field}")
   if (p.get? "path").isSome && (p.get? "root").isNone then throw (IO.userError "checkout: path requires root")
@@ -995,11 +1034,15 @@ def checkoutH (tools : List IngestTool) (writers : RegisteredWriters) (sv : Serv
   | [] => throw (IO.userError s!"no census for '{k}': ingest it first")
   | _ => throw (IO.userError s!"'{k}' names more than one ingest root")
 
+def registeredWriters (extraWriters : List IndependentWriter) (formats : List SourceFormat)
+    (es : List SourceElaborator) : RegisteredWriters :=
+  (Ignore.elaborator :: es).map (fun e => WriterSpec.step ("elaborator:" ++ e.name) e.writer) ++
+    extraWriters.map WriterSpec.independent ++ formats.map (fun f => WriterSpec.step ("format:" ++ f.name) f.writer)
+
 def methods (cs : List Claimer) (extraWriters : List IndependentWriter := []) (formats : List SourceFormat := [])
     (es : List SourceElaborator := []) (tools : List IngestTool := []) : List ShellMethod :=
+  let writers := registeredWriters extraWriters formats es
   let es := Ignore.elaborator :: es
-  let writers := es.map (fun e => WriterSpec.step ("elaborator:" ++ e.name) e.writer) ++
-    extraWriters.map WriterSpec.independent ++ formats.map (fun f => WriterSpec.step ("format:" ++ f.name) f.writer)
   [
   ("ingest.plan", "Plan a repository ingest without writing. Report files, new sources, stored census and exclusions from the revision's root .noemaignore. Params: root, rev (default HEAD), path (subtree).",
     fun sv p => planH tools sv p),
@@ -1010,7 +1053,7 @@ def methods (cs : List Claimer) (extraWriters : List IndependentWriter := []) (f
   ("ingest.verify", "Check the census, modes, blobs and stored bytes against the repository. Params: root, rev, path, depth (bytes, syntax, semantics, meaning), allowShallow (directories exempt from the depth check). With inventory=true, require the full repository and current tools and return each source, writer, reader trace and output. No path or allowShallow permitted. Levels summarize stored reader claims. Verification reruns writers but does not rerun elaborators or certify formal coverage.",
     fun sv p => verifyH tools writers cs formats es sv p),
   ("checkout.print", "Publish exact writer output to an absent or empty directory under an existing parent. Params: commit (a tree key or prefix; with root, a revision), root, path, dir, writersOnly (always enforced), certifyModes. For a subset use an exact tree key, selection (JSON text) and an independent selectionSha256 pin.",
-    fun sv p => checkoutH tools writers sv p)]
+    fun sv p => checkoutH tools writers (.session sv) p)]
 
 /-- Run one method through the RPC loop and print its result (`--json`: the whole response line). -/
 def cliCall (h : Rpc.Hooks) (sv : Server) (m : String) (params : J) (raw : Bool) : IO UInt32 := do

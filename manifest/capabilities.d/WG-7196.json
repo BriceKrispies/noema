@@ -2,11 +2,11 @@
   {
     "capability": "Publish verified writer output as a complete directory from an ingest root or an independently pinned selection of required paths, modes and digests.",
     "status": "implemented",
-    "modules": ["NoemaShell.Repo", "NoemaShell.CheckoutFold"],
+    "modules": ["NoemaShell.Repo", "NoemaShell.CheckoutFold", "NoemaShell.Store", "NoemaShell.Sqlite", "NoemaShell.Shell", "NoemaShell.Rpc"],
     "limitations": [
       "The caller supplies the trusted selection digest. Discovering the required inputs and authenticating the caller are separate responsibilities.",
       "Selected writers require a root-bound step or an independent receipt for the selected subject and declared inputs.",
-      "The selection projector performs direct lookups inside the loaded snapshot. This is not a process or database isolation boundary.",
+      "A read-only selection authenticates the snapshot ID listing from revision metadata and checks only the requested object rows. It does not certify unrelated payloads or isolate registered writer code in a separate process.",
       "The native publisher needs an existing local parent. It assumes other writers with the same authority do not tamper with the staging tree. Publication provides no crash durability.",
       "Windows refuses executable files and Unix mode certification. Replacing an empty Windows directory can make the destination briefly absent."
     ]
