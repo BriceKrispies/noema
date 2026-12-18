@@ -61,48 +61,66 @@ def _staged_paths(names):
     _paths(names)
 
 
-def _stage(event, temporary):
+def _stage(event, temporary, tracked):
     stage = event["stage"]
     cwd = _absolute(event["cwd"])
     if stage is None:
         require(not cwd.is_relative_to(temporary), "missing private staging walk")
         return []
-    _fields(stage, "created files")
+    _fields(stage, "created files" + (" creationIds" if tracked else ""))
     created, files = stage["created"], stage["files"]
     require(cwd.is_relative_to(temporary) and cwd != temporary and type(files) is dict and
             type(created) is list and all(type(s) is str for s in created) and
             sorted(created) == sorted(files) and all(_sha(h) for h in files.values()),
             "staging notifications and directory walk disagree")
     _staged_paths(created)
-    return [(cwd / name, files[name]) for name in created]
+    ids = stage.get("creationIds", [None] * len(created))
+    if tracked:
+        require(type(ids) is list and len(ids) == len(created) and
+                all(type(i) is int and i > 0 for i in ids) and ids == sorted(set(ids)),
+                "invalid staging creation order")
+    return [(cwd / name, files[name], i) for name, i in zip(created, ids, strict=True)]
 
 
-def _refresh(current, cwd, files, index):
+def _refresh(current, cwd, files, index, creations, last):
     """Invalidate earlier file bindings contradicted by this walk.
 
     A later walk can contradict a still-running parent's snapshot too. Keep
     the first sighting of each uninterrupted digest so that recreating the
     same bytes after an observed gap cannot revive an old mapping.
     """
+    # Each surviving create notification keeps its original serial. A new
+    # serial supersedes a binding even if bytes and rank have not changed.
+    # Creation order may interleave between separately walked directories.
+    for path, _, serial in files:
+        if serial is None:
+            continue
+        if serial in creations:
+            require(creations[serial] == str(path) and path in current and current[path][3] == serial,
+                    "reused staging creation")
+        else:
+            require(serial > last.get(path, 0), "regressed staging creation")
+            creations[serial] = str(path)
+            last[path] = serial
     # Even an empty walk proves every ancestor of cwd is now a directory.
     for directory in cwd.parents:
         current.pop(directory, None)
-    observed = dict(files)
+    observed = {path: (sha, serial) for path, sha, serial in files}
     for path in tuple(current):
-        if path.is_relative_to(cwd) and observed.get(path) != current[path][0]:
+        if path.is_relative_to(cwd) and observed.get(path) != (current[path][0], current[path][3]):
             del current[path]
     # Notifications enumerate surviving creations in insertion order. If
     # two files first seen together exchange order, the one displaced
     # behind its former successor cannot still be that original creation.
     # It may have been removed and recreated with byte-identical contents.
     latest = {}
-    for rank, (path, sha) in enumerate(files):
+    for rank, (path, sha, serial) in enumerate(files):
         if path in current:
-            _, first, position = current[path]
+            _, first, position, _ = current[path]
             if position > latest.get(first, -1):
                 latest[first] = position
                 continue
-        current[path] = (sha, index, rank)
+        current[path] = (sha, index, rank, serial)
 
 
 def recipes(table):
@@ -178,8 +196,13 @@ def replay(g, trace, policy, *, generation=None, images=None, historical=False):
     pending.nodes.update(g.nodes)
     installed = type(trace) is dict and trace.get("schema") == 4
     bound = installed or type(trace) is dict and trace.get("schema") == 3
+    # Older local diagnostics lack notification identities. Never allow
+    # that weaker observation to authorize an installed image projection.
+    tracked = installed or (bound and "staging" in trace)
     _fields(trace, "schema root observer temporary db events accounting recipes sha256" +
-            (" store" if bound else "") + (" subject" if installed else ""))
+            (" store" if bound else "") + (" subject" if installed else "") + (" staging" if tracked else ""))
+    if tracked:
+        require(trace["staging"] == "creation-ids-v1", "invalid staging observation version")
     if bound:
         store = trace["store"]
         _fields(store, "foundation snapshot rootContent")
@@ -202,6 +225,7 @@ def replay(g, trace, policy, *, generation=None, images=None, historical=False):
 
 def _project(g, trace, policy, selected, historical):
     pin = trace["sha256"]
+    tracked = "staging" in trace
     require(type(trace["schema"]) is int and trace["schema"] in (2, 3, 4) and
             trace["root"] == policy["root"] and
             digest(encode({k: v for k, v in trace.items() if k != "sha256"})) == pin,
@@ -227,7 +251,7 @@ def _project(g, trace, policy, selected, historical):
     events = trace["events"]
     require(type(events) is list and events, "missing debug events")
     live, processes, stages, exits, loaded = {}, {}, {}, {}, set()
-    current = {}
+    current, creations, last = {}, {}, {}
     seen, starts, unchecked = {}, set(), []
     linked, unknown, matched = [], [], set()
     count = 0
@@ -239,8 +263,14 @@ def _project(g, trace, policy, selected, historical):
         require(op in ("start", "load", "exit"), "unknown runtime event")
         if op != "exit":
             require(_sha(row.get("sha256")), "invalid runtime image digest")
+            image_path = _absolute(row.get("path"))
+            private = tracked and image_path.is_relative_to(temporary)
+            extra = " creationId" if private else ""
+            if private:
+                require(type(row.get("creationId")) is int and row["creationId"] > 0,
+                        "invalid private image creation")
         if op == "start":
-            _fields(row, "index operation pid parent path sha256 argv cwd environment stage")
+            _fields(row, "index operation pid parent path sha256 argv cwd environment stage" + extra)
             parent, args = row["parent"], row["argv"]
             require(pid not in live and type(parent) is int and
                     (parent == -1 if index == 0 else parent in live.values()),
@@ -259,17 +289,18 @@ def _project(g, trace, policy, selected, historical):
             if index:
                 g.append(pin, "launch", processes[parent], process)
             staged = dict(stages[parent]) if index else {}
-            files = _stage(row, temporary)
+            files = _stage(row, temporary, tracked)
             if row["sha256"] in plans:
-                actual = [[p.relative_to(row["cwd"]).as_posix(), h] for p, h in files]
+                actual = [[p.relative_to(row["cwd"]).as_posix(), h] for p, h, _ in files]
                 require(row["stage"] is not None and actual == plans[row["sha256"]],
                         "changed staging order or payload")
             elif files:
                 unchecked.append(index)
             if row["stage"] is not None:
-                _refresh(current, PureWindowsPath(row["cwd"]), files, index)
-            for i, (path, sha) in enumerate(files):
-                key = g.node("staged", f"{pin}/{index}/{i}", sha, path=str(path))
+                _refresh(current, PureWindowsPath(row["cwd"]), files, index, creations, last)
+            for i, (path, sha, serial) in enumerate(files):
+                key = g.node("staged", f"{pin}/{index}/{i}", sha, path=str(path),
+                             **({"creationId": serial} if tracked else {}))
                 g.append(pin, "present-at-start", process, key)
                 # The observed argument names the staged path. This alone
                 # does not imply the interpreter opened it.
@@ -293,9 +324,9 @@ def _project(g, trace, policy, selected, historical):
                 end = g.node("exit", f"{pin}/{index}", digest(encode(row)), status=row["code"])
                 g.append(pin, "exited", process, end)
                 continue
-            _fields(row, "index operation pid path sha256")
+            _fields(row, "index operation pid path sha256" + extra)
             count += 1
-        path, sha = _absolute(row["path"]), row["sha256"]
+        path, sha = image_path, row["sha256"]
         require(path.name, "missing runtime image name")
         if not index and "subjectDirectory" in policy["observers"]:
             require(path.name == "noema.exe" and
@@ -317,6 +348,8 @@ def _project(g, trace, policy, selected, historical):
         if path in staged:
             binding, key = staged[path]
             require(current.get(path) == binding, "stale staging observation for mapped image")
+            if tracked:
+                require(row["creationId"] == binding[3], "replaced staged image")
             require(binding[0] == sha, "loaded bytes differ from staged bytes")
             g.append(pin, "mapped", process, key)
             loaded.add(key)
