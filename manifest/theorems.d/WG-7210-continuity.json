@@ -1,0 +1,82 @@
+[
+  {
+    "id": "Noema.Ingest.PairedLedger.check_edges",
+    "statement": "∀ {a : Noema.Ingest.PairedLedger.Approval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.check a old new ledger before after = true → Noema.Ingest.PairedLedger.EdgeContinuity a old new",
+    "intent": "Preserve the direct references of surviving objects, explicit role dependencies, extra subject references and expanded role edges. Interpretation equality requires a separate proof.",
+    "module": "Noema.Ingest.PairedLedger",
+    "depends_on": [],
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "assumptions": [
+      "The verifier supplies authenticated snapshots, complete role tables, trust pins, approved changes and key relations independently of the ledger."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.PairedLedger.EdgeContinuity.live",
+    "statement": "∀ {a : Noema.Ingest.PairedLedger.Approval} {old new : Noema.Ingest.FormalCoverage.Graph.Table}, Noema.Ingest.PairedLedger.EdgeContinuity a old new → ∀ (k : Noema.ObjId) (x y : Noema.SemObject), old.snapshot.get? k = some x → new.snapshot.get? ((List.lookup k a.objects).getD k) = some y → y.deps = List.map (fun d => (List.lookup d a.objects).getD d) x.deps",
+    "intent": "Retain ordered direct dependencies for every surviving object at its approved destination, including repeated references after a merge.",
+    "module": "Noema.Ingest.PairedLedger",
+    "depends_on": [],
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "assumptions": [
+      "An EdgeContinuity proof for the approved key relations and both tables."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.PairedLedger.EdgeContinuity.declared",
+    "statement": "∀ {a : Noema.Ingest.PairedLedger.Approval} {old new : Noema.Ingest.FormalCoverage.Graph.Table}, Noema.Ingest.PairedLedger.EdgeContinuity a old new → ∀ (k : String) (b : Noema.Ingest.FormalCoverage.Graph.Binding), (k, b) ∈ old.rows → ∃ c, List.lookup ((List.lookup k a.roles).getD k) new.rows = some c ∧ c.edges = List.map (fun d => (List.lookup d a.roles).getD d) b.edges ∧ c.subject.deps = List.map (fun d => (List.lookup d a.objects).getD d) b.subject.deps",
+    "intent": "Retain both explicit role links and additional object dependencies at the corresponding approved keys.",
+    "module": "Noema.Ingest.PairedLedger",
+    "depends_on": [],
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "assumptions": [
+      "An EdgeContinuity proof for the approved key relations and both tables."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.PairedLedger.EdgeContinuity.expanded",
+    "statement": "∀ {a : Noema.Ingest.PairedLedger.Approval} {old new : Noema.Ingest.FormalCoverage.Graph.Table}, Noema.Ingest.PairedLedger.EdgeContinuity a old new → ∀ (k : String) (o : Noema.Ingest.FormalCoverage.Obligation), (k, o) ∈ old.inventory → ∃ r, List.lookup ((List.lookup k a.roles).getD k) new.inventory = some r ∧ r.deps = List.map (fun d => (List.lookup d a.roles).getD d) o.deps",
+    "intent": "Retain each inherited role’s expanded dependency list under the approved role mapping.",
+    "module": "Noema.Ingest.PairedLedger",
+    "depends_on": [],
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "assumptions": [
+      "An EdgeContinuity proof for the approved key relations and both tables."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.PairedLedger.SourceReplay.edges",
+    "statement": "∀ {a : Noema.Ingest.PairedLedger.Approval} {src : Noema.Ingest.PairedLedger.SourceApproval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.SourceReplay a src old new ledger before after → Noema.Ingest.PairedLedger.EdgeContinuity a old new",
+    "intent": "Recover dependency continuity from the replay of approved source pairs.",
+    "module": "Noema.Ingest.PairedLedger",
+    "depends_on": [],
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "assumptions": [
+      "A SourceReplay proof for the approved source partition, tables, ledger and certificates."
+    ],
+    "status": "proven"
+  }
+]
