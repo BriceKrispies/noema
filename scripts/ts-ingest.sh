@@ -57,6 +57,9 @@ fi
 # the run ends (exit code, peaks, run.json) however the script ends
 trap 'rc=$?; if [ -n "${RUNDIR_WIN:-}" ]; then "$NOEMA_CLI" runs end "$RUNDIR_WIN" "$rc" >/dev/null || true; fi' EXIT
 NODE='C:\Program Files\nodejs\node.exe'
+# node's heap limit, from the launcher's memory cap (NM-55): V8's default (about 4 GB) is below the caps here, so a stage
+# the cap allows would die of heap exhaustion. 7/8 of the cap leaves room for node's native memory.
+heap_for() { echo "--max-old-space-size=$(( $1 / 8 * 7 / 1048576 ))"; }
 S=plugins/syntax/scripts/sandboxed.sh
 m() { cygpath -m "$1"; }
 w() { cygpath -w "$1"; }
@@ -125,7 +128,7 @@ TSUSE="$(echo "$TC" | sed -n 's/^TSLIB //p')"
 tb plan
 NOEMA_WALL_MS=120000 NOEMA_LAUNCHER_TELEMETRY="" .lake/build/bin/noema-sandbox-demo.exe "$NODE" \
   --grant-tree-r "$(w "$ROOT")" --grant-r "$(w "$PWD/plugins/typescript/export")" --grant-r "${TSUSE%\\lib}" --grant-w "$(w "$OUT")" \
-  --mem 2000000000 --cpu 120000 --wall 120000 -- --preserve-symlinks --preserve-symlinks-main \
+  --mem 2000000000 --cpu 120000 --wall 120000 -- "$(heap_for 2000000000)" --preserve-symlinks --preserve-symlinks-main \
   "$(w "$PWD/plugins/typescript/export/tsexport.cjs")" --tslib "$TSUSE" --project "$(w "$PROJECT/tsconfig.json")" \
   --repo "$(w "$ROOT")" --tracked "$(w "$OUT/files.txt")" --units-out "$(w "$OUT/units.tsv")" $(tel 00-plan) | tr -d '\r' | grep -v '^EXIT' > "$OUT/units.txt"
 "$NOEMA_CLI" units plan "$(w "$OUT/units.tsv")" "$(w "$OUT/plan.json")" | tr -d '\r' | tee "$OUT/plan.txt"
@@ -147,7 +150,7 @@ node_export() {
   local units="$1" tsl="$2"
   .lake/build/bin/noema-sandbox-demo.exe "$NODE" --telemetry="$NOEMA_LAUNCHER_TELEMETRY" \
     --grant-tree-r "$(w "$ROOT")" --grant-r "$(w "$PWD/plugins/typescript/export")" --grant-r "${tsl%\\lib}" --grant-w "$(w "$OUT")" \
-    --mem 8000000000 --cpu 1800000 --wall "$NOEMA_WALL_MS" -- --expose-gc --preserve-symlinks --preserve-symlinks-main \
+    --mem 8000000000 --cpu 1800000 --wall "$NOEMA_WALL_MS" -- "$(heap_for 8000000000)" --expose-gc --preserve-symlinks --preserve-symlinks-main \
     "$(w "$PWD/plugins/typescript/export/tsexport.cjs")" --tslib "$tsl" --project "$(w "$PROJECT/tsconfig.json")" \
     --plan "$(w "$OUT/plan.json")" --unit "$units" --out-dir "$(w "$OUT")" --toolchain-dir "$(w "$OUT")" $([ "${NOEMA_SHARE_SOURCES:-0}" = 1 ] && echo --share-sources) --share-window "${NOEMA_SHARE_WINDOW:-2}" \
     $(tel "02-export-$BATCH")
