@@ -183,7 +183,14 @@ private def typePackageControls (c : Counter) : IO Unit := do
   c.report "type package: reject empty, duplicate, wrong-kind and missing roots"
     (!generic expected live [] && !generic expected live ["kernel.Ty", "kernel.Ty"] &&
       !generic live live ["example.syntax"] && !generic live live ["missing"])
-  let changed := { KernelMirror.TypeSyntax.listDecl with ctors := KernelMirror.TypeSyntax.listDecl.ctors.reverse }
+  let original := KernelMirror.TypeSyntax.listDecl
+  let renamed := { original with ctors := original.ctors.map fun ctor =>
+    if ctor.name == "nil" then { ctor with name := "empty" } else ctor }
+  let renamedLive := live.insert "kernel.List" (.type renamed)
+  c.report "type package: reject a name-only change even when the stored value still typechecks"
+    (DataVal.check renamedLive.toProgram ty value.val && !check renamedLive &&
+      (KernelMirror.TypeSyntax.read? renamedLive "example.syntax").isNone)
+  let changed := { original with ctors := original.ctors.reverse }
   let edit := tx rev [.put "kernel.List" (.type changed)]
   let (modified, next) ← okOr (Txn.commit Api.verifier Api.defaultPolicy installed edit)
   let some r' := modified.getRev next | throw (IO.userError "missing modified revision")
