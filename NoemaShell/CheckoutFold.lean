@@ -1,4 +1,5 @@
 import Std.Data.HashMap
+import Noema.Lib.Stdlib.UnicodeTables
 
 /-!
 Portable checkout collision keys (WG-7196). Lean's Char.toLower is ASCII
@@ -80,10 +81,95 @@ private def caseFolds : Std.HashMap Char String := Id.run do
       table := Std.HashMap.insert table pair.front (pair.drop 1).toString
   return table
 
-def checkoutFold (s : String) : String :=
+def checkoutRawFold (s : String) : String :=
   s.foldl (fun out c => if c.toNat < 128 then out.push c.toLower
     else match caseFolds[c]? with
       | none => out.push c
       | some folded => out ++ folded) ""
+
+/- The same fixed-width canonical tables as std.str.nfc. Decode them once
+for native path lookups, without a per-name interpreter fuel limit. -/
+open Noema.Stdlib.UnicodeTables
+
+private def hexField (data : ByteArray) (offset width : Nat) : Nat := Id.run do
+  let mut n := 0
+  for i in [offset:offset+width] do
+    let b := (data[i]?.getD 0).toNat
+    n := n * 16 + (if b ≤ 57 then b - 48 else b - 55)
+  return n
+
+private def decompositions : Std.HashMap Nat (List Nat) := Id.run do
+  let data := unicodeDecompData.toUTF8
+  let mut table := {}
+  for i in [:decompCount] do
+    let pos := i * decompWidth
+    let parts := (List.range (hexField data (pos+6) 1)).map fun j => hexField data (pos+7+j*6) 6
+    table := Std.HashMap.insert table (hexField data pos 6) parts
+  return table
+
+private def classes : Std.HashMap Nat Nat := Id.run do
+  let data := unicodeCccData.toUTF8
+  let mut table := {}
+  for i in [:cccCount] do
+    table := Std.HashMap.insert table (hexField data (i*8) 6) (hexField data (i*8+6) 2)
+  return table
+
+private def composites : Std.HashMap (Nat × Nat) Nat := Id.run do
+  let data := unicodePairData.toUTF8
+  let mut table := {}
+  for i in [:pairCount] do
+    let pos := i * 18
+    table := Std.HashMap.insert table (hexField data pos 6, hexField data (pos+6) 6) (hexField data (pos+12) 6)
+  return table
+
+-- Hangul syllables are algorithmic and absent from the tables.
+private def decompose (n : Nat) : List Nat :=
+  if 0xAC00 ≤ n && n < 0xAC00 + 19*21*28 then
+    let k := n - 0xAC00
+    [0x1100 + k / (21*28), 0x1161 + k / 28 % 21] ++
+      (if k % 28 == 0 then [] else [0x11A7 + k % 28])
+  else decompositions.getD n [n]
+
+private def compose (a b : Nat) : Option Nat :=
+  if 0x1100 ≤ a && a < 0x1100 + 19 && 0x1161 ≤ b && b < 0x1161 + 21 then
+    some (0xAC00 + ((a - 0x1100) * 21 + (b - 0x1161)) * 28)
+  else if 0xAC00 ≤ a && a < 0xAC00 + 19*21*28 && (a - 0xAC00) % 28 == 0 &&
+      0x11A7 < b && b < 0x11A7 + 28 then
+    some (a + (b - 0x11A7))
+  else composites[(a,b)]?
+
+private def orderedScalars (s : String) : Array (Nat × Nat) := Id.run do
+  let flush := fun (xs : List (Nat × Nat)) => (xs.reverse.mergeSort (·.2 ≤ ·.2)).toArray
+  let mut out := #[]
+  let mut marks := []
+  for c in s.toList do
+    for n in decompose c.toNat do
+      let cls := classes.getD n 0
+      if cls == 0 then
+        out := (out ++ flush marks).push (n, cls)
+        marks := []
+      else marks := (n, cls) :: marks
+  return out ++ flush marks
+
+private def checkoutNfc (s : String) : String := Id.run do
+  if s.utf8ByteSize == s.length then return s
+  let mut out : Array Nat := #[]
+  let mut starter : Option Nat := none
+  let mut lastClass := 0
+  for (n, cls) in orderedScalars s do
+    if lastClass == 0 || lastClass < cls then
+      if let some i := starter then
+        if h : i < out.size then
+          if let some combined := compose out[i] n then
+            out := out.set i combined
+            continue
+    if cls == 0 then starter := some out.size
+    out := out.push n
+    lastClass := cls
+  return String.ofList (out.toList.map Char.ofNat)
+
+/-- NFC then default full case folding, as in the inventory. A collision
+key is never used as an output name. -/
+def checkoutFold (s : String) : String := checkoutRawFold (checkoutNfc s)
 
 end NoemaShell.Repo

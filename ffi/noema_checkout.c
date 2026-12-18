@@ -16,6 +16,29 @@
 #define parent(o) lean_unbox(lean_ctor_get((o),0))
 #define leaf(o) string(lean_ctor_get((o),1))
 
+/* Exact UTF-8 directory entries, independent of the host's lookup rules.
+ * The plan owns the names for the duration of the call. */
+typedef struct {
+    size_t owner;
+    const char *name;
+    int directory, seen;
+} Entry;
+
+static int compare_entry(const void *x, const void *y) {
+    const Entry *a = x, *b = y;
+    if (a->owner != b->owner) return a->owner < b->owner ? -1 : 1;
+    return strcmp(a->name,b->name);
+}
+
+static int match_entry(Entry *plan, size_t n, size_t owner, const char *name, int directory) {
+    if (!n) return 0;
+    Entry key = {owner,name,directory,0};
+    Entry *e = bsearch(&key,plan,n,sizeof(*plan),compare_entry);
+    if (!e || e->seen || e->directory != directory) return 0;
+    e->seen = 1;
+    return 1;
+}
+
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -119,17 +142,27 @@ static int put(Dir d, const char *name, const uint8_t *data, size_t size, int ex
     return ok;
 }
 
-static int count_children(Dir d, size_t *count) {
+static int check_children(Dir d, size_t owner, Entry *plan, size_t n) {
     wchar_t *glob = child(d,"*");
     if (!glob) return 0;
     WIN32_FIND_DATAW data;
     HANDLE h = FindFirstFileW(glob,&data);
+    DWORD error = GetLastError();
     free(glob);
-    if (h == INVALID_HANDLE_VALUE) return GetLastError() == ERROR_FILE_NOT_FOUND;
+    if (h == INVALID_HANDLE_VALUE) return error == ERROR_FILE_NOT_FOUND;
+    int ok = 1;
     do {
-        if (wcscmp(data.cFileName,L".") && wcscmp(data.cFileName,L"..")) ++*count;
+        if (!wcscmp(data.cFileName,L".") || !wcscmp(data.cFileName,L"..")) continue;
+        /* cFileName is the stored long spelling, never the 8.3 alias. */
+        char name[4 * MAX_PATH];
+        if ((data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
+            !WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,data.cFileName,-1,name,sizeof(name),NULL,NULL) ||
+            !match_entry(plan,n,owner,name,!!(data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))) {
+            ok = 0;
+            break;
+        }
     } while (FindNextFileW(h,&data));
-    int ok = GetLastError() == ERROR_NO_MORE_FILES;
+    if (GetLastError() != ERROR_NO_MORE_FILES) ok = 0;
     FindClose(h);
     return ok;
 }
@@ -175,6 +208,22 @@ static void discard_dir(Dir d) {
 
 static void discard_file(Dir d, const char *name) { unlinkat(d.fd,name,0); }
 
+/* A successful lookup can still be an alias on a case-insensitive or
+ * normalizing mount. Never replace an existing directory via another name. */
+static int exact_destination(Dir owner, const char *name) {
+    int fd = dup(owner.fd);
+    if (fd < 0) return 0;
+    DIR *stream = fdopendir(fd);
+    if (!stream) { close(fd); return 0; }
+    struct dirent *e;
+    int found = 0;
+    while ((e = readdir(stream))) {
+        if (!strcmp(e->d_name,name)) { found = 1; break; }
+    }
+    closedir(stream);
+    return found;
+}
+
 static int put(Dir d, const char *name, const uint8_t *data, size_t size, int executable) {
     mode_t mode = executable ? 0755 : 0644;
     int fd = openat(d.fd,name,O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,0600);
@@ -202,20 +251,47 @@ static int put(Dir d, const char *name, const uint8_t *data, size_t size, int ex
     return ok;
 }
 
-static int count_children(Dir d, size_t *count) {
+static int check_children(Dir d, size_t owner, Entry *plan, size_t n) {
     int fd = dup(d.fd);
     if (fd < 0) return 0;
     DIR *stream = fdopendir(fd);
     if (!stream) { close(fd); return 0; }
-    errno = 0;
-    struct dirent *e;
-    while ((e = readdir(stream)))
-        if (strcmp(e->d_name,".") && strcmp(e->d_name,"..")) ++*count;
-    int ok = errno == 0;
+    int ok = 1;
+    for (;;) {
+        errno = 0;
+        struct dirent *e = readdir(stream);
+        if (!e) { ok = errno == 0; break; }
+        if (!strcmp(e->d_name,".") || !strcmp(e->d_name,"..")) continue;
+        struct stat info;
+        if (fstatat(d.fd,e->d_name,&info,AT_SYMLINK_NOFOLLOW) ||
+            !(S_ISDIR(info.st_mode) || S_ISREG(info.st_mode)) ||
+            !match_entry(plan,n,owner,e->d_name,!!S_ISDIR(info.st_mode))) {
+            ok = 0;
+            break;
+        }
+    }
     closedir(stream);
     return ok;
 }
 #endif
+
+static int check_tree(Dir *nodes, b_lean_obj_arg dirs, b_lean_obj_arg files) {
+    size_t nd = lean_array_size(dirs), nf = lean_array_size(files);
+    if (nf > SIZE_MAX - nd) return 0;
+    size_t n = nd + nf;
+    Entry *plan = n ? calloc(n,sizeof(*plan)) : NULL;
+    if (n && !plan) return 0;
+    for (size_t i=0; i<n; ++i) {
+        b_lean_obj_arg e = i < nd ? item(dirs,i) : item(files,i-nd);
+        plan[i] = (Entry){parent(e),leaf(e),i < nd,0};
+    }
+    if (n) qsort(plan,n,sizeof(*plan),compare_entry);
+    int ok = 1;
+    for (size_t i=0; ok && i<=nd; ++i) ok = check_children(nodes[i],i,plan,n);
+    for (size_t i=0; ok && i<n; ++i) ok = plan[i].seen;
+    free(plan);
+    return ok;
+}
 
 static lean_obj_res refused(const char *why) {
     return lean_io_result_mk_error(lean_mk_io_user_error(lean_mk_string(why)));
@@ -259,9 +335,11 @@ LEAN_EXPORT lean_obj_res noema_publish_checkout(b_lean_obj_arg target, b_lean_ob
         old_lock = pin(dest,DELETE);
         Dir old = {dest,old_lock};
         if (!old.lock) goto end;
-        size_t count = 0;
-        int vacant = count_children(old,&count) && !count;
-        if (!vacant) goto end;
+        WIN32_FIND_DATAW data;
+        HANDLE found = FindFirstFileW(dest,&data);
+        if (found == INVALID_HANDLE_VALUE) goto end;
+        FindClose(found);
+        if (wcscmp(data.cFileName,wcsrchr(dest,L'\\')+1) || !check_children(old,0,NULL,0)) goto end;
     } else if (GetLastError() != ERROR_FILE_NOT_FOUND) goto end;
 #else
     char *path = strdup(string(target));
@@ -280,7 +358,7 @@ LEAN_EXPORT lean_obj_res noema_publish_checkout(b_lean_obj_arg target, b_lean_ob
     }
     struct stat old;
     if (!fstatat(owner.fd,name,&old,AT_SYMLINK_NOFOLLOW)) {
-        if (!S_ISDIR(old.st_mode)) goto end;
+        if (!S_ISDIR(old.st_mode) || !exact_destination(owner,name)) goto end;
     } else if (errno != ENOENT) goto end;
 #endif
     why = "checkout: could not stage and verify the requested paths, bytes and modes";
@@ -296,9 +374,8 @@ LEAN_EXPORT lean_obj_res noema_publish_checkout(b_lean_obj_arg target, b_lean_ob
         if (parent(node) >= created || !put(nodes[parent(node)],leaf(node),
             lean_sarray_cptr(data),lean_sarray_size(data),lean_sarray_cptr(modes)[written])) goto end;
     }
-    size_t count = 0;
-    for (size_t i=0; i<created; ++i) if (!count_children(nodes[i],&count)) goto end;
-    if (count != nd+nf) goto end;
+    why = "checkout: staged directory entries differ from the exact requested paths";
+    if (!check_tree(nodes,dirs,files)) goto end;
     why = "checkout: cannot publish into a nonempty, redirected or unavailable destination";
 #ifdef _WIN32
     /* Win32 refuses a rename over an existing directory. Remove only an
