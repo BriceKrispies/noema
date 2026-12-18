@@ -136,8 +136,11 @@ def plan(boundary, pin, selection):
     require(doc["root"] == f"ingest.root:{repo}:{tree}:{tool}"
             and hex_id(doc["snapshot"]) and hex_id(doc["rootContent"]), "wrong generation identity")
     rules = policy["exclusions"]
+    # Restore the anchor before parsing. In the normalized list a leading
+    # '#' or '!' is part of a literal name, even on the first line.
     require(isinstance(rules, list) and all(isinstance(r, str) and "\n" not in r for r in rules)
-            and rules == parse_policy("\n".join(rules).encode()), "expected normalized exclusion rules")
+            and rules == parse_policy("\n".join("/" + r for r in rules).encode()),
+            "expected normalized exclusion rules")
     require(isinstance(doc["entries"], list) and doc["entries"] and isinstance(policy["frontier"], list),
             "missing selection or frontier")
     paths, included, full = {}, [], []
