@@ -167,6 +167,10 @@ def _require_pure(v, key):
 def _keys(t, prefix, records):
     """Roles in certificate order. Lean checks the entire sorted lowering too."""
     root = prefix + t["name"]
+    if t["domain"] == ["Nat", "Nat"]:
+        if any(_refs(records[root])):
+            raise ValueError("binary Nat head requires a call-free declaration")
+        return [root]
     deps = set(_refs(records[root])) - {root}
     if t["domain"] == "Nat":
         # Determine the target closure from the readback independently of
@@ -242,10 +246,11 @@ def guarded_nat(expr):
     return None
 
 
-def _unary_meaning(expr, depth=0):
+def _nat_meaning(expr, depth=0, *, binary=False):
     """Suggest constructors only. Lean fixes the term from the original extraction."""
     if type(expr) is dict and len(expr) == 1:
-        if type(expr.get("var")) is int and expr["var"] == depth:
+        slots = (depth, depth + 2) if binary else (depth,)
+        if type(expr.get("var")) is int and expr["var"] in slots:
             return "(.var rfl (by decide))"
         lit = expr.get("lit")
         if (type(lit) is dict and set(lit) == {"int"} and
@@ -255,47 +260,67 @@ def _unary_meaning(expr, depth=0):
         if type(prim) is list and len(prim) == 2:
             op, args = prim
             if op in ("int.add", "int.mul") and type(args) is list and len(args) == 2:
-                return f"(.{op[4:]} {_unary_meaning(args[0], depth)} {_unary_meaning(args[1], depth)})"
+                lhs, rhs = (_nat_meaning(arg, depth, binary=binary) for arg in args)
+                return f"(.{op[4:]} {lhs} {rhs})"
         if (guarded := guarded_nat(expr)) is not None:
             op, lhs, rhs = guarded
-            return f"(.{op} {_unary_meaning(lhs, depth)} {_unary_meaning(rhs, depth + 1)})"
-    raise ValueError("unary Nat head requires a variable, natural literal or supported arithmetic")
+            left = _nat_meaning(lhs, depth, binary=binary)
+            right = _nat_meaning(rhs, depth + 1, binary=binary)
+            return f"(.{op} {left} {right})"
+    arity = "binary" if binary else "unary"
+    raise ValueError(f"{arity} Nat head requires a variable, natural literal or supported arithmetic")
 
 
-def _unary_head(name, pre, pinned, law):
+def _unary_meaning(expr, depth=0):
+    return _nat_meaning(expr, depth)
+
+
+def _nat_head(name, pre, pinned, law, *, binary=False):
     """The only live premise is a lookup of the independently pinned bytes."""
     symbol = _symbol(name)
+    if binary:
+        arity, binders, variables = "binary", "arg arg2", "n m"
+        params = "[(arg, .nat), (arg2, .nat)]"
+        env = "if z = arg2 then some m else if z = arg then some n else none"
+        guard, intro, obtain = 'arg ≠ "$self" ∧ ', "_, _, _, rfl, by decide, ?_", "arg, arg2, body, shape, hu, law"
+        carrier, code, fn, extra = "(.arrow .int [] .int)", "(.arrow .nat .nat)", "f", "hu "
+    else:
+        arity, binders, variables = "unary", "arg", "n"
+        params = "[(arg, .nat)]"
+        env = "if z = arg then some n else none"
+        guard, intro, obtain = "", "_, _, rfl, ?_", "arg, body, shape, law"
+        carrier, code, fn, extra = ".int", ".nat", "g", ""
     return f"""
-theorem unaryMeaning :
-    ∃ (arg : String) (body : IngestTerm),
-      extracted = [.func {symbol} [] [(arg, .nat)] .nat body] ∧
-      ∀ n : Nat, NatMeaning (fun z => if z = arg then some n else none) body (_root_.{name} n) := by
-  refine ⟨_, _, rfl, ?_⟩
-  intro n
+theorem {arity}Meaning :
+    ∃ ({binders} : String) (body : IngestTerm),
+      extracted = [.func {symbol} [] {params} .nat body] ∧
+      {guard}∀ {variables} : Nat, NatMeaning (fun z => {env}) body (_root_.{name} {variables}) := by
+  refine ⟨{intro}⟩
+  intro {variables}
   unfold _root_.{name}
   exact {law}
 
 def headSide (live : Snapshot) : ApplicationTransport.Side :=
   ⟨{pre}, slice, live, useRows, operandReports, key0, []⟩
 
-theorem unaryHead (live : Snapshot) {pinned} :
+theorem {arity}Head (live : Snapshot) {pinned} :
     ApplicationTransport.Head (headSide live) {symbol}
-      (.arrow .nat .nat) _root_.{name} := by
+      (.arrow .nat {code}) _root_.{name} := by
   have auth := authenticated live h0
   have lookup : live.toProgram.def? key0 = some decl0 :=
     (LiveLink.lookup auth.1).trans (by rfl)
-  have typed : (headSide live).unaryNatTyped {symbol} = true := by
+  have typed : (headSide live).{arity}NatTyped {symbol} = true := by
     have same := congrArg (fun o : Option DefDecl => match o with
       | none => false
       | some d => decide ((Check.infer live.toProgram [] [] (d.body.substTy [])).toOption =
-          some (.arrow .int [] .int))) lookup
+          some (Ty.arrow .int [] {carrier}))) lookup
     exact same.trans (by rfl)
-  obtain ⟨arg, body, shape, law⟩ := unaryMeaning
-  have member : IngestDecl.func {symbol} [] [(arg, .nat)] .nat body ∈ extracted := by
+  obtain ⟨{obtain}⟩ := {arity}Meaning
+  have member : IngestDecl.func {symbol} [] {params} .nat body ∈ extracted := by
     rw [shape]
     exact .head _
-  exact ApplicationTransport.unaryNatHead (s := headSide live) (name := {symbol})
-    (g := _root_.{name}) auth.2 typed member law"""
+  exact ApplicationTransport.{arity}NatHead (s := headSide live) (name := {symbol})
+    ({fn} := _root_.{name}) auth.2 typed member {extra}law"""
 
 
 def _task(t, records, canonical, *, compiler_operands=False, unary_nat_head=False):
@@ -304,6 +329,9 @@ def _task(t, records, canonical, *, compiler_operands=False, unary_nat_head=Fals
     # and verifyStep still use the digest of the original file bytes.
     lf = getattr(t, "source_lf", sha)
     domain, result = t["domain"], t["result"]
+    binary = domain == ["Nat", "Nat"]
+    if binary:
+        domain = "Nat"
     if not (re.fullmatch("[a-z0-9]{1,24}", ident) and _NAME.fullmatch(name)
             and _NAME.fullmatch(t["module"]) and all(re.fullmatch("[0-9a-f]{64}", h) for h in (sha, lf))
             and (domain, result) in _TYPES):
@@ -312,10 +340,12 @@ def _task(t, records, canonical, *, compiler_operands=False, unary_nat_head=Fals
     cert = "_root_.Certificate_" + ident
     prefix = "lean.eval." + lf + "."
     keys = _keys(t, prefix, records)
-    if unary_nat_head and (domain != "Nat" or result != "Nat" or len(keys) != 1):
+    if unary_nat_head and (binary or domain != "Nat" or result != "Nat" or len(keys) != 1):
         raise ValueError("unary Nat head requires a call-free Nat to Nat declaration")
     listed = domain.startswith("List ")
-    src = f"(_root_.{name} x)"
+    xs = "x y" if binary else "x"
+    frames = ".appArg [input x] (.var 0)" + (", .appArg [input y] (.var 0)" if binary else "")
+    src = f"(_root_.{name} {xs})"
     lines = [f"namespace {ns}", "open Noema.Ingest.RecursiveCalls",
              f"def extracted : List IngestDecl := extract_closure% _root_.{name}"]
     proofs = []
@@ -326,7 +356,7 @@ def _task(t, records, canonical, *, compiler_operands=False, unary_nat_head=Fals
         proofs.append(f"theorem {label} : {prop} :=\n  {witness}")
         names.append(ns + "." + label)
 
-    check("signature", _signature(name, domain, result))
+    check("signature", _signature(name, "Nat → Nat" if binary else domain, result))
     rows = {}
     premises = []
     for i, key in enumerate(keys):
@@ -371,7 +401,11 @@ def _task(t, records, canonical, *, compiler_operands=False, unary_nat_head=Fals
         inp, datum = "natValue", "Datum.nat x"
         # Invoke checks arity and evaluates the body. Lowering erases both
         # Nat and Int to .int, so check the quoted declaration before lowering.
-        if len(keys) == 1:
+        if binary:
+            datum = "Datum.nat x, Datum.nat y"
+            check("irSignature", "∃ a b body, extracted = "
+                  f"[.func {_symbol(name)} [] [(a, .nat), (b, .nat)] .nat body]", term="⟨_, _, _, rfl⟩")
+        elif len(keys) == 1:
             check("irSignature", "∃ arg body, extracted = "
                   f"[.func {_symbol(name)} [] [(arg, .nat)] .nat body]", term="⟨_, _, rfl⟩")
         else:
@@ -409,25 +443,24 @@ def _task(t, records, canonical, *, compiler_operands=False, unary_nat_head=Fals
                   f"def actual := (Snapshot.ofList [{defs}]).toProgram",
                   f"def input : {domain} → Value := {inp}",
                   f"def output : {result} → Value := {out}",
-                  f"def intended (x : {domain}) : Config := "
-                  ".eval (.ref key0 []) [] [.appArg [input x] (.var 0)]",
+                  f"def intended ({xs} : {domain}) : Config := .eval (.ref key0 []) [] [{frames}]",
                   f"end {ns}"])
     check("inputFaithful", "Function.Injective input")
     check("outputFaithful", "Function.Injective output")
     pre = _symbol(prefix[:-1])
     roots = "[tid]" if listed else "[]"
-    on_input = f"∀ x : {domain}, "
+    on_input = f"∀ {xs} : {domain}, "
     on_program = "∀ P : Program, " + "".join(premises) + on_input
     on_live = f"∀ live : Snapshot, LiveLink.checkContext slice live key0 [] {roots} = true → "
     source = f"Call extracted {_symbol(name)} [{datum}] {ir_out}"
     lowered = f"translate {pre} extracted = .ok objects"
 
     def success(program):
-        return f"∃ n, (Noema.run {program} n (intended x)).1 = .value (output {src})"
+        return f"∃ n, (Noema.run {program} n (intended {xs})).1 = .value (output {src})"
 
     check("agreement", on_program + success("P"))
     check("stored", on_input + success("actual"))
-    check("bounded", on_program + "∀ v : Value, LeanElab.BoundedEval.run P (intended x) = "
+    check("bounded", on_program + f"∀ v : Value, LeanElab.BoundedEval.run P (intended {xs}) = "
           f"some v → v = output {src}")
     check("source", on_input + source)
     check("linked", f"LiveLink.checkLowering {pre} extracted slice slice key0 = true")
@@ -437,7 +470,7 @@ def _task(t, records, canonical, *, compiler_operands=False, unary_nat_head=Fals
     check("total", on_live + on_input.rstrip() + f"""
     {source} ∧ {lowered} ∧
     ({success("live.toProgram")}) ∧
-    ∀ n v, (Noema.run live.toProgram n (intended x)).1 = .value v → v = output {src}""")
+    ∀ n v, (Noema.run live.toProgram n (intended {xs})).1 = .value v → v = output {src}""")
     # The only live premises are the independently authenticated byte lookups.
     # Bind by key in sorted slice order, never by the producer's object order.
     pins = ".nil"
@@ -453,10 +486,10 @@ def _task(t, records, canonical, *, compiler_operands=False, unary_nat_head=Fals
     LiveLink.checkLowering {pre} extracted slice live key0 = true := by
   have pins : LiveBytes.Pins live objects := {pins}
   exact LiveBytes.checks closed linked pins
-theorem execution (live : Snapshot) {pinned} (x : {domain}) :
+theorem execution (live : Snapshot) {pinned} ({xs} : {domain}) :
     ({success("live.toProgram")}) ∧
-    ∀ n v, (Noema.run live.toProgram n (intended x)).1 = .value v → v = output {src} :=
-  (total live (authenticated live {args}).1 x).2.2"""
+    ∀ n v, (Noema.run live.toProgram n (intended {xs})).1 = .value v → v = output {src} :=
+  (total live (authenticated live {args}).1 {xs}).2.2"""
     names.extend([ns + ".authenticated", ns + ".execution"])
     if not listed:
         # The original compiler terms and decoded kernel bodies are traversed
@@ -475,18 +508,31 @@ theorem orderedUses (live : Snapshot) {pinned} :
         names.extend([ns + ".orderedUses", ns + ".orderedArguments"])
         if compiler_operands:
             names.append(ns + ".compilerArguments")
-    if unary_nat_head:
+    if binary:
+        decl = records[keys[0]]["defn"]
+        arrow = {"arrow": ["int", [], "int"]}
+        fn = decl.get("body", {}).get("fn")
+        inner = fn.get("body", {}).get("fn") if type(fn) is dict else None
+        if (type(decl.get("params")) is not int or decl["params"] != 0 or
+                decl.get("ty") != {"arrow": ["int", [], arrow]} or type(inner) is not dict or
+                fn.get("dom") != "int" or fn.get("cod") != arrow or inner.get("dom") != "int" or
+                inner.get("cod") != "int"):
+            raise ValueError("expected a pure curried binary Nat head")
+        law = _nat_meaning(inner.get("body"), binary=True)
+        checks += _nat_head(name, pre, pinned, law, binary=True)
+        names.extend([ns + ".binaryMeaning", ns + ".binaryHead"])
+    elif unary_nat_head:
         decl = records[keys[0]]["defn"]
         fn = decl.get("body", {}).get("fn")
         if (decl.get("params") != 0 or decl.get("ty") != {"arrow": ["int", [], "int"]} or
                 type(fn) is not dict or fn.get("dom") != "int" or fn.get("cod") != "int"):
             raise ValueError("expected a pure unary Nat head")
-        checks += _unary_head(name, pre, pinned, _unary_meaning(fn.get("body")))
+        checks += _nat_head(name, pre, pinned, _unary_meaning(fn.get("body")))
         names.extend([ns + ".unaryMeaning", ns + ".unaryHead"])
     checks += f"""
-theorem allFuel (live : Snapshot) {pinned} (x : {domain}) :
-    Application.Returns live.toProgram (intended x) (output {src}) :=
-  Application.returns (execution live {args} x).1"""
+theorem allFuel (live : Snapshot) {pinned} ({xs} : {domain}) :
+    Application.Returns live.toProgram (intended {xs}) (output {src}) :=
+  Application.returns (execution live {args} {xs}).1"""
     names.extend([ns + ".allFuel", ns + ".invocation"])
     if domain == "Nat":
         # Fix the entire table from the independent source challenge and raw
@@ -496,24 +542,28 @@ theorem allFuel (live : Snapshot) {pinned} (x : {domain}) :
         if not re.fullmatch(r"[a-zA-Z0-9_.'/-]+", path):
             raise ValueError("unsupported natural source path")
         content = _symbol(sha256(bytes(canonical[keys[0]])).hexdigest())
+        table = "binaryNatTable" if binary else "natTable"
+        prepare = "prepare_binaryNat" if binary else "prepare_nat"
+        inputs = "[input x, input y]" if binary else "[input x]"
+        wire = "[Api.encValue (input x), Api.encValue (input y)]" if binary else "[Api.encValue (input x)]"
         checks += f"""
-def table : DataVal := LeanElab.Finite.natTable {_symbol(name)} key0 {content}
-theorem prepared (live : Snapshot) {pinned} (x : Nat) :
-    LeanElab.Finite.prepare live table [Api.encValue (input x)] =
-      .ok (some ⟨key0, [input x], .int, none⟩) := by
+def table : DataVal := LeanElab.Finite.{table} {_symbol(name)} key0 {content}
+theorem prepared (live : Snapshot) {pinned} ({xs} : Nat) :
+    LeanElab.Finite.prepare live table {wire} =
+      .ok (some ⟨key0, {inputs}, .int, none⟩) := by
   have pins : LiveBytes.Pins live objects := {pins}
   have found : live.get? key0 = some (.defn decl0) :=
     LiveBytes.Pins.lookup (slice := slice) pins rfl
-  exact LeanElab.Finite.prepare_nat (body := decl0.body) found {_symbol(name)} {content} x
-theorem invocation (live : Snapshot) {pinned} (x : Nat) :
-    LeanElab.Finite.invoke live table [Api.encValue (input x)] =
-      match LeanElab.BoundedEval.run live.toProgram (intended x) with
+  exact LeanElab.Finite.{prepare} (body := decl0.body) found {_symbol(name)} {content} {xs}
+theorem invocation (live : Snapshot) {pinned} ({xs} : Nat) :
+    LeanElab.Finite.invoke live table {wire} =
+      match LeanElab.BoundedEval.run live.toProgram (intended {xs}) with
       | none => .error "checked call exceeded the execution bound"
-      | some _ => .ok (.obj [("args", .arr [Api.encValue (input x)]),
+      | some _ => .ok (.obj [("args", .arr {wire}),
           ("result", Api.encValue (output {src}))]) := by
   have exactCall := LeanElab.Finite.invoke_exact (out := output {src})
-    (prepared live {args} x) (fun _ h =>
-      call_unique (execution live {args} x).1 (LeanElab.BoundedEval.run_sound h).choose_spec)
+    (prepared live {args} {xs}) (fun _ h =>
+      call_unique (execution live {args} {xs}).1 (LeanElab.BoundedEval.run_sound h).choose_spec)
   exact exactCall
 theorem boundForAll (step : Snapshot) {projected}
     (link k : String) (bytes : ByteArray) (ty : Ty) (proof : DataVal) (others : List String)
@@ -524,11 +574,11 @@ theorem boundForAll (step : Snapshot) {projected}
     (storedTable : step.get? (LeanElab.Finite.tableKey table) =
       some (LeanElab.Finite.tableObject table))
     (replay : ∃ desc, LeanElab.Finite.replay (LeanElab.Finite.programOfStep step) table = .ok desc) :
-    ∀ x : Nat, LeanElab.Application.Bound step {_symbol(sha)} {_symbol(name)}
-      table ⟨key0, [input x], .int, none⟩ := by
-  intro x
+    ∀ {xs} : Nat, LeanElab.Application.Bound step {_symbol(sha)} {_symbol(name)}
+      table ⟨key0, {inputs}, .int, none⟩ := by
+  intro {xs}
   exact ⟨⟨_, _, _, _, _, _, _, verified, checked, programs⟩, storedTable,
-    ⟨_, _, _, rfl⟩, replay, prepared (LeanElab.Finite.programOfStep step) {args} x⟩"""
+    ⟨_, _, _, rfl⟩, replay, prepared (LeanElab.Finite.programOfStep step) {args} {xs}⟩"""
         names.extend([ns + ".prepared", ns + ".boundForAll"])
     else:
         checks += f"""
@@ -576,11 +626,13 @@ def emit(batch, records, canonical, *, compiler_operands=False, unary_nat_head=F
     names = ["LeanElab.Finite.invoke_sound", "LeanElab.Finite.invoke_exact",
              "LeanElab.Application.invocation"]
     if compiler_operands:
-        if any((t["domain"], t["result"]) != ("Nat", "Nat") for t in batch["tasks"]):
+        if any(t["domain"] not in ("Nat", ["Nat", "Nat"]) or t["result"] != "Nat" for t in batch["tasks"]):
             raise ValueError("compiler operands require natural arithmetic")
         names.append("LeanElab.CallOperands.linked")
     if any(t["domain"] == "Nat" for t in batch["tasks"]):
         names.append("LeanElab.Finite.prepare_nat")
+    if any(t["domain"] == ["Nat", "Nat"] for t in batch["tasks"]):
+        names.extend(["LeanElab.Finite.binaryNatTable_eq_pack", "LeanElab.Finite.prepare_binaryNat"])
     before, after = [], ["#print axioms " + name for name in names]
     seen, covered = set(), set()
     for t in batch["tasks"]:

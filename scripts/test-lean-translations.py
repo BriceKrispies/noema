@@ -1309,6 +1309,84 @@ end Expected_x
                 with self.assertRaises(ValueError):
                     _unary_meaning(changed)
 
+    def test_binary_natural_application(self):
+        from unittest.mock import patch
+        t = dict(self.batch["tasks"][0], name="Probe.difference", path="Init.lean",
+                 domain=["Nat", "Nat"], inputs=[[4, 3]])
+        batch = dict(tasks=[t])
+        key = self.prefix + t["name"]
+        arrow = {"arrow": ["int", [], "int"]}
+        a, b = {"var": 1}, {"var": 0}
+        sub = {"if": [{"prim": ["int.le", [a, b]]}, self.zero, {"prim": ["int.sub", [a, b]]}]}
+        body = {"let": [{"var": 2}, {"let": [{"var": 1}, sub]}]}
+        inner = {"fn": dict(dom="int", eff=[], cod="int", body=body)}
+        outer = {"fn": dict(dom="int", eff=[], cod=arrow, body=inner)}
+        records = {key: {"defn": dict(params=0, ty={"arrow": ["int", [], arrow]}, body=outer)}}
+        raw = bytes([2, 0, 6, 0, 0, 6, 0, 0, 0, 2, 0, 0, 6, 0, 0, 0, 2, 0, 0, 0,
+                     4, 0, 2, 4, 0, 1, 9, 8, 7, 2, 0, 1, 0, 0, 1, 0, 0, 0, 8, 1, 2, 0, 1, 0, 0])
+        canonical = {key: raw}
+        proof, names = tr.generate(batch, records, True, canonical)
+        self.assertFalse(tr.linked_batch(batch, False))
+        self.assertTrue(tr.linked_batch(batch, True))
+        expected = ["binaryMeaning", "binaryHead", "irSignature", "source", "prepared",
+                    "invocation", "boundForAll", "allFuel", "orderedArguments"]
+        self.assertTrue(all("Expected_x." + label in names for label in expected))
+        self.assertIn("LeanElab.Finite.prepare_binaryNat", names)
+        self.assertEqual((proof, names), tr.generate(dict(tasks=[dict(t, inputs=[[0, 0]])]),
+                                                    records, True, canonical))
+        table = ("lean.checked.ScalarBody", 0, [t["name"], key, ["Nat"] * 3, tr.digest(raw)])
+        tr.check_application_table(t, key, tr.digest(raw), table)
+        for carriers in (["Nat"] * 2, ["Nat"] * 4, ["Nat", "Nat", "Int"], ["Int", "Nat", "Nat"]):
+            forged = deepcopy(table)
+            forged[2][2] = carriers
+            with self.assertRaisesRegex(ValueError, "binary natural table"):
+                tr.check_application_table(t, key, tr.digest(raw), forged)
+        with patch.object(tr, "render_linked", return_value=(proof, [n for n in names if not n.endswith(".binaryHead")])), \
+                self.assertRaisesRegex(ValueError, "missing binary natural application"):
+            tr.verify(batch, records, True, canonical)
+        for expr in ({"var": 1}, {"var": 3}, {"var": False}, {"var": 4}, {"ref": [key, []]},
+                     {"prim": ["int.sub", [{"var": 2}, {"var": 0}]]}):
+            bad = deepcopy(records)
+            bad[key]["defn"]["body"]["fn"]["body"]["fn"]["body"] = expr
+            with self.subTest(expr=expr), self.assertRaises(ValueError):
+                tr.render_linked(batch, bad, canonical)
+        args = [tr.base.wire("Nat", i, self.prefix) for i in (4, 3)]
+        report = dict(kernelBodies=[dict(module="Init", sourceLF=t["sha256"],
+                      definitions=[dict(name=t["name"], executableAgreement=True)])])
+        binding = dict(step="step", proof="lean.proof.checked:" + "a" * 64,
+                       table="lean.calls:" + "b" * 64, entry=key, inputs=args)
+        row = dict(agreement="kernelDefEq", domains=["Nat", "Nat"], returns="Nat",
+                   applicationBinding=binding, invocation=dict(args=args, result={"int": 1}))
+        self.assertEqual(tr.catalog_call(t, report, row, args)["result"], 1)
+        with self.assertRaisesRegex(ValueError, "different binary natural application operands"):
+            tr.catalog_call(dict(t, inputs=[[3, 4]]), report, row, args)
+        for forged in (dict(row, domains=["Int", "Nat"]), dict(row, domains=["Nat"]),
+                       dict(row, applicationBinding=dict(binding, inputs=args[::-1])),
+                       dict(row, invocation=dict(args=args[::-1], result={"int": 1}))):
+            with self.assertRaises(ValueError):
+                tr.catalog_call(t, report, forged, args)
+        proof = proof.replace(b"open Noema Noema.Ingest Noema.Parallel",
+                              b"def Probe.difference (x y : Nat) := x - y\nopen Noema Noema.Ingest Noema.Parallel")
+        proof += """
+namespace Expected_x
+example (live : Snapshot) (h : (live.get? key0).map Canon.encObject = some raw0) :
+    ¬ ApplicationTransport.Head (headSide live) "Probe.difference"
+      (.arrow .nat (.arrow .nat .nat)) (fun x y => y - x) := by
+  intro swapped
+  have eq := (binaryHead live h).unique swapped
+  exact (by decide : (1 : Nat) ≠ 0) (congrFun (congrFun eq 4) 3)
+example : True := by
+  fail_if_success have : ∃ a b body, extracted =
+    [.func "Probe.difference" [] [(a, .int), (b, .nat)] .nat body] := irSignature
+  exact True.intro
+end Expected_x
+""".encode()
+        env = dict(os.environ, LEAN_PATH=str(tr.base.REPO / ".lake/build/lib/lean"))
+        result = subprocess.run(["lean", "-t0", "-DwarningAsError=true", "--stdin"],
+                                env=env, input=proof, capture_output=True)
+        self.assertEqual(result.returncode, 0, (result.stdout + result.stderr).decode("utf8", "replace"))
+        tr.audit(result.stdout.decode().splitlines(), names)
+
     def test_pinned_unary_nat_head(self):
         from unittest.mock import patch
         t = dict(self.batch["tasks"][0], path="Init.lean")
