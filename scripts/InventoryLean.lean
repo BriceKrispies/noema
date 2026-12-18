@@ -8,7 +8,23 @@ open Lean
 
 private def span (kind : String) (stx : Syntax) : IO Json := do
   let some r := stx.getRange? | throw (IO.userError "missing command range")
-  return Json.arr #[.str kind, toJson r.start.byteIdx, toJson r.stop.byteIdx]
+  -- Walk the same first alternative the syntax writer retains. Include
+  -- original leaf kinds and extents so an opaque blob cannot stand in for
+  -- the tokens of a command with the same outer range.
+  let mut todo := #[stx]
+  let mut tokens := #[]
+  while let some s := todo.back? do
+    todo := todo.pop
+    match s with
+    | .node _ k args =>
+      if k == choiceKind then
+        if let some child := args[0]? then todo := todo.push child
+      else
+        for child in args.reverse do todo := todo.push child
+    | .atom (.original _ a _ b) _ | .ident (.original _ a _ b) .. =>
+      tokens := tokens.push <| Json.arr #[toJson s.isIdent, toJson a.byteIdx, toJson b.byteIdx]
+    | _ => pure ()
+  return Json.arr #[.str kind, toJson r.start.byteIdx, toJson r.stop.byteIdx, .arr tokens]
 
 /-- A closed set of parser combinators. Never resolve or evaluate a constant
 named by the input. In particular the body of a macro/elaborator is inert. -/
