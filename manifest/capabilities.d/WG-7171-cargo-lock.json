@@ -1,0 +1,14 @@
+[
+  {
+    "capability": "Select an ordered graph from typed Cargo.lock v3 and v4 values. Resolve package names with optional version and source qualifiers. Reject unknown fields, ambiguous names, duplicate identities and repeated or unresolved edges.",
+    "status": "implemented",
+    "modules": [
+      "DataFormats.CargoLock"
+    ],
+    "limitations": [
+      "Admits nonempty lockfiles over local rows and a conservative registry+https:// URL fragment with literal source identity. Git, replacement and patch records are unsupported.",
+      "The lock graph preserves declared checksums and checks their spelling. It does not authenticate package contents, reconstruct workspaces or assert that the graph builds. Cycles are retained.",
+      "The caller supplies authenticated typed values. The result does not certify file reconstruction or the TOML reader."
+    ]
+  }
+]
