@@ -53,6 +53,33 @@ def censusOf (repo tree : String) (cs : List Claimer) (files : List FileIn) : Ce
 def sourceIds (repo : String) (files : List FileIn) : List ObjId :=
   files.map fun f => sourceId repo f.mode f.gitBlob f.path
 
+/-- Writer provenance deliberately has no source payload. Only the projection
+stage opens a source object. The renderer needs neither it nor a store handle. -/
+structure WriterSubject where
+  path : String
+  mode : String
+  blob : String
+  sha : String
+
+def writerSubject (snap : Snapshot) (repo : String) (e : CensusEntry) : Except String WriterSubject := do
+  let some (.source s) := snap.get? e.source | throw s!"{e.path}: missing source"
+  unless s.repo == repo && s.path == e.path && e.source == sourceId repo s.mode s.gitBlob e.path do
+    throw s!"{e.path}: wrong source provenance"
+  return ⟨e.path, s.mode, s.gitBlob, s.sha256⟩
+
+abbrev WriterFn := Snapshot → String → String → Option (Except String ByteArray)
+
+/-- A post-ingest writer has no ingest step. Its registration declares the
+keys it needs from path and digest alone. An empty list means inapplicable. -/
+structure IndependentWriter where
+  name : String
+  inputs : String → String → List ObjId
+  write : WriterFn
+
+inductive WriterSpec where
+  | step (name : String) (write : WriterFn)
+  | independent (writer : IndependentWriter)
+
 /-- A path a checkout may write: relative, no empty, `.` or `..` component, no drive or backslash. -/
 def safePath (p : String) : Bool :=
   !p.isEmpty && !p.startsWith "/" && !p.contains '\\' && !p.contains ':' &&

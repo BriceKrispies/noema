@@ -1,4 +1,5 @@
 import Noema.Api.Json
+import Noema.Ingest.Steps
 import NoemaShell.GitDir
 /-!
 # Incremental ingest equals full ingest, on a fixture repository (WG-7042)
@@ -76,6 +77,75 @@ def check (failures : IO.Ref (Array String)) (name : String) (ok : Bool) : IO Un
   unless ok do failures.modify (·.push name)
 
 open Noema.Git NoemaShell
+
+open Noema Noema.Ingest in
+/-- Two grammars represent one blob differently. The input store also holds
+an alias of the original and a model that only the other grammar produced. -/
+private def writerChecks (failures : IO.Ref (Array String)) : IO Unit := do
+  let bytes := "42\n".toUTF8
+  let path := "value"
+  let tool := "generation"
+  let f : FileIn := ⟨path, "100644", objectName .blob bytes, bytes.toList⟩
+  let src := sourceOf "fixture" f
+  let source := sourceId src.repo src.mode src.gitBlob path
+  let model := fun (n : Int) => SemObject.value ⟨.int, .lit (.int n)⟩
+  let makeStep := fun (name id : String) (o : SemObject) =>
+    ({name, tool, path, mode := f.mode, blob := f.gitBlob, reads := [],
+      outputs := [(id, (Hash.contentIdOfBA o).hex)], level := "syntax", reason := name} : StepRec)
+  let a := makeStep "direct" "a" (model 42)
+  let b := makeStep "offset" "b" (model 41)
+  let census := fun (s : StepRec) =>
+    ({repo := src.repo, tree := objectName .tree s.name.toUTF8,
+      entries := [⟨path, source, "syntax", s.name⟩]} : CensusDecl)
+  let root := fun (s : StepRec) =>
+    ({repo := src.repo, path := "", tree := (census s).tree, census := censusIdOf (census s),
+      tool := toolId tool, steps := [s.id]} : RootRec)
+  let rid := fun (s : StepRec) => rootId src.repo (census s).tree tool
+  let put := fun (store : Snapshot) (s : StepRec) =>
+    ((store.insert (rid s) (root s).toValue).insert (root s).census (.census (census s))).insert s.id s.toValue
+  let snap := put (put (Snapshot.ofList [
+    (source, .source src), ("alias", .source src), ("a", model 42), ("b", model 41),
+    (toolId tool, toolValue tool "version")]) a) b
+  let foundation := Snapshot.ofList [("base", model 0)]
+  let write := fun (id : String) (add : Int) (view : Snapshot) (_ _ : String) => do
+    let .value ⟨.int, .lit (.int n)⟩ ← view.get? id | none
+    return Except.ok (ε := String) (toString (n + add) ++ "\n").toUTF8
+  let specs := [WriterSpec.step a.name (write "a" 0), WriterSpec.step b.name (write "b" 1)]
+  let prepare := fun (store : Snapshot) (s : StepRec) (ws : List WriterSpec) => do
+    let calls ← projectWriters foundation store ws (rid s) tool "version" (root s) (census s)
+    let some call := calls[path]? | throw "missing call"
+    pure call
+  for (s, id) in [(a, "a"), (b, "b")] do
+    let call ← IO.ofExcept (prepare snap s specs)
+    check failures s!"{s.name} sees only its own structured model and foundation"
+      (call.name == s.name && call.inputs.size == 2 && call.inputs.get? "base" == some (model 0) &&
+        call.inputs.get? id == snap.get? id && (← IO.ofExcept call.render) == bytes)
+  let refused := fun {α : Type} (result : Except String α) (why : String) =>
+    match result with | .error e => e.contains why | .ok _ => false
+  let copySource := fun (id : String) (view : Snapshot) (_ _ : String) => do
+    let .source original ← view.get? id | none
+    return Except.ok (ε := String) original.bytes.toByteArray
+  for (id, reader) in [("b", write "b" 1), ("alias", copySource "alias"), (source, copySource source)] do
+    let call ← IO.ofExcept (prepare snap a [.step a.name reader])
+    check failures s!"writer cannot look up undeclared input {id}" (refused call.render "declared inputs")
+  let alias := makeStep a.name "alias" (.source src)
+  check failures "raw source disguised as declared output" (refused (prepare (put snap alias) alias specs) "source payload")
+  check failures "stale output" (refused (prepare (snap.insert "a" (model 41)) a specs) "stale writer input")
+  check failures "missing output" (refused (prepare (snap.erase "a") a specs) "missing writer input")
+  check failures "wrong writer root" (refused
+    (projectWriters foundation snap specs (rid b) tool "version" (root a) (census a)) "wrong writer root")
+  check failures "wrong writer tool" (refused
+    (prepare (snap.insert (toolId tool) (toolValue "other" "version")) a specs) "wrong writer tool")
+  let wrongMode := {a with mode := "100755"}
+  check failures "wrong writer mode" (refused (prepare (put snap wrongMode) wrongMode specs) "wrong writer step subject")
+  let stale := {a with reads := [.blob path f.mode "old-blob"]}
+  check failures "stale grammar input" (refused (prepare (put snap stale) stale specs) "stale writer read")
+  check failures "ambiguous registration" (refused (prepare snap a (specs ++ specs)) "ambiguous writer")
+  let post := fun (id : String) => WriterSpec.independent {
+    name := "post", inputs := fun _ _ => [id], write := write "a" 0}
+  let call ← IO.ofExcept (prepare snap a [post "a"])
+  check failures "independent writer sees only declared model" (call.inputs.size == 2 && (← IO.ofExcept call.render) == bytes)
+  check failures "independent writer cannot declare a source alias" (refused (prepare snap a [post "alias"]) "source payload")
 
 /-- Publish only the named objects. Leave a writable copy of the index for the corruption control. -/
 private def publish (repo : System.FilePath) (ids : List String) : IO System.FilePath := do
@@ -157,6 +227,7 @@ def main : IO UInt32 := do
   let tmp ← IO.FS.createTempDir
   let failures ← IO.mkRef #[]
   try
+    writerChecks failures
     let repo := tmp / "fixture"
     IO.FS.createDirAll repo
     discard <| git repo #["init", "-q", "-b", "main"]
