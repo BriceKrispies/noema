@@ -98,6 +98,7 @@ def preflight(repo, commit, subject=DEFAULT):
 
 def link_observations(names, lean, files, sources, subject=DEFAULT):
     """Only explicitly selected executables from the trusted build, never from Git."""
+    from inventory_selection import ROOTS
     require(not names or subject.exe.name in names, "linked inventory must include the ingest executable")
     keys = set()
     for name in names:
@@ -110,7 +111,7 @@ def link_observations(names, lean, files, sources, subject=DEFAULT):
         require(path.resolve(strict=True) == subject.binary.resolve(strict=True) / name and
                 path.is_file() and not path.is_symlink(), "untrusted image path")
         require(not any(path.samefile(subject.binary / k[len(LINK_PREFIX):]) for k in images), "aliased images")
-        images[LINK_PREFIX + name] = observe_link(path)
+        images[LINK_PREFIX + name] = observe_link(path, require_selection=name in ROOTS)
     if images:
         from inventory_artifacts import bind_artifacts, verify_native_sources
         bind_artifacts(subject.binary.parent.resolve(strict=True), images, lean)
