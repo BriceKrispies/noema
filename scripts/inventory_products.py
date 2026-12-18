@@ -32,10 +32,18 @@ def supplement(raw, doc, binaries, owners):
         return key
 
     root = existing("generation:" + doc["root"], generation)
+    selections = {}
+    for binary in binaries:
+        origin = digest(encode(binary))
+        for item in binary["sources"]:
+            if item["path"].endswith(".rs"):
+                selections.setdefault(item["path"], []).append(origin)
     trees = {}
     for owner in owners:
         path = owner["path"]
         require(path not in trees, "duplicate Rust syntax owner")
+        require([c["binarySha256"] for c in owner.get("configurations", [])] == selections.get(path),
+                "stale or missing Rust configuration " + path)
         tree = existing("object:" + owner["tree"], owner["content"])
         trees[path] = tree
         source = existing("source:" + path, base["nodes"]["source:" + path]["content"],

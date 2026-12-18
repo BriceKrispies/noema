@@ -123,6 +123,27 @@ def _environment(work):
     return env
 
 
+def native_probe(rustc, expected_sha):
+    """Probe caller-selected native rustc without build configuration or candidate flags."""
+    import cargo_requirements
+
+    require(rustc.is_absolute() and rustc.is_file() and
+            (os.name != "nt" or rustc.suffix.lower() == ".exe") and
+            digest(rustc.read_bytes()) == expected_sha, "rustc probe pin mismatch")
+    with _private_tree() as directory:
+        work = Path(directory).resolve()
+        env = _environment(work)
+        outputs = {}
+        for key, options in (("version", ["-vV"]), ("cfg", ["--print", "cfg"])):
+            proc = subprocess.run([rustc, *options], stdin=subprocess.DEVNULL, capture_output=True,
+                                  cwd=work, env=env, timeout=30, check=False)
+            require(not proc.returncode and not proc.stderr.strip(), "rustc native probe failed or warned")
+            outputs[key] = dict(success=True, stdout=proc.stdout.decode())
+    require(digest(rustc.read_bytes()) == expected_sha, "rustc changed during probe")
+    host, facts = cargo_requirements.host_configuration(dict(outputs=outputs))
+    return dict(sha256=expected_sha, target=host, facts=facts, version=outputs["version"]["stdout"])
+
+
 def _path(root, raw):
     require(type(raw) is str and Path(raw).is_absolute(), "missing absolute Cargo metadata path")
     path = Path(os.path.normpath(raw))
