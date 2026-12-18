@@ -9,7 +9,7 @@
       "A read-only selection authenticates the snapshot ID listing from revision metadata and checks only the requested object rows. It does not certify unrelated payloads or isolate registered writer code in a separate process.",
       "Checkout rejects collisions under raw case folding and under Unicode 18 NFC followed by Unicode 15 full case folding. Host Unicode versions may differ. Publication checks the exact destination basename and enumerated staged names and types, without requiring a canonical spelling of every ancestor.",
       "The native publisher needs an existing local parent. It assumes other writers with the same authority do not tamper with the staging tree. Publication provides no crash durability.",
-      "Windows refuses executable files and Unix mode certification. Replacing an empty Windows directory can make the destination briefly absent."
+      "Windows refuses executable files and Unix mode certification. Replacing an empty Windows directory can make the destination briefly absent. If rollback or cleanup fails, checkout reports the original directory's saved sibling name and whether the complete tree was published."
     ]
   }
 ]
