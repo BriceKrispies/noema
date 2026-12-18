@@ -1,5 +1,18 @@
 [
   {
+    "capability": "Verify ordered arguments of direct scalar calls against the exact live lowering, including their extracted and kernel routes and the variable indices under generated lets.",
+    "status": "partial",
+    "modules": [
+      "Noema.Ingest.CallArguments",
+      "Noema.Ingest.CallOccurrences"
+    ],
+    "limitations": [
+      "Argument correspondence starts with the supplied extracted IR. The compiler observer supplies reference routes only. No claim covers argument transformations during frontend normalization.",
+      "Scalar extraction generates argument reports from stored application spines, including empty reports for leaves. Replay requires closed terms and nonempty, distinct in-scope binders without the reserved dollar character. Existing reference-only reports do not establish operand provenance.",
+      "Pinned replay transfers the relation to live snapshots with matching canonical dependency bytes. Unpinned arithmetic evidence remains diagnostic. The check grants no execution or coverage credit."
+    ]
+  },
+  {
     "capability": "Verify applications of a linked Lean translation at every fuel, including escaped and nested callbacks in the live polymorphic list map.",
     "status": "partial",
     "modules": [

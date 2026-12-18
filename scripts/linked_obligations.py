@@ -49,6 +49,95 @@ def _refs(v):
             yield from _refs(x)
 
 
+def _applications(expr, path=()):
+    """Read complete curried applications directly from the stored wire tree.
+
+    Each operand retains its own wire expression and route. Visit nested calls
+    in argument order after the head, counting nullary references as well.
+    """
+    if type(expr) is not dict or len(expr) != 1:
+        raise ValueError("invalid scalar expression")
+    tag, value = next(iter(expr.items()))
+    if tag in ("lit", "var"):
+        return
+    if tag in ("ref", "app"):
+        head, route, args = expr, path, []
+        while "app" in head:
+            head, arg = head["app"]
+            args.append((route + (1,), arg))
+            route += (0,)
+        if set(head) != {"ref"} or head["ref"][1] != []:
+            raise ValueError("expected direct monomorphic scalar reference")
+        args.reverse()
+        yield path, head["ref"][0], args
+        for route, arg in args:
+            yield from _applications(arg, route)
+        return
+    if tag == "fn":
+        yield from _applications(value["body"], path + (2,))
+    elif tag in ("let", "if"):
+        for i, child in enumerate(value, 3 if tag == "let" else 5):
+            yield from _applications(child, path + (i,))
+    elif tag == "prim":
+        for i, child in enumerate(value[1]):
+            yield from _applications(child, path + (8, i))
+    else:
+        raise ValueError("unsupported scalar operand shape")
+
+
+def operand_evidence(prefix, keys, records, *, live_pins=None):
+    """Join IR routes to a separate projection of the authenticated readback.
+
+    The expected call sites come from the IR. No operand value, de Bruijn
+    index or kernel path comes from the lowering being checked. The compiler
+    observer contributes reference positions only, before IR normalization.
+    """
+    entries = []
+    for key in keys:
+        if not key.startswith(prefix):
+            raise ValueError("foreign scalar declaration")
+        apps = []
+        for path, target, args in _applications(records[key]["defn"]["body"]):
+            if target not in keys:
+                raise ValueError("unbound scalar application")
+            operands = ", ".join(f"({list(route)}, {_wire(arg)})" for route, arg in args)
+            apps.append(f"({list(path)}, {_symbol(target)}, [{operands}])")
+        entries.append(f"({_symbol(key[len(prefix):])}, [{', '.join(apps)}])")
+    pre = _symbol(prefix[:-1])
+    if live_pins is None:
+        binders, snap, live = "", "(Snapshot.ofList objects)", "(Snapshot.ofList objects)"
+        setup, transport = "", "(fun _ _ h => h)"
+    else:
+        pinned, pins = live_pins
+        binders, snap, live = f" (live : Snapshot) {pinned}", "slice", "live"
+        setup = f"  have pins : LiveBytes.Pins live objects := {pins}\n"
+        transport = "(fun _ _ h => LiveBytes.Pins.lookup (slice := slice) pins h)"
+    return f"""
+-- Compiler positions describe references only. Operand provenance starts
+-- with the extracted IR and ends at the independently decoded stored body.
+def storedOperands : List (String × List (List Nat × String × List (List Nat × Json.J))) :=
+  [{', '.join(entries)}]
+def readOperands : Option (List (List CallArguments.Application)) := do
+  guard (storedOperands.length == extracted.length)
+  extracted.mapM fun d => do
+    let stored ← storedOperands.lookup d.name
+    let sites := CallArguments.calls d
+    guard (stored.length == sites.length)
+    (sites.zip stored).mapM fun (site, route, target, args) => do
+      guard (target == objId {pre} site.callee && args.length == site.args.length)
+      let operands ← args.zipIdx.mapM fun ((path, wire), i) => do
+        let term ← (Api.decExpr wire).toOption
+        pure (CallArguments.Argument.mk (site.route ++ [1, i]) path term)
+      pure (CallArguments.Application.mk site.route route operands)
+def operandReports := readOperands.getD []
+theorem orderedArguments{binders} :
+    readOperands = some operandReports ∧ extracted ≠ [] ∧ extracted.length = useRows.length ∧
+    CallArguments.Paired (CallArguments.Verified {pre} extracted compilerUses {live})
+      (extracted.zip useRows) operandReports := by
+{setup}  have ok : CallArguments.replay {pre} extracted compilerUses {snap} useRows operandReports = true := rfl
+  exact ⟨rfl, CallArguments.replay_sound {transport} ok⟩"""
+
+
 def _require_pure(v, key):
     """Visit nested function types, returned lambdas and callback bodies too."""
     if type(v) is dict:
@@ -259,7 +348,8 @@ theorem orderedUses (live : Snapshot) {pinned} :
   have ok : CallOccurrences.reconcile {pre} extracted compilerUses slice useRows = true := rfl
   exact (CallOccurrences.reconcile_sound
     (fun _ _ h => LiveBytes.Pins.lookup (slice := slice) pins h) ok).2.2.2"""
-        names.append(ns + ".orderedUses")
+        checks += operand_evidence(prefix, keys, records, live_pins=(pinned, pins))
+        names.extend([ns + ".orderedUses", ns + ".orderedArguments"])
     checks += f"""
 theorem allFuel (live : Snapshot) {pinned} (x : {domain}) :
     Application.Returns live.toProgram (intended x) (output {src}) :=
