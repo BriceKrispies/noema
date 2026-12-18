@@ -1,16 +1,19 @@
 """Runtime observation controls. Live probe launches only a disposable Python tree."""
+from contextlib import closing
 from copy import deepcopy
 import os
 from pathlib import Path
+import sqlite3
 import sys
 import tempfile
 import unittest
 
 from inventory_audit import encode
 from inventory_ownership import Graph
+from inventory_receipts import _data_parts
 from inventory_runtime import argument, invocation, replay
-from inventory_runtime_win import _Temp
-from inventory_store import digest
+from inventory_runtime_win import _Temp, committed_store
+from inventory_store import digest, snapshot_hash, string
 
 
 def _seal(body):
@@ -54,6 +57,70 @@ class Runtime(unittest.TestCase):
         relations = [e[0] for e in next(iter(graph.events.values()))]
         self.assertIn("same-sha256", relations)
         self.assertIn("named-in-argv", relations)
+
+    def test_traced_store(self):
+        # A second root present in the listing is not the repository head.
+        def value(name, fields):
+            return b"\x0e\x07" + string(name) + b"\0" + b"".join(_data_parts((name, 0, fields)))
+
+        tree = "c" * 40
+        root, other = (f"ingest.root:repo:{tree}:{sha}" for sha in (self.exe, self.worker))
+        stored = {"ingest.head:repo": value("ingest.Head", [root])}
+        for key in (root, other):
+            stored[key] = value("ingest.Root", ["repo", "", tree, "census", "ingest.tool:" + key[-64:], []])
+        rows = sorted((name, digest(raw)) for name, raw in stored.items())
+        base, expected = snapshot_hash([]), snapshot_hash(rows)
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "store.db"
+            with closing(sqlite3.connect(path)) as db:
+                db.executescript("""
+                    CREATE TABLE meta(key,value);
+                    INSERT INTO meta VALUES('schema_version','3');
+                    CREATE TABLE branches(name,rev);
+                    INSERT INTO branches VALUES('main',2);
+                    CREATE TABLE objects(content_id,kind,bytes);
+                    CREATE TABLE revisions(id,parents,snapshot_id);
+                    CREATE TABLE revision_edits(rev,seq,op,n,obj_id,content_id);
+                """)
+                db.executemany("INSERT INTO objects VALUES(?,'value',?)", [
+                    (digest(raw), raw.hex()) for raw in stored.values()])
+                db.executemany("INSERT INTO revisions VALUES(?,?,?)",
+                               [(0, "00", base), (1, "0100", base), (2, "0101", expected)])
+                db.executemany("INSERT INTO revision_edits VALUES(2,?,'i',0,?,?)",
+                               [(i, name, cid) for i, (name, cid) in enumerate(rows)])
+                db.commit()
+            self.assertEqual(committed_store(path, "repo", root),
+                             dict(foundation=base, snapshot=expected, rootContent=digest(stored[root])))
+            with self.assertRaisesRegex(ValueError, "wrong runtime ingest root"):
+                committed_store(path, "repo", other)
+            with closing(sqlite3.connect(path)) as db:
+                db.execute("UPDATE objects SET bytes='00' WHERE content_id=?", (digest(stored[root]),))
+                db.commit()
+            with self.assertRaisesRegex(ValueError, "object content"):
+                committed_store(path, "repo", root)
+
+    def test_committed_generation(self):
+        store = dict(foundation=self.lib, snapshot=self.worker, rootContent=self.data)
+        body = dict(self.body, schema=3, store=store)
+        policy = dict(self.policy, foundation=self.lib)
+        policy["observers"]["subjectDirectory"] = argument(r"C:\bin")
+        summary = replay(Graph(), _seal(body), policy, generation=store)
+        self.assertEqual(summary["failures"], {"3": 17})  # failed child remains visible
+        for key in store:
+            changed = dict(body, store=dict(store, **{key: self.exe}))
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "authenticated generation"):
+                replay(Graph(), _seal(changed), policy, generation=store)
+        with self.assertRaisesRegex(ValueError, "authenticated generation"):
+            replay(Graph(), _seal(body), policy)
+        graph = Graph()
+        body["events"][-1]["code"] = 1
+        with self.assertRaisesRegex(ValueError, "runtime ingest failed"):
+            replay(graph, _seal(body), policy, generation=store)
+        self.assertFalse(graph.nodes or graph.events)
+        body["events"][-1]["code"] = 0
+        policy["observers"]["subjectDirectory"] = argument(r"C:\other")
+        with self.assertRaisesRegex(ValueError, "authorized subject"):
+            replay(graph, _seal(body), policy, generation=store)
 
     def test_controls(self):
         for mutate in (
