@@ -1,4 +1,5 @@
 import Noema.Api.Json
+import NoemaShell.GitDir
 /-!
 # Incremental ingest equals full ingest, on a fixture repository (WG-7042)
 
@@ -40,7 +41,8 @@ def run (cmd : String) (args : Array String) (cwd : Option System.FilePath := no
 
 def git (repo : System.FilePath) (args : Array String) : IO String :=
   run "git" (#["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "-c", "core.autocrlf=false",
-    "-c", "core.ignorecase=false", "-c", "commit.gpgsign=false"] ++ args) (some repo)
+    "-c", "core.ignorecase=false", "-c", "commit.gpgsign=false", "-c", "maintenance.auto=false",
+    "-c", "gc.auto=0"] ++ args) (some repo)
 
 def write (repo : System.FilePath) (path : String) (text : String) : IO Unit := do
   let f := repo / path
@@ -73,6 +75,84 @@ def check (failures : IO.Ref (Array String)) (name : String) (ok : Bool) : IO Un
   IO.println s!"{if ok then "ok  " else "FAIL"} {name}"
   unless ok do failures.modify (·.push name)
 
+open Noema.Git NoemaShell
+
+/-- Publish only the named objects. Leave a writable copy of the index for the corruption control. -/
+private def publish (repo : System.FilePath) (ids : List String) : IO System.FilePath := do
+  let r ← IO.Process.output {
+    cmd := "git", cwd := some repo
+    args := #["pack-objects", "-q", "--index-version=2", "--threads=1", "--window=10", "--depth=10", ".git/staged"]}
+    (some (String.join (ids.map (· ++ "\n"))))
+  unless r.exitCode == 0 do throw (IO.userError r.stderr)
+  let suffix := r.stdout.trimAscii.toString
+  let dir := repo / ".git" / "objects" / "pack"
+  for ext in [".pack", ".idx"] do
+    let bytes ← IO.FS.readBinFile (repo / ".git" / ("staged-" ++ suffix ++ ext))
+    IO.FS.writeBinFile (dir / ("pack-" ++ suffix ++ ext)) bytes
+  discard <| git repo #["prune-packed"]
+  return dir / ("pack-" ++ suffix)
+
+/-- Deterministic loose-to-packed transition after enumeration (WG-7178). The replacement pack
+reuses (pack 0, offset 12) for an unrelated delta base. Keep the old index without its pack. -/
+private def packTransition (failures : IO.Ref (Array String)) (repo linked : System.FilePath) : IO Unit := do
+  let old := "k\tv\nunchanged\t1\n".toUTF8
+  let oldId := objectName .blob old
+  let common := String.join ((List.range 256).map fun i => s!"line {i} for a shared delta base\n")
+  let a := (common ++ "first\n").toUTF8
+  let b := (common ++ "second\n").toUTF8
+  let aId := objectName .blob a
+  let bId := objectName .blob b
+  IO.FS.writeBinFile (repo / "left") a
+  IO.FS.writeBinFile (repo / "right") b
+  discard <| git repo #["add", "left", "right"]
+  discard <| git repo #["commit", "-qm", "pack transition"]
+  discard <| git repo #["worktree", "add", "--detach", "--no-checkout", linked.toString, "HEAD"]
+  let first ← publish repo [oldId]
+  let readers ← [repo, linked].mapM fun root => do
+    let src ← GitDir.openRepo root
+    let cache ← IO.mkRef ({} : Cache)
+    let entries ← GitDir.runIn cache do listCommit src (← resolveCommit src "HEAD") ""
+    unless entries.any (fun e => e.path == "left" && e.id == aId) &&
+        entries.any (fun e => e.path == "right" && e.id == bId) &&
+        findPacked src oldId == some (0, 12) && (findPacked src aId).isNone do
+      throw (IO.userError "unexpected initial pack or tree")
+    discard <| GitDir.runIn cache (readObj src chainFuel oldId)
+    return (src, cache)
+  let control ← GitDir.openRepo repo
+  let bad ← GitDir.openRepo linked
+  let second ← publish repo [aId, bId]
+  IO.FS.removeFile (first.addExtension "pack")
+  unless (← control.readLoose aId).isNone && (← control.readLoose bId).isNone do
+    throw (IO.userError "Git did not prune the newly packed loose files")
+  let #[p] ← GitDir.loadPacks (repo / ".git") | throw (IO.userError "unexpected replacement packs")
+  let delta := fun (id : String) => match (unhex? id).bind p.find? with
+    | some off => match p.entryAt off with
+      | .ok (.refDelta ..) | .ok (.ofsDelta ..) => true
+      | _ => false
+    | none => false
+  check failures "replacement pack exercises delta resolution" (delta aId || delta bId)
+  for (src, cache) in readers do
+    for (id, bytes) in [(aId, a), (oldId, old), (bId, b), (oldId, old)] do
+      let obj ← GitDir.runIn cache (readObj src chainFuel id)
+      check failures s!"interleaved Git read {id}" (obj.kind == .blob && obj.content == bytes)
+  let absent := objectName .blob "absent".toUTF8
+  let missing ← ((readObj control chainFuel absent).run {}).run
+  check failures "genuinely missing Git object" (match missing with
+    | .error e => e == s!"object {absent}: not found"
+    | _ => false)
+  -- Redirect a valid index entry to a different object. Both payloads inflate
+  -- correctly, so this fails only if the refreshed result is checked by name.
+  let idx := second.addExtension "idx"
+  let raw ← IO.FS.readBinFile idx
+  let j := if beNat raw (Pack.off32At 2 0) 4 == 12 then 1 else 0
+  let i := Pack.off32At 2 j
+  IO.FS.writeBinFile idx (raw.extract 0 i ++ ByteArray.mk #[0,0,0,12] ++ raw.extract (i+4) raw.size)
+  let victim := hexOf (raw.extract (Pack.shaAt j) (Pack.shaAt (j+1)))
+  let rejected ← ((readObj bad chainFuel victim).run {}).run
+  check failures "corrupt published pack refused by object name" (match rejected with
+    | .error e => e.contains victim && e.contains "content hashes to"
+    | _ => false)
+
 def main : IO UInt32 := do
   let tmp ← IO.FS.createTempDir
   let failures ← IO.mkRef #[]
@@ -104,7 +184,7 @@ def main : IO UInt32 := do
     let c1 := (← git repo #["rev-parse", "HEAD"]).trimAscii.toString
     discard <| git repo #["commit", "-q", "--allow-empty", "-m", "C2, the tree of C1"]
     let c2 := (← git repo #["rev-parse", "HEAD"]).trimAscii.toString
-    -- The Git fixture is now read-only. Each independent database gets a
+    -- Keep the Git fixture read-only until all ingest tasks finish. Each independent database gets a
     -- task, with a fresh CLI process for each ingest and listing. B alone
     -- needs a prior revision. Join all tasks before checking results so a
     -- failed command cannot race another task's temporary directory cleanup.
@@ -139,6 +219,7 @@ def main : IO UInt32 := do
     -- a project inside the repository (WG-7063): ingested by its directory, named and rooted as its own repository
     check failures "a project directory inside a repository is ingested as a subtree named for the project"
       (allE.any (·.contains "source:other:") && allE.any (·.endsWith ":m.txt") && !(allE.any (·.endsWith ":other/m.txt")))
+    packTransition failures repo (tmp / "linked")
   catch e =>
     failures.modify (·.push e.toString)
     IO.eprintln s!"FAIL {e}"
