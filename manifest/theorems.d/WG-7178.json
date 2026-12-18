@@ -1,0 +1,11 @@
+[
+  {
+    "id": "Noema.Git.readObj_checked",
+    "statement": "∀ {src : Noema.Git.Source Id} {fuel : Nat} {id : String} {obj : Noema.Git.Obj} {c d : Noema.Git.Cache}, (StateT.run (Noema.Git.readObj src fuel id) c).run = Except.ok (obj, d) → Noema.Git.objectName obj.kind obj.content = id ∧ (Noema.Git.findPacked src id = none → d = c)",
+    "intent": "Verify the Git name of every successful pure read from any initial cache. Preserve the original cache across loose reads and pack refreshes even when pack ordinals are reused. The name check does not establish uniqueness of the bytes.",
+    "module": "Noema.Git.Repo",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  }
+]

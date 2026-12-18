@@ -110,6 +110,99 @@ def readObj [Monad m] (src : Source m) : Nat → String → R m Obj
           let (obj, _) ← (packedObj fresh (readObj fresh f) id pi off).run {}
           pure (obj, cache)
 
+/-! Name verification uses the final comparison in each executable decoding path.
+No invariant on cached data or injectivity of SHA-1 is needed. -/
+
+private theorem checked_name {id : String} {k : Kind} {b : ByteArray} {obj : Obj}
+    (h : checked id k b = .ok obj) : objectName obj.kind obj.content = id := by
+  simp only [checked] at h
+  split at h
+  · rename_i eq
+    cases h
+    exact eq_of_beq eq
+  · cases h
+
+private theorem loose_name {id : String} {raw : ByteArray} {obj : Obj}
+    (h : readLoose id raw = .ok obj) : objectName obj.kind obj.content = id := by
+  simp only [readLoose] at h
+  generalize Inflate.zlibUpTo raw 0 (Inflate.maxExpansion raw.size) = stream at h
+  repeat' split at h
+  case h_1.isFalse => exact checked_name h
+  all_goals cases h
+
+private theorem fromExcept_ok {α : Type} {x : Except String α} {a : α} {c d : Cache}
+    (h : ((fromExcept (m := Id) x).run c).run = Except.ok (a, d)) :
+    x = .ok a ∧ d = c := by
+  cases x with
+  | error e => change Except.error e = Except.ok (a, d) at h; contradiction
+  | ok v =>
+    change Except.ok (ε := String) (v, c) = Except.ok (a, d) at h
+    cases h
+    exact ⟨rfl, rfl⟩
+
+/-- A successful bind returned through its continuation, even when the preceding read hit the cache. -/
+private theorem bind_ok {α β : Type} {x : R Id α} {f : α → R Id β}
+    {a : β} {c d : Cache} (h : ((x >>= f).run c).run = Except.ok (a, d)) :
+    ∃ b c', ((f b).run c').run = Except.ok (a, d) := by
+  change ExceptT.bindCont (m := Id) (fun v : α × Cache => f v.1 v.2) (x.run c).run = Except.ok (a, d) at h
+  cases hx : (x.run c).run with
+  | error e => rw [hx] at h; contradiction
+  | ok v => rw [hx] at h; exact ⟨_, _, h⟩
+
+private theorem packed_name {src : Source Id} {resolveRef : String → R Id Obj}
+    {id : String} {pi off : Nat} {c d : Cache} {obj : Obj}
+    (h : ((packedObj src resolveRef id pi off).run c).run = Except.ok (obj, d)) :
+    objectName obj.kind obj.content = id := by
+  unfold packedObj at h
+  obtain ⟨⟨k, b⟩, _, ok⟩ := bind_ok h
+  exact checked_name (fromExcept_ok ok).1
+
+private theorem lift_bind {α β : Type} (x : Id α) (f : α → R Id β) (c : Cache) :
+    ((liftM x >>= f).run c).run = ((f x).run c).run := rfl
+
+private theorem isolated_ok {x : R Id Obj} {c d : Cache} {obj : Obj}
+    (h : ((do let (v, _) ← x.run {}; pure (v, c)) : ExceptT String Id (Obj × Cache)).run =
+      Except.ok (obj, d)) :
+    (∃ c', (x.run {}).run = Except.ok (obj, c')) ∧ d = c := by
+  change ExceptT.bindCont (m := Id)
+    (fun v : Obj × Cache => pure (v.1, c)) (x.run {}).run = Except.ok (obj, d) at h
+  cases hx : (x.run {}).run with
+  | error e => rw [hx] at h; contradiction
+  | ok pair =>
+    obtain ⟨v, c'⟩ := pair
+    rw [hx] at h
+    change Except.ok (ε := String) (v, c) = Except.ok (obj, d) at h
+    cases h
+    exact ⟨⟨c', rfl⟩, rfl⟩
+
+/-- For any pure source, fuel and initial cache, a successful read has the requested Git name.
+A miss in the original pack list leaves that entire cache unchanged, including when the object
+is recovered from a refreshed pack and its delta chain uses different pack ordinals. -/
+theorem readObj_checked {src : Source Id} {fuel : Nat} {id : String} {obj : Obj} {c d : Cache}
+    (h : ((readObj src fuel id).run c).run = Except.ok (obj, d)) :
+    objectName obj.kind obj.content = id ∧ (findPacked src id = none → d = c) := by
+  cases fuel with
+  | zero =>
+    rw [readObj] at h
+    contradiction
+  | succ f =>
+    rw [readObj] at h
+    split at h
+    · rename_i pi off hit
+      exact ⟨packed_name h, fun miss => by rw [hit] at miss; contradiction⟩
+    · rw [lift_bind] at h
+      split at h
+      · obtain ⟨ok, eq⟩ := fromExcept_ok h
+        exact ⟨loose_name ok, fun _ => eq⟩
+      · split at h
+        · rw [lift_bind] at h
+          dsimp only at h
+          split at h
+          · obtain ⟨⟨_, ok⟩, eq⟩ := isolated_ok h
+            exact ⟨packed_name ok, fun _ => eq⟩
+          · contradiction
+        · contradiction
+
 /-- A ref name that cannot leave the `.git` directory or name something odd is refused. -/
 def validRefName (n : String) : Bool :=
   !n.isEmpty && !n.startsWith "/" && !n.endsWith "/" && !n.contains '\\' && !n.contains ':' &&
