@@ -1,4 +1,5 @@
 import Noema.Ingest.PairedLedger
+import Noema.Graph.SnapshotFacts
 
 /- Run with lake env lean -DwarningAsError=true scripts/CheckPairedLedger.lean.
    The intent below is literal, separate from the snapshots and the submitted ledger. -/
@@ -169,3 +170,127 @@ private def external (t : Graph.Table) : Graph.Table := {t with rows :=
 #guard !regenerate plan (external old) (external new)
 
 end PairedControls
+
+/- A one-token language reads a byte as an integer. Both interpretations
+are proved at each live table. The owner separately approves 7 → 8. -/
+namespace SourcePairControls
+
+open Noema.Ingest Noema.Layer1
+
+private def bytes (n : UInt8) : ByteArray := ⟨#[n]⟩
+private def src (n : UInt8) := sourceOf "fixture" ⟨"byte", "100644", blobIdOf (bytes n), [n]⟩
+private def syntaxId := fileId "fixture" "byte"
+private def head (n : UInt8) : FileHead := ⟨"byte", "v1", 1, 1, 0, 1, sourceKey (src n), "byte"⟩
+private def tree (n : UInt8) := fileD (head n) (tokenD 0 (bytes n))
+private def syntaxObj (n : UInt8) : SemObject := .value ⟨.adt tFile [], tree n⟩
+private def number (n : UInt8) : ValueDecl := ⟨.int, natD n.toNat⟩
+
+private def readNumber (s : SourceDecl) : Option ValueDecl := do
+  let [n] := s.bytes | none
+  return number n
+
+private def schema? (k : String) : Option TypeDecl := do
+  let .type d ← typeObjects.lookup k | none
+  return d
+
+private def schema (k : String) (h : (schema? k).isSome := by decide) : TypeDecl :=
+  (schema? k).get h
+
+private def snapshot (n : UInt8) : Snapshot :=
+  Snapshot.empty
+    |>.insert tFile (.type (schema tFile))
+    |>.insert tNode (.type (schema tNode))
+    |>.insert tNodes (.type (schema tNodes))
+    |>.insert syntaxId (syntaxObj n)
+    |>.insert "number" (.value (number n))
+    |>.insert (sourceKey (src n)) (.source (src n))
+
+private theorem neSource (n : UInt8) (k : String) (h : k.toList.take 2 ≠ ['s', 'o']) :
+    k ≠ sourceKey (src n) := by
+  intro eq
+  apply h
+  rw [eq]
+  simp [sourceKey, sourceId, String.toList_append, List.append_assoc]
+  rfl
+
+private def rows : Graph.Rows := [
+  ("file", ⟨tFile, ⟨"byte", "file schema", .schema (schema tFile), []⟩, []⟩),
+  ("node", ⟨tNode, ⟨"byte", "node schema", .schema (schema tNode), []⟩, []⟩),
+  ("nodes", ⟨tNodes, ⟨"byte", "list schema", .schema (schema tNodes), []⟩, []⟩),
+  ("read", ⟨"number", ⟨"byte", "read number", .data readNumber, []⟩, []⟩),
+  ("write", ⟨syntaxId, ⟨"byte", "print token", .writer "byte" "v1", []⟩, []⟩)]
+
+private def table (n : UInt8) (imports : String) : Graph.Table :=
+  ⟨⟨(Hash.snapshotId (snapshot n)).hex, "fixture", imports, "pure", "byte", "fixture",
+    "byte-v1", "kernel", "none"⟩, snapshot n, OMap.empty.insert "byte" (src n), rows⟩
+
+private theorem checked (n : UInt8) (imports k : String) (b : Graph.Binding)
+    (mem : (k, b) ∈ (table n imports).rows) :
+    Accurate (table n imports).reference b.objectId b.subject := by
+  have file : (table n imports).reference.files.get? "byte" = some (src n) := by
+    change (OMap.empty.insert "byte" (src n)).get? "byte" = _
+    rw [OMap.get?_eq_lookup, OMap.toList_insert, lookup_insertL_self]
+  have original : sourceObject "fixture" "100644" "byte" (bytes n) = .source (src n) := by
+    have same : (bytes n).toList = [n] := by
+      rw [ByteArray.toList, ByteArray.toList.loop, ite_eq_left (by change 0 < 1; decide),
+        ByteArray.toList.loop, ite_eq_right (by change ¬ 1 < 1; decide)]
+      rfl
+    unfold sourceObject
+    rw [same]
+    rfl
+  have live : (snapshot n).get? (sourceKey (src n)) = some (.source (src n)) :=
+    Snapshot.get?_insert_self ..
+  simp only [table, rows, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at mem
+  rcases mem with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩
+  all_goals
+    refine' ⟨src n, _, file, rfl, original, live, _, _⟩
+    rotate_left
+    · simp only [Graph.Table.reference, table, snapshot]
+      rw [Snapshot.get?_insert_ne _ _ (neSource n _ (by decide))]
+      repeat' first | exact Snapshot.get?_insert_self .. | rw [Snapshot.get?_insert_ne _ _ (by decide)]
+  · exact rfl
+  · exact rfl
+  · exact rfl
+  · exact ⟨number n, rfl, rfl, rfl⟩
+  · exact ⟨rfl, by decide, by decide, tree n, ⟨head n, tokenD 0 (bytes n)⟩,
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+private def proofs (n : UInt8) (imports : String) : Proofs (table n imports) :=
+  (table n imports).rows.attach.filterMap fun row => do
+    let k := row.val.1
+    let claim ← (table n imports).inventory.lookup k
+    let obj ← (snapshot n).get? row.val.2.objectId
+    let w : Graph.Witness (table n imports) := ⟨k, ⟨row.val.2, row.property⟩, checked n imports k⟩
+    return (k, ⟨(table n imports).pins, claim, obj, w⟩)
+
+private def old := table 7 "fixed"
+private def new := table 8 "fixed"
+private def plan : Approval := ⟨old.pins, [
+  ⟨"number", some (.value (number 7)), some (.value (number 8))⟩,
+  ⟨sourceKey (src 7), some (.source (src 7)), none⟩,
+  ⟨syntaxId, some (syntaxObj 7), some (syntaxObj 8)⟩,
+  ⟨sourceKey (src 8), none, some (.source (src 8))⟩],
+  [(sourceKey (src 7), sourceKey (src 8))], [], 100⟩
+private def permit : SourceApproval := ⟨[], [(src 7, src 8)]⟩
+private def before := proofs 7 "fixed"
+private def after := proofs 8 "fixed"
+private def replay (a : Approval) (p : SourceApproval) :=
+  checkSourcePairs a p old new (derive a old new) before after
+
+#guard replay plan permit
+#guard !check plan old new (derive plan old new) before after
+#guard !replay {plan with objects := []} permit
+#guard !replay {plan with changes := plan.changes.tail} permit
+#guard !replay plan ⟨[src 7], permit.edits⟩
+#guard !replay plan ⟨[], permit.edits ++ permit.edits⟩
+#guard !replay plan ⟨[], [(src 7, {src 8 with bytes := [9]})]⟩
+#guard !replay plan ⟨[], [({src 7 with bytes := [6]}, src 8)]⟩
+#guard !checkSourcePairs plan permit old new (derive plan old new)
+  (before.filter fun e => e.1 != "write") after
+#guard !checkSourcePairs plan permit old new (derive plan old new)
+  before (after.filter fun e => e.1 != "read")
+-- The candidate even has valid witnesses under the changed import pin.
+#guard !checkSourcePairs plan permit old (table 8 "rebound")
+  (derive plan old (table 8 "rebound")) before (proofs 8 "rebound")
+
+end SourcePairControls
