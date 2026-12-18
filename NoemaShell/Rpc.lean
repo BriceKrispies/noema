@@ -1,3 +1,4 @@
+import Std.Data.HashSet
 import Noema.Api.Server
 import Noema.Api.Candidate
 import NoemaShell.Telemetry
@@ -50,10 +51,18 @@ def clearAttestation (sv : Server) : Server :=
 def request (method params : String) : String :=
   s!"\{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":{(J.str method).render},\"params\":{params}}"
 
+/-- JSON preserves repeated keys. Reject an ambiguous envelope before any
+lookup can choose a method, request id or set of parameters. -/
+private def duplicateEnvelopeKey : J → Bool
+  | .obj fields => (Std.HashSet.ofList (fields.map Prod.fst)).size != fields.length
+  | _ => false
+
 /-- The method named by a request line (for telemetry names only). -/
 def methodOf (line : String) : String :=
   match parse line with
-  | .ok req => match req.get? "method" with | some (.str m) => m | _ => "(no method)"
+  | .ok req =>
+    if duplicateEnvelopeKey req then "(invalid request)"
+    else match req.get? "method" with | some (.str m) => m | _ => "(no method)"
   | .error _ => "(unparsed)"
 
 private def handlePure (h : Hooks) (st : Server) (parsed : Except String J) : Server × String := Id.run do
@@ -70,6 +79,8 @@ private def handlePure (h : Hooks) (st : Server) (parsed : Except String J) : Se
 def step (h : Hooks) (st0 : Server) (line : String) : IO (Server × String) := do
   let parsed ← Telemetry.spanPure (fun _ => "rpc.parse") fun _ => parse line
   if let .ok req := parsed then
+    if duplicateEnvelopeKey req then
+      return (st0, (err .null eInvalid "duplicate JSON-RPC request field").render)
     if let some (.str method) := req.get? "method" then
       Telemetry.attr "method" (fun _ => method)
     let shellOwns := match req.get? "method" with
