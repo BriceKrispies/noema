@@ -1,5 +1,21 @@
 [
   {
+    "id": "Noema.Ingest.PairedLedger.checkSourcePairs_sound",
+    "statement": "∀ {a : Noema.Ingest.PairedLedger.Approval} {src : Noema.Ingest.PairedLedger.SourceApproval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.checkSourcePairs a src old new ledger before after = true → Noema.Ingest.PairedLedger.SourceReplay a src old new ledger before after",
+    "intent": "Replay both closures for the exact approved delta. Preserve the pinned files, trust context, inherited proof objects and role owners. Bind each explicitly edited file to its original and candidate declarations and canonical key move.",
+    "depends_on": [
+      "Noema.checkDecide_sound",
+      "Noema.reachable_from_init",
+      "Noema.Ingest.FormalCoverage.Graph.score_sound"
+    ],
+    "module": "Noema.Ingest.PairedLedger",
+    "axioms": ["propext", "Classical.choice", "Quot.sound"],
+    "assumptions": [
+      "The verifier independently authenticates both tables, source interpretations, change intent, key relation and trust pins. It supplies the complete source partition with every imported file pinned."
+    ],
+    "status": "proven"
+  },
+  {
     "id": "Noema.Ingest.PairedLedger.check_evidence",
     "statement": "∀ {a : Noema.Ingest.PairedLedger.Approval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.check a old new ledger before after = true → ∀ {key : Noema.ObjId} {ev : Noema.EvidenceDecl}, old.snapshot.get? key = some (Noema.SemObject.evidence ev) → new.snapshot.get? ((List.lookup key a.objects).getD key) = some (Noema.SemObject.evidence ev)",
     "intent": "Preserve each original evidence object at its approved destination even when another proof establishes the same proposition.",
