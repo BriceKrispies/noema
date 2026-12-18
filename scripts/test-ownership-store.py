@@ -580,11 +580,12 @@ class OwnershipStore(unittest.TestCase):
                  ["build-config", unit, "source:lakefile.lean"], ["toolchain-pin", unit, "source:lean-toolchain"],
                  ["embedded", unit, "source:a.h"], ["embedded", unit, "source:a.h"]]
 
-        def project(rows):
-            graph = dict(subject=subject, observations={origin: rows})
+        def project(rows, *, nodes=None, full=False, schema=CURRENT):
+            graph = dict(subject=subject, observations={origin: rows}, nodes=nodes or {})
             ownership = dict(generation=digest(encode(subject)), sha256=digest(encode(graph)))
             doc = dict(policySha256=h, policy=dict(commit="c"), snapshot=h, ownership=ownership)
-            return projection(doc, rpc, graph, {"image": image}, catalog)[2]
+            result = projection(doc, rpc, graph, {"image": image}, catalog, schema=schema)
+            return result if full else result[2]
 
         answers = project(edges)
         self.assertEqual([r["ordinals"] for r in answers],
@@ -611,6 +612,27 @@ class OwnershipStore(unittest.TestCase):
         ):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "different selected input occurrences"):
                 project(changed)
+
+        # The same file inputs can result from different directory dependencies.
+        # Bind trailing walks even when they do not shift any blob ordinals.
+        prefix = "empty/"
+        directory = "directory:**/" + prefix
+        node = dict(kind="directory", prefix=prefix, content=digest(b""))
+        nodes = {directory: node}
+        walk = ["compiler-walk", unit, directory]
+        catalog["M.lean"]["compilerInputs"].extend([("Walk", 0, [prefix, []])] * 2)
+        observed = edges + [walk, walk]
+        _, value, file_answers = project(observed, nodes=nodes, full=True)
+        self.assertEqual(file_answers, answers)
+        typed = value[7][0][2][3]
+        self.assertEqual([(CURRENT.relations[tag], fields[6:]) for _, tag, fields in typed[-2:]],
+                         [("compiler-walk", [i, prefix, directory, digest(b"")]) for i in (14, 15)])
+        self.assertEqual(len(project(edges[:10] + edges[12:], schema=HISTORICAL)), 8)
+        for changed in [edges, observed[:-1], observed + [walk], edges[:-1] + [walk, edges[-1], walk]]:
+            with self.assertRaisesRegex(ValueError, "different selected input occurrences"):
+                project(changed, nodes=nodes)
+        with self.assertRaisesRegex(ValueError, "stale selected directory"):
+            project(observed, nodes={directory: dict(node, content=h)})
 
     def test_no_selected_providers(self):
         for image in ({}, {"selection": {}}, {"selection": {"providers": {"unused.o": []}}}):
