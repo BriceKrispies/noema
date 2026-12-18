@@ -198,9 +198,17 @@ class Runtime(unittest.TestCase):
         for field in body["subject"]:
             with self.subTest(field=field), self.assertRaisesRegex(ValueError, "different runtime installation"):
                 observed(dict(body, subject=dict(body["subject"], **{field: self.lib})))
+        # A start with the worker's digest must satisfy its staging recipe
+        # before the selected-image comparison. Check both refusals separately.
+        changed = deepcopy(body)
+        changed["events"][3]["sha256"] = self.worker
+        with self.assertRaisesRegex(ValueError, "changed staging order or payload"):
+            observed(changed)
+        replacement = argument("replacement-image")
+        self.assertNotIn(replacement, body["recipes"])
         for i in (3, 4):
             changed = deepcopy(body)
-            changed["events"][i]["sha256"] = self.worker
+            changed["events"][i]["sha256"] = replacement
             with self.subTest(event=i), self.assertRaisesRegex(ValueError, "loaded bytes differ from selected image"):
                 observed(changed)
         changed = deepcopy(body)
