@@ -11,7 +11,8 @@
     "limitations": [
       "The caller must independently replay the observers and supply trusted graph, policy, base snapshot, tool and image pins. The projection checks the store join and does not validate the external observation process, classify roles or certify completeness.",
       "Only schema-1 link origins with direct or single generated-source paths are projected. Cargo supplements, runtime execution and declaration-level correspondence are outside these queries.",
-      "The bridge writes only to a new copy of a revision-2 ingest. Every image needs observed selected providers. Replay requires a schema-2 receipt pin covering the parent history. Each fresh capture needs a separate run. Reverse queries sample one input per image by default. Use --all-sources to check every observed source."
+      "The bridge writes only to a new copy of a revision-2 ingest. Every image needs observed selected providers. Replay requires a pinned schema-2 scalar or schema-3 batched receipt covering the parent history. Older captures bind history only when ownership is recorded. Reverse queries sample one input per image by default. Use --all-sources to check every observed source.",
+      "Paired replay checks two separately retained capture and receipt sets with matching scopes. Matching results alone do not establish that the ingests or the observations were independently produced."
     ]
   }
 ]
