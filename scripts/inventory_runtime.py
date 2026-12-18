@@ -1,0 +1,180 @@
+"""Replay a pinned Win32 process observation (WG-7192).
+
+The independent observer supplies the event stream. Job accounting is a
+second process count. File creation order and an exhaustive launch-time
+walk are different observations. Only an image handle establishes a load.
+Neither a registered tool nor presence in the walk establishes execution.
+"""
+from pathlib import PureWindowsPath
+import re
+
+from inventory_audit import encode
+from inventory_store import digest, require
+
+
+def _fields(row, keys):
+    require(type(row) is dict and set(row) == set(keys.split()), "invalid observation fields")
+
+
+def _sha(value):
+    return type(value) is str and re.fullmatch("[0-9a-f]{64}", value) is not None
+
+
+def _absolute(path):
+    require(type(path) is str and path and "\0" not in path, "missing observed path")
+    p = PureWindowsPath(path)
+    require(p.is_absolute() and re.fullmatch("[A-Za-z]:", p.drive) and ".." not in p.parts
+            and str(p) == path and ":" not in path[2:], "ambiguous observed path")
+    return p
+
+
+def argument(value):
+    return digest(encode(value))
+
+
+def invocation(exe, db, repo, commit):
+    return [str(exe), "--db", str(db), "ingest", str(repo), "--rev", commit, "--json"]
+
+
+def _stage(event, temporary):
+    from inventory_ownership import _paths
+
+    stage = event["stage"]
+    cwd = _absolute(event["cwd"])
+    if stage is None:
+        require(not cwd.is_relative_to(temporary), "missing private staging walk")
+        return []
+    _fields(stage, "created files")
+    created, files = stage["created"], stage["files"]
+    require(cwd.is_relative_to(temporary) and cwd != temporary and type(files) is dict and
+            type(created) is list and all(type(s) is str for s in created) and
+            sorted(created) == sorted(files) and all(_sha(h) for h in files.values()),
+            "staging notifications and directory walk disagree")
+    _paths(created)
+    return [(cwd / name, files[name]) for name in created]
+
+
+def recipes(table):
+    """Independent staging specifications, keyed by executable SHA-256."""
+    from inventory_ownership import _paths
+    require(type(table) is dict, "invalid recipe table")
+    for sha, rows in table.items():
+        require(_sha(sha) and type(rows) is list and
+                all(type(r) is list and len(r) == 2 and type(r[0]) is str and _sha(r[1]) for r in rows),
+                "invalid staging recipe")
+        _paths([r[0] for r in rows])
+    return table
+
+
+def replay(g, trace, policy):
+    """Project only observed occurrences. Return open edges alongside the graph."""
+    _fields(trace, "schema root observer temporary db events accounting recipes sha256")
+    pin = trace["sha256"]
+    require(type(trace["schema"]) is int and trace["schema"] == 2 and
+            trace["root"] == policy["root"] and pin not in g.events and
+            digest(encode({k: v for k, v in trace.items() if k != "sha256"})) == pin,
+            "stale, repeated or foreign runtime observation")
+    observer = trace["observer"]
+    _fields(observer, "module python psutil")
+    require(all(_sha(v) for v in observer.values()) and
+            observer["module"] == policy["checker"]["inventory_runtime_win.py"] and
+            observer["python"] == policy["observers"]["python"], "unbound runtime observer")
+    temporary, db = _absolute(trace["temporary"]), _absolute(trace["db"])
+    plans = recipes(trace["recipes"])
+    matches = {}
+    for name, node in g.nodes.items():
+        if node["kind"] == "source":
+            matches.setdefault(node["sha256"], []).append(name)
+    events = trace["events"]
+    require(type(events) is list and events, "missing debug events")
+    live, processes, stages, exits, loaded = {}, {}, {}, {}, set()
+    seen, starts, unchecked = set(), set(), []
+    count = 0
+    for index, row in enumerate(events):
+        require(type(row) is dict and type(row.get("index")) is int and row["index"] == index
+                and type(row.get("pid")) is int and 0 < row["pid"] < 2**32,
+                "missing or invalid runtime occurrence")
+        op, pid = row["operation"], row["pid"]
+        if op == "start":
+            _fields(row, "index operation pid parent path sha256 argv cwd environment stage")
+            parent, args = row["parent"], row["argv"]
+            require(pid not in live and type(parent) is int and
+                    (parent == -1 if index == 0 else parent in live.values()),
+                    "invalid process ancestry")
+            require(type(args) is list and args and all(_sha(x) for x in args)
+                    and _sha(row["environment"]), "missing launch context")
+            if not index:
+                require(row["sha256"] == policy["tools"]["executable"] and
+                        args == list(map(argument, invocation(row["path"], db,
+                                                              policy["repositoryPath"], policy["commit"]))),
+                        "wrong runtime subject or ingest arguments")
+            live[pid] = index
+            starts.add(row["sha256"])
+            process = g.node("process", f"{pin}/{index}", digest(encode(row)), start=row)
+            processes[index] = process
+            if index:
+                g.append(pin, "launch", processes[parent], process)
+            staged = dict(stages[parent]) if index else {}
+            files = _stage(row, temporary)
+            if row["sha256"] in plans:
+                actual = [[p.relative_to(row["cwd"]).as_posix(), h] for p, h in files]
+                require(row["stage"] is not None and actual == plans[row["sha256"]],
+                        "changed staging order or payload")
+            elif files:
+                unchecked.append(index)
+            for i, (path, sha) in enumerate(files):
+                key = g.node("staged", f"{pin}/{index}/{i}", sha, path=str(path))
+                g.append(pin, "present-at-start", process, key)
+                # The observed argument names the staged path. This alone
+                # does not imply the interpreter opened it.
+                rel = path.relative_to(row["cwd"])
+                spellings = {argument(s) for s in (str(path), path.as_posix(), str(rel), rel.as_posix())}
+                for value in args:
+                    if value in spellings:
+                        g.append(pin, "named-in-argv", process, key)
+                for source in sorted(matches.get(sha, ())):
+                    g.append(pin, "same-sha256", key, source)
+                staged[path] = (sha, key)
+            stages[index] = staged
+        else:
+            require(pid in live, "orphan or post-exit runtime event")
+            process = processes[live[pid]]
+            staged = stages[live[pid]]
+            if op == "exit":
+                _fields(row, "index operation pid code")
+                require(type(row["code"]) is int and 0 <= row["code"] < 2**32, "invalid exit status")
+                exits[live.pop(pid)] = row["code"]
+                end = g.node("exit", f"{pin}/{index}", digest(encode(row)), status=row["code"])
+                g.append(pin, "exited", process, end)
+                continue
+            require(op == "load", "unknown runtime event")
+            _fields(row, "index operation pid path sha256")
+            count += 1
+        path, sha = _absolute(row["path"]), row["sha256"]
+        target = g.node("artifact", f"runtime/{pin}/{index}", sha, path=str(path))
+        seen.add(sha)
+        g.append(pin, "runs" if op == "start" else "load", process, target)
+        if path in staged:
+            content, key = staged[path]
+            require(content == sha, "loaded bytes differ from staged bytes")
+            g.append(pin, "mapped", process, key)
+            loaded.add(key)
+        elif op == "load":
+            require(all(p.name.casefold() != path.name.casefold() for p in staged),
+                    "shadowed staged library")
+    accounting = trace["accounting"]
+    _fields(accounting, "total active")
+    require(not live and encode(accounting) == encode(dict(total=len(processes), active=0))
+            and 0 in exits, "unfinished or missing descendant process")
+    # A mapping does not prove a non-image file was read. Preserve each
+    # occurrence even if two staged files hashed to identical content.
+    present = {key for table in stages.values() for _, key in table.values()}
+    return dict(processes=len(processes), loads=count, staged=len(present), mapped=len(loaded),
+                failures={str(i): code for i, code in exits.items() if code},
+                uncheckedRecipes=unchecked, unobservedRecipes=sorted(plans.keys() - starts),
+                registrationsWithoutMapping=[i for i, sha in enumerate(policy["toolHashes"]) if sha not in seen],
+                unobservedReads=sorted(present - loaded),
+                unobserved=["non-image file reads and generated payload derivations",
+                            "worker requests, warm reuse, skipped and fallback decisions",
+                            "external toolchain walks and launches outside the observed job"],
+                complete=False)
