@@ -208,7 +208,11 @@ def observe(argv, temporary, log):
                 parent = _parent(event.data[1])
                 if not events:
                     require(child.pid == pid and parent == os.getpid(), "wrong process root")
-                    _check(k.AssignProcessToJobObject(job, event.data[1]))
+                    # A debug event supplies a limited process handle. Job
+                    # assignment needs SET_QUOTA and TERMINATE. Use the handle
+                    # from our own CreateProcess, after checking the child and
+                    # before continuing it. Never reopen a PID or skip the job.
+                    _check(k.AssignProcessToJobObject(job, int(child._handle)))
                 else:
                     require(parent in live, "unobserved process parent")
                 proc = psutil.Process(pid)
