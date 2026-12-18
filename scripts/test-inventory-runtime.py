@@ -9,6 +9,7 @@ import unittest
 from inventory_audit import encode
 from inventory_ownership import Graph
 from inventory_runtime import argument, invocation, replay
+from inventory_runtime_win import _Temp
 from inventory_store import digest
 
 
@@ -82,6 +83,59 @@ class Runtime(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "observer"):
             replay(Graph(), _seal(self.body), self.policy)
 
+    def test_failed_replay_is_atomic(self):
+        graph = Graph()
+        graph.node("source", "fixture", self.lib, sha256=self.data)
+        original = deepcopy(vars(graph))
+        for mutate in (lambda b: b["accounting"].update(total=4),
+                       lambda b: b["events"][4].pop("operation"),
+                       lambda b: b["events"][3].update(sha256=[]),
+                       lambda b: b["events"][2].update(path="C:\\")):
+            body = deepcopy(self.body)
+            mutate(body)
+            with self.subTest(mutate=mutate), self.assertRaises(ValueError):
+                replay(graph, _seal(body), self.policy)
+            self.assertEqual(vars(graph), original)
+
+    def test_unbound_and_relocated_images(self):
+        # Relabel the private root to make the original worker look external.
+        # Without a recipe nothing but the launch layout binds its walk.
+        body = deepcopy(self.body)
+        body.update(temporary=r"C:\unrelated\temp", recipes={})
+        body["events"][1]["stage"] = None
+        with self.assertRaisesRegex(ValueError, "private runtime layout"):
+            replay(Graph(), _seal(body), self.policy)
+
+        for index, path, error in (
+                (1, r"C:\other\worker.exe", "shadowed staged image"),
+                (1, r"C:\out\temp\stage\other.exe", "private image"),
+                (2, r"C:\out\temp\stage\other.dll", "private image"),
+                (2, r"C:\out\temp\elsewhere\lib.dll", "private image")):
+            # Keep every hash and recipe intact. Only the actual loader
+            # path differs from the process's available staging evidence.
+            body = deepcopy(self.body)
+            body["events"][index]["path"] = path
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, error):
+                replay(Graph(), _seal(body), self.policy)
+
+    def test_directory_notifications_do_not_transfer_creation_order(self):
+        from pathlib import PureWindowsPath
+
+        watcher = _Temp.__new__(_Temp)
+        watcher.root, watcher.entries = PureWindowsPath(self.body["temporary"]), {}
+        for name in ("stage", r"stage\lib.dll", r"stage\input.c", "stage-sibling",
+                     r"stage-sibling\keep"):
+            watcher._notify(1, name)
+        # Moving a subtree away and back emits only root rename pairs.
+        # None of its descendants has a witnessed creation at its new path.
+        for action, name in ((4, "stage"), (5, "moved"), (4, "moved"), (5, "stage")):
+            watcher._notify(action, name)
+        self.assertEqual([p.relative_to(watcher.root).as_posix() for p in watcher.entries],
+                         ["stage-sibling", "stage-sibling/keep", "stage"])
+        watcher._notify(1, r"stage\input.c")
+        watcher._notify(1, r"stage\lib.dll")
+        self.assertEqual([p.name for p in watcher.entries][-2:], ["input.c", "lib.dll"])
+
     @staticmethod
     def _renumber(rows):
         for i, row in enumerate(rows):
@@ -120,6 +174,13 @@ class Runtime(unittest.TestCase):
         rows.insert(4, dict(operation="exit", pid=40, code=0))
         body["accounting"]["total"] += 1
         self._renumber(rows)
+        with self.assertRaisesRegex(ValueError, "stale staging"):
+            replay(Graph(), _seal(body), self.policy)
+
+        # Identical bytes and paths can still contradict a previous creation.
+        # The DLL now follows a file that originally came after it.
+        body = self._overlap({"lib.dll": self.lib}, pid=20)
+        body["events"][2]["stage"]["created"] = ["worker.exe", "input.c", "lib.dll"]
         with self.assertRaisesRegex(ValueError, "stale staging"):
             replay(Graph(), _seal(body), self.policy)
 
@@ -170,7 +231,7 @@ class Runtime(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "win32" and sys.maxsize > 2**32, "requires 64-bit Windows")
     def test_owned_processes(self):
         from unittest.mock import patch
-        from inventory_runtime_win import _Temp, observe
+        from inventory_runtime_win import observe
 
         # An external junction resolving into TEMP cannot skip the walk.
         watcher = _Temp.__new__(_Temp)

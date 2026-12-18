@@ -89,8 +89,18 @@ def _refresh(current, cwd, files, index):
     for path in tuple(current):
         if path.is_relative_to(cwd) and observed.get(path) != current[path][0]:
             del current[path]
-    for path, sha in files:
-        current.setdefault(path, (sha, index))
+    # Notifications enumerate surviving creations in insertion order. If
+    # two files first seen together exchange order, the one displaced
+    # behind its former successor cannot still be that original creation.
+    # It may have been removed and recreated with byte-identical contents.
+    latest = {}
+    for rank, (path, sha) in enumerate(files):
+        if path in current:
+            _, first, position = current[path]
+            if position > latest.get(first, -1):
+                latest[first] = position
+                continue
+        current[path] = (sha, index, rank)
 
 
 def recipes(table):
@@ -106,10 +116,25 @@ def recipes(table):
 
 def replay(g, trace, policy):
     """Project only observed occurrences. Return open edges alongside the graph."""
+    from inventory_ownership import Graph
+
+    # A late error (including a job count mismatch) invalidates the entire
+    # observation. Never leave its earlier launch or mapping edges behind.
+    pending = Graph()
+    pending.nodes.update(g.nodes)
     _fields(trace, "schema root observer temporary db events accounting recipes sha256")
     pin = trace["sha256"]
+    require(_sha(pin) and pin not in g.events, "invalid or repeated runtime observation")
+    result = _project(pending, trace, policy)
+    g.nodes.update(pending.nodes)
+    g.events[pin] = pending.events[pin]
+    return result
+
+
+def _project(g, trace, policy):
+    pin = trace["sha256"]
     require(type(trace["schema"]) is int and trace["schema"] == 2 and
-            trace["root"] == policy["root"] and pin not in g.events and
+            trace["root"] == policy["root"] and
             digest(encode({k: v for k, v in trace.items() if k != "sha256"})) == pin,
             "stale, repeated or foreign runtime observation")
     observer = trace["observer"]
@@ -118,6 +143,13 @@ def replay(g, trace, policy):
             observer["module"] == policy["checker"]["inventory_runtime_win.py"] and
             observer["python"] == policy["observers"]["python"], "unbound runtime observer")
     temporary, db = _absolute(trace["temporary"]), _absolute(trace["db"])
+    # The observer creates these siblings under one fresh output directory.
+    # The DB is pinned by the root argv. An unrelated TEMP would let a
+    # private launch masquerade as an external one with no required walk.
+    require(db.name == "store.db" and db.parent.name and
+            str(db.parent / "temp") == str(temporary) and
+            not db.parent.is_relative_to(_absolute(policy["repositoryPath"])),
+            "invalid private runtime layout")
     plans = recipes(trace["recipes"])
     matches = {}
     for name, node in g.nodes.items():
@@ -133,7 +165,10 @@ def replay(g, trace, policy):
         require(type(row) is dict and type(row.get("index")) is int and row["index"] == index
                 and type(row.get("pid")) is int and 0 < row["pid"] < 2**32,
                 "missing or invalid runtime occurrence")
-        op, pid = row["operation"], row["pid"]
+        op, pid = row.get("operation"), row["pid"]
+        require(op in ("start", "load", "exit"), "unknown runtime event")
+        if op != "exit":
+            require(_sha(row.get("sha256")), "invalid runtime image digest")
         if op == "start":
             _fields(row, "index operation pid parent path sha256 argv cwd environment stage")
             parent, args = row["parent"], row["argv"]
@@ -188,10 +223,10 @@ def replay(g, trace, policy):
                 end = g.node("exit", f"{pin}/{index}", digest(encode(row)), status=row["code"])
                 g.append(pin, "exited", process, end)
                 continue
-            require(op == "load", "unknown runtime event")
             _fields(row, "index operation pid path sha256")
             count += 1
         path, sha = _absolute(row["path"]), row["sha256"]
+        require(path.name, "missing runtime image name")
         target = g.node("artifact", f"runtime/{pin}/{index}", sha, path=str(path))
         seen.add(sha)
         g.append(pin, "runs" if op == "start" else "load", process, target)
@@ -201,9 +236,10 @@ def replay(g, trace, policy):
             require(binding[0] == sha, "loaded bytes differ from staged bytes")
             g.append(pin, "mapped", process, key)
             loaded.add(key)
-        elif op == "load":
+        else:
+            require(not path.is_relative_to(temporary), "private image without staging observation")
             require(all(p.name.casefold() != path.name.casefold() for p in staged),
-                    "shadowed staged library")
+                    "shadowed staged image")
     accounting = trace["accounting"]
     _fields(accounting, "total active")
     require(not live and encode(accounting) == encode(dict(total=len(processes), active=0))
