@@ -19,6 +19,7 @@ from inventory_store import digest, require
 RELATIONS = {
     "declared-generator": ("source", "source"), "declared-input": ("source", "source"),
     "build-recorder": ("artifact", "source"),
+    "build-config": ("artifact", "source"), "toolchain-pin": ("artifact", "source"),
     "parsed-as": ("source", "object"), "registered-image": ("tool", "artifact"),
     "built-by": ("artifact", "build-unit"), "build-input": ("build-unit", "build-unit"),
     "subject": ("reader", "source"), "read": ("reader", "source"),
@@ -176,7 +177,7 @@ def _readers(g, rpc, tool, excluded):
     _paths((row["path"] for row in rpc["entries"]), probes=sorted(probes))
 
 
-def _build(g, root, images, files, expected):
+def _build(g, root, images, files, expected, *, historical_inputs=False):
     owners = {record["module"]: path for path, record in expected.items() if record["module"]}
     # Every image refers to the same build tree. An identical artifact
     # name can recur across link jobs, an alternate spelling cannot.
@@ -204,6 +205,13 @@ def _build(g, root, images, files, expected):
                 # exactly that relative path, not a basename or suffix guess.
                 owner = owners[member["module"]]
                 g.append(origin, "compiled-from", "artifact:" + c, "source:" + owner)
+                # The validated catalog binds these Git inputs for every
+                # selected module. Neither is a claim that a compiler ran.
+                if not historical_inputs:
+                    for relation, path in (("build-config", "lakefile.lean"), ("toolchain-pin", "lean-toolchain")):
+                        require(path in files and files[path]["mode"] in REGULAR_MODES,
+                                "missing or nonregular build input " + path)
+                        g.append(origin, relation, "artifact:" + c, "source:" + path)
                 for kind, _, data in expected[owner]["compilerInputs"]:
                     if kind == "Input":
                         require(data[1] == g.nodes["source:" + data[0]]["sha256"], "stale embedded input")
@@ -325,10 +333,10 @@ def checked_ingest(raw, doc, rpc, role_pin=None):
     return graph
 
 
-def generation(policy, rpc, images, expected, role_pin=None):
+def generation(policy, rpc, images, expected, role_pin=None, *, historical_inputs=False):
     """Derive stable nodes and ordered evidence. Caller authenticates the data first."""
     g, subject, files, root, identity = _ingest(policy, rpc, role_pin)
-    _build(g, root, images, files, expected)
+    _build(g, root, images, files, expected, historical_inputs=historical_inputs)
     trace = policy["runtimeTrace"]
     observed = {}
     if type(trace) is dict and "schema" in trace:
