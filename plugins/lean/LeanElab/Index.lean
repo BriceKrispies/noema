@@ -136,14 +136,17 @@ private def writeHeader (v : DataVal) : Except String (String × String) := do
 def plugin : NoemaShell.Plugin where
   name := "lean-elab"
   claimers := [{name := "lean-elab", claims := fun path => path.endsWith ".lean"}]
-  writers := [fun snap path sha => do
-    guard (path.endsWith ".lean")
-    let obj ← snap.get? ("lean.elab.source:" ++ sha)
-    return do
-      let .value v := obj | throw "invalid Lean header object"
-      let (digest, src) ← writeHeader v.val
-      unless digest == sha do throw "Lean header belongs to a different source"
-      return src.toUTF8]
+  writers := [{
+    name := "lean-header"
+    inputs := fun path sha => if path.endsWith ".lean" then ["lean.elab.source:" ++ sha] else []
+    write := fun snap path sha => do
+      guard (path.endsWith ".lean")
+      let obj ← snap.get? ("lean.elab.source:" ++ sha)
+      return do
+        let .value v := obj | throw "invalid Lean header object"
+        let (digest, src) ← writeHeader v.val
+        unless digest == sha do throw "Lean header belongs to a different source"
+        return src.toUTF8}]
   methods := fun _ => [("lean.ingestModule",
     "Index a compiled Lean module. Params: module, optional sourceSha256 of the Git blob to verify an import-only writer.",
     fun _ p => do

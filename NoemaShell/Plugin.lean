@@ -21,7 +21,7 @@ abbrev ShellMethod :=
 
 /-- A writer locates its stored model by source provenance. No source bytes are passed to it.
 An applicable model that cannot be written returns a reason. -/
-abbrev SourceWriter := Noema.Snapshot → String → String → Option (Except String ByteArray)
+abbrev SourceWriter := Noema.Ingest.WriterFn
 
 /-- A format which can read a Git blob directly into a typed model and write
 that model back. Repository ingest checks the writer before storing a result. -/
@@ -89,7 +89,8 @@ structure Plugin where
   bench : Bench.Extension := {}
   /-- The plugin's claims on repository files for `noema ingest` (WG-6539; the files it owns). -/
   claimers : List Noema.Ingest.Claimer := []
-  writers : List SourceWriter := []
+  /-- Independent registrations must name the objects made outside an ingest step. -/
+  writers : List Noema.Ingest.IndependentWriter := []
   formats : List SourceFormat := []
   elaborators : List SourceElaborator := []
 
