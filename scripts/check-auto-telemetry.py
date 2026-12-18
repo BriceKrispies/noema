@@ -118,7 +118,7 @@ def check(root):
     snippet = """const fs = require('node:fs');
     for (let i=0;i<2;i++) fs.readFileSync(process.argv[1]);
     function workload() { let xs = []; for(let i=0;i<120000;i++) xs.push({value:i}); return xs.length; }
-    for(let n=0;n<5;n++) workload();
+    for(let n=0;n<12;n++) workload();
     if(global.gc)global.gc();
     setImmediate(()=>setImmediate(()=>console.log('unchanged')));"""
     result = subprocess.run(["node","--expose-gc","--require",runtime,"-e",snippet,runtime],
@@ -133,6 +133,8 @@ def check(root):
             and any(r.get("k") == "stack" and r["n"] == "cpu" and len(r["frames"]) >= 2 for r in records)
             and any(r.get("n") == "allocation" and r["v"] > 0 for r in records)
             and any(r.get("n") == "gc.events" for r in records)
+            and any(r.get("n") == "profile.checkpoint" for r in records)
+            and any(r.get("n") == "profile.heap_windows" for r in records)
             and sum(r.get("n") == "io.read" for r in records) >= 2):
         raise ValueError(("missing runtime records", {r.get("n") for r in records}))
     query("telemetry", "missing", reject=True)

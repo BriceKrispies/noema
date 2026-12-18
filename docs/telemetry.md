@@ -112,7 +112,11 @@ noema-query telemetry RUN -e 'hot(Op,K,V,N,T) :- telemetry_repeat(_,Op,K,V,N,T),
   the launcher) uses in-process V8 CPU and heap sampling. Allocation stack
   weights estimate bytes. GC samples and delivered `gc.events` and
   `gc.elapsed_ns` counters can be incomplete during synchronous work.
-  Check `profile.windows`, `profile.checkpoint_ns` and `profile.unavailable`.
+  The CPU profiler checkpoints at span boundaries or timer ticks after
+  15 seconds, backing off after expensive snapshots. Heap sampling uses
+  longer windows to avoid collecting a large heap at every CPU checkpoint.
+  Inspect the `profile.start` and `profile.checkpoint` spans, window counts
+  (`profile.windows`, `profile.heap_windows`) and `profile.unavailable`.
   A hard kill can lose the active window. Other stack weights carry no
   duration. Set `NOEMA_SAMPLE_MS=0` to disable stack sampling.
 * Repetitions group closed spans by operation and the first available
