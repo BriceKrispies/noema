@@ -6,6 +6,7 @@ operation. The pair digest covers the scope and the original report pins in
 before/after order. Distinct files and capture IDs do not prove separate ingests.
 """
 from collections import Counter, defaultdict
+from contextlib import contextmanager
 from hashlib import sha256
 from pathlib import Path
 import re
@@ -445,7 +446,13 @@ def _graph(path, doc, ids, rpc, sources=None, get=None, expected=None):
     require(encode(doc["blockers"]) == encode(rank_blockers(items, doc["paths"])), "blocker ranking mismatch")
 
 
-def _verify(folder, doc, role_pin, expected, *, delta_pin=None):
+@contextmanager
+def authenticated_inventory(folder, doc, role_pin):
+    """Authenticate the census and source objects of a pinned capture.
+
+    Callers checking obligations or ownership must still verify those artifacts.
+    The yielded object reader is valid only inside the snapshot transaction.
+    """
     response = parse((folder / "response.json").read_bytes())
     rpc = verified_result(response)
     require(digest(encode(rpc)) == doc["reportSha256"] and rpc["snapshot"] == doc["snapshot"]
@@ -468,6 +475,11 @@ def _verify(folder, doc, role_pin, expected, *, delta_pin=None):
         authenticate(rpc, repo=policy["repo"], commit=policy["commit"], tree=tree, files=files,
                      sources=sources, exclusions=policy["exclusions"], tool_hashes=policy["toolHashes"],
                      ids=ids, get=get)
+        yield rpc, sources, ids, get
+
+
+def _verify(folder, doc, role_pin, expected, *, delta_pin=None):
+    with authenticated_inventory(folder, doc, role_pin) as (rpc, sources, ids, get):
         graph = checked_ingest((folder / "ownership.json").read_bytes(), doc, rpc, role_pin)
         projection = inventory_graph_delta.index(graph, doc, rpc, delta_pin) if delta_pin else None
         del graph

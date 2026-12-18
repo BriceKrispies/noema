@@ -68,7 +68,8 @@ class Comparison(unittest.TestCase):
         path.write_bytes(raw)
         return digest(raw)
 
-    def compare(self, role_pins=(None, None), *, identical=True):
+    @contextmanager
+    def capture_readers(self):
         @contextmanager
         def checked(store, revision, snapshot, foundation, *, history_pin=None):
             require(history_pin in (None, digest(b"history")), "changed capture history")
@@ -80,7 +81,39 @@ class Comparison(unittest.TestCase):
         git = (self.policy["tree"], {"x": ("100644", "b" * 40)}, {"x": b"source"}, {})
         with patch.object(comparison, "snapshot", checked), patch.object(comparison, "authenticate"), \
                 patch.object(comparison, "git_sources", return_value=git):
+            yield
+
+    def compare(self, role_pins=(None, None), *, identical=True):
+        with self.capture_readers():
             return comparison.bundles(self.before, self.after, self.pins, identical, role_pins)
+
+    def test_shared_inspection_requires_pinned_history_and_census(self):
+        inspect = runpy.run_path(str(Path(__file__).with_name("inspect-shared-theorems.py")))["inspect"]
+        folder = self.before.parent
+        args = Namespace(report=self.before, report_pin=self.pins[0], role_pin=None, module="M",
+                         name="x", consumer=["K"], diagnostic=folder / "diagnostic.json",
+                         catalog=folder / "catalog", observation=folder / "compiler.json",
+                         observation_pin=digest(b"capture"))
+        args.catalog.write_bytes(b"catalog")
+        args.observation.write_bytes(b"capture")
+        args.diagnostic.write_bytes(encode(dict(id=1, jsonrpc="2.0", result={"root": "root"})))
+        join = Mock(return_value=dict(diagnosticOnly=True))
+        with self.capture_readers(), patch.dict(inspect.__globals__, join_shared_theorems=join):
+            with self.assertRaisesRegex(ValueError, "history-bound"):
+                inspect(args)
+            for history in (b"old", b"history"):
+                args.report_pin = self.write(self.before, dict(self.data, captureHistorySha256=digest(history)))
+                if history == b"old":
+                    with self.assertRaisesRegex(ValueError, "capture history"):
+                        inspect(args)
+            self.assertEqual(inspect(args)["commit"], self.policy["commit"])
+            self.assertEqual(join.call_args.kwargs["catalog_sha256"], self.policy["tools"]["catalog"])
+            self.assertEqual(join.call_args.kwargs["target"], ("M", "x"))
+            self.assertEqual(join.call_args.kwargs["inventory"], self.rpc)
+            (folder / "response.json").write_bytes(encode(dict(id=1, jsonrpc="2.0", result={})))
+            with self.assertRaisesRegex(ValueError, "unbound verification"):
+                inspect(args)
+            join.assert_called_once()
 
     def test_delta_is_bound_to_both_checked_graphs(self):
         self.assertNotIn("ownership", self.compare())
