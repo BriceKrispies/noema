@@ -17,6 +17,8 @@ from inventory_store import digest, require
 
 ROLES = {"authored", "generated", "vendored", "tool", "contract", "oracle", "fixture", "catalog-only"}
 RELATIONS = {
+    "parsed-as": ("source", "object"), "registered-image": ("tool", "artifact"),
+    "built-by": ("artifact", "build-unit"), "build-input": ("build-unit", "build-unit"),
     "subject": ("reader", "source"), "read": ("reader", "source"),
     "walk": ("reader", "directory"), "output": ("reader", "object"),
     "registration": ("generation", "tool"), "uses": ("reader", "tool"),
