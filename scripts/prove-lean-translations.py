@@ -13,7 +13,9 @@ the result or resumable exhaustion at every fuel. The wire theorem requires a
 replayed source receipt and table and a successful decoding of the exact
 encoded source argument. Unary symbolic Nat calls derive preparation and
 result validation from the exact table and declaration for every natural.
-A bounded run may still refuse. Unpinned Nat proofs are diagnostic only.
+A bounded run may still refuse. Pinned Nat calls use domain "Nat" with scalar
+inputs. Proof search covers variables, literals, addition, multiplication and
+the supported maximum expression. Unpinned Nat proofs are diagnostic only.
 Separately, the first pinned input for each linked declaration must succeed
 through the catalog and match the Lean source by kernel equality. The mapped
 helper is also checked on all captured natural adders, after its first
@@ -128,6 +130,8 @@ def linked_task(t, pinned=False):
 def linked_batch(batch, pinned):
     if not pinned and not any(map(linked_task, batch["tasks"])):
         return False
+    require(not any(t["domain"] == ["Nat"] for t in batch["tasks"]),
+            'use domain "Nat" and scalar inputs for pinned unary natural extraction')
     require(all(linked_task(t, pinned) for t in batch["tasks"]),
             "separate linked and legacy extraction batches")
     return True
@@ -310,6 +314,29 @@ def ir_term(e):
     return f"(.{rule} {ir_term(args[0])} {ir_term(args[1])})"
 
 
+def check_linked_nat_body(e):
+    """Refuse unsupported shapes before the proof templates destructure them."""
+    if type(e) is dict and len(e) == 1:
+        if "var" in e:
+            return
+        if "lit" in e and type(e["lit"]) is dict and "int" in e["lit"]:
+            int_constant(e)
+            return
+        if "prim" in e and type(e["prim"]) is list and len(e["prim"]) == 2:
+            op, args = e["prim"]
+            if op in ("int.add", "int.mul") and type(args) is list and len(args) == 2:
+                for child in args:
+                    check_linked_nat_body(child)
+                return
+        if "if" in e and type(e["if"]) is list and len(e["if"]) == 3:
+            cond, b, a = e["if"]
+            if cond == {"prim": ["int.le", [a, b]]}:
+                check_linked_nat_body(a)
+                check_linked_nat_body(b)
+                return
+    raise ValueError("unsupported pinned natural expression (expected variable, literal, add, mul or max)")
+
+
 def int_constant(e):
     value = e["lit"]["int"]
     require(type(value) is int and 0 <= value < 2 ** 256, "expected a natural literal")
@@ -478,10 +505,15 @@ def proof_task(t, records, linked=False, canonical=None):
     prefix = "lean.eval." + t["sha256"] + "."
     key = prefix + t["name"]
     obj = records[key]
-    fn = obj["defn"]["body"]["fn"]
+    tree = obj["defn"]["body"]
+    require(type(tree) is dict and type(tree.get("fn")) is dict and "body" in tree["fn"],
+            "expected a function body for " + t["name"])
+    fn = tree["fn"]
     body = fn["body"]
     ids = [key]
     domain = t["domain"]
+    if linked and domain == "Nat":
+        check_linked_nat_body(body)
     if domain in ("List Nat", "List UInt8"):
         element = domain.split()[1]
         enc = "natValue" if element == "Nat" else "(fun x : UInt8 => Value.lit (.u8 x))"
@@ -1462,6 +1494,17 @@ def verify(batch, records, extraction=False, canonical=None, catalog_calls=None)
     return check_source(batch, source, names, extraction, linked=canonical is not None)
 
 
+def replay_scope(batch, linked):
+    # A unary argument may be written as "Nat" or ["Nat"]. The legacy
+    # arithmetic extractor also accepts binary functions and calls to helpers.
+    if not linked and any(t["domain"] in ("Nat", ["Nat"], ["Nat", "Nat"])
+                          and t["result"] == "Nat" for t in batch["tasks"]):
+        return dict(diagnosticOnly=True, scope="Diagnostic arithmetic replay without live store, receipt or table pins.")
+    return dict(scope="All inputs for the listed stored definitions, concrete source types and encodings. "
+                "Each parameterized claim covers only its listed type arguments. "
+                "A bounded evaluation may refuse. No claim about other translations.")
+
+
 def check_source(batch, source, names, extraction=False, *, linked=False):
     """Check generated declarations and their complete axiom report in a pinned clean build."""
     modules = {t["module"] for t in batch["tasks"]}
@@ -1512,9 +1555,7 @@ def check_source(batch, source, names, extraction=False, *, linked=False):
                         claims=[{k: t[k] for k in ("id", "module", "name", "domain", "result", "sha256", "dictionary", "observation")
                                  if k in t}
                                 for t in batch["tasks"]],
-                        scope="All inputs for the listed stored definitions, concrete source types and encodings. "
-                              "Each parameterized claim covers only its listed type arguments. "
-                              "A bounded evaluation may refuse. No claim about other translations.")
+                        **replay_scope(batch, linked))
 
 
 def inventory_targets(batch, path, pin, revision, snapshot, foundation, ids):
@@ -1620,8 +1661,6 @@ def main():
     else:
         require(not args.snapshot and not args.foundation and not args.inventory, "snapshot pins require linked extraction")
     source, report = verify(batch, records, args.extraction, canonical, catalog_calls)
-    if canonical is None and any(t["domain"] == "Nat" for t in batch["tasks"]):
-        report.update(diagnosticOnly=True, scope="Diagnostic arithmetic replay without live store, receipt or table pins.")
     if canonical is not None:
         report.update(snapshot=args.snapshot, foundation=args.foundation,
                       catalogCalls=[dict(id=t["id"], input=t["inputs"][0], **catalog_calls[t["id"]],

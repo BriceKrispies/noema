@@ -167,6 +167,10 @@ def _task(t, records, canonical):
             check("mapCaptured", _map_claim())
     elif domain == "Nat":
         inp, datum = "natValue", "Datum.nat x"
+        # Invoke checks arity and evaluates the body. Lowering erases both
+        # Nat and Int to .int, so check the quoted declaration before lowering.
+        check("irSignature", "∃ arg body, extracted = "
+              f"[.func {_symbol(name)} [] [(arg, .nat)] .nat body]", term="⟨_, _, rfl⟩")
     else:
         inp, datum = "fun y : Int => Value.lit (.int y)", "Datum.int x"
         if len(keys) == 2:
