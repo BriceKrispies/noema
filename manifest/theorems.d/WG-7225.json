@@ -1,0 +1,20 @@
+[
+  {
+    "id": "Noema.Ingest.FormalCoverage.Census.unitCovered_sound",
+    "statement": "∀ {s : Noema.Ingest.FormalCoverage.Census.Scope} {t : Noema.Ingest.FormalCoverage.Graph.Table} {certs : Noema.Ingest.FormalCoverage.Certificates (Noema.Ingest.FormalCoverage.Graph.Witness t)} {unit : String}, Noema.Ingest.FormalCoverage.Census.unitCovered s t certs unit = true → s.pins = t.pins ∧ s.inventory = t.inventory ∧ (∃ o, o ∈ s.required ∧ o.unit = unit) ∧ ∀ (o : Noema.Ingest.FormalCoverage.Census.Occurrence), o ∈ s.required → o.unit = unit → Noema.Ingest.FormalCoverage.Graph.Covered t o.claim.owner certs (o.key s.configuration)",
+    "intent": "Every credited unit has an occurrence, matches the verifier's pins and inventory and has replayed coverage of every required occurrence and its dependencies.",
+    "module": "Noema.Ingest.UnitCensus",
+    "depends_on": [
+      "Noema.Ingest.FormalCoverage.Graph.score_sound"
+    ],
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "assumptions": [
+      "An independent verifier fixes the configuration, required occurrences and source interpretations. Completeness of this enumeration is a separate obligation."
+    ],
+    "status": "proven"
+  }
+]
