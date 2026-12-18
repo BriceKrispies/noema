@@ -70,10 +70,25 @@ private def replay (batch : Batch) : Option Json := do
   return Json.mkObj [("packages", toJson (ps.map packageInfo)), ("lock", .str lock.path),
     ("graphs", toJson graphs), ("documents", toJson (other.map (·.path)))]
 
-def main : IO Unit := do
+/- Probe the exact graph function independently of the live replay above.
+These synthetic documents cannot produce a snapshot witness. -/
+private def probe (text : String) : Option Json := do
+  let v ← (DataFormats.Toml.decodeDocument text).toOption
+  let nodes ← DataFormats.CargoLock.check v
+  return toJson (nodes.map nodeInfo)
+
+def main (args : List String) : IO Unit := do
+  unless args.isEmpty || args == ["--lock-probes"] do
+    throw (IO.userError "unsupported replay mode")
   let stdin ← IO.getStdin
   repeat
     let line ← stdin.getLine
     if line.isEmpty then break
-    let batch : Batch ← IO.ofExcept (Lean.Json.parse line >>= fromJson?)
-    IO.println ((replay batch).getD .null).compress
+    let json ← IO.ofExcept (Lean.Json.parse line)
+    let result ← if args.isEmpty then do
+        let batch : Batch ← IO.ofExcept (fromJson? json)
+        pure (replay batch)
+      else do
+        let text : String ← IO.ofExcept (fromJson? json)
+        pure (probe text)
+    IO.println (result.getD .null).compress
