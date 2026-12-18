@@ -291,6 +291,34 @@ theorem prepare_nat {snap : Snapshot} {id : String} {body : Expr}
   rw [found]
   rfl
 
+/-- The symbolic signature stores the result before both ordered inputs.
+Use the same balanced sequence layout as the compiler's three-element pack. -/
+def binaryNatTable (name id digest : String) : DataVal :=
+  .con symbolicTy 0 [.lit (.str name), .lit (.str id),
+    .con SourceSeq.id 2 [.con SourceSeq.id 1 [.lit (.str "Nat")],
+      .con SourceSeq.id 2 [.con SourceSeq.id 1 [.lit (.str "Nat")],
+        .con SourceSeq.id 1 [.lit (.str "Nat")]]], .lit (.str digest)]
+
+theorem binaryNatTable_eq_pack (name id digest : String) : binaryNatTable name id digest =
+    .con symbolicTy 0 [.lit (.str name), .lit (.str id), SourceSeq.pack
+      #[.lit (.str "Nat"), .lit (.str "Nat"), .lit (.str "Nat")], .lit (.str digest)] := by cbv
+
+/-- Both arguments are decoded, validated and passed in source order.
+The call is fully applied even when the two values happen to be equal. -/
+theorem prepare_binaryNat {snap : Snapshot} {id : String} {body : Expr}
+    (found : snap.get? id = some (.defn ⟨0, .arrow .int [] (.arrow .int [] .int), body⟩))
+    (name digest : String) (x y : Nat) :
+    prepare snap (binaryNatTable name id digest)
+      [Api.encValue (.lit (.int (.ofNat x))), Api.encValue (.lit (.int (.ofNat y)))] =
+      .ok (some ⟨id, [.lit (.int (.ofNat x)), .lit (.int (.ofNat y))], .int, none⟩) := by
+  change (do
+    let c ← prepareMono snap id
+      [Api.encValue (.lit (.int (.ofNat x))), Api.encValue (.lit (.int (.ofNat y)))] ["Nat", "Nat"] none
+    pure (some c)) = _
+  unfold prepareMono
+  rw [found]
+  rfl
+
 /-- Run the stored program after its kernel receipt and agreement have
 been replayed. The caller cannot supply a body, an untyped closure, a
 foreign constructor or a partial application. -/
