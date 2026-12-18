@@ -270,6 +270,27 @@ def prepare (snap : Snapshot) (table : DataVal) (args : List J)
   else pure none
   return some (← prepareMono snap id args domains layout)
 
+/-- Exact symbolic table for one natural argument and a natural result.
+The two occurrences are the return carrier and the sole argument carrier. -/
+def natTable (name id digest : String) : DataVal :=
+  .con symbolicTy 0 [.lit (.str name), .lit (.str id),
+    .con SourceSeq.id 2 [.con SourceSeq.id 1 [.lit (.str "Nat")],
+      .con SourceSeq.id 1 [.lit (.str "Nat")]], .lit (.str digest)]
+
+/-- Preparation is total on encoded naturals. This statement assumes only
+the executable lookup, with no hypothesis about decoding or evaluation. -/
+theorem prepare_nat {snap : Snapshot} {id : String} {body : Expr}
+    (found : snap.get? id = some (.defn ⟨0, .arrow .int [] .int, body⟩))
+    (name digest : String) (x : Nat) :
+    prepare snap (natTable name id digest) [Api.encValue (.lit (.int (.ofNat x)))] =
+      .ok (some ⟨id, [.lit (.int (.ofNat x))], .int, none⟩) := by
+  change (do
+    let c ← prepareMono snap id [Api.encValue (.lit (.int (.ofNat x)))] ["Nat"] none
+    pure (some c)) = _
+  unfold prepareMono
+  rw [found]
+  rfl
+
 /-- Run the stored program after its kernel receipt and agreement have
 been replayed. The caller cannot supply a body, an untyped closure, a
 foreign constructor or a partial application. -/
