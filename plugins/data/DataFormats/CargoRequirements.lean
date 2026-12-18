@@ -94,6 +94,14 @@ structure Rule where
   optional : Bool
   request : Requirement
 
+structure Target where
+  name : String
+  kind : String
+  path : String
+  deriving DecidableEq
+
+def Target.key (t : Target) := (t.kind, (t.name.replace "-" "_").toLower)
+
 structure Plan where
   name : String
   version : String
@@ -101,6 +109,8 @@ structure Plan where
   rules : List Rule
   features : List String
   edges : Edges
+  library : Option Target
+  binaries : List Target
 
 private abbrev Fields := List (String × Value)
 
@@ -117,7 +127,7 @@ private def fields (v : Value) (keys : List String) : Option Fields := do
   guard (fs.all fun (key, _) => keys.contains key)
   return fs
 
-private def named (s : String) : Bool :=
+def named (s : String) : Bool :=
   s.toList.head?.any (fun c => c.isAlpha || c == '_') && s != "_" &&
     s.toList.all (fun c => c.isAlphanum || c == '_' || c == '-')
 
@@ -194,18 +204,40 @@ private def featureGraph (root : Fields) (rs : List Rule) : Option (List String 
   guard (arcs.all fun e => names.contains e.2 || terminals.contains e.2)
   return (names, arcs ++ implicitNames.map fun name => (name, "dep:" ++ name))
 
-/-- Only an empty workspace marker, ordinary lib settings and a release
-optimization level are tolerated here. Their applicability is a separate claim. -/
-private def checkContext (manifest : String) (root : Fields) : Option Unit := do
+private def readLibrary (manifest name : String) (v : Value) : Option Target := do
+  let lib ← fields v ["name", "path", "crate-type"]
+  let .str label := (lib.lookup "name").getD (.str (name.replace "-" "_")) | none
+  guard (named label && !label.contains '-')
+  let .str raw := (lib.lookup "path").getD (.str "src/lib.rs") | none
+  guard (raw.endsWith ".rs")
+  let path ← Cargo.resolve manifest raw
+  let [kind] ← strings ((lib.lookup "crate-type").getD (.arr [.str "lib"])) | none
+  guard (["lib", "rlib"].contains kind)
+  return ⟨label, kind, path⟩
+
+private def readBinary (manifest : String) (v : Value) : Option Target := do
+  let bin ← fields v ["name", "path"]
+  let .str label ← bin.lookup "name" | none
+  let .str raw ← bin.lookup "path" | none
+  guard (named label && raw.endsWith ".rs")
+  let path ← Cargo.resolve manifest raw
+  return ⟨label, "bin", path⟩
+
+/-- Validate ordinary target declarations here. Their existence and automatic
+discovery require the package file inventory and are checked separately. -/
+private def checkContext (manifest name : String) (root : Fields) :
+    Option (Option Target × List Target) := do
   let ws ← fields ((root.lookup "workspace").getD (.obj [])) []
   guard ws.isEmpty
-  let lib ← fields ((root.lookup "lib").getD (.obj [])) ["path", "crate-type"]
-  if let some path := lib.lookup "path" then
-    let .str s := path | none
-    guard (s.endsWith ".rs" && (Cargo.resolve manifest s).isSome)
-  if let some kinds := lib.lookup "crate-type" then
-    let [kind] ← strings kinds | none
-    guard (["lib", "rlib"].contains kind)
+  let library ← match root.lookup "lib" with
+    | none => some none
+    | some v => some <$> readLibrary manifest name v
+  let binaries ← match root.lookup "bin" with
+    | none => some []
+    | some (.arr (x :: xs)) => (x :: xs).mapM (readBinary manifest)
+    | _ => none
+  guard (binaries.map Target.key).Nodup
+  guard ((library.toList ++ binaries).map (fun t => t.path.toLower)).Nodup
   let profile ← fields ((root.lookup "profile").getD (.obj [])) ["release"]
   let rel ← fields ((profile.lookup "release").getD (.obj [])) ["opt-level"]
   match rel.lookup "opt-level" with
@@ -213,12 +245,14 @@ private def checkContext (manifest : String) (root : Fields) : Option Unit := do
   | some (.num s) => guard (["0", "1", "2", "3"].contains s)
   | some (.str s) => guard (["s", "z"].contains s)
   | _ => none
+  return (library, binaries)
 
 /-- Read a manifest's direct dependency and feature language. No unsupported
 field, version range or duplicate target-dependent declaration is discarded. -/
 def read (manifest : String) (v : Value) : Option Plan := do
   guard (Cargo.resolve manifest "Cargo.toml" == some manifest)
-  let root ← fields v ["package", "dependencies", "target", "features", "profile", "workspace", "lib"]
+  let root ← fields v ["package", "dependencies", "target", "features", "profile", "workspace",
+    "lib", "bin"]
   let pkg ← fields (← root.lookup "package") ["name", "version", "edition", "description", "publish"]
   let .str name ← pkg.lookup "name" | none
   let .str version ← pkg.lookup "version" | none
@@ -227,10 +261,10 @@ def read (manifest : String) (v : Value) : Option Plan := do
   let _ ← flag pkg "publish" true
   if let some desc := pkg.lookup "description" then
     let .str _ := desc | none
-  checkContext manifest root
+  let (library, binaries) ← checkContext manifest name root
   let rs ← rules manifest root
   let (features, edges) ← featureGraph root rs
-  return ⟨name, version, edition, rs, features, edges⟩
+  return ⟨name, version, edition, rs, features, edges, library, binaries⟩
 
 /-- A requested feature is a root even when the default set is disabled. -/
 def roots (plan : Plan) (defaults : Bool) (requested : List String) :=

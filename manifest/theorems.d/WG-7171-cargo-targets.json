@@ -1,0 +1,11 @@
+[
+  {
+    "id": "DataFormats.CargoTargets.check_sound",
+    "statement": "∀ {files : List String} {manifest : String} {v : DataFormats.Value} {out : List DataFormats.CargoTargets.Target}, DataFormats.CargoTargets.check files manifest v = some out → ∃ p, DataFormats.CargoRequirements.read manifest v = some p ∧ DataFormats.CargoTargets.Valid files manifest p out ∧ manifest ∈ files ∧ (∀ (t : DataFormats.CargoTargets.Target), t ∈ out → t.path ∈ files) ∧ ∀ (t : DataFormats.CargoTargets.Target), t ∈ out ↔ DataFormats.CargoTargets.Selected files manifest p t",
+    "intent": "For an accepted manifest and regular file inventory, the manifest and all source roots are present. The targets are exactly the explicit, default and flat automatically discovered roots under the supported selection rules, with unique names by kind and unambiguous paths.",
+    "module": "DataFormats.CargoTargets",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  }
+]
