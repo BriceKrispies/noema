@@ -104,26 +104,45 @@ def checkRoleLoss : Except String Unit := do
 
 #guard checkRoleLoss.toOption.isSome
 
--- A real Lean environment cannot import conflicting declarations. Challenge
--- the stored graph directly, including the local-owner and self-edge case.
+-- Challenge conflicting definitions directly, including local and self edges.
+-- The diagnostic may list possible callers but must never resolve a tie.
 def checkAmbiguousImpact : Except String Unit := do
   let seq := fun (xs : Array String) => SourceSeq.pack (xs.map strD)
   let row := fun (n : String) (refs : Array String) => DataVal.con Closure.rowTy 1
     [strD n,.lit (.bool false),.lit (.int 1),.lit (.int 2),seq #[],seq #[],seq refs]
   let mod := fun (n : String) (imps : Array String) (ds : Array DataVal) =>
     DataVal.con Closure.modTy 0 [strD n,seq imps,SourceSeq.pack ds]
-  let query := fun (ms : Array DataVal) => Closure.describe
-    (.con Closure.graphTy 0 [strD "fixture",seq #[],SourceSeq.pack ms])
-    (.obj [("module",.str "A"),("impact",.str "root")])
+  let graph := fun (ms : Array DataVal) => DataVal.con Closure.graphTy 0 [strD "fixture",seq #[],SourceSeq.pack ms]
+  let params := Json.J.obj [("module",.str "A"),("impact",.str "root")]
+  let query := fun ms => Closure.describe (graph ms) params
+  let inspect := fun ms => Closure.inspectDependencies (graph ms) params
   let a := row "root" #["root"]
   let b := mod "B" #[] #[a]
   let valid := mod "A" #[] #[a]
   let answer ← query #[valid,b]
   let some (.arr [_]) := answer.get? "affectedDeclarations" | throw "crossed executable scope"
   if (query #[mod "A" #[] #[a,a]]).toOption.isSome then throw "accepted duplicate declaration"
+  if (inspect #[mod "A" #[] #[a,a]]).toOption.isSome then throw "inspected duplicate declaration"
   if (query #[b,mod "A" #["B"] #[a]]).toOption.isSome then throw "accepted shadowed local"
   let c := mod "C" #["A","B"] #[row "consumer" #["root"]]
   if (query #[valid,b,c]).toOption.isSome then throw "accepted shadowed imports"
+  let d := mod "D" #["C","Missing"] #[row "further" #["consumer","outside"]]
+  let detached := mod "Other" #["B"] #[row "unrelated" #["root"]]
+  let diagnostic ← inspect #[valid,b,c,d,detached]
+  let some (.arr [consumer,further,root]) := diagnostic.get? "possibleDeclarations"
+    | throw "lost a possible caller or crossed into an unrelated executable"
+  let field := fun (r : Json.J) (k : String) => (r.get? k).bind Json.J.getStr?
+  unless [consumer,further,root].map (field · "module") == [some "C",some "D",some "A"] do
+    throw "wrong possible caller"
+  let some (.arr [edge]) := consumer.get? "dependencies" | throw "missing ambiguous edge"
+  unless (edge.get? "ownerCandidates" matches some (.arr [.str "A",.str "B"])) &&
+      (edge.get? "module").isNone && (edge.get? "body" matches some .null) do throw "guessed dependency"
+  let some (.arr [_,missing]) := further.get? "dependencies" | throw "missing external reference"
+  unless (missing.get? "ownerCandidates" matches some (.arr [])) &&
+      (diagnostic.get? "unindexedImports" matches some (.arr [.str "Missing"])) do throw "hid missing import"
+  let some (.arr [first,second]) := diagnostic.get? "ambiguousOwners" | throw "missing conflicts"
+  unless [first,second].map (field · "scope") == [some "C",some "D"] do
+    throw "lost a transitive conflict"
   -- No reference to the colliding name, not even a self-edge. Visibility
   -- alone makes the owner ambiguous, including through transitive imports.
   let leaf := row "root" #[]
@@ -136,6 +155,19 @@ def checkAmbiguousImpact : Except String Unit := do
   if (query #[right,mod "A" #["B"] #[leaf]]).toOption.isSome then throw "accepted unused shadow"
   let both := mod "Both" #["ImportA","ImportB"] #[]
   if (query #[left,right,importA,importB,both]).toOption.isSome then throw "accepted unused conflict"
+  -- Two sibling modules may each realize an equation for the same imported
+  -- definition. Retain both declarations and the caller beyond their join.
+  let equation := DataVal.con Closure.rowTy 2
+    [strD "eqn",.lit (.bool false),.lit (.int 3),.lit (.int 4),seq #[],seq #["root"],seq #["root"]]
+  let diamond := #[left,mod "L" #["A"] #[equation],mod "R" #["A"] #[equation],
+    mod "Join" #["L","R"] #[row "law" #["eqn"]],mod "After" #["Join"] #[row "use" #["law"]]]
+  if (query diamond).toOption.isSome then throw "used a possible equation as strict impact"
+  let possible ← inspect diamond
+  let some (.arr ds) := possible.get? "possibleDeclarations" | throw "missing equation consumers"
+  unless ds.filterMap (field · "module") == ["L","R","Join","A","After"] do
+    throw "merged sibling equation realizations or lost a caller"
+  unless (possible.get? "affectedProofs").isNone && (possible.get? "impactSha256").isNone &&
+      ds.all (fun r => (r.get? "checkedMember").isNone) do throw "diagnostic returned proof evidence"
   -- The caller mentions only root. A different, unused name can still
   -- collide in its scope, including through a transitive import.
   let helper := row "helper" #[]
@@ -148,6 +180,9 @@ def checkAmbiguousImpact : Except String Unit := do
     let .error msg := query #[base,other,importA,importB,mod "C" imps #[useRoot]]
       | throw "accepted an unused shadowed helper in a caller's scope"
     unless msg == "multiple visible definitions of helper in C" do throw msg
+    let report ← inspect #[base,other,importA,importB,mod "C" imps #[useRoot]]
+    let some (.arr [clash]) := report.get? "ambiguousOwners" | throw "lost unused conflict"
+    unless field clash "name" == some "helper" do throw "wrong unused conflict"
 
 #guard checkAmbiguousImpact.toOption.isSome
 
@@ -698,12 +733,12 @@ def check_fixture(tmp, sessions):
         [*cli, "rpc"], cwd=project, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE))
     serial = 0
 
-    def declarations(params):
+    def declarations(params, method="lean.sourceDeclarations"):
         nonlocal serial
         if reader.stdin.closed:
-            return json.loads(run(*cli, "call", "lean.sourceDeclarations", json.dumps(params)))
+            return json.loads(run(*cli, "call", method, json.dumps(params)))
         serial += 1
-        request = dict(jsonrpc="2.0", id=serial, method="lean.sourceDeclarations", params=params)
+        request = dict(jsonrpc="2.0", id=serial, method=method, params=params)
         reader.stdin.write(json.dumps(request).encode() + b"\n")
         reader.stdin.flush()
         reply = json.loads(reader.stdout.readline())
