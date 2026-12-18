@@ -1,0 +1,15 @@
+[
+  {
+    "capability": "Replay the native program step against a supplied snapshot and source. Verify all ordered outputs, the writer, checked payload and fresh elaboration, and prove the behavior of the actual isolated program for every signed integer.",
+    "status": "implemented",
+    "modules": [
+      "NlSource.ProgramProof",
+      "NlSource.Writer",
+      "Noema.Proof.GuardedInt"
+    ],
+    "limitations": [
+      "The admitted program consists of one guarded decimal conversion and its binder names note. Other native programs receive no certificate from this checker.",
+      "The caller authenticates the source, step and snapshot. The theorem uses the existing native frontend and codec as the source interpretation."
+    ]
+  }
+]

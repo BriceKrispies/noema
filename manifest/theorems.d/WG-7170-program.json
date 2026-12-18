@@ -1,0 +1,14 @@
+[
+  {
+    "id": "NlSource.ProgramProof.check_sound",
+    "statement": "∀ {snap : Noema.Snapshot} {path : String} {bytes : ByteArray} {outputs : List Noema.ObjId} {id : String} {lo hi : Int} {below above : String}, NlSource.ProgramProof.check snap path bytes outputs = some (id, lo, hi, below, above) → ∃ model payload names, NlSource.ProgramProof.Bound snap path bytes outputs (id, lo, hi, below, above) model payload names ∧ ∃ rows, (NlSource.objectsOf payload).toOption = some rows ∧ NlSource.ProgramProof.elaborate bytes = some rows ∧ ∀ (n : Int) (fuel : Nat), 23 ≤ fuel → (Noema.run (Noema.Snapshot.ofList rows).toProgram fuel (Noema.Ingest.callConfig id [Noema.Value.lit (Noema.Lit.int n)])).fst = if n < lo then Noema.Outcome.failed below else if hi < n then Noema.Outcome.failed above else Noema.Outcome.value (Noema.Value.lit (Noema.Lit.str (toString n)))",
+    "intent": "Relate ordered ingestion outputs and the live isolated program to the exact writer and fresh native language elaboration. Prove both failure cases and successful decimal conversion on every signed input of the decoded definition.",
+    "module": "NlSource.ProgramProof",
+    "depends_on": [
+      "Noema.GuardedInt.stored_call_eq",
+      "Noema.Ingest.get?_of_objects"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  }
+]
