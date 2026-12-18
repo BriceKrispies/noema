@@ -127,9 +127,10 @@ def runWith (ps : List Plugin) (db? : Option String) (k : Rpc.Hooks → Api.Serv
   let repo ← IO.currentDir
   let sm := shellMethods ps permitted repo db?
   let editRules := ps.flatMap (·.editRules)
+  let storeReads := ps.flatMap (·.storeReads)
   let prep := fun sv j => ProofCheck.attestPrimitives repo sv j
   match db? with
-  | none => k { shell := sm, editRules, prepare := prep } { Api.Server.init with api := { Api.Server.init.api with permitted, primPolicy } }
+  | none => k { shell := sm, editRules, storeReads, prepare := prep } { Api.Server.init with api := { Api.Server.init.api with permitted, primPolicy } }
   | some p =>
     if lazy then
       -- A projection must not open a writable connection, create a new
@@ -159,7 +160,7 @@ def runWith (ps : List Plugin) (db? : Option String) (k : Rpc.Hooks → Api.Serv
         return hooks
       let writers := Repo.registeredWriters (ps.flatMap (·.writers)) (ps.flatMap (·.formats)) (ps.flatMap (·.elaborators))
       let hooks : Rpc.Hooks := {
-        shell := sm, editRules, prepare := prep
+        shell := sm, editRules, storeReads, prepare := prep, invalidate
         readShell := fun method params =>
           if method == NoemaShell.Ownership.sources || method == NoemaShell.Ownership.consumers then
             if (sm.filter (·.1 == method)).length != 1 then
@@ -188,7 +189,7 @@ def runWith (ps : List Plugin) (db? : Option String) (k : Rpc.Hooks → Api.Serv
         invalidate
     else
       let (db, sv) ← openServer p
-      let r ← k { dbHooks db with shell := sm, editRules, prepare := prep } { sv with api := { sv.api with permitted, primPolicy } }
+      let r ← k { dbHooks db with shell := sm, editRules, storeReads, prepare := prep } { sv with api := { sv.api with permitted, primPolicy } }
       Sqlite.close db
       pure r
 

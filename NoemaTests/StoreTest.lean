@@ -2,6 +2,7 @@ import NoemaShell.Telemetry
 import Noema
 import NoemaShell.Store
 import Noema.KernelMirror.Type
+import NoemaShell.Shell
 /-!
 # Store persistence test (WG-6223)
 
@@ -207,6 +208,60 @@ private def typePackageControls (c : Counter) : IO Unit := do
       (decode (.con "kernel.Ty" 5 [.lit (.int (-1))])).isNone &&
       (decode (.con "kernel.Ty" 7 [])).isNone && (decode (.con "kernel.Ty" 22 [])).isNone)
 
+open NoemaShell.Rpc in
+/-- Put a commit inside a request, without scheduling or timing assumptions.
+The same live session must answer correctly on the very next attempt. -/
+private def sessionRaces (c : Counter) (path : String) (base next : Store) : IO Unit := do
+  let writer ← orFail (openStore path)
+  try
+    orFail (appendCommit writer Store.initial base)
+    let read : StoreRead := ("test.head", "", fun sv _ => .ok (Api.branchListJ sv.api.store.branches))
+    let plugin : NoemaShell.Plugin := { name := "race", storeReads := [read] }
+    let retry := fun (reply : String) => match Json.parse reply with
+      | .ok j => ((j.get? "id").bind (·.getNat?)) == some 1 &&
+        (((j.get? "error").bind (·.get? "code")).bind (·.getNat?)) == some 4 && (j.get? "result").isNone
+      | .error _ => false
+    let current := fun (s : Store) => (Api.ok (.num 1) (Api.branchListJ s.branches)).render
+    discard <| runWith [plugin] (some path) (lazy := true) fun h sv => do
+      let query := request "test.head" "{}"
+      let racing : Hooks := { h with ready := fun st => do
+        orFail (appendCommit writer base next)
+        h.ready st }
+      let (sv, interrupted) ← step racing sv query
+      let (sv, fresh) ← step h sv query
+      c.report "RPC: concurrent revision during first full load invalidates the partial cache"
+        (retry interrupted && fresh == current next)
+      let moved ← okOr (next.createBranch "during-query" 1)
+      let racing : Hooks := { h with prepare := fun st _ => do
+        orFail (appendCommit writer next moved)
+        pure st }
+      let (sv, interrupted) ← step racing sv query
+      let (sv, fresh) ← step h sv (request "branch.list" "{}")
+      c.report "RPC: stale pure reply is discarded and demand retry sees the new branch"
+        (retry interrupted && fresh == current moved)
+      let changed ← okOr (moved.createBranch "during-demand" 1)
+      let racing : Hooks := { h with answer := fun st req => do
+        let result ← h.answer st req
+        orFail (appendCommit writer moved changed)
+        pure result }
+      let requestLine := request "branch.list" "{}"
+      let (sv, interrupted) ← step racing sv requestLine
+      let (sv, fresh) ← step h sv requestLine
+      c.report "RPC: commit after demand lookup discards the stale result"
+        (retry interrupted && fresh == current changed)
+      let after ← okOr (changed.createBranch "during-effect" 1)
+      let effect : Hooks := { h with shell := [("test.effect", "", fun _ _ => do
+        orFail (appendCommit writer changed after)
+        pure (.ok (.str "done")))] }
+      let (sv, done) ← step effect sv (request "test.effect" "{}")
+      let (sv, interrupted) ← step h sv requestLine
+      let (_, fresh) ← step h sv requestLine
+      c.report "RPC: an effect already executed is acknowledged, the following read retries"
+        (done == (Api.ok (.num 1) (.str "done")).render && retry interrupted && fresh == current after)
+      pure 0
+  finally
+    close writer
+
 def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun _ => do
   let c : Counter := ⟨← IO.mkRef 0, ← IO.mkRef 0⟩
   let dir ← IO.FS.createTempDir
@@ -330,6 +385,7 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
     | .error e => throw (IO.userError e.describe)
   let (fromA, _) := baseB.commitRev "main" [1] (snapOf [("app.a", .note "app.a" "from A")]) "a" "A's commit" 50 []
   let (fromB, _) := baseB.commitRev "main" [1] (snapOf [("app.a", .note "app.a" "from B")]) "b" "B's commit" 51 []
+  sessionRaces c (p "session-races.db") baseB fromA
   discard <| expectOk c "concurrent: writer A commits on the shared base" (appendCommit dbA baseB fromA)
   expectErr c "concurrent: writer B with a stale head is refused" (fun e => match e with | .conflict _ => true | _ => false)
     (appendCommit dbB baseB fromB)
