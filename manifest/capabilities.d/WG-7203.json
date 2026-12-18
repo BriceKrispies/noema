@@ -9,7 +9,7 @@
     ],
     "limitations": [
       "By default argument correspondence starts with the supplied extracted IR and the compiler observer supplies reference routes only. With --extraction --compiler-operands every selected Nat task also requires ordered compiler application heads, direct natural literals and lexical variable slots from the original bodies. Unsupported operands refuse the batch.",
-      "The additional check trusts the compiler observer and the selected declaration domain. It compares parameter counts and let boundaries. Binding values, surrounding computation and execution require separate proofs. The pinned unary Nat verifier still excludes helpers. Arithmetic helper proofs remain diagnostic.",
+      "The additional check trusts the compiler observer and the selected declaration domain. It compares parameter counts and let boundaries. Binding values, surrounding computation and execution require separate proofs. Unpinned arithmetic helper proofs remain diagnostic.",
       "Scalar extraction generates argument reports from stored application spines, including empty reports for leaves. Replay requires closed terms and nonempty, distinct in-scope binders without the reserved dollar character. Existing reference-only reports do not establish operand provenance.",
       "Pinned replay transfers the relation to live snapshots with matching canonical dependency bytes. Unpinned arithmetic evidence remains diagnostic. The check grants no execution or coverage credit."
     ]
@@ -24,7 +24,8 @@
       "LeanElab.Application"
     ],
     "limitations": [
-      "Linked replay handles pure list traversals, arithmetic map callers, signed arithmetic shapes and unary natural expressions built from variables, literals, addition, multiplication and the supported maximum shape. Natural replay checks the extracted Nat parameter and result before lowering and refuses helper calls. The nested witness uses every captured natural addend and every related implementation, with no machine-word bound.",
+      "Linked replay handles pure list traversals, arithmetic map callers, signed arithmetic shapes and unary natural expressions built from variables, literals, addition, multiplication, the supported maximum shape and calls to unary natural helpers. The nested witness uses every captured natural addend and every related implementation, with no machine-word bound.",
+      "Pinned natural helpers must form an acyclic graph of checked Nat → Nat definitions from the same module and step. Each reachable declaration requires its own source row, scalar table and exact transitive program. The kernel checks each source signature and IR call, and every selected root has its own application and all-fuel theorems. Cross-module calls and explicit let expressions are outside this natural proof fragment.",
       "Function arguments and escaped closures are internal machine observations. The monomorphic wire API accepts only first-order data, may refuse for resource limits, and must decode the exact represented input. No claim covers unrestricted raw integers as naturals.",
       "Given the pinned executable bytes, unary natural replay derives preparation on every encoded natural for the exact symbolic carrier table. Invocation returns the encoded source result or the bounded evaluator's refusal. A separate theorem binds all these calls to a verified module step with that table. Unpinned natural arithmetic replay is diagnostic only.",
       "For signed and list calls, the wire theorem requires the checked source receipt, owned table, successful replay and exact decoding of the canonical input tuple. After preparation a call can refuse at bounded execution or result validation.",
