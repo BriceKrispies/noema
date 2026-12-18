@@ -29,6 +29,7 @@ import tempfile
 
 from inventory_audit import authenticate, git_sources, parse
 from inventory_native import _digest
+from inventory_receipts import stored_receipts
 from inventory_store import digest, encode, history, require, snapshot
 from check_lean_impact import SHARED_CONSUMERS
 
@@ -49,9 +50,9 @@ NAMES = dict(zip(("sharedFlip", EQ, "sharedLeftLaw", "sharedRightLaw", "sharedJo
                   "RightLaw", "sharedDenied", "sharedJoinDenied", "sharedReverseAllowed",
                   "sharedReverseWitness", "rightOnly", "viaRight", "knotClean", "knotWitness",
                   "nestedDirect", "nestedDirectDeep", "nestedVia", "nestedViaDeep"),
-                  "felrjwvkxabdpquohntabcd", strict=True))
+                  "felrjwvkxabdpquohntcgyz", strict=True))
 RECEIPTS = {"Fixture.SharedJoin": "kp", "Fixture.SharedReverse": "quh",
-            "Fixture.AxiomKnot": "nt", "Fixture.AxiomNested": "abcd"}
+            "Fixture.AxiomKnot": "nt", "Fixture.AxiomNested": "cgyz"}
 
 
 def tasks(root):
@@ -74,14 +75,14 @@ QUESTIONS = dict(
     references=dict(Af="", Be="f", Ce="f", Bl="fe", Cr="fe", Dj="fe", Bw="", Cw="v",
                     Cv="", Dk="w", Ex="", Fx="", Ga="x", Hb="x", Bd="", Cd="", Dp="d", Iq="d", Iu="w",
                     Co="d", Ih="o", Ky="", Lz="", My="z", Oz="y", Jn="", Jt="z",
-                    Si="", Ti="", Pm="i", Rm="i", Ps="m", Rs="m", Pg="m", Ph="s",
-                    Na="m", Nb="s", Nc="g", Nd="h"),
+                    Si="", Ti="", Pm="i", Rm="i", Ps="m", Rs="m", Pf="m", Ph="s",
+                    Nc="m", Ng="s", Ny="f", Nz="h"),
     directAssumptions={"Cv": ["+"], "Cd": ["-"], "Ky": ["-"], "Lz": ["-"], "Si": ["-"]},
     definitions=["Af", "Ex", "Fx"],
     inputs={"1": ["possible", "Af"], "2": ["possible", "Be"],
             "3": ["strict", "Be"], "4": ["strict", "Fx"], "5": ["receipts", "D", "kp"],
             "6": ["receipts", "I", "quh"], "7": ["receipts", "J", "nt"],
-            "8": ["receipts", "N", "abcd"]},
+            "8": ["receipts", "N", "cgyz"]},
     rules=[
         "Each key is a module letter and a local symbol letter. Non-definitions are theorems. "
         "Strings of letters list direct imports or referenced symbols. Visibility includes self and transitive imports.",
@@ -104,8 +105,8 @@ QUESTIONS = dict(
         "registering its local symbols after its imports. Resolve every reference in the requested scope to the "
         "last registered owner. Withhold on a reachable cycle or a reachable minus assumption. Also withhold if "
         "a reference in a reached imported proof resolves to a different proof than when resolved in its own "
-        "module. For e,m,s both owners have identical proof terms, but follow their original references "
-        "recursively to check for a difference in any dependency. Other alternative proof records differ. "
+        "module. For m,s both owners have identical proof terms, but follow their original references "
+        "recursively to check for a difference in any dependency. Other alternatives in the receipt queries differ. "
         "Plus is permitted.",
         "Return answers keyed by the eight input IDs. Use sorted arrays of strings for keys and owner letters. "
         "Sort edges and conflicts by their first field. Empty collections are arrays.",
@@ -179,16 +180,27 @@ def validate(batch, folder, backup):
                   history_pin=batch["history"], copy_to=backup) as (ids, get):
         authenticate(report, repo="example", commit=batch["fixture"], tree=batch["tree"], files=files,
                      sources=sources, exclusions=[], tool_hashes=hashes, ids=ids, get=get)
-    return report, sources
+        evidence = {}
+        for module in (*RECEIPTS, "Fixture.Right", "Fixture.RightUser"):
+            path = module.replace(".", "/") + ".lean"
+            entry, = (r for r in report["entries"] if r["path"] == path)
+            checked, graph, _, _, _, proof = stored_receipts(
+                path, entry["steps"], ids, get, report["leanVersion"], sources)
+            require(graph["module"] == module, "wrong stored receipt module")
+            graphs = [o["id"] for step in entry["steps"] for o in step["outputs"]
+                      if o["id"].startswith("lean.resolved:")]
+            key, = graphs
+            evidence[module] = checked, graph, key, proof
+    return report, sources, evidence
 
 
-def selected(batch, folder, db, report, sources, diagnostic):
+def selected(batch, folder, db, report, sources, diagnostic, params):
     from shared_theorem_join import join_shared_theorems
     with snapshot(db, 2, batch["snapshot"], batch["foundation"], history_pin=batch["history"]) as (ids, get):
         joined = join_shared_theorems(
             observation=(folder / "observations.json").read_bytes(), observation_sha256=batch["observation"],
             catalog=(folder / "lean.catalog").read_bytes(), catalog_sha256=batch["tools"]["lean.catalog"],
-            diagnostic=diagnostic, root=batch["root"], target=("Fixture.SharedBase", "sharedFlip"),
+            diagnostic=diagnostic, root=batch["root"], target=(params["path"][:-5].replace("/", "."), params["name"]),
             consumers=batch["consumers"], inventory=report, sources=sources, ids=ids, get=get)
     require(joined["diagnosticOnly"] is True, "unexpected authority")
     rows = []
@@ -250,26 +262,36 @@ def possible(report, params):
     return dict(members=sorted(members), edges=sorted(edges), conflicts=sorted(conflicts))
 
 
-def receipts(module, result):
+def receipts(module, result, evidence):
+    checked, graph, _, receipt = evidence[module]
+    require(receipt, "missing receipt for challenged module")
+    subjects = {n: letter for n, letter in NAMES.items() if letter in RECEIPTS[module]}
+    declarations = {r["name"] for r in graph["declarations"] if r["kind"] == 2 and not r["unsafe"]}
+    require(len(subjects) == len(RECEIPTS[module]) and subjects.keys() <= declarations,
+            "missing or ambiguous receipt subject")
     proof, = result["proofs"]
     require(proof["module"] == module and type(proof["checked"]) is int
             and proof["checked"] == len(proof["matches"]), "wrong proof population")
     prefix = MODULES[module]
     out = {prefix + n: None for n in RECEIPTS[module]}
     seen = set()
+    verified = {n: row for n, row in checked.items() if row["role"] == 0}
     for row in proof["matches"]:
         name = row["name"]
         require(set(row) == {"name", "type", "axioms"} and name not in seen
                 and type(row["type"]) is str and row["type"] and type(row["axioms"]) is list,
                 "bad checked member")
+        require(name in verified and verified[name]["typeHash"] == digest(row["type"].encode())
+                and verified[name]["assumptions"] == row["axioms"], "different stored theorem")
         seen.add(name)
-        key = prefix + NAMES.get(name, "")
-        if key in out:
+        if name in subjects:
+            key = prefix + subjects[name]
             out[key] = sorted({"Classical.choice": "+", "untrusted": "-"}[a] for a in row["axioms"])
+    require(seen == verified.keys(), "incomplete checked theorem set")
     return out
 
 
-def project(call, reply):
+def project(call, reply, evidence=None):
     require(reply["jsonrpc"] == "2.0" and encode(reply["id"]) == b"1", "wrong RPC envelope")
     if "error" in reply:
         error = reply["error"]
@@ -284,13 +306,26 @@ def project(call, reply):
     if call["method"] == INSPECT:
         return possible(result, call["params"])
     if "impact" not in call["params"]:
-        return receipts(call["params"]["module"], result)
+        return receipts(call["params"]["module"], result, evidence)
     require(re.fullmatch("[0-9a-f]{64}", result["impactSha256"]), "missing strict impact pin")
     params = call["params"]
     module = params.get("module") or params["path"][:-5].replace("/", ".")
     bindings = [(r["module"], r["name"]) for r in result["affectedDeclarations"]]
     require(len(set(bindings)) == len(bindings) and (module, params["impact"]) in bindings,
             "wrong strict target or duplicate binding")
+    require(result["wholeTreeTraceChecked"] is True, "incomplete strict scope")
+    for row in result["affectedDeclarations"]:
+        m, n = row["module"], row["name"]
+        require(m in evidence and m in MODULES and n in NAMES and
+                MODULES[m] + NAMES[n] in QUESTIONS["references"], "unexpected strict binding")
+        checked, graph, graph_id, receipt = evidence[m]
+        decl, = (d for d in graph["declarations"] if d["name"] == n)
+        require(row["graph"] == graph_id and row["path"] == graph["path"] and row["unsafe"] is False
+                and not decl["unsafe"] and row["typeHash"] == str(decl["typeHash"])
+                and row["bodyHash"] == str(decl["bodyHash"])
+                and {1: "definition", 2: "theorem"}.get(decl["kind"]) == row["kind"]
+                and row["checkedMember"] == (receipt if n in checked else None),
+                "strict result differs from stored declaration")
     proofs = [(r["module"], r["name"]) for r in result["affectedProofs"]]
     require(len(set(proofs)) == len(proofs) and sorted(proofs) ==
             sorted((r["module"], r["name"]) for r in result["affectedDeclarations"] if r["kind"] == "theorem"),
@@ -328,16 +363,17 @@ def observe(batch, args):
     with tempfile.TemporaryDirectory(prefix="dependency-observation-") as scratch:
         directory = Path(scratch).resolve()
         backup = directory / "initial.db"
-        report, sources = validate(batch, folder, backup)
+        report, sources, evidence = validate(batch, folder, backup)
         for i, task in enumerate(batch["tasks"]):
             call, = task["inputs"]
             raw = run_call(directory / str(i), backup, batch, call)
             replies.append(raw)
             reply = parse(raw)
-            answers[task["id"]] = project(call, reply)
-            if i == 0:
-                choices, joined = selected(batch, folder, backup, report, sources, reply["result"])
-                answers[task["id"]]["selections"] = choices
+            answers[task["id"]] = project(call, reply, evidence)
+            if call["method"] == INSPECT:
+                choices, joined = selected(batch, folder, backup, report, sources, reply["result"], call["params"])
+                if i == 0:
+                    answers[task["id"]]["selections"] = choices
                 replies.append(joined)
     transcript = b"\n".join(replies) + b"\n"
     if args.mode == "observe":

@@ -12,10 +12,19 @@ class DependencyChallenge(unittest.TestCase):
         module = "Fixture.AxiomKnot"
         row = dict(name="knotClean", type="True", axioms=[])
         proof = dict(module=module, checked=1, matches=[row])
-        self.assertEqual(probe["receipts"](module, dict(proofs=[proof])), {"Jn": [], "Jt": None})
-        for changed in (dict(module="other"), dict(checked=True), dict(checked=2, matches=[row, row])):
+        checked = dict(knotClean=dict(role=0, typeHash=probe["digest"](b"True"), assumptions=[]))
+        graph = dict(declarations=[dict(name=n, kind=2, unsafe=False) for n in ("knotClean", "knotWitness")])
+        evidence = {module: (checked, graph, "owner", "receipt")}
+        self.assertEqual(probe["receipts"](module, dict(proofs=[proof]), evidence), {"Jn": [], "Jt": None})
+        self.assertEqual(len(set(probe["NAMES"].values())), len(probe["NAMES"]))
+        for changed in (dict(module="other"), dict(checked=True), dict(checked=2, matches=[row, row]),
+                        dict(matches=[dict(row, name="LeftLaw")]), dict(matches=[dict(row, type="False")]),
+                        dict(matches=[dict(row, axioms=["Classical.choice"])]), dict(checked=0, matches=[])):
             with self.assertRaises(ValueError):
-                probe["receipts"](module, dict(proofs=[proof | changed]))
+                probe["receipts"](module, dict(proofs=[proof | changed]), evidence)
+        graph["declarations"].pop()
+        with self.assertRaisesRegex(ValueError, "missing or ambiguous"):
+            probe["receipts"](module, dict(proofs=[proof]), evidence)
 
     def test_refusal_class(self):
         call = dict(method=probe["STRICT"], params=dict(impact="symbol"))
