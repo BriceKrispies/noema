@@ -146,44 +146,40 @@ def fingerprint_inputs(raw: bytes) -> list[tuple[int, str]]:
     return sorted(paths)
 
 
-def declarations(raw, source, kinds):
-    """Index Rust syntax item occurrences by byte range. These include
-    cfg-inactive items. Dep-info only establishes file membership.
-    """
+def syntax_tree(raw, source, kinds):
+    """Read a replayed NSYN tree, retaining named children in source order."""
     from inventory_regions import _Stream
-    from inventory_store import digest
 
     reader = _Stream(raw)
     _require(reader.take(4) == b"NSYN" and reader.number() == 1 and reader.text() == "rust"
              and reader.text() and reader.number() and reader.number() == len(kinds)
              and reader.number() == 0 and reader.number() == len(source), "wrong Rust syntax header")
-    cursor, items, stack = 0, [], [[1, None]]
+    root = dict(children=[])
+    cursor, stack = 0, [[1, root]]
     while stack:
         count, item = stack[-1]
         if not count:
-            if item is not None:
-                item["end"] = cursor
-                item["sha256"] = digest(source[item["start"]:cursor])
+            item["end"] = cursor
             stack.pop()
             continue
         stack[-1][0] -= 1
         index, form = divmod(reader.number(), 4)
         _require(index < len(kinds) and (form != 2 or index == 0), "invalid Rust syntax kind")
-        kind = kinds[index]
+        kind = kinds[index] if form != 2 else ""
         if len(stack) == 1:
             _require(kind == "source_file" and form == 1, "missing Rust source root")
+        entry = dict(kind=kind, start=cursor, children=[])
+        if kind and kind not in ("line_comment", "block_comment"):
+            item["children"].append(entry)
         if form == 1:
-            entry = None
-            if kind.endswith("_item") or kind in ("macro_definition", "macro_invocation",
-                                                  "use_declaration", "extern_crate_declaration"):
-                entry = dict(kind=kind, start=cursor)
-                items.append(entry)
+            _require(len(stack) < 256 and kind, "unsupported Rust syntax nesting or anonymous branch")
             stack.append([reader.number(), entry])
         else:
             _require(form in (0, 2), "Rust syntax recovery")
             value = reader.blob()
             _require(source[cursor:cursor + len(value)] == value, "stale Rust syntax bytes")
             cursor += len(value)
+            entry["end"] = cursor
     reader.end()
     _require(cursor == len(source), "incomplete Rust syntax")
-    return items
+    return root["children"][0]
