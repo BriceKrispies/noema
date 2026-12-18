@@ -41,6 +41,20 @@ def check_observation(project, db, inventory, diagnostic, observation, pin, cata
         for name, row in backwards.items():
             assert row["realizations"] == records[name]["realizations"][::-1]
             assert row["selectedOwner"] == "Fixture.SharedRight" and row["proofOwner"] == "Fixture.SharedLeft"
+        for table in (records, backwards):
+            witness = table["sharedWitness"]
+            assert witness["assumptionAgreement"] == "different"
+            assert {r["owner"]: r["recordedAssumptions"] for r in witness["realizations"]} == {
+                "Fixture.SharedLeft": [], "Fixture.SharedRight": ["Classical.choice"]}
+            assert all(r["proofStatus"] == "checked" and r["checkedMember"] == r["moduleReceipt"]
+                       for r in witness["realizations"])
+            denied = table["sharedDenied"]
+            assert denied["assumptionAgreement"] == "unknown"
+            by_owner = {r["owner"]: r for r in denied["realizations"]}
+            assert by_owner["Fixture.SharedLeft"]["recordedAssumptions"] == []
+            withheld = by_owner["Fixture.SharedRight"]
+            assert withheld["proofStatus"] == "withheld" and withheld["recordedAssumptions"] is None
+            assert withheld["checkedMember"] is None and withheld["moduleReceipt"]
         for name, caller in [("sharedFlip.eq_1", "sharedJoinLaw"), ("sharedWitness", "sharedJoinWitness")]:
             row = records[name]
             first, last = row["realizations"]

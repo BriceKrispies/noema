@@ -227,6 +227,12 @@ def _modules(catalog, headers, inventory, sources, ids, get):
             _, receipt, _ = _unwrap(proofs[0])
             imports = [dict(zip(IMPORT, fields_of(i, "lean.elab.Import"), strict=True)) for i in receipt[4]]
             require(header["isModule"] == receipt[3] and header["imports"] == imports, "wrong import flags")
+            # Compare each stored declaration with its own catalog row. A
+            # module-wide union of assumptions loses which proof used them.
+            require(len(receipt[5]) == len(checked), "different checked membership")
+            for _, role, (name, _, assumptions, _) in receipt[5]:
+                require(name in checked and checked[name]["role"] == role
+                        and checked[name]["assumptions"] == assumptions, "different checked assumptions")
             # stored_receipts checked the term coverage and receipt_id matched
             # this catalog's proof. Do not retain every module's archive.
             require(len(fields_of(receipt[6], "lean.proof.KernelTerms")) == 2, "invalid kernel archive")
@@ -353,7 +359,12 @@ class _Index:
             receipt = data["proof"]
         else:
             declaration["unknown"].append("checkedMember")
+        # Withheld means only that a module receipt omits this declaration.
+        # Neither missing case is evidence of a proof with no assumptions.
+        status = "checked" if receipt else "withheld" if data["proof"] else "absent"
         result = dict(owner=owner, path=data["path"], graph=data["graph"], checkedMember=receipt,
+                      proofStatus=status, moduleReceipt=data["proof"],
+                      recordedAssumptions=data["checked"][name]["assumptions"] if receipt else None,
                       recordSha256=sha, dependencies=declaration["dependencies"], unknown=declaration["unknown"])
         self.observed[owner, name] = result, pair[0]
         return result, pair[0]
@@ -387,7 +398,16 @@ class _Index:
                 for dep in self.declaration(m, caller)["dependencies"]:
                     if dep.pop("name") == name:
                         edges.append(dict(caller=caller, **dep))
-            joined.append(dict(t, realizations=[r for r, _ in records], edges=edges))
+            # Derive both owners from the ordered indexed graphs. The pinned
+            # compiler capture above is still needed to verify the selection
+            # across unindexed imports and any term without a checked member.
+            realizations = [r for r, _ in records]
+            known = {tuple(r["recordedAssumptions"]) for r in realizations if r["proofStatus"] == "checked"}
+            complete = all(r["proofStatus"] == "checked" for r in realizations)
+            agreement = "different" if len(known) > 1 else "same" if complete else "unknown"
+            joined.append(dict(name=name, selectedOwner=owners[0], proofOwner=owners[-1],
+                               selectedRecordSha256=realizations[-1]["recordSha256"], realizations=realizations,
+                               assumptionAgreement=agreement, edges=edges))
         return dict(module=m, theorems=joined)
 
 
