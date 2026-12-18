@@ -18,6 +18,8 @@ this root, even if two files share the same normalized source hash. -/
 private def uniqueOwner (snap : Snapshot) (i : Api.Candidate.Intent) (path : String) :
     Except String Unit := do
   let some r := (snap.get? i.root).bind RootRec.ofObject | throw "unknown ingest root"
+  unless snap.get? (headId r.repo r.path) == some (headValue i.root) do
+    throw "stale ingest root"
   let mut found := false
   for id in r.steps do
     let some step := (snap.get? id).bind StepRec.ofObject | throw "missing ingest step"

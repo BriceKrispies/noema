@@ -236,8 +236,12 @@ def decOp : J → D Op
   | .obj [("remove", .str id)] => .ok (.remove id)
   | _ => .error "malformed op (expected {\"put\": [id, object]} or {\"remove\": id})"
 
+private def candidatePrefix := "noema.isolated.v1/"
+
 def decTxn (st : ApiState) (p : J) : R Txn := do
   let branch := match paramOpt p "branch" with | some (.str b) => b | _ => Store.mainBranch
+  let message := match paramOpt p "message" with | some (.str m) => m | _ => ""
+  if message.startsWith candidatePrefix then fail eRejected "reserved isolated edit marker"
   let base ← match paramOpt p "base" with
     | some j => match j.getNat? with | some n => .ok n | none => fail eParams "base must be a natural number"
     | none => match st.store.head branch with | some h => .ok h | none => fail eNotFound s!"no branch '{branch}'"
@@ -253,7 +257,7 @@ def decTxn (st : ApiState) (p : J) : R Txn := do
   .ok { branch, base, ops, evidence,
         author := (match paramOpt p "author" with | some (.str a) => a | _ => "agent"),
         role := (match paramOpt p "role" with | some (.str r) => r | _ => "agent"),
-        message := (match paramOpt p "message" with | some (.str m) => m | _ => ""),
+        message,
         time := st.store.clock,
         authorizedChanges := ← strList "authorizedChanges",
         protectedContracts := ← strList "protectedContracts",
@@ -482,7 +486,7 @@ def mPropose : Method :=
 /-- The marker links an isolated revision to its durable draft. Check the
 revision number and the draft as well as the prefix. Aliases, edits to the
 branch and rejection of the draft cannot erase the revision's ancestry. -/
-def candidateMarker (rev : RevId) : String := s!"noema.isolated.v1/{rev}/"
+def candidateMarker (rev : RevId) : String := candidatePrefix ++ s!"{rev}/"
 
 def candidatePair (pr : Proposal) (r : Revision) : Bool :=
   pr.txn.draft && pr.txn.branch.startsWith "candidate/" &&
