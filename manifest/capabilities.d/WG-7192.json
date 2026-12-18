@@ -5,7 +5,7 @@
     "modules": ["scripts/inventory_runtime_win.py", "scripts/inventory_runtime.py", "scripts/inventory_ownership.py"],
     "limitations": [
       "Capture requires 64-bit Windows, psutil, native local paths, readable image handles and job assignment. The debugger and private temporary directory can affect behavior. Replay assumes an independently trusted capture and policy pin.",
-      "Only a launch-time working directory under the fresh temporary root has a staging walk. File creation order does not identify the writer. Matching a Git digest or an argument does not establish that a script, compiler input or generated module was read.",
+      "Only a launch-time working directory under the fresh temporary root has a staging walk. Replay refuses a mapping to an earlier staging occurrence when a later walk observed its removal or different bytes. Changes between walks can go unseen. File creation order does not identify the writer. Matching a Git digest or an argument does not establish that a script, compiler input or generated module was read.",
       "The observer cannot certify warm worker requests, skipped or fallback decisions, derivation of generated inputs, persistent tree walks, unmapped dependencies or possible launches outside this execution. No observation grants formal credit."
     ]
   }

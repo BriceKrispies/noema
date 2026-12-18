@@ -82,6 +82,60 @@ class Runtime(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "observer"):
             replay(Graph(), _seal(self.body), self.policy)
 
+    @staticmethod
+    def _renumber(rows):
+        for i, row in enumerate(rows):
+            row["index"] = i
+
+    def _overlap(self, files, pid=30, subdir=""):
+        body = deepcopy(self.body)
+        rows = body["events"]
+        # The first load happens after a second launch-time walk. Keep the
+        # worker executable in place throughout both observations.
+        rows[2], rows[3] = rows[3], rows[2]
+        if not subdir:
+            files = {"worker.exe": self.worker, **files, "input.c": self.data}
+        rows[2].update(cwd=rows[1]["cwd"] + subdir, stage=dict(created=list(files), files=files))
+        rows[3]["pid"] = pid
+        self._renumber(rows)
+        return body
+
+    def test_displaced_staging(self):
+        # The later walk has matching notifications and a fresh trace hash.
+        # Neither the child nor its live parent may use a contradicted mapping.
+        for files, pid in (({}, 30), ({}, 20), ({"lib.dll": self.data}, 20)):
+            with self.subTest(files=files, pid=pid), self.assertRaisesRegex(ValueError, "stale staging"):
+                replay(Graph(), _seal(self._overlap(files, pid)), self.policy)
+
+        # Seeing the original bytes again is a new observation. In between,
+        # an exhaustive walk saw no file at this path.
+        body = self._overlap({})
+        rows = body["events"]
+        rows.insert(3, dict(rows[2], pid=40, parent=2, stage=deepcopy(rows[1]["stage"])))
+        rows.insert(4, dict(operation="exit", pid=40, code=0))
+        body["accounting"]["total"] += 1
+        self._renumber(rows)
+        with self.assertRaisesRegex(ValueError, "stale staging"):
+            replay(Graph(), _seal(body), self.policy)
+
+    def test_staging_scope_and_occurrences(self):
+        # A walk of another subtree says nothing about the inherited DLL.
+        # A matching recheck retains the parent's binding. A changed image
+        # in a child's own walk belongs to that new occurrence alone.
+        for body, sha, occurrence in (
+                (self._overlap({}, subdir=r"\nested"), self.lib, "1/1"),
+                (self._overlap({"lib.dll": self.lib}, pid=20), self.lib, "1/1"),
+                (self._overlap({"lib.dll": self.data}), self.data, "2/1")):
+            with self.subTest(occurrence=occurrence, sha=sha):
+                body["events"][3]["sha256"] = sha
+                trace, graph = _seal(body), Graph()
+                summary = replay(graph, trace, self.policy)
+                pin = trace["sha256"]
+                mapped = [edge[2] for edge in graph.events[pin] if edge[0] == "mapped"]
+                self.assertEqual(mapped, [f"staged:{pin}/1/0", f"staged:{pin}/{occurrence}"])
+                self.assertEqual(summary["mapped"], 2)
+                self.assertEqual(summary["staged"], 3 + len(body["events"][2]["stage"]["files"]))
+
     @unittest.skipUnless(sys.platform == "win32" and sys.maxsize > 2**32, "requires 64-bit Windows")
     def test_owned_processes(self):
         from inventory_runtime_win import observe
