@@ -1,14 +1,87 @@
 """Compare stored impact to a fresh compiler export on a diamond and an inductive cycle."""
 
 import copy
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from hashlib import sha256
 import json
 import re
+import sqlite3
+import subprocess
 
+from inventory_audit import authenticate, git_sources
 from inventory_receipts import _data_parts
-from inventory_store import Reader, fields_of
+from inventory_store import Reader, digest, encode, fields_of, snapshot
 
+SHARED_CONSUMERS = ["Fixture.SharedJoin", "Fixture.SharedLeft", "Fixture.SharedReverse"]
+
+
+def check_observation(project, db, inventory, diagnostic, observation, pin, catalog):
+    """Compare a real export to both stored branches before any fixture mutation."""
+    from shared_theorem_join import join_shared_theorems
+    commit = subprocess.check_output(["git", "-C", project, "rev-parse", "HEAD"]).decode().strip()
+    tree, files, sources, _ = git_sources(project, commit, [])
+    with closing(sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True)) as conn:
+        (foundation,), = conn.execute("SELECT snapshot_id FROM revisions WHERE id=1")
+    raw, wire = observation.read_bytes(), catalog.read_bytes()
+    assert digest(wire) in inventory["toolHashes"]
+    with snapshot(db, 2, inventory["snapshot"], foundation) as (ids, get):
+        authenticate(inventory, repo=project.name, commit=commit, tree=tree, files=files,
+                     sources=sources, exclusions=[], tool_hashes=inventory["toolHashes"], ids=ids, get=get)
+        params = dict(observation=raw, observation_sha256=pin, catalog=wire, catalog_sha256=digest(wire),
+                      diagnostic=diagnostic, root=inventory["root"], target=("Fixture.SharedBase", "sharedFlip"),
+                      consumers=SHARED_CONSUMERS, inventory=inventory, sources=sources, ids=ids, get=get)
+        result = join_shared_theorems(**params)
+        assert result["diagnostic"] == diagnostic and result["diagnosticOnly"] is True
+        join, isolated, reverse = result["consumers"]
+        assert [r["module"] for r in result["consumers"]] == SHARED_CONSUMERS and not isolated["theorems"]
+        records = {t["name"]: t for t in join["theorems"]}
+        backwards = {t["name"]: t for t in reverse["theorems"]}
+        assert records.keys() == backwards.keys()
+        for name, row in backwards.items():
+            assert row["realizations"] == records[name]["realizations"][::-1]
+            assert row["selectedOwner"] == "Fixture.SharedRight" and row["proofOwner"] == "Fixture.SharedLeft"
+        for name, caller in [("sharedFlip.eq_1", "sharedJoinLaw"), ("sharedWitness", "sharedJoinWitness")]:
+            row = records[name]
+            first, last = row["realizations"]
+            assert first["owner"] == row["selectedOwner"] == "Fixture.SharedLeft"
+            assert last["owner"] == row["proofOwner"] == "Fixture.SharedRight"
+            assert last["recordSha256"] == row["selectedRecordSha256"]
+            assert first["graph"] != last["graph"]
+            if name == "sharedWitness":
+                assert first["recordSha256"] != last["recordSha256"]
+            edge, = (e for e in row["edges"] if e["caller"] == caller)
+            assert edge["body"] is True and edge["type"] is False and edge["family"] is False
+        for case in ("stale", "omitted", "owner", "role", "selection", "proof"):
+            changed = {}
+            if case == "stale":
+                changed["observation_sha256"] = "0" * 64
+            elif case == "role":
+                changed["diagnostic"] = copy.deepcopy(diagnostic)
+                law, = (d for d in changed["diagnostic"]["possibleDeclarations"] if d["name"] == "sharedJoinLaw")
+                edge, = (e for e in law["dependencies"] if e["name"] == "sharedFlip.eq_1")
+                edge["body"] = False
+            else:
+                doc = json.loads(raw)
+                rows = doc["consumers"][0]["theorems"]
+                witness, = (r for r in rows if r["name"] == "sharedWitness")
+                if case == "omitted":
+                    rows.remove(witness)
+                elif case == "owner":
+                    witness["realizations"].reverse()
+                elif case == "selection":
+                    witness["proofOwner"] = witness["selectedOwner"]
+                    witness["selectedRecordSha256"] = witness["realizations"][0]["recordSha256"]
+                else:
+                    first, last = witness["realizations"]
+                    first.update(record=last["record"], recordSha256=last["recordSha256"])
+                # Exercise consistency even with a fresh outer digest.
+                altered = encode(doc)
+                changed.update(observation=altered, observation_sha256=digest(altered))
+            try:
+                join_shared_theorems(**(params | changed))
+            except ValueError:
+                continue
+            raise AssertionError("accepted changed observation: " + case)
 
 FIXTURES = {
     "ImpactBase": "inductive ImpactTree where\n  | leaf\n  | next (child : ImpactTree)\n"

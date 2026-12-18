@@ -22,7 +22,8 @@ import tempfile
 
 from check_beq_observations import CUSTOM, check_beq_invalidation, check_beq_observations
 from check_decision_observations import DECISIONS, check_decision_invalidation, check_decision_observations
-from check_lean_impact import EXPORT, FIXTURES, SHARED_THEOREMS, check_impact, check_impact_recovery
+from check_lean_impact import (EXPORT, FIXTURES, SHARED_THEOREMS, SHARED_CONSUMERS,
+                               check_impact, check_impact_recovery, check_observation)
 
 
 def check_equation_families(root):
@@ -704,8 +705,13 @@ def check_fixture(tmp, sessions, capture_dependencies=None):
         extra.append(f"Fixture.{side}User")
     run("lake", "build", "Fixture", *extra)
     check_logical_records(root, project)
+    consumers = tmp / "consumers.json"
+    consumers.write_bytes(json.dumps(SHARED_CONSUMERS).encode())
+    observation = tmp / "observations.json"
     run(binaries / ("noema-lean-index" + exe), "--build-catalog", binaries / "lean.catalog",
-        project, project / ".lake/build/lib/lean", system, "Fixture", "--modules", *extra)
+        project, project / ".lake/build/lib/lean", system, "Fixture", "--modules", *extra,
+        "--shared-theorems", observation, consumers)
+    observed_sha = sha256(observation.read_bytes()).hexdigest()
     # Git's physical encoding may differ from the source used in the build.
     header = package / "Header.lean"
     header.write_bytes(header.read_bytes().replace(b"\n", b"\r\n"))
@@ -722,10 +728,16 @@ def check_fixture(tmp, sessions, capture_dependencies=None):
         report = json.loads(run(*cli, "ingest", project, "--verify", "--depth", "meaning",
                                 "--json", *flags, rc=1))["result"]
         assert not report["problems"], report
-        if capture_dependencies is not None and "--inventory" in flags:
-            import runpy
-            challenge = runpy.run_path(str(root / "scripts/challenge-lean-dependencies.py"))
-            challenge["capture"](capture_dependencies, project, binaries, tmp / "proofs.db", report)
+        if "--inventory" in flags:
+            if capture_dependencies is not None:
+                import runpy
+                challenge = runpy.run_path(str(root / "scripts/challenge-lean-dependencies.py"))
+                challenge["capture"](capture_dependencies, project, binaries, tmp / "proofs.db",
+                                     report, observation, observed_sha)
+            diagnostic = rpc("lean.inspectDependencies", root=report["root"],
+                             path="Fixture/SharedBase.lean", name="sharedFlip")
+            check_observation(project, tmp / "proofs.db", report, diagnostic, observation,
+                              observed_sha, binaries / "lean.catalog")
         levels = {r["path"]: r["level"] for r in report["belowDepth"]}
         return receipt["root"], levels, report.get("entries")
 
