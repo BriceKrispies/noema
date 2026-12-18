@@ -1,0 +1,12 @@
+[
+  {
+    "capability": "Construct a fresh parentless bare Git root from an externally pinned strict render and compare the selected content and modes separately from the predecessor Git tree.",
+    "status": "partial",
+    "modules": ["scripts/rendered_root.py", "Noema.Git.Repo", "NoemaShell.GitDir", "NoemaShell.Repo"],
+    "limitations": [
+      "The coordinator authenticates the exact selection, predecessor boundary and release membership. The bridge does not establish writer provenance, build closure, snapshot equality or process isolation.",
+      "The predecessor must be a full repository root. A release projection identifies only its own included files. Omitted entries need their pinned Git names and modes.",
+      "Construction requires a stable local POSIX filesystem with Unix modes and no-follow descriptor operations. Windows supports metadata planning only."
+    ]
+  }
+]
