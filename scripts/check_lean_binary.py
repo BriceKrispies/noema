@@ -1,6 +1,7 @@
 """Exercise pinned binary arithmetic on the fresh proof-ingest fixture."""
 from copy import deepcopy
 from importlib.util import module_from_spec, spec_from_file_location
+import os
 from pathlib import Path
 from unittest.mock import patch
 
@@ -10,6 +11,7 @@ def retrieve_binary(project, commit, root, sources, db):
     spec = spec_from_file_location("translations", Path(__file__).with_name("prove-lean-translations.py"))
     tr = module_from_spec(spec)
     spec.loader.exec_module(tr)
+    project = project.resolve(strict=True)
     path = "Fixture/Composed.lean"
     tasks = [dict(id=name.lower(), name=name, module="Fixture.Composed", path=path,
                   sha256=tr.digest(sources[path]), domain=["Nat", "Nat"], result="Nat",
@@ -36,12 +38,11 @@ def retrieve_binary(project, commit, root, sources, db):
             assert call["binding"]["entry"] == key
             assert call["content"][key] == tr.digest(canonical[key]) == ids[key]
             assert call["binding"]["table"] in call["content"]
-        # Render from the actual RPC readback and authenticated bytes.
-        # The translation suite checks the generated Lean on fresh names.
-        _, names = tr.render_linked(batch, records, canonical)
+        source, names = tr.render_verification(batch, records, True, canonical, calls)
         for task in batch["tasks"]:
             for theorem in ("binaryHead", "prepared", "boundForAll"):
                 assert "Expected_" + task["id"] + "." + theorem in names
+            assert "catalogCall_" + task["id"] in names
 
         # Both tables and entries are genuine members of the same step
         # with identical carriers. Only the selected declaration owns them.
@@ -58,5 +59,18 @@ def retrieve_binary(project, commit, root, sources, db):
                 assert reason in str(exc), exc
             else:
                 raise AssertionError("accepted a sibling binary " + field)
+
+        # Use the fresh fixture's own module and the stack's verifier imports.
+        # This regression does not issue a clean-build verification report.
+        lib = project / ".lake/build/lib/lean"
+        module = lib / Path(path).with_suffix(".olean")
+        assert (project / path).read_bytes() == sources[path]
+        assert module.is_file() and module.resolve() == module
+        tr.base.check_origin(module, project / path)
+        imports = os.pathsep.join(map(str, (lib, tr.base.REPO / ".lake/build/lib/lean")))
+        env = dict(os.environ, LEAN_PATH=imports)
+        rows = tr.base.run(project, "lean", "-t0", "-DwarningAsError=true", "--stdin",
+                           env=env, data=source)
+        tr.audit(rows.decode().splitlines(), names)
 
     return check

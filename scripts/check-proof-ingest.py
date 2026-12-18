@@ -1,14 +1,15 @@
 """Regression for the general Lean proof catalog.
 
 From the repository root, build the prerequisites and run the probe with
-    lake build noemacli noemaleanindex Noema LeanElab.SharedTheorems
+    lake build noemacli noemaleanindex Noema LeanElab.SharedTheorems LeanElab.Application LeanElab.ExtractClosure LeanElab.ExtractNat LeanElab.CallOccurrences
     lake env python scripts/check-proof-ingest.py
 
 Optionally pass --capture-dependencies NEW_PRIVATE_DIR to preserve the fresh
 ingest for challenge-lean-dependencies.py before any mutation or caller probe.
 
-Only the explicit fixture build compiles source. Repository ingestion consumes
-its installed catalog and must discard stale evidence in a populated store.
+The binary arithmetic probe kernel-checks the generated proof against the
+fresh fixture build. Repository ingestion consumes its installed catalog
+and must discard stale evidence in a populated store.
 """
 from contextlib import ExitStack
 import argparse
