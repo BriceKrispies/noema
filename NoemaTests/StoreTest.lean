@@ -1,6 +1,7 @@
 import NoemaShell.Telemetry
 import Noema
 import NoemaShell.Store
+import Noema.KernelMirror.Type
 /-!
 # Store persistence test (WG-6223)
 
@@ -151,6 +152,53 @@ private def coherentInventories (c : Counter) : IO Unit := do
   let merge := Merge.mergeTxnOf rev head r.snapshot r.snapshot changed.snapshot "main" "test" "agent" 3
   c.report "inventory: checked producer update accepted, generic merge cannot reseal"
     (changed.snapshot.get? "demo.value" == some (data 2) && denied (Txn.commit v p updated merge) key)
+
+/-- Compare the independently fixed layout with an ordinary transaction
+against genesis, then change a transitive dependency in a second revision. -/
+private def typePackageControls (c : Counter) : IO Unit := do
+  let sample := Ty.arrow (.array (.tvar 2)) ["kernel.Ty", "meta.List"]
+    (.adt "kernel.List" [.i128, .char, .adt "meta.Ty" []])
+  let encoded := KernelMirror.TypeSyntax.encode sample
+  let ty := KernelMirror.TypeSyntax.ty
+  let expected := KernelMirror.TypeSyntax.expected
+  let check := KernelMirror.TypeSyntax.check
+  let decode := KernelMirror.TypeSyntax.decode
+  let generic := Ingest.TypePackage.check
+  let tx (base : RevId) (ops : List Op) : Txn :=
+    { branch := Store.mainBranch, base, ops, author := "test", role := "agent",
+      authorizedChanges := ops.map Op.target }
+  let s := Api.genesisStore
+  let some base := s.head Store.mainBranch | throw (IO.userError "missing genesis")
+  let ops := expected.entries.map fun (key, o) => Op.put key o
+  let add := tx base (ops ++ [.put "example.syntax" (.value ⟨ty, encoded⟩)])
+  let (installed, rev) ← okOr (Txn.commit Api.verifier Api.defaultPolicy s add)
+  let some r := installed.getRev rev | throw (IO.userError "missing package revision")
+  let live := r.snapshot
+  let some (.value value) := live.get? "example.syntax" | throw (IO.userError "missing type syntax")
+  c.report "type package: committed data, canonical value and preserved genesis"
+    (installed.head Store.mainBranch == some rev && check live && value.ty == ty &&
+      DataVal.check live.toProgram ty value.val &&
+      KernelMirror.TypeSyntax.read? live "example.syntax" == some sample &&
+      Api.genesisSnapshot.entries.all fun (key, o) => live.get? key == some o)
+  c.report "type package: reject empty, duplicate, wrong-kind and missing roots"
+    (!generic expected live [] && !generic expected live ["kernel.Ty", "kernel.Ty"] &&
+      !generic live live ["example.syntax"] && !generic live live ["missing"])
+  let changed := { KernelMirror.TypeSyntax.listDecl with ctors := KernelMirror.TypeSyntax.listDecl.ctors.reverse }
+  let edit := tx rev [.put "kernel.List" (.type changed)]
+  let (modified, next) ← okOr (Txn.commit Api.verifier Api.defaultPolicy installed edit)
+  let some r' := modified.getRev next | throw (IO.userError "missing modified revision")
+  c.report "type package: reject changed list constructor order with unchanged root"
+    (r'.snapshot.get? "kernel.Ty" == live.get? "kernel.Ty" && !check r'.snapshot && check live &&
+      (KernelMirror.TypeSyntax.read? r'.snapshot "example.syntax").isNone)
+  let malformed (t : Ty) := Snapshot.empty.insert "T" (.type ⟨0, [⟨"wrap", [t]⟩]⟩)
+  let rejects (t : Ty) := !generic (malformed t) (malformed t) ["T"]
+  c.report "type package: reject invalid fields even in a self-comparison"
+    (rejects (.tvar 0) && rejects (.array (.adt "missing" [])) && rejects (.adt "T" [.bool]) &&
+      rejects (.arrow .int ["T"] .unit))
+  c.report "type package: reject aliased, negative, malformed and mistagged syntax"
+    ((decode (.con "kernel.Ty" 16 [.con "meta.Ty" 0 []])).isNone &&
+      (decode (.con "kernel.Ty" 5 [.lit (.int (-1))])).isNone &&
+      (decode (.con "kernel.Ty" 7 [])).isNone && (decode (.con "kernel.Ty" 22 [])).isNone)
 
 def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun _ => do
   let c : Counter := ⟨← IO.mkRef 0, ← IO.mkRef 0⟩
@@ -370,6 +418,7 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
     close dm
   regionsShared c
   coherentInventories c
+  typePackageControls c
   -- ---- summary --------------------------------------------------------------------
   close db
   let np ← c.pass.get
