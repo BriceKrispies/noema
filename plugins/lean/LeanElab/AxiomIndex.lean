@@ -1,6 +1,7 @@
 module
 
 public import Lean.Environment
+public import LeanElab.ImportPool
 import Lean.Util.FoldConsts
 import Lean.Util.SCC
 
@@ -48,14 +49,12 @@ private def sameProof (a b : ConstantInfo) : Bool :=
       x.type.equal y.type && x.value.equal y.value
   | _,_ => false
 
-/-- A unique imported declaration can refer to a shared theorem whose
-selected body has changed since that declaration was checked. Verify each
-such edge in its original owner's scope. If identical bodies come from
-different owners, also verify their respective edges recursively. -/
-private def changedProofs (env : Environment) (theorems : NameHashSet)
-    (users : Std.HashMap Name (List Name)) : Except String NameHashSet := do
-  let mut bad : NameHashSet := {}
-  if theorems.isEmpty then return bad
+/-- Environments supplied outside ImportPool still use the full table
+scan. An indexed lookup error is never interpreted as a local proof. -/
+private def theoremRecords (scope : ImportPool.Scope) (theorems : NameHashSet) :
+    Except String (Std.HashMap Name (List (Nat × ConstantInfo))) := do
+  if let some result := scope.records? theorems then return ← result
+  let env := scope.env
   let mut records : Std.HashMap Name (List (Nat × ConstantInfo)) := {}
   for md in env.header.moduleData, i in [:env.header.moduleData.size] do
     unless md.constNames.size == md.constants.size do throw "incomplete module constants"
@@ -63,16 +62,40 @@ private def changedProofs (env : Environment) (theorems : NameHashSet)
       unless theorems.contains n do continue
       unless ci.name == n do throw s!"mismatched theorem name: {n}"
       records := records.insert n ((i,ci) :: records.getD n [])
+  return records
+
+/-- Both record readers return reverse import order. Require a strict
+decrease throughout, including owners that did not supply the final proof.
+Two slots in one module have no unambiguous owner-local selection. -/
+public def validTheoremOwners (copies : List (Nat × ConstantInfo)) : Bool := Id.run do
+  let (first,ci) :: rest := copies | return false
+  unless ci.isTheorem do return false
+  let mut previous := first
+  for (i,c) in rest do
+    unless i < previous && c.isTheorem do return false
+    previous := i
+  return true
+
+/-- A unique imported declaration can refer to a shared theorem whose
+selected body has changed since that declaration was checked. Verify each
+such edge in its original owner's scope. If identical bodies come from
+different owners, also verify their respective edges recursively. -/
+private def changedProofs (scope : ImportPool.Scope) (theorems : NameHashSet)
+    (users : Std.HashMap Name (List Name)) : Except String NameHashSet := do
+  let mut bad : NameHashSet := {}
+  if theorems.isEmpty then return bad
+  let env := scope.env
+  let records ← theoremRecords scope theorems
   let mut targets : Std.HashMap Name (List Name) := {}
   for n in theorems.toList do
     let copies := records.getD n []
-    let (last,t) :: rest := copies | do
+    let (_,t) :: rest := copies | do
       if (env.getModuleIdxFor? n).isSome then bad := bad.insert n
       continue
     let some actual := env.toKernelEnv.find? n | throw s!"missing theorem: {n}"
     unless sameProof t actual do bad := bad.insert n
     if rest.isEmpty then continue
-    if rest.any (fun (i,c) => i == last || !c.isTheorem) then bad := bad.insert n
+    unless validTheoremOwners copies do bad := bad.insert n
     for user in users.getD n [] do
       targets := targets.insert user (n :: targets.getD user [])
   let mut work : List (Name × Nat) := []
@@ -137,9 +160,9 @@ into all reachable declarations within this environment. An empty array
 denotes a successful audit with no assumptions.
 An absent requested root means a refused proof. Missing input records
 and malformed module metadata invalidate the entire audit. -/
-public def auditAxioms (env : Environment) (roots : Array Name) (includeDependencies : Bool := false) :
+public def auditScope (scope : ImportPool.Scope) (roots : Array Name) (includeDependencies : Bool := false) :
     Except String (NameMap (Array Name)) := do
-  let kernel := env.toKernelEnv
+  let kernel := scope.env.toKernelEnv
   let mut users : Std.HashMap Name (List Name) := {}
   let mut seen : NameHashSet := {}
   let mut origins := #[]
@@ -160,7 +183,7 @@ public def auditAxioms (env : Environment) (roots : Array Name) (includeDependen
   -- and Y uses X. Neither original assumption need remain reachable.
   -- Reversing the edges preserves strongly connected components. Start
   -- from every reachable theorem and allow ordinary inductive cycles.
-  let mut bad ← changedProofs env theorems users
+  let mut bad ← changedProofs scope theorems users
   for component in SCC.scc theorems.toList (users.getD · []) do
     let some t := component.find? theorems.contains | continue
     if !component.tail.isEmpty || (users.getD t []).contains t then
@@ -189,6 +212,11 @@ public def auditAxioms (env : Environment) (roots : Array Name) (includeDependen
       if let some axs := result.find? n then result := result.insert n (axs.push ax)
       for user in users.getD n [] do pending := user :: pending
   return result
+
+/-- Reference path for arbitrary environments and differential checks. -/
+public def auditAxioms (env : Environment) (roots : Array Name) (includeDependencies : Bool := false) :
+    Except String (NameMap (Array Name)) :=
+  auditScope (.unindexed env) roots includeDependencies
 
 /-- Omit a root if any proof it depends on is circular or has changed. -/
 public def axiomIndex (env : Environment) (roots : Array Name) : IO (NameMap (Array Name)) :=
