@@ -77,7 +77,7 @@ def source_bundle(args, folder, repo, catalog, copy_to):
     regenerated, summary = generation(policy, rpc, images, expected, **params)
     require(digest(regenerated) == args.graph_pin and file(folder, "ownership.json").read_bytes() == regenerated
             and encode(summary) == encode(report["ownership"]), "ownership replay mismatch")
-    image_pins, value, answers = projection(report, rpc, parse(regenerated), images)
+    image_pins, value, answers = projection(report, rpc, parse(regenerated), images, expected)
     request = dict(graph=regenerated.decode(), graphSha256=args.graph_pin, policySha256=args.policy_pin,
                    baseSnapshot=report["snapshot"], commit=policy["commit"], toolHashes=policy["toolHashes"],
                    images=image_pins)

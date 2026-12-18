@@ -9,7 +9,7 @@ import sqlite3
 from inventory_audit import REGULAR_MODES, encode
 from inventory_lean import _check_extras, _decode, _text_hash
 from inventory_receipts import GRAPH, _data_hash, _hashed
-from inventory_store import KINDS, Reader, apply, digest, fields_of, nat, require, snapshot_hash, string
+from inventory_store import KINDS, Reader, digest, fields_of, nat, require, snapshot_hash, string
 
 
 PATH = "ownership.InputPath.v1"
@@ -78,7 +78,71 @@ def selected_providers(label, image):
     return sorted("artifact:" + k for k, symbols in providers.items() if symbols)
 
 
-def projection(doc, rpc, graph, images):
+def _native_inputs(row, entries):
+    """Use depfile order, including repeated Git headers. The indexes only bind identities."""
+    source, build = row["nativeSource"], row["nativeCompilation"]
+    owner, recorder = source["path"], build["recorderPath"]
+    cwd = Path(build["cwd"])
+    require(cwd.is_absolute() and build["inputs"] and
+            Path(build["inputs"][0]["path"]) == cwd / owner and
+            (source["mode"], source["sha256"]) == (entries[owner]["mode"], entries[owner]["sha256"]) and
+            build["recorderSha256"] == entries[recorder]["sha256"], "wrong native owner or recorder")
+    rows = [("compiled-from", "source:" + owner), ("build-recorder", "source:" + recorder)]
+    git, system = {}, {}
+    for i, item in enumerate(build["inputs"]):
+        path, sha = Path(item["path"]), item["sha256"]
+        require(path.is_absolute() and ".." not in path.parts, "invalid depfile path")
+        if not path.is_relative_to(cwd):
+            require(build["systemInputs"].get(str(path)) == sha, "wrong external input")
+            system[str(path)] = sha
+            continue
+        name = path.relative_to(cwd).as_posix()
+        require((name == owner) == (i == 0) and entries[name]["sha256"] == sha, "wrong Git input")
+        git[name] = dict(mode=entries[name]["mode"], sha256=sha)
+        if i:
+            rows.append(("include", "source:" + name))
+    require(git == build["gitInputs"] and system == build["systemInputs"], "different depfile indexes")
+    return rows
+
+
+def _provider_inputs(image, live, catalog, entries):
+    """Recover selected units and ordered Git inputs without consulting ownership edges."""
+    owners = {row["module"]: path for path, row in catalog.items()}
+    require(len(owners) == len(catalog), "ambiguous compiler owner")
+    result = {}
+    for member in image["modules"]:
+        obj = member["selectedObject"]
+        provider = "artifact:" + obj
+        unit = member["generatedC"]["path"]
+        owner = owners[member["module"]]
+        require(provider not in result and obj != unit and
+                obj in {r["object"] for r in member["objectCandidates"]} and
+                image["artifactHashes"][unit]["sha256"] == member["generatedC"]["sha256"],
+                "ambiguous or stale generated unit")
+        inputs = [("compiled-from", "source:" + owner)]
+        for kind, _, data in catalog[owner]["compilerInputs"]:
+            if kind == "Input":
+                path, sha = data
+                require(entries[path]["sha256"] == sha, "wrong catalog input")
+                inputs.append(("embedded", "source:" + path))
+        result[provider] = ("artifact:" + unit, inputs)
+    selected, seen = set(live), set()
+    for obj in image["objects"]:
+        name = obj["object"]
+        provider = "artifact:" + name
+        if provider not in selected:
+            continue
+        row = image["artifactHashes"][name]
+        require(provider not in seen and row["sha256"] == obj["sha256"], "ambiguous or stale selected unit")
+        seen.add(provider)
+        if provider not in result:
+            require(not name.startswith("ir/"), "selected object lacks a compiler owner")
+            result[provider] = (provider, _native_inputs(row, entries))
+    require(result.keys() == selected == seen, "different selected units")
+    return result
+
+
+def projection(doc, rpc, graph, images, catalog):
     """Join per-image selections to ordered occurrences, independently of
     the candidate's stored value, proposed CIDs and responses.
     """
@@ -102,6 +166,7 @@ def projection(doc, rpc, graph, images):
         edges = graph["observations"][origin]
         require(edges[0] == ["image", "generation:" + rpc["root"], exe], "wrong image origin")
         live = selected_providers(exe, image)
+        observed = _provider_inputs(image, live, catalog, entries)
         selected = [(i, b) for i, (r, a, b) in enumerate(edges) if r == "selected-provider" and a == exe]
         require(live and [b for _, b in selected] == live, "different selected provider list")
         by_unit = defaultdict(list)
@@ -114,8 +179,8 @@ def projection(doc, rpc, graph, images):
             require(not generated or len(by_unit[provider]) == 1, "ambiguous generated source")
             via, unit = generated[0] if generated else (-1, provider)
             inputs = by_unit[unit]
-            require(sum(rel == "compiled-from" for _, rel, _ in inputs) == 1,
-                    "unresolved selected provider " + provider)
+            require((unit, [(rel, key) for _, rel, key in inputs]) == observed[provider],
+                    "different selected input occurrences for " + provider)
             for index, relation, key in inputs:
                 require(relation in KINDS_INPUT and key.startswith("source:"), "unsupported selected input")
                 path = key.removeprefix("source:")
@@ -174,6 +239,23 @@ def history(sql, revision):
     return schema, rows[:3], base
 
 
+def _additive_edits(expected, extra):
+    """Predict diffEdits for disjoint additions. Each unchanged run is one keep."""
+    rows = []
+    kept = 0
+    for key, cid in expected:
+        if key not in extra:
+            kept += 1
+            continue
+        if kept:
+            rows.append((len(rows), "k", kept, None, None))
+            kept = 0
+        rows.append((len(rows), "i", 0, key, cid))
+    if kept:
+        rows.append((len(rows), "k", kept, None, None))
+    return rows
+
+
 def verify_delta(before, after, ids, value, history_pin):
     extra = additions(value)
     require(ids.keys().isdisjoint(extra), "ownership would replace existing objects")
@@ -189,8 +271,8 @@ def verify_delta(before, after, ids, value, history_pin):
         require(new("SELECT id,parents,snapshot_id,meta FROM revisions WHERE id=3").fetchall() ==
                 [(3, "0102", pin, metadata)], "foreign revision or verification summary")
         edits = new("SELECT seq,op,n,obj_id,content_id FROM revision_edits WHERE rev=3 ORDER BY seq").fetchall()
-        require(all(op in ("i", "k") for _, op, *_ in edits) and
-                apply(sorted(ids.items()), edits) == expected, "not the exact additive revision")
+        require(all(type(seq) is int and type(n) is int for seq, _, n, _, _ in edits) and
+                edits == _additive_edits(expected, extra), "not the exact additive revision")
         parent_cids = set(ids.values())
         expected_cids = parent_cids | set(extra.values())
         seen = set()
