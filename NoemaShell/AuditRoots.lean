@@ -14,6 +14,10 @@ import Noema.Lang.Gate
 import Noema.Lang.Forms
 import NoemaShell.GitDir
 import NoemaShell.Denial
+import Noema.Sim.IRLockstep
+import Noema.Persist.Transaction
+import NoemaShell.StoreProof
+import NoemaShell.StoreExecution
 import NoemaShell.Repo
 import Codegen.Code
 import Codegen.C
