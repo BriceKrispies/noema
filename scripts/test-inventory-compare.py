@@ -70,7 +70,8 @@ class Comparison(unittest.TestCase):
 
     def compare(self, role_pins=(None, None), *, identical=True):
         @contextmanager
-        def checked(store, revision, snapshot, foundation):
+        def checked(store, revision, snapshot, foundation, *, history_pin=None):
+            require(history_pin in (None, digest(b"history")), "changed capture history")
             require(revision == 2 and snapshot == self.rpc["snapshot"] and
                     foundation == self.policy["foundation"] and store.read_bytes() == b"fixture",
                     "wrong snapshot")
@@ -122,10 +123,11 @@ class Comparison(unittest.TestCase):
             folder.mkdir()
             (folder / "store.db").write_bytes(db)
             (folder / "response.json").write_bytes(encode(dict(id=1, jsonrpc="2.0", result=rpc)))
-            return rpc["snapshot"], rpc
+            return rpc["snapshot"], rpc, digest(b"history")
 
         @contextmanager
-        def checked(store, revision, head, foundation, *, copy_to=None):
+        def checked(store, revision, head, foundation, *, copy_to=None, history_pin=None):
+            require(history_pin in (None, digest(b"history")), "changed capture history")
             self.assertEqual((revision, head, foundation, store.read_bytes()),
                              (2, rpc["snapshot"], base["foundation"], db))
             if copy_to:
@@ -143,7 +145,10 @@ class Comparison(unittest.TestCase):
                 patch("formal_replay._worker", return_value=[plugin]) as worker:
             args = Namespace(mode="capture", repo=repo, lean=None, subject=None, role_pin=None,
                              pin=digest(encode(base)), out=repo.parent / "inventory")
-            inventory_pin = census(args, base)["sha256"]
+            captured = census(args, base)
+            self.assertEqual(captured["captureHistorySha256"], digest(b"history"))
+            self.assertEqual(captured["historyScope"], "capture")
+            inventory_pin = captured["sha256"]
             config = dict(version=2, inventory=base, claims={"x": {"model": "literalExclusions"}},
                           checker=checker.return_value, requiredSha256=digest(b"x\n"))
             policy = repo.parent / "formal-policy.json"
@@ -353,6 +358,38 @@ class Comparison(unittest.TestCase):
             items[key_of("x", "buildDependency", "reader test")]["deps"] = deps
             with self.subTest(deps=deps), self.assertRaisesRegex(ValueError, "reader obligation"):
                 verify()
+
+    def test_capture_history_versions(self):
+        self.assertEqual(self.compare()["captureHistorySha256"], [None, None])
+        for value in (None, False, "wrong", "A" * 64):
+            self.pins[1] = self.write(self.after, dict(self.data, captureHistorySha256=value))
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "invalid capture history pin"):
+                self.compare()
+        pin = digest(b"history")
+        current = dict(self.data, captureHistorySha256=pin)
+        self.pins[1] = self.write(self.after, current)
+        with self.assertRaisesRegex(ValueError, "clean inventory reports disagree"):
+            self.compare()
+        self.assertEqual(self.compare(identical=False)["captureHistorySha256"], [None, pin])
+        self.pins[0] = self.write(self.before, current)
+        self.assertEqual(self.compare()["captureHistorySha256"], [pin, pin])
+        self.pins[1] = self.write(self.after, dict(current, captureHistorySha256=digest(b"other")))
+        with self.assertRaisesRegex(ValueError, "changed capture history"):
+            self.compare(identical=False)
+
+    def test_legacy_replay_preserves_snapshot_only_scope(self):
+        with self.certification() as (collect, args, _, _, _):
+            report = args.capture / "report.json"
+            doc = parse(report.read_bytes())
+            self.assertEqual(doc.pop("captureHistorySha256"), digest(b"history"))
+            pin = self.write(report, doc, doc["captureId"])
+            replay = Namespace(mode="replay", repo=args.repo, lean=None, subject=None, role_pin=None,
+                               out=args.capture, pin=doc["policySha256"], report_pin=pin)
+            result = collect.__globals__["CENSUS"]["collect"](replay, doc["policy"])
+            self.assertIsNone(result["captureHistorySha256"])
+            self.assertEqual(result["historyScope"], "snapshot-only")
+            self.assertEqual(result["sha256"], pin)
+            self.assertEqual(report.read_bytes(), encode(doc))
 
     def test_independent_captures_and_tampering(self):
         self.assertTrue(self.compare()["identical"])
