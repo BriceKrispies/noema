@@ -5,7 +5,45 @@ import os
 from pathlib import Path
 
 
+def check_handoff(args, result, live_rpc, verifier):
+    # Separate the simulated origin from both the real fixture and the copy
+    # that passed the first replay. Reject only after taking that copy.
+    draft = result["draft"]
+    submitted = json.loads(args.staged.read_bytes())
+    exe = args.noema.resolve()
+    with verifier["verification_directory"]() as tmp:
+        source, snapshot = tmp / "origin.db", tmp / "first.db"
+        verifier["copy_db"](args.db, source)
+        identity = source.stat()
+        verifier["copy_db"](source, snapshot)
+        with verifier["checker"](exe, snapshot, None) as call:
+            initial = verifier["read_staged"](call, draft, submitted)
+
+        def observe(path):
+            return verifier["check_handoff"](path, identity, exe, None, tmp, draft, submitted, initial)
+
+        expected = dict(base=initial["parent"]["rev"], snapshot=initial["parent"]["snapshot"],
+                        **draft, state="pending", promotionAuthorized=False)
+        assert observe(source) == expected == result["sourceAtHandoff"]
+        with live_rpc(source) as call:
+            heads = call("branch.list", {})["result"]
+            assert call("proposal.reject", {"proposal": draft["proposal"]})["result"]["rejected"]
+            assert call("branch.list", {})["result"] == heads
+            assert call("rev.get", {})["result"] == initial["parent"]
+            assert call("rev.get", {"rev": draft["rev"]})["result"] == initial["revision"]
+        with verifier["checker"](exe, snapshot, None) as call:
+            assert verifier["read_staged"](call, draft, submitted) == initial
+        for path, reason in ((source, "stale or inactive draft"), (snapshot, "source database replaced")):
+            try:
+                observe(path)
+            except ValueError as error:
+                assert reason in str(error), error
+            else:
+                raise AssertionError(f"accepted stale source at handoff: {path}")
+
+
 def check(args, result, live_rpc, verifier, puts):
+    check_handoff(args, result, live_rpc, verifier)
     db, led, relation = args.ledger_db, result["ledger"], result["relation"]
     assert Path(result["ledgerDb"]) == db.resolve() and not db.samefile(args.db)
     assert led["state"] == "pending" and led["promotionAuthorized"] is False
