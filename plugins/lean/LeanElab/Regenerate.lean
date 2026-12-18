@@ -200,6 +200,7 @@ private def inventory (snap : Snapshot) (root changed target : String) (shift : 
     let some digest := inv.digests[path]? | throw "source outside census"
     let pre := "lean.eval." ++ digest ++ "."
     inv ← add inv path "step" "" sid
+    let mut schemaCounts : Std.HashMap String Nat := {}
     for (id,_) in step.outputs do
       let some obj := snap.get? id | throw "missing compiler member"
       if id.startsWith "lean.eval." then
@@ -219,9 +220,13 @@ private def inventory (snap : Snapshot) (root changed target : String) (shift : 
           unless ty == .adt t [] do throw "wrong proof artifact type"
         if role == "lean.proof.checked:" then inv ← proof inv path v
       else
-        -- Multiple compiler schemas include the same SourceSeq type.
+        -- Several schemas emit SourceSeq in one step, and different steps
+        -- share schemas. Match each occurrence before deduplicating the
+        -- public identity map so another file cannot hide a dropped output.
         unless obj matches .type _ do throw s!"unclassified compiler member {id}"
-        unless inv.entries.contains ("","schema",id) do inv ← add inv "" "schema" id id
+        let count := schemaCounts.getD id 0
+        inv ← add inv path "schema" s!"{count}/{id}" id
+        schemaCounts := schemaCounts.insert id (count + 1)
   return inv
 
 private def relate (e : Edit) (snap : Snapshot) (root newTarget : String) : Except String J := do
