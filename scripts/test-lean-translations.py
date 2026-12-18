@@ -436,6 +436,7 @@ class LinkedReplay(unittest.TestCase):
         source = r"""import Noema.Ingest.LiveLink
 import Noema.Ingest.LogicalRelation
 import Noema.Ingest.Application
+import LeanElab.Application
 import LeanElab.ExtractClosure
 open Noema Noema.Ingest Noema.Ingest.LiveLink Noema.Ingest.LogicalRelation
 def h (n : Nat) : SemObject := .defn ⟨0, .int, .lit (.int n)⟩
@@ -518,6 +519,37 @@ example (n : Nat) (ys : List Nat) :
     rfl
   exact Application.linked_map lower pins rfl (by decide) rfl rfl rfl rfl n ys
 end Mapped
+
+-- Exercise the actual projection, replay, ordered decoder and endpoint.
+-- Swapping two arguments of identical type changes the result. Replacing
+-- the leaf invalidates the same table even though the entry is unchanged.
+namespace Wire
+open LeanElab Noema.Layer1
+def ty := Ty.arrow .bool [] (.arrow .bool [] .bool)
+def choice (i : Nat) : SemObject :=
+  .defn ⟨0, ty, .fn .bool [] (.arrow .bool [] .bool) (.fn .bool [] .bool (.var i))⟩
+def lit (b : Bool) := Api.encLit (.bool b)
+def callRow (x y : Bool) : DataVal :=
+  .con Finite.callTy 0 [SourceSeq.pack #[strD (lit x).render, strD (lit y).render], strD (lit x).render]
+def table : DataVal := .con Finite.tableTy 0 [strD "first", strD "root",
+  SourceSeq.pack #[strD "Bool", strD "Bool"],
+  SourceSeq.pack #[callRow false false, callRow false true, callRow true false, callRow true true]]
+def program (i : Nat) := Finite.programOfStep (Snapshot.ofList
+  [("root", .defn ⟨0, ty, .ref "leaf" []⟩), ("leaf", choice i),
+    (Finite.tableKey table, Finite.tableObject table)])
+def ordered (x y : Bool) : Bool := Id.run do
+  let args := [lit x, lit y]
+  let .ok (some c) := Finite.prepare (program 2) table args | return false
+  let .ok reply := Finite.invoke (program 2) table args | return false
+  let [.lit (.bool a), .lit (.bool b)] := c.inputs | return false
+  return c.key == "root" && a == x && b == y &&
+    reply.render == (Json.J.obj [("args", .arr args), ("result", lit x)]).render
+#guard ((program 2).get? (Finite.tableKey table)).isNone
+#guard (Finite.replay (program 2) table).toOption.isSome
+#guard (Finite.replay (program 0) table).toOption.isNone
+#guard ordered false true && ordered true false
+#guard (Finite.invoke (program 2) table [lit true]).toOption.isNone
+end Wire
 """
         env = dict(os.environ, LEAN_PATH=str(tr.base.REPO / ".lake/build/lib/lean"))
         p = subprocess.run(["lean", "-DwarningAsError=true", "--stdin"], input=source.encode(),
@@ -552,6 +584,26 @@ end Mapped
         self.assertIn("Expected_signed.coverage", names)
         self.assertIn("Expected_signed.allFuel", names)
         self.assertIn("Expected_signed.invocation", names)
+        self.assertIn(b"LeanElab.Finite.programOfStep step", proof)
+        self.assertIn("LeanElab.Application.Reply step table ⟨key0, [input x], ty, layout⟩".encode(), proof)
+        # The real catalog witness is mandatory in the CLI, distinct from
+        # the all-input statement. Reject stale receipts and changed echoes.
+        args = [{"int": -8}]
+        binding = dict(step="step", proof="lean.proof.checked:" + "d" * 64,
+                       table="lean.calls:" + "a" * 64, entry=key, inputs=deepcopy(args))
+        row = dict(applicationBinding=binding, invocation=dict(args=deepcopy(args), result={"int": 1}))
+        receipt = dict(module=t["module"], sourceLF=sha,
+                       definitions=[dict(name=t["name"], executableAgreement=True)])
+        report = dict(kernelBodies=[receipt])
+        self.assertEqual(tr.catalog_call(t, report, row, args)["result"], 1)
+        with self.assertRaisesRegex(ValueError, "prepared application"):
+            tr.catalog_call(t, report, dict(row, applicationBinding=dict(binding, inputs=[])), args)
+        row["invocation"]["args"] = [{"int": 8}]
+        with self.assertRaisesRegex(ValueError, "different invocation"):
+            tr.catalog_call(t, report, row, args)
+        receipt["sourceLF"] = "d" * 64
+        with self.assertRaisesRegex(ValueError, "executable receipt"):
+            tr.catalog_call(t, report, row, args)
         # A replacement generator cannot smuggle a command or choose the
         # statements checked by authenticated replay.
         from unittest.mock import patch

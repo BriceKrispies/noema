@@ -4,15 +4,17 @@
     "status": "partial",
     "modules": [
       "Noema.Ingest.Application",
+      "LeanElab.Catalog",
       "LeanElab.Finite",
       "LeanElab.Application"
     ],
     "limitations": [
       "Linked replay handles the supported pure list traversals, arithmetic map callers and signed arithmetic shapes. The nested witness uses every captured natural addend and every related implementation, with no machine-word bound.",
       "Function arguments and escaped closures are internal machine observations. The monomorphic wire API accepts only first-order data, may refuse for resource limits, and must decode the exact represented input. No claim covers unrestricted raw integers as naturals.",
-      "The wire theorem requires the checked source receipt, owned table, successful replay and exact decoded tuple. The verifier separately authenticates the local executable slice by canonical object bytes.",
+      "The wire theorem requires the checked source receipt, owned table, successful replay and exact decoding of the canonical input tuple. The catalog and theorem project the executable definitions and types from that same step. After preparation a call can refuse at bounded execution or result validation.",
+      "Linked verification separately requires one successful catalog call per declaration on the first pinned input, checks the ordered decoded values and source equality, and authenticates the receipt and transitive program members in the pinned step. This pointwise check does not establish that the bounded API accepts all inputs.",
       "Effectful arrows, effect handlers, explicit failures and unsupported dependency shapes have no application certificate. The pure reference result excludes failure, stuck states and effect requests at every fuel.",
-      "LeanElab.Finite.invoke_sound and LeanElab.Application.invocation are audited by the linked proof verifier. Plugin declarations are outside the pure Noema theorem registry."
+      "LeanElab.Finite.invoke_sound, LeanElab.Finite.invoke_exact and LeanElab.Application.invocation are audited by the linked proof verifier. Plugin declarations are outside the pure Noema theorem registry."
     ]
   }
 ]

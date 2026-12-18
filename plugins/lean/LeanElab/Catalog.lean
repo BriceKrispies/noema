@@ -189,6 +189,13 @@ private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
       unless invocation.isSome do throw "typeArguments requires arguments"
       pure (some ts)
     | _ => throw "typeArguments must be an array"
+  let bindCall ← match p.get? "applicationBinding" with
+    | none | some (.bool false) => pure false
+    | some (.bool true) => do
+      unless invocation.isSome && typeArgs.isNone && observe.isNone do
+        throw "application binding requires a monomorphic definition call"
+      pure true
+    | _ => throw "applicationBinding must be a boolean"
   let mut files := #[]
   let mut unindexed := #[]
   let mut literals := #[]
@@ -226,11 +233,7 @@ private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
     let mut owner := none
     let mut proof := none
     let mut receipt := none
-    let localSnap := Snapshot.ofList (s.outputs.filterMap fun (k,_) => do
-      let o ← snap.get? k
-      match o with
-      | .defn _ | .type _ => some (k,o)
-      | _ => none)
+    let stepSnap := Snapshot.ofList (s.outputs.filterMap fun (id,_) => (snap.get? id).map (id,·))
     for (k,h) in s.outputs do
       let some obj := snap.get? k | throw s!"missing compiler output {k}"
       unless Repo.contentHex obj == h do throw s!"stale compiler output {k}"
@@ -244,7 +247,7 @@ private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
         notes := some bs
       if k.startsWith "lean.calls:" then
         let .value ⟨_,v⟩ := obj | throw "invalid scalar check"
-        unless k == "lean.calls:" ++ Hash.sha256HexBA (Fast.encodeDataBA v) do throw "invalid scalar key"
+        unless k == Finite.tableKey v && obj == Finite.tableObject v do throw "invalid scalar key or type"
         checks := checks.push v
       if k.startsWith "lean.proof.source:" then
         if receipt.isSome then throw "duplicate proof receipt"
@@ -298,7 +301,6 @@ private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
     Proof.checkPrograms (proof.map Prod.snd) (checks.toList.map Finite.tableKey)
     if let some (k,v) := proof then
       unless receipt == some (Proof.receiptKey s.path sha) do throw "wrong proof source"
-      let stepSnap := Snapshot.ofList (s.outputs.filterMap fun (id,_) => (snap.get? id).map (id,·))
       Proof.verifyStep stepSnap s.path sha link k src.bytes.toByteArray
       let (base,obs) ← Proof.unpackObservations v
       if rootImpact then
@@ -326,6 +328,7 @@ private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
     if checks.isEmpty && selected.isNone then continue
     let some text := String.fromUTF8? src.bytes.toByteArray | throw "invalid scalar source encoding"
     let pre := "lean.eval." ++ Hash.sha256HexBA text.crlfToLf.toUTF8 ++ "."
+    let localSnap := Finite.programOfStep stepSnap
     if let .error _ := Check.checkSnapshot localSnap then throw "invalid reconstructed scalar program"
     if let some o := selected then
       if let some s := o.decision then
@@ -360,8 +363,17 @@ private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
           (call.toList.map fun x => ("invocation",x))))
       else if !collect && (Repo.param? p "name").all (fun n => Repo.param? row "name" == some n) then
         if let some args := invocation then
+          let binding ← if bindCall then do
+            let some (k,_) := proof | throw "missing application receipt"
+            let some prepared ← Finite.prepare localSnap v args | throw "expected a monomorphic call"
+            let encoded := J.arr (prepared.inputs.map Api.encValue)
+            unless (Repo.param? row "id") == some prepared.key && encoded.render == (J.arr args).render do
+              throw "different prepared entry or arguments"
+            pure [("applicationBinding", J.obj [("step", .str sid), ("proof", .str k),
+              ("table", .str (Finite.tableKey v)), ("entry", .str prepared.key), ("inputs", encoded)])]
+          else pure []
           let call ← Finite.invoke localSnap v args typeArgs
-          definitions := definitions.push (J.obj (("invocation",call) :: ("module",.str mn) :: fields))
+          definitions := definitions.push (J.obj (("invocation",call) :: ("module",.str mn) :: binding ++ fields))
         else definitions := definitions.push row
     if rootImpact then evidence := evidence.insert mn source
   if observe.isSome then
@@ -419,7 +431,7 @@ private def method (name doc : String) (f : Snapshot → J → Except String J) 
     (f snap p).mapError (fun msg => (Api.eRejected,msg,.null)))
 
 def methods : List ShellMethod := [method "lean.sourceDeclarations"
-  "Query compiler evidence by ingest root id. Optional path, module, name, uses, typeUses, impact, inventory. Impact resolves the target by path and module, then follows all indexed callers. Check unindexedLean, null dependencies and unknown executable effects. Optional expectedImpactSha256 pins the source and compiler steps. Supply path, name and arguments to run one verified definition on first-order data. Generic projections also require typeArguments in declaration order (Nat, Int, String, Bool or UInt8). Supply path, dictionary name and observation BEq.beq or Decidable.decide, with optional arguments, to inspect or run the linked Boolean observation in checkedObservations." query,
+  "Query compiler evidence by ingest root id. Optional path, module, name, uses, typeUses, impact, inventory. Impact resolves the target by path and module, then follows all indexed callers. Check unindexedLean, null dependencies and unknown executable effects. Optional expectedImpactSha256 pins the source and compiler steps. Supply path, name and arguments to run one verified definition on first-order data. Set applicationBinding to true for the source step, proof, table and ordered canonical inputs of a monomorphic call. Generic projections also require typeArguments in declaration order (Nat, Int, String, Bool or UInt8). Supply path, dictionary name and observation BEq.beq or Decidable.decide, with optional arguments, to inspect or run the linked Boolean observation in checkedObservations." query,
   method "lean.blockers"
     "Rank recorded refusals by direct count with transitive caller and proof impact. Params root, optional path, module, name, dependency, code, proposalsOnly, includeGenerated, offset and limit (up to 500)." blockers,
   method "lean.compareCoverage"
