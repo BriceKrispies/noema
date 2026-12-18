@@ -735,6 +735,20 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
+  "∀ {s fork pending next : Noema.Store} {v : Noema.Verifier} {p : Noema.CommitPolicy} {t : Noema.Txn} {pid rev : Nat}, s.createBranch t.branch t.base = Except.ok fork → Noema.Store.propose v fork { branch := t.branch, base := t.base, extraParents := t.extraParents, ops := t.ops, author := t.author, role := t.role, message := t.message, time := t.time, authorizedChanges := t.authorizedChanges, protectedContracts := t.protectedContracts, requiredProps := t.requiredProps, evidence := t.evidence, draft := true } = Except.ok (pending, pid) → Noema.Txn.commit v p pending t = Except.ok (next, rev) → (∀ (id : Noema.RevId) (r : Noema.Revision), s.getRev id = some r → next.getRev id = some r) ∧ ∀ (b : String) (h : Noema.RevId), s.head b = some h → next.head b = some h",
+  "module": "Noema.Api.Candidate",
+  "intent":
+  "Prove isolation across the actual fork, draft and commit operations independently of the rule that constructed the body.",
+  "id": "Noema.Api.Candidate.isolation",
+  "depends_on":
+  ["Noema.Store.createBranch_revs",
+   "Noema.Store.createBranch_other",
+   "Noema.Txn.commit_immutable",
+   "Noema.Txn.branch_isolation"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
   "∀ (ex : List (String × String)) (st : Noema.Api.ApiState) (req : Noema.Json.J) (m : String) (meth : Noema.Api.Method),\n  req.get? \"method\" = some (Noema.Json.J.str m) →\n    m ≠ \"noema.describe\" →\n      List.find? (fun x => x.name == m) Noema.Api.methods = some meth →\n        Noema.Api.handleJ ex st req =\n          match meth.run st ((req.get? \"params\").getD (Noema.Json.J.obj [])) with\n          | Except.ok (st', r) => (st', Noema.Api.ok ((req.get? \"id\").getD Noema.Json.J.null) r)\n          | Except.error (c, msg, d) => (st, Noema.Api.err ((req.get? \"id\").getD Noema.Json.J.null) c msg d)",
   "module": "Noema.Api.Demand",
   "intent":
@@ -4324,6 +4338,63 @@
   "id": "Noema.Compile.LowerOk.chain",
   "depends_on": [],
   "axioms": ["propext"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {i : Noema.Compile.LoweringReplay.Inputs} {a : Noema.Compile.LoweringReplay.Emission}, Noema.Compile.LoweringReplay.check i a = Except.ok () → i.snapshot.toProgram.WellTyped ∧ Noema.HasType i.snapshot.toProgram [] i.effects i.entry i.result ∧ ∃ p, Noema.Compile.lower i.snapshot i.entry = Except.ok p ∧ p.wf = true ∧ Noema.Compile.LoweringReplay.decode a.raw = some p ∧ Noema.Compile.LoweringReplay.decode a.folded = some p.cfold ∧ Noema.Compile.LoweringReplay.decode a.optimized = some p.cfold.dle ∧ Noema.Compile.LoweringReplay.Simulates i p ∧ Noema.Backend.foreignCalls p = [] ∧ Noema.Backend.genLeanChecked p i.manifest (Noema.Backend.snapshotTypes i.snapshot p) = Except.ok a.nativeSource",
+  "module": "Noema.Compile.LoweringReplay",
+  "intent":
+  "Bind the three observed images to typed lowering and both optimizer simulations, exclude foreign calls and reproduce native source exactly.",
+  "id": "Noema.Compile.LoweringReplay.check_sound",
+  "depends_on":
+  ["Noema.Compile.LoweringReplay.decode_iff",
+   "Noema.Check.checkSnapshot_ok",
+   "Noema.Check.infer_sound",
+   "Noema.Compile.lower_wf",
+   "Noema.Compile.lower_correct",
+   "Noema.Compile.lower_not_stuck",
+   "Noema.Compile.cfold_forward",
+   "Noema.Compile.cfold_backward",
+   "Noema.Compile.dle_forward",
+   "Noema.Compile.dle_backward"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The verifier independently fixes the post-specialization snapshot, closed entry, result type, allowed effects and authority manifest. Native source regeneration carries no execution or host guarantee."]},
+ {"status": "proven",
+  "statement":
+  "∀ {i : Noema.Compile.LoweringReplay.Inputs} {a b : Noema.Compile.LoweringReplay.Emission}, Noema.Compile.LoweringReplay.check i a = Except.ok () → Noema.Compile.LoweringReplay.check i b = Except.ok () → a = b",
+  "module": "Noema.Compile.LoweringReplay",
+  "intent":
+  "For fixed verifier inputs, changing any stage bytes or native source prevents a second successful replay.",
+  "id": "Noema.Compile.LoweringReplay.check_unique",
+  "depends_on":
+  ["Noema.Compile.LoweringReplay.check_sound",
+   "Noema.Compile.LoweringReplay.decode_iff"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The verifier independently fixes the post-specialization snapshot, closed entry, result type, allowed effects and authority manifest. Native source regeneration carries no execution or host guarantee."]},
+ {"status": "proven",
+  "statement":
+  "∀ (p : Noema.Compile.IRProgram), Noema.Compile.LoweringReplay.decode p.encode = some p",
+  "module": "Noema.Compile.LoweringReplay",
+  "intent":
+  "Recover every emitted IR program, including all lifted functions and globals.",
+  "id": "Noema.Compile.LoweringReplay.decode_encode",
+  "depends_on":
+  ["Noema.Canon.decodeAll_enc",
+   "Noema.Canon.decList_enc_mem",
+   "Noema.Canon.decPrim_enc",
+   "Noema.Canon.decLit_enc"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (bs : Noema.Canon.Bytes) (p : Noema.Compile.IRProgram), Noema.Compile.LoweringReplay.decode bs = some p ↔ p.encode = bs",
+  "module": "Noema.Compile.LoweringReplay",
+  "intent": "Accept only complete canonical IR byte strings.",
+  "id": "Noema.Compile.LoweringReplay.decode_iff",
+  "depends_on": ["Noema.Compile.LoweringReplay.decode_encode"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
   "assumptions": []},
  {"status": "proven",
   "statement":
@@ -8608,6 +8679,80 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
+  "∀ {P : Noema.Program} {c : Noema.Config} {v : Noema.Value}, Noema.Ingest.Application.Returns P c v → ∃ n, (Noema.run P n c).fst = Noema.Outcome.value v",
+  "module": "Noema.Ingest.Application",
+  "intent": "Recover a terminating evaluation from the all-fuel observation.",
+  "id": "Noema.Ingest.Application.Returns.success",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {v : Noema.Value} {α β F : Type} {a b : Noema.Ty} {A : Noema.Ingest.LogicalRelation.Code α a} {B : Noema.Ingest.LogicalRelation.Code β b} {act : F → α → β} {inj : Function.Injective act} {f : F} {x : α} {w : Noema.Value}, (A.fn B act inj).Rel P f v → A.Rel P x w → ∃ u, Noema.Ingest.Application.Returns P (Noema.Config.ret w [Noema.Frame.appFun v]) u ∧ B.Rel P (act f x) u",
+  "module": "Noema.Ingest.Application",
+  "intent":
+  "Run the actual returned closure on a related argument and retain the codomain relation.",
+  "id": "Noema.Ingest.Application.apply_returned",
+  "depends_on":
+  ["Noema.Parallel.halts_iff_run", "Noema.Ingest.Application.returns"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["Pure function and argument satisfy their representation relations."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {t : Noema.TypeId}, P.type? t = some (Noema.Ingest.RecursiveCalls.listDefinition t) → ∀ {n m : Nat}, n ≠ m → ∀ {f g : Noema.Value}, (Noema.Ingest.Application.mapper t).Rel P (List.map n.add) f → (Noema.Ingest.Application.mapper t).Rel P (List.map m.add) g → Noema.Ingest.Application.Returns P (Noema.Config.ret (Noema.Ingest.Application.row t [0]) [Noema.Frame.appFun f]) (Noema.Ingest.Application.row t [n]) ∧ Noema.Ingest.Application.Returns P (Noema.Config.ret (Noema.Ingest.Application.row t [0]) [Noema.Frame.appFun g]) (Noema.Ingest.Application.row t [m]) ∧ f ≠ g",
+  "module": "Noema.Ingest.Application",
+  "intent":
+  "Distinguish different captured addends by applying the escaped closures to the singleton list containing zero.",
+  "id": "Noema.Ingest.Application.distinguish",
+  "depends_on":
+  ["Noema.Ingest.Application.apply_returned",
+   "Noema.Ingest.Application.Returns.success"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": ["Related closures and a live list layout."]},
+ {"status": "proven",
+  "statement":
+  "∀ {t : Noema.TypeId} {entry : Noema.DefId} {ds : List Noema.Ingest.IngestDecl} {slice live : Noema.Snapshot} {pre root a b fn arg x xs : String}, Noema.Ingest.LiveLink.checkLowering pre ds slice slice root = true → Noema.Ingest.LiveBytes.Pins live slice.entries → List.find? (fun x => x.name == \"List.map\") ds = some (Noema.Ingest.RecursiveCalls.mapDecl \"List.map\" a b fn arg x xs) → fn ≠ xs ∧ fn ≠ x ∧ fn ≠ arg ∧ x ≠ xs → t = Noema.Ingest.objId pre \"List\" → entry = Noema.Ingest.objId pre \"List.map\" → slice.get? t = some (Noema.SemObject.type (Noema.Ingest.RecursiveCalls.listDefinition t)) → slice.get? entry = some (Noema.SemObject.defn (Noema.Ingest.RecursiveCalls.mapDefinition t entry)) → ∀ (n : Nat) (ys : List Nat), Noema.Ingest.Application.MapAgreement pre ds slice live t entry n ys",
+  "module": "Noema.Ingest.Application",
+  "intent":
+  "Connect evaluation of the extracted helper to saturated, escaped and nested applications on the same authenticated program.",
+  "id": "Noema.Ingest.Application.linked_map",
+  "depends_on":
+  ["Noema.Ingest.LiveLink.lowering",
+   "Noema.Ingest.LiveBytes.Pins.lookup",
+   "Noema.Ingest.RecursiveCalls.map_eval",
+   "Noema.Ingest.RecursiveCalls.map_add_run",
+   "Noema.Ingest.Application.nested"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["Exact lowered slice, helper shape and unambiguous binders.",
+   "Canonical bytes pinned for every live dependency."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {t : Noema.TypeId} {entry : Noema.DefId}, P.type? t = some (Noema.Ingest.RecursiveCalls.listDefinition t) → P.def? entry = some (Noema.Ingest.RecursiveCalls.mapDefinition t entry) → ∀ (n : Nat) (cb : Noema.Value), Noema.Ingest.LogicalRelation.Code.adder.Rel P n cb → ∃ f, Noema.Ingest.Application.Returns P (Noema.Ingest.LogicalRelation.config entry [Noema.Ty.int, Noema.Ty.int] [cb]) f ∧ (Noema.Ingest.Application.mapper t).Rel P (List.map n.add) f ∧ (∀ (xs : List Nat), Noema.Ingest.Application.Returns P (Noema.Config.ret (Noema.Ingest.Application.row t xs) [Noema.Frame.appFun f]) (Noema.Ingest.Application.row t (List.map n.add xs))) ∧ ∀ (xss : List (List Nat)), Noema.Ingest.Application.Returns P (Noema.Ingest.LogicalRelation.config entry [Noema.Ty.adt t [Noema.Ty.int], Noema.Ty.adt t [Noema.Ty.int]] [f, Noema.Ingest.Application.matrix t xss]) (Noema.Ingest.Application.matrix t (List.map (List.map n.add) xss))",
+  "module": "Noema.Ingest.Application",
+  "intent":
+  "Apply the stored map to a callback, then use the escaped function as a callback on lists of lists.",
+  "id": "Noema.Ingest.Application.nested",
+  "depends_on":
+  ["Noema.Ingest.RecursiveCalls.map_reference",
+   "Noema.Ingest.Application.apply_returned"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["Exact live generic map and list layout.",
+   "The supplied callback represents addition by the captured natural."]},
+ {"status": "proven",
+  "statement":
+  "∀ {P : Noema.Program} {c : Noema.Config} {v : Noema.Value}, (∃ n, (Noema.run P n c).fst = Noema.Outcome.value v) → Noema.Ingest.Application.Returns P c v",
+  "module": "Noema.Ingest.Application",
+  "intent":
+  "Show that every fuel gives the specified value or a resumable exhausted state.",
+  "id": "Noema.Ingest.Application.returns",
+  "depends_on": ["Noema.run_add"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": ["The reference machine reaches this value at some fuel."]},
+ {"status": "proven",
+  "statement":
   "∀ {P : Noema.Program} {id : Noema.DefId} {env : List Noema.Value} {α β γ : Type} {enc₁ : α → Noema.Value} {enc₂ : β → Noema.Value} {out : γ → Noema.Value} {f : α → β → γ} {e₁ e₂ : Noema.Expr}, Noema.Ingest.BinaryCall P id enc₁ enc₂ out f → ∀ (x : α) (y : β), Noema.Parallel.Ev P env e₁ (enc₁ x) → Noema.Parallel.Ev P env e₂ (enc₂ y) → Noema.Parallel.Ev P env (((Noema.Expr.ref id []).app e₁).app e₂) (out (f x y))",
   "module": "Noema.Ingest.CallComposition",
   "intent":
@@ -8755,6 +8900,17 @@
   "depends_on": [],
   "axioms": ["propext", "Classical.choice", "Quot.sound"],
   "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {s : Noema.Ingest.FormalCoverage.Census.Scope} {t : Noema.Ingest.FormalCoverage.Graph.Table} {certs : Noema.Ingest.FormalCoverage.Certificates (Noema.Ingest.FormalCoverage.Graph.Witness t)} {unit : String}, Noema.Ingest.FormalCoverage.Census.unitCovered s t certs unit = true → s.pins = t.pins ∧ s.inventory = t.inventory ∧ (∃ o, o ∈ s.required ∧ o.unit = unit) ∧ ∀ (o : Noema.Ingest.FormalCoverage.Census.Occurrence), o ∈ s.required → o.unit = unit → Noema.Ingest.FormalCoverage.Graph.Covered t o.claim.owner certs (o.key s.configuration)",
+  "module": "Noema.Ingest.UnitCensus",
+  "intent":
+  "Every credited unit has an occurrence, matches the verifier's pins and inventory and has replayed coverage of every required occurrence and its dependencies.",
+  "id": "Noema.Ingest.FormalCoverage.Census.unitCovered_sound",
+  "depends_on": ["Noema.Ingest.FormalCoverage.Graph.score_sound"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["An independent verifier fixes the configuration, required occurrences and source interpretations. Completeness of this enumeration is a separate obligation."]},
  {"status": "proven",
   "statement":
   "∀ {α : Type} {holds : Noema.Ingest.FormalCoverage.Meaning} (self : Noema.Ingest.FormalCoverage.Checker α holds) (p : Noema.Ingest.FormalCoverage.Pins) (s : Noema.Snapshot) (k : String) (o : Noema.Ingest.FormalCoverage.Obligation) (obj : Noema.SemObject) (w : α), s.get? o.objectId = some obj → self.replay p s k o obj w = true → holds p s k o",
@@ -9720,6 +9876,76 @@
   "axioms": ["propext", "Classical.choice", "Quot.sound"],
   "assumptions":
   ["The nullary call is certified for this program, identifier and result."]},
+ {"status": "proven",
+  "statement":
+  "∀ {t : Noema.Ingest.FormalCoverage.Graph.Table} {proofs : Noema.Ingest.PairedLedger.Proofs t} {fuel : Nat} {rows : Noema.Ingest.PairedLedger.Side}, Noema.Ingest.PairedLedger.Replayed t proofs fuel rows → ∀ (k : Noema.ObjId) (p : Noema.PropDecl), t.snapshot.get? k = some (Noema.SemObject.prop p) → Noema.PropExpr.denote t.snapshot.toProgram [] p.stmt",
+  "module": "Noema.Ingest.PairedLedger",
+  "intent": "Recover the truth of each proposition in the replayed snapshot.",
+  "id": "Noema.Ingest.PairedLedger.Replayed.claims",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["A replay proof for this exact table, proof set, fuel and ledger side."]},
+ {"status": "proven",
+  "statement":
+  "∀ {t : Noema.Ingest.FormalCoverage.Graph.Table} {proofs : Noema.Ingest.PairedLedger.Proofs t} {fuel : Nat} {rows : Noema.Ingest.PairedLedger.Side}, Noema.Ingest.PairedLedger.Replayed t proofs fuel rows → ∀ (k : Noema.ObjId) (m : Noema.MachineDecl), t.snapshot.get? k = some (Noema.SemObject.machine m) → ∃ v, Noema.initState t.snapshot.toProgram m fuel = some v ∧ ∀ (σ : Type) (host : Noema.Handler σ) (hs : σ) (requests : List Noema.TransReq) (s : Noema.Value), s ∈ Noema.statesFrom t.snapshot.toProgram m fuel host (hs, v) requests → m.InvOk t.snapshot.toProgram fuel s",
+  "module": "Noema.Ingest.PairedLedger",
+  "intent":
+  "Recover initialization and invariant preservation for every reachable machine state at the replayed fuel.",
+  "id": "Noema.Ingest.PairedLedger.Replayed.machines",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["A replay proof for this exact table, proof set, fuel and ledger side."]},
+ {"status": "proven",
+  "statement":
+  "∀ {t : Noema.Ingest.FormalCoverage.Graph.Table} {proofs : Noema.Ingest.PairedLedger.Proofs t} {fuel : Nat} {rows : Noema.Ingest.PairedLedger.Side}, Noema.Ingest.PairedLedger.Replayed t proofs fuel rows → ∀ (k : Noema.ObjId) (o : Noema.SemObject), t.snapshot.get? k = some o → ∃ peers, { key := k, obj := o, counterparts := peers } ∈ rows.objects",
+  "module": "Noema.Ingest.PairedLedger",
+  "intent": "Witness the object row corresponding to every live snapshot key.",
+  "id": "Noema.Ingest.PairedLedger.Replayed.objects",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["A replay proof for this exact table, proof set, fuel and ledger side."]},
+ {"status": "proven",
+  "statement":
+  "∀ {t : Noema.Ingest.FormalCoverage.Graph.Table} {proofs : Noema.Ingest.PairedLedger.Proofs t} {fuel : Nat} {rows : Noema.Ingest.PairedLedger.Side}, Noema.Ingest.PairedLedger.Replayed t proofs fuel rows → ∀ (k : String) (o : Noema.Ingest.FormalCoverage.Obligation), (k, o) ∈ t.inventory → ∀ (d : String), Noema.Ingest.FormalCoverage.Required t.inventory o.owner d → Noema.Ingest.FormalCoverage.Graph.Covered t o.owner proofs d",
+  "module": "Noema.Ingest.PairedLedger",
+  "intent": "Recover coverage of every required role of an inventory owner.",
+  "id": "Noema.Ingest.PairedLedger.Replayed.roles",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["A replay proof for this exact table, proof set, fuel and ledger side."]},
+ {"status": "proven",
+  "statement":
+  "∀ {a : Noema.Ingest.PairedLedger.Approval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.check a old new ledger before after = true → ∀ {caller key helper : Noema.ObjId}, old.snapshot.get? key ≠ new.snapshot.get? key → (caller ∈ old.snapshot.keys → Noema.Reach old.snapshot caller key → Noema.Reach old.snapshot caller helper → caller ∈ ledger.original.callers ∧ helper ∈ ledger.original.closure) ∧ (caller ∈ new.snapshot.keys → Noema.Reach new.snapshot caller key → Noema.Reach new.snapshot caller helper → caller ∈ ledger.candidate.callers ∧ helper ∈ ledger.candidate.closure)",
+  "module": "Noema.Ingest.PairedLedger",
+  "intent":
+  "Every caller reaching an actual change and all its dependencies are included independently on both sides.",
+  "id": "Noema.Ingest.PairedLedger.check_impact",
+  "depends_on":
+  ["Noema.Ingest.PairedLedger.check_sound",
+   "Noema.Snapshot.affected_complete",
+   "Noema.Snapshot.closure_complete",
+   "Noema.mem_changedIds"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The verifier supplies authenticated snapshots, source roles, import and checker identities, trust policy, exact approved changes and key relations independently of the submitted ledger."]},
+ {"status": "proven",
+  "statement":
+  "∀ {a : Noema.Ingest.PairedLedger.Approval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.check a old new ledger before after = true → ledger = Noema.Ingest.PairedLedger.derive a old new ∧ Noema.Ingest.PairedLedger.Replayed old before a.fuel ledger.original ∧ Noema.Ingest.PairedLedger.Replayed new after a.fuel ledger.candidate",
+  "module": "Noema.Ingest.PairedLedger",
+  "intent":
+  "Both sides contain every live object, prove each proposition in its own program, establish runtime-enforced invariants for reachable states at the given fuel and replay all required external roles.",
+  "id": "Noema.Ingest.PairedLedger.check_sound",
+  "depends_on":
+  ["Noema.checkDecide_sound",
+   "Noema.reachable_from_init",
+   "Noema.Ingest.FormalCoverage.Graph.score_sound"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The verifier supplies authenticated snapshots, source roles, import and checker identities, trust policy, exact approved changes and key relations independently of the submitted ledger."]},
  {"status": "proven",
   "statement":
   "∀ {motive_1 : Noema.Ingest.RecursiveCalls.Datum → Sort u} {motive_2 : List (String × Noema.Ingest.RecursiveCalls.Datum) → Sort u} {motive_3 : String × Noema.Ingest.RecursiveCalls.Datum → Sort u} (t : Noema.Ingest.RecursiveCalls.Datum) (F_1 : (t : Noema.Ingest.RecursiveCalls.Datum) → t.below → motive_1 t) (F_2 : (t : List (String × Noema.Ingest.RecursiveCalls.Datum)) → Noema.Ingest.RecursiveCalls.Datum.below_1 t → motive_2 t) (F_3 : (t : String × Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.Datum.below_2 t → motive_3 t), t.brecOn F_1 F_2 F_3 = F_1 t (Noema.Ingest.RecursiveCalls.Datum.brecOn.go t F_1 F_2 F_3).2",
@@ -11174,6 +11400,94 @@
   "depends_on": [],
   "axioms": ["propext"],
   "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {S T I X Y : Type} {a : Noema.Lockstep.Administration S} {b : Noema.Lockstep.Administration T} {A : Noema.Lockstep.System I S X} {B : Noema.Lockstep.System I T Y} {R : S → T → Prop} {V : X → Y → Prop}, a.Refinement b A B R V → ∀ {s : S} {t : T} {u : S}, R s t → a.next s = some u → R u t",
+  "module": "Noema.Sim.Administrative",
+  "intent": "Preserve the relation through private preparation on the left.",
+  "id": "Noema.Lockstep.Administration.Refinement.left",
+  "depends_on": [],
+  "axioms": [],
+  "assumptions":
+  ["A refinement witness for the stated systems, private steps, state relation and result relation."]},
+ {"status": "proven",
+  "statement":
+  "∀ {S T I X Y : Type} {a : Noema.Lockstep.Administration S} {b : Noema.Lockstep.Administration T} {A : Noema.Lockstep.System I S X} {B : Noema.Lockstep.System I T Y} {R : S → T → Prop} {V : X → Y → Prop}, a.Refinement b A B R V → ∀ {s : S} {t : T} {i : I} {tr : Noema.Trace} {u : S}, R s t → a.next s = none → b.next t = none → A.move s i tr u → ∃ v, B.move t i tr v ∧ R u v",
+  "module": "Noema.Sim.Administrative",
+  "intent":
+  "Match each move of related stable states with the same input and trace.",
+  "id": "Noema.Lockstep.Administration.Refinement.move",
+  "depends_on": [],
+  "axioms": [],
+  "assumptions":
+  ["A refinement witness for the stated systems, private steps, state relation and result relation."]},
+ {"status": "proven",
+  "statement":
+  "∀ {S T I X Y : Type} {a : Noema.Lockstep.Administration S} {b : Noema.Lockstep.Administration T} {A : Noema.Lockstep.System I S X} {B : Noema.Lockstep.System I T Y} {R : S → T → Prop} {V : X → Y → Prop}, a.Refinement b A B R V → ∀ {s : S} {t u : T}, R s t → b.next t = some u → R s u",
+  "module": "Noema.Sim.Administrative",
+  "intent": "Preserve the relation through private preparation on the right.",
+  "id": "Noema.Lockstep.Administration.Refinement.right",
+  "depends_on": [],
+  "axioms": [],
+  "assumptions":
+  ["A refinement witness for the stated systems, private steps, state relation and result relation."]},
+ {"status": "proven",
+  "statement":
+  "∀ {S T I X Y : Type} {a : Noema.Lockstep.Administration S} {b : Noema.Lockstep.Administration T} {A : Noema.Lockstep.System I S X} {B : Noema.Lockstep.System I T Y} {R : S → T → Prop} {V : X → Y → Prop}, a.Refinement b A B R V → ∀ {s : S} {t : T} {i : I} {tr : Noema.Trace} {x : X} {u : S}, R s t → a.next s = none → b.next t = none → A.stop s i tr x u → ∃ y v, B.stop t i tr y v ∧ V x y ∧ R u v",
+  "module": "Noema.Sim.Administrative",
+  "intent":
+  "Match each termination of related stable states with a related output and the same trace.",
+  "id": "Noema.Lockstep.Administration.Refinement.stop",
+  "depends_on": [],
+  "axioms": [],
+  "assumptions":
+  ["A refinement witness for the stated systems, private steps, state relation and result relation."]},
+ {"status": "proven",
+  "statement":
+  "∀ {S T I X Y : Type} {a : Noema.Lockstep.Administration S} {b : Noema.Lockstep.Administration T} {A : Noema.Lockstep.System I S X} {B : Noema.Lockstep.System I T Y} {R : S → T → Prop} {V : X → Y → Prop}, a.Refinement b A B R V → (b.Refinement a B A (fun t s => R s t) fun y x => V x y) → Noema.Lockstep.Bisimulation (a.observe A) (b.observe B) R V",
+  "module": "Noema.Sim.Administrative",
+  "intent":
+  "Lift stable-state simulations to a bisimulation between systems that perform different amounts of private computation.",
+  "id": "Noema.Lockstep.Administration.bisim",
+  "depends_on": ["Noema.Lockstep.Administration.finite"],
+  "axioms": ["Quot.sound"],
+  "assumptions":
+  ["Private steps are deterministic, decrease the supplied rank and have no host input or visible event.",
+   "Both simulations preserve the chosen state relation through private steps and match all stable observable transitions."]},
+ {"status": "proven",
+  "statement":
+  "∀ {S T I X Y : Type} {a : Noema.Lockstep.Administration S} {b : Noema.Lockstep.Administration T} {A : Noema.Lockstep.System I S X} {B : Noema.Lockstep.System I T Y} {R : S → T → Prop} {V : X → Y → Prop}, a.Refinement b A B R V → (b.Refinement a B A (fun t s => R s t) fun y x => V x y) → (∀ (s : S) (t : T), R s t → (a.finish s).snd = (b.finish t).snd) → Noema.Lockstep.Bisimulation (a.charged A) (b.charged B) (Noema.Lockstep.Administration.BudgetRel R) (Noema.Lockstep.Related V)",
+  "module": "Noema.Sim.Administrative",
+  "intent":
+  "Include an explicit timeout observation when the cost of private computation agrees on related inputs.",
+  "id": "Noema.Lockstep.Administration.charged_bisim",
+  "depends_on": ["Noema.Lockstep.Administration.finite"],
+  "axioms": ["propext", "Quot.sound"],
+  "assumptions":
+  ["Private steps are deterministic, decrease the supplied rank and have no host input or visible event.",
+   "Both simulations preserve the chosen state relation through private steps and match all stable observable transitions.",
+   "The related states have equal preparation costs and equal initial budgets."]},
+ {"status": "proven",
+  "statement":
+  "∀ {S : Type} (self : Noema.Lockstep.Administration S) (s t : S), self.next s = some t → self.rank t < self.rank s",
+  "module": "Noema.Sim.Administrative",
+  "intent": "Project the strict rank decrease for each private step.",
+  "id": "Noema.Lockstep.Administration.decreases",
+  "depends_on": [],
+  "axioms": [],
+  "assumptions":
+  ["An administration with its supplied rank and decreasing transition proof."]},
+ {"status": "proven",
+  "statement":
+  "∀ {S : Type} (a : Noema.Lockstep.Administration S) (s : S), a.next (a.finish s).fst = none ∧ (a.finish s).snd ≤ a.rank s",
+  "module": "Noema.Sim.Administrative",
+  "intent":
+  "Show that preparation reaches a stable state in at most the initial rank many silent steps.",
+  "id": "Noema.Lockstep.Administration.finite",
+  "depends_on": [],
+  "axioms": ["Quot.sound"],
+  "assumptions":
+  ["Private steps are deterministic, decrease the supplied rank and have no host input or visible event."]},
  {"status": "proven",
   "statement":
   "∀ {I S T X Y : Type} {A : Noema.Lockstep.System I S X} {B : Noema.Lockstep.System I T Y} {R : S → T → Prop} {V : X → Y → Prop}, Noema.Lockstep.Bisimulation A B R V → Noema.Lockstep.Simulation B A (fun b s => R s b) fun y x => V x y",
