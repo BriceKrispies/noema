@@ -18,6 +18,7 @@ SHARED_CONSUMERS = ["Fixture.SharedJoin", "Fixture.SharedLeft", "Fixture.SharedR
 
 def check_observation(project, db, inventory, diagnostic, observation, pin, catalog):
     """Compare a real export to both stored branches before any fixture mutation."""
+    from check_lean_binary import retrieve_binary
     from shared_theorem_join import join_shared_theorems
     commit = subprocess.check_output(["git", "-C", project, "rev-parse", "HEAD"]).decode().strip()
     tree, files, sources, _ = git_sources(project, commit, [])
@@ -25,9 +26,11 @@ def check_observation(project, db, inventory, diagnostic, observation, pin, cata
         (foundation,), = conn.execute("SELECT snapshot_id FROM revisions WHERE id=1")
     raw, wire = observation.read_bytes(), catalog.read_bytes()
     assert digest(wire) in inventory["toolHashes"]
+    check_binary = retrieve_binary(project, commit, inventory["root"], sources, db)
     with snapshot(db, 2, inventory["snapshot"], foundation) as (ids, get):
         authenticate(inventory, repo=project.name, commit=commit, tree=tree, files=files,
                      sources=sources, exclusions=[], tool_hashes=inventory["toolHashes"], ids=ids, get=get)
+        check_binary(ids, get)
         params = dict(observation=raw, observation_sha256=pin, catalog=wire, catalog_sha256=digest(wire),
                       diagnostic=diagnostic, root=inventory["root"], target=("Fixture.SharedBase", "sharedFlip"),
                       consumers=SHARED_CONSUMERS, inventory=inventory, sources=sources, ids=ids, get=get)
