@@ -12,7 +12,7 @@ from pathlib import Path
 import re
 import subprocess
 
-from inventory_native import (_digest, _inside, _llvm, _observe, _sha, _sidecar,
+from inventory_native import (_digest, _inside, _llvm, _observe, _paths, _sha, _sidecar,
                               _symbols, _trace)
 from inventory_store import require
 
@@ -105,6 +105,33 @@ def _object_symbols(nm, paths):
         start = end
 
 
+def _generated_input(root, path, module):
+    """Read the C path and Lake hash as a pair nested under this module's C job."""
+    raw = _sidecar(root, path, ".trace")
+    data = json.loads(raw)
+    reason = f"module trace mismatch for {path}"
+    require(isinstance(data, dict) and data.get("synthetic") is False and
+            isinstance(data.get("inputs"), list), reason)
+    inputs = data["inputs"]
+    labels = list(_paths(inputs))
+    job = module + ":c"
+    require([s for s in labels if s.endswith(":c")] == [job], reason)
+    jobs = [pair[1] for pair in inputs if isinstance(pair, list) and len(pair) == 2 and pair[0] == job]
+    require(len(jobs) == 1 and isinstance(jobs[0], list), reason)
+    sources = [pair for pair in jobs[0] if isinstance(pair, list) and len(pair) == 2
+               and isinstance(pair[0], str) and pair[0].endswith(".c")]
+    require(len(sources) == 1, reason)
+    name, lake_hash = sources[0]
+    name = name.replace("\\", "/")
+    require([s for s in labels if s.endswith(".c")] == [name] and
+            isinstance(lake_hash, str) and re.fullmatch("[0-9a-f]{16}", lake_hash), reason)
+    source = _inside(root, name)
+    require(source == root / "ir" / (module.replace(".", "/") + ".c"), reason)
+    require(source.is_file(), f"missing generated C input for {path}")
+    return _sha(raw), dict(path=source.relative_to(root).as_posix(), tracePath=name,
+                           lakeHash=lake_hash, sha256=_digest(source))
+
+
 def _module(root, path, names):
     """Require a Lake module job, generated C input and matching object symbol."""
     label = path.relative_to(root).as_posix()
@@ -112,21 +139,28 @@ def _module(root, path, names):
     if not generated:
         require(not names, f"initializer without a supported Lean object in {label}")
         return None
-    trace, inputs = _trace(root, path)
     module = generated[1].replace("/", ".")
     require(re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)*", module)
             and module.replace(".", "/") == generated[1], f"unsupported module path {label}")
-    jobs = [s for s in inputs if s.endswith(":c")]
-    sources = [_inside(root, s) for s in inputs if "/.lake/build/" in s and s.endswith(".c")]
-    require(jobs == [module + ":c"] and sources == [root / "ir" / (generated[1] + ".c")],
-            f"module trace mismatch for {label}")
+    trace, source = _generated_input(root, path, module)
     require(len(names) == 1, f"expected one module initializer in {label}")
     symbol, = names
     suffix = module.replace("_", "__").replace(".", "_")
     prefix = symbol.removesuffix(suffix)
     require(prefix != symbol and re.fullmatch(r"_?initialize_(?:[A-Za-z0-9_]+_)?", prefix),
             f"module and initializer disagree in {label}")
-    return module, symbol, prefix, trace
+    return module, symbol, prefix, trace, source
+
+
+def _variants(previous, candidate, symbol, source):
+    """Allow only a direct and an archived export/noexport pair. Neither wins."""
+    existing = previous["objectCandidates"]
+    if len(existing) != 1 or previous["symbol"] != symbol or previous["generatedC"] != source:
+        return False
+    pair = [existing[0], candidate]
+    roles = {(p["direct"], len(p["archives"])) for p in pair}
+    return roles == {(True, 0), (False, 1)} and {p["object"] for p in pair} == {
+        source["path"] + ".o.export", source["path"] + ".o.noexport"}
 
 
 def observe_link(exe: Path) -> dict:
@@ -159,10 +193,11 @@ def observe_link(exe: Path) -> dict:
                   externalArguments=job["externalArguments"], limitations=[
                       "Stationary trusted Lake build and LLVM observations assumed.",
                       "No source provenance, link replay, archive selection or execution proof.",
+                      "Multiple object candidates leave the providing object unresolved.",
                       "External arguments and other initializer prefixes are unresolved.",
                   ])
     del raw
-    seen, modules, prefixes = set(), set(), set()
+    seen, modules, prefixes = set(), {}, set()
     direct = set(direct)
     for path, names, digest in _object_symbols(nm, sorted(objects)):
         row = dict(object=path.relative_to(root).as_posix(), sha256=_digest(path),
@@ -171,21 +206,27 @@ def observe_link(exe: Path) -> dict:
         info = _module(root, path, names)
         if info is None:
             continue
-        module, symbol, prefix, trace = info
-        require(symbol not in seen and module not in modules, f"ambiguous module {module}")
+        module, symbol, prefix, trace, source = info
+        candidate = dict(row, traceSha256=trace)
+        if module in modules:
+            require(_variants(modules[module], candidate, symbol, source), f"ambiguous module {module}")
+            modules[module]["objectCandidates"].append(candidate)
+        else:
+            require(symbol not in seen, f"ambiguous module {module}")
+            modules[module] = dict(module=module, symbol=symbol, generatedC=source,
+                                   objectCandidates=[candidate])
         seen.add(symbol)
-        modules.add(module)
         prefixes.add(prefix)
         require(symbol in image or path not in direct, f"missing direct initializer {symbol}")
-        key = "modules" if symbol in image else "unselectedModules"
-        report[key].append(dict(row, module=module, symbol=symbol, traceSha256=trace))
+    for name in sorted(modules):
+        entry = modules[name]
+        key = "modules" if entry["symbol"] in image else "unselectedModules"
+        report[key].append(entry)
     require(report["modules"], "no matching Lean module initializers")
     external = sorted(image - seen)
     for name in external:
         require(not name.startswith(tuple(prefixes)), f"unaccounted local initializer {name}")
     report["externalInitializers"] = external
-    for key in ("modules", "unselectedModules"):
-        report[key].sort(key=lambda row: row["module"])
     return report
 
 
