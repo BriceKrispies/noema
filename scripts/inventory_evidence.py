@@ -24,7 +24,23 @@ def visible_paths(path, modules, expected):
     return seen
 
 
-def lean_rows(sources, expected, entries, ids, get, compiler, emit, assumptions):
+def linked_modules(images, modules):
+    """Resolve each observed module to one compiler owner, independent of source layout."""
+    by_path = defaultdict(list)
+    for label, image in sorted(images.items()):
+        seen = set()
+        pin = digest(encode(image))
+        for member in image["modules"]:
+            name = member["module"]
+            require(name not in seen and name in modules,
+                    f"{label}: missing or duplicate compiler owner for {name}")
+            seen.add(name)
+            by_path[modules[name]].append((label, pin, member))
+        require(seen, f"{label}: empty linked module inventory")
+    return by_path
+
+
+def lean_rows(sources, expected, entries, ids, get, compiler, emit, assumptions, images=()):
     from inventory_receipts import read_receipts
     from inventory_lean import compare_graph
 
@@ -42,6 +58,7 @@ def lean_rows(sources, expected, entries, ids, get, compiler, emit, assumptions)
             owners[d["name"]].append(path)
             if needs_behavior(d):
                 executable.add((path, d["name"]))
+    linked = linked_modules(images, modules) if images else {}
     for path, file in sorted(expected.items()):
         deps = {modules[m] for m in file["imports"] if m in modules}
         visible = visible_paths(path, modules, expected)
@@ -57,6 +74,14 @@ def lean_rows(sources, expected, entries, ids, get, compiler, emit, assumptions)
         counts["reportedCommandCoverage"] += int(commands)
         members[path] = dict(sourceProofs=proofs, agreements=agreements, allInputProofs=[])
         blockers = sorted(set(file["blockers"] + compare_graph(file, actual)))
+        for label, pin, member in linked.get(path, []):
+            # A parser gap stays open. It does not change the identity of a
+            # separately authenticated compiler graph. Reject all binding gaps.
+            require(len(graphs) == 1 and all(b.startswith("lean/syntax/") for b in blockers),
+                    f"{label}: missing or stale stored compiler graph for {path}: {blockers}")
+            emit(path, "buildDependency", f"linked module {label} {member['module']}",
+                 "source to linked code equivalence unchecked", objectId=graphs[0],
+                 details=dict(observationSha256=pin, member=member, compilerBlockers=blockers))
         counts["matchingModules"] += int(not blockers)
         for reason in blockers:
             emit(path, "unsupported", reason, "compiler inventory mismatch")
@@ -146,7 +171,7 @@ def rank_blockers(items, entries):
     return ranked
 
 
-def inventory(report, sources, expected, native, regions, ids, get, assumptions=()):
+def inventory(report, sources, expected, native, regions, ids, get, assumptions=(), images=()):
     entries = {r["path"]: r for r in report["entries"]}
     items, by_owner = {}, defaultdict(list)
 
@@ -182,7 +207,7 @@ def inventory(report, sources, expected, native, regions, ids, get, assumptions=
             emit(path, "buildDependency", "reader " + step["plugin"], "reader replay/" + step["plugin"],
                  deps=deps, objectId=step["id"], details=dict(reads=reads, outputs=step["outputs"]))
 
-    evidence, members = lean_rows(sources, expected, entries, ids, get, report["leanVersion"], emit, assumptions)
+    evidence, members = lean_rows(sources, expected, entries, ids, get, report["leanVersion"], emit, assumptions, images)
     for group in (native, regions):
         for row in group:
             emit(**row)

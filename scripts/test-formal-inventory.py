@@ -169,6 +169,55 @@ class Audit(unittest.TestCase):
         self.assertEqual(row["details"]["unresolvedOrExternal"], ["foreign"])
         self.assertEqual({items[key]["owner"] for key in row["deps"]}, {"a", "c"})
 
+    def test_link_requires_an_authenticated_compiler_owner(self):
+        # Identical file hashes do not make two owners interchangeable.
+        path = "src/Driver.lean"
+        graph = "lean.resolved:x"
+        file = dict(module="Driver", path=path, sha256="same", commands=[], imports=[],
+                    declarations=[], blockers=["lean/syntax/unparsed command"])
+        images = {"lake-image/app": dict(modules=[dict(module="Driver", symbol="initialize_Driver")])}
+        output = dict(id=graph, content="x")
+        step = dict(plugin="elaborator:lean-compiler-syntax", outputs=[output], reads=[], id="worker")
+        entry = dict(path=path, source="file", steps=[step], exactWrite=True, level="semantics")
+        args = (dict(leanVersion="v", entries=[entry]), {path: b""}, {path: file}, [], [],
+                {graph: "x", "file": "f", "worker": "w"}, None)
+
+        def run(actual, links=images):
+            with patch("inventory_receipts.read_receipts", return_value=({}, actual, False, [], [])):
+                return inventory(*args, images=links)[0]
+
+        items = run(file)
+        link, = [r for r in items.values() if r["statement"].startswith("linked module ")]
+        self.assertEqual((link["owner"], link["objectId"], link["content"]), (path, graph, "x"))
+        self.assertTrue(link["openReason"])
+        self.assertEqual(link["details"]["compilerBlockers"], file["blockers"])
+        for stale in (None, dict(file, path="Driver.lean"), dict(file, sha256="other"),
+                      dict(file, imports=["Missing"]), dict(file, module="Other")):
+            with self.assertRaisesRegex(ValueError, "stale stored compiler graph"):
+                run(stale)
+        for names in ([], ["Other"], ["Driver", "Driver"]):
+            with self.assertRaises(ValueError):
+                run(file, {"image": dict(modules=[dict(module=n) for n in names])})
+        file["blockers"] = ["lean/unverified-compiler-import/Missing"]
+        with self.assertRaisesRegex(ValueError, "stale stored compiler graph"):
+            run(file)
+        file["blockers"] = []
+        step["outputs"] = []
+        with self.assertRaisesRegex(ValueError, "stale stored compiler graph"):
+            run(file)
+
+    def test_link_policy_selection(self):
+        api = runpy.run_path(str(Path(__file__).with_name("check-formal-inventory.py")))
+        select = api["link_observations"]
+        name = api["EXE"].name
+        self.assertEqual(select([]), {})
+        for names in (["helper"], [name, "../outside"], [name, name.upper()]):
+            with self.assertRaises(ValueError):
+                select(names)
+        pin = api["link_pins"]
+        a = dict(exe="bin/app", modules=[dict(module="Entry", sha256="a")])
+        self.assertNotEqual(pin({"image": a}), pin({"image": dict(a, modules=[])}))
+
     def test_shared_blocker_follows_members_and_cycles(self):
         items = {
             root_key("a"): dict(owner="a", openReason="file", deps=["f"]),
