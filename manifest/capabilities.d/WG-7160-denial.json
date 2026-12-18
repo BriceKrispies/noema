@@ -9,7 +9,7 @@
     "limitations": [
       "The guarded kernel handler applies the existing authority decision to the first suspension. No rollback of previously performed effects is inferred.",
       "The stored proof requires a live unary forwarding definition, a successful lowering, eight or more kernel steps and a positive reference round budget. The console contract has a concrete snapshot and lowering witness.",
-      "The shell result is an equation on dispatch actions. Applying it to a running executable requires that dispatch is reached and native conversion terminates. Matching the stored reason requires conversion to the same literal. No operating system or code generation correspondence is inferred."
+      "The shell equations cover one invocation of performV, directly or through bindV. Native literal conversion is proved. Recursive conversion of compound arguments, code generation, operating system behavior and separate invocations remain outside the result."
     ]
   }
 ]

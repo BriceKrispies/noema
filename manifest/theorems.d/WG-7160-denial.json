@@ -122,7 +122,7 @@
       "NoemaShell.Rt.performV_denied_bind"
     ],
     "assumptions": [
-      "To apply this result to a native invocation, dispatch must receive the same operation and authority, and native conversion must terminate with the specified literal."
+      "This generic dispatch result requires conversion to the specified literal. NoemaShell.Rt.toIR_lit supplies the proof for native literals."
     ],
     "status": "proven"
   },
@@ -186,6 +186,52 @@
     "intent": "Recover the terminal reference result and unchanged model host from a stored denial witness.",
     "module": "Noema.Sim.Denial",
     "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "NoemaShell.Rt.toIR_lit",
+    "statement": "∀ (tys : Array Noema.TypeId) (arg : Noema.Lit), NoemaShell.Rt.NV.toIR tys (NoemaShell.Rt.nlit arg) = Noema.Compile.IRValue.lit arg",
+    "intent": "Expose exact kernel reduction of native literal conversion for every type table.",
+    "module": "NoemaShell.Denial",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "NoemaShell.Rt.stored_literal_dispatch",
+    "statement": "∀ {α : Type} {snap : Noema.Snapshot} {key : Noema.DefId} {prog : Noema.Compile.IRProgram} {op : Noema.EffId} {arg : Noema.Lit} {why : String} (ctx : NoemaShell.Rt.RtCtx), Noema.Denial.StoredDenial snap key prog ctx.authority op arg why → ∀ (next : NoemaShell.Rt.NV → NoemaShell.Rt.RtM α), NoemaShell.Rt.performV op (NoemaShell.Rt.nlit arg) ctx = throw (Noema.Backend.RunOutcome.denied op why) ∧ NoemaShell.Rt.bindV (NoemaShell.Rt.performV op (NoemaShell.Rt.nlit arg)) next ctx = throw (Noema.Backend.RunOutcome.denied op why)",
+    "intent": "Give the exact exception for both direct dispatch and bindV after a stored literal denial, with the conversion premise discharged.",
+    "module": "NoemaShell.Denial",
+    "depends_on": [
+      "NoemaShell.Rt.performV_denied",
+      "NoemaShell.Rt.stored_denied_dispatch",
+      "NoemaShell.Rt.toIR_lit"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "NoemaShell.Rt.stored_console_dispatch",
+    "statement": "∀ {α : Type} {snap : Noema.Snapshot} {key : Noema.DefId} {prog : Noema.Compile.IRProgram},\n  snap.get? key = some (Noema.SemObject.defn (Noema.Denial.forward Noema.Authority.Kind.consoleWrite.op Noema.Authority.Kind.consoleWrite.decl)) →\n    snap.get? Noema.Authority.Kind.consoleWrite.op = some (Noema.SemObject.effect Noema.Authority.Kind.consoleWrite.decl) →\n      Noema.Compile.lower snap (Noema.Expr.ref key []) = Except.ok prog →\n        ∀ (ctx : NoemaShell.Rt.RtCtx),\n          ctx.authority.granted = [] →\n            ∀ (text : String) (next : NoemaShell.Rt.NV → NoemaShell.Rt.RtM α),\n              have why := \"not authorized by requested, permitted and granted authority\";\n              Noema.Denial.StoredDenial snap key prog ctx.authority Noema.Authority.Kind.consoleWrite.op (Noema.Lit.str text) why ∧ NoemaShell.Rt.performV Noema.Authority.Kind.consoleWrite.op (NoemaShell.Rt.nlit (Noema.Lit.str text)) ctx = throw (Noema.Backend.RunOutcome.denied Noema.Authority.Kind.consoleWrite.op why) ∧ NoemaShell.Rt.bindV (NoemaShell.Rt.performV Noema.Authority.Kind.consoleWrite.op (NoemaShell.Rt.nlit (Noema.Lit.str text))) next ctx = throw (Noema.Backend.RunOutcome.denied Noema.Authority.Kind.consoleWrite.op why)",
+    "intent": "Under empty grants, match the kernel, IR, model host and native console dispatch for every caller string and success continuation.",
+    "module": "NoemaShell.Denial",
+    "depends_on": [
+      "Noema.Denial.stored_console_denied",
+      "NoemaShell.Rt.stored_literal_dispatch"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "NoemaShell.Rt.console_dispatch_witness",
+    "statement": "∃ snap key prog,\n  snap.get? key = some (Noema.SemObject.defn (Noema.Denial.forward Noema.Authority.Kind.consoleWrite.op Noema.Authority.Kind.consoleWrite.decl)) ∧\n    snap.get? Noema.Authority.Kind.consoleWrite.op = some (Noema.SemObject.effect Noema.Authority.Kind.consoleWrite.decl) ∧\n      Noema.Compile.lower snap (Noema.Expr.ref key []) = Except.ok prog ∧\n        ∀ {α : Type} (requested permitted : Noema.Authority.Policy) (root : Option System.FilePath) (tys : Array Noema.TypeId) (text : String) (next : NoemaShell.Rt.NV → NoemaShell.Rt.RtM α),\n          have ctx := { authority := { requested := requested, permitted := permitted, granted := [] }, fsRoot := root, tys := tys };\n          have why := \"not authorized by requested, permitted and granted authority\";\n          Noema.Denial.StoredDenial snap key prog ctx.authority Noema.Authority.Kind.consoleWrite.op (Noema.Lit.str text) why ∧ NoemaShell.Rt.bindV (NoemaShell.Rt.performV Noema.Authority.Kind.consoleWrite.op (NoemaShell.Rt.nlit (Noema.Lit.str text))) next ctx = throw (Noema.Backend.RunOutcome.denied Noema.Authority.Kind.consoleWrite.op why)",
+    "intent": "Witness one stored program whose denied console call has the exact model result and terminal shell action for all input strings, filesystem roots, type tables and continuations.",
+    "module": "NoemaShell.Denial",
+    "depends_on": [
+      "Noema.Denial.console_contract",
+      "NoemaShell.Rt.stored_console_dispatch"
+    ],
     "assumptions": [],
     "status": "proven"
   }
