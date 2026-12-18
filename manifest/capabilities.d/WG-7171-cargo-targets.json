@@ -1,0 +1,14 @@
+[
+  {
+    "capability": "Select ordinary Cargo library, binary and example source roots from a typed package manifest and a regular file inventory. Check explicit library and binary declarations, default roots, flat binary and example discovery, and name and path collisions.",
+    "status": "implemented",
+    "modules": [
+      "DataFormats.CargoTargets"
+    ],
+    "limitations": [
+      "The caller authenticates the typed manifest and supplies the complete repository-relative regular file inventory. Path comparison uses normalized repository paths and ASCII case folding.",
+      "Only the CargoRequirements manifest subset is supported. Explicit binaries need a name and a path. Library crate types are limited to lib and rlib. Build scripts, tests, benches, nested automatic target directories and unsupported target fields are rejected.",
+      "This selects package source roots only. Command-specific target choice, profile and workspace applicability, dependency and feature resolution, compiler acceptance and build behavior remain separate claims."
+    ]
+  }
+]
