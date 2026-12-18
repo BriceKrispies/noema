@@ -4208,7 +4208,7 @@
     "A read-only selection authenticates the snapshot ID listing from revision metadata and checks only the requested object rows. It does not certify unrelated payloads or isolate registered writer code in a separate process.",
     "Checkout rejects collisions under raw case folding and under Unicode 18 NFC followed by Unicode 15 full case folding. Host Unicode versions may differ. Publication checks the exact destination basename and enumerated staged names and types, without requiring a canonical spelling of every ancestor.",
     "The native publisher needs an existing local parent. It assumes other writers with the same authority do not tamper with the staging tree. Publication provides no crash durability.",
-    "Windows refuses executable files and Unix mode certification. Replacing an empty Windows directory can make the destination briefly absent."],
+    "Windows refuses executable files and Unix mode certification. Replacing an empty Windows directory can make the destination briefly absent. If rollback or cleanup fails, checkout reports the original directory's saved sibling name and whether the complete tree was published."],
    "capability":
    "Publish verified writer output as a complete directory from an ingest root or an independently pinned selection of required paths, modes and digests."},
   {"status": "partial",
@@ -4391,7 +4391,8 @@
    "limitations":
    ["Requires authenticated Graph tables, import content pins, exact change approval and key relations from the verifier. No persistence or promotion authority.",
     "Every listed source needs its canonical snapshot object and a reconstruction role. Strict replay retains each original source. The separate checkSourcePairs entry point requires an independently approved partition of all files, with imports pinned and each edited local file moving to a fresh content key at the same repository, path and mode. The verifier must identify imports and supply complete tables.",
-    "Source pair replay requires a kernel proof that the actual model of each inherited role is equal at its approved destination. This includes reader functions, writer grammars and pins, schema declarations and full executable specifications. New roles still require independent specification and replay.",
+    "Use checkWithModels for ordinary edits and checkSourcePairs for approved source edits. Both require a kernel proof of equality for each inherited role's actual reader, writer grammar and pin, schema declaration or executable specification at its approved destination. The lower-level check replays each table under its own interpretations. Equal model pins alone do not prove equality of those interpretations. New roles require independent specification and replay.",
+    "Direct references of surviving objects, explicit role links, additional subject dependencies and expanded role dependencies must match the approved key mapping in order and multiplicity. Changes to inherited dependency lists are unsupported.",
     "Opaque values, including compiler proof receipts, may remain unchanged without receiving proof credit. Changed value keys require a replayed data or writer role on every side where a value exists. Compiler receipt authentication remains external.",
     "Native replay supports closed first-order results, finite decision evidence and runtime-enforced machine invariants. Unsupported objects and proof forms fail closed. Function roles need Graph witnesses and retained functions must have unchanged live contexts.",
     "Only structurally identical definitions may share a fresh destination. Application proof transport and external source enumeration remain separate obligations."],
@@ -4491,5 +4492,5 @@
  "audit":
  {"violation_count": 0,
   "modules_audited": 504,
-  "exported_theorems": 2549,
-  "constants_audited": 70439}}
+  "exported_theorems": 2550,
+  "constants_audited": 70468}}
