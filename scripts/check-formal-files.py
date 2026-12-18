@@ -69,6 +69,12 @@ def path_hash(paths):
     return digest(b"".join(p.encode() + b"\n" for p in sorted(paths)))
 
 
+def inside(path, root):
+    # Both directories must exist. Windows volume aliases can survive resolve()
+    # and have no lexical prefix in common even when they name the same tree.
+    return any(parent.samefile(root) for parent in (path, *path.parents))
+
+
 def retained(args, base):
     """Keep the original v1 capture read-only and the formal outputs separate."""
     folder = Path(os.path.abspath(args.capture))
@@ -76,11 +82,17 @@ def retained(args, base):
     _ordinary(folder, True)
     require(folder == args.capture.resolve(strict=True) and out == args.out.resolve(),
             "aliased capture or output directory")
-    roots = [folder, args.repo.resolve(strict=True), HERE.parent]
+    creating = args.mode == "certify"
+    if creating:
+        require(not os.path.lexists(out), "choose a new formal output directory")
+    else:
+        _ordinary(out, True)
+    roots = [args.repo.resolve(strict=True), HERE.parent]
     if args.subject:
         roots.append(Path(args.subject[0]).resolve(strict=True))
-    for root in roots:
-        require(not out.is_relative_to(root) and not root.is_relative_to(out),
+    require(not any(inside(folder, root) for root in roots), "choose an external inventory directory")
+    for root in [folder, *roots]:
+        require(not inside(out.parent if creating else out, root) and (creating or not inside(root, out)),
                 "formal output overlaps retained inputs")
     for name in ARTIFACTS:
         _ordinary(folder / name, False)
@@ -96,11 +108,19 @@ def retained(args, base):
             "expected a closed rollback-mode inventory database")
     for name in ("formal.json", "formal.jsonl"):
         require(not os.path.lexists(folder / name), "prior formal output in inventory")
-        if args.mode == "replay":
+        if not creating:
             _ordinary(out / name, False)
-    if args.mode == "certify":
-        require(not os.path.lexists(out), "choose a new formal output directory")
     return folder
+
+
+def read_formal(args, base, pin):
+    """Keep the original combined format and bind separate certificates to their layout."""
+    separate = getattr(args, "capture", None) is not None
+    folder = retained(args, base) if separate else args.out.resolve()
+    summary = CENSUS["pinned"](args.out / "formal.json", pin)
+    require(summary.get("inventoryLayout", "combined") == ("separate" if separate else "combined"),
+            "wrong formal inventory layout")
+    return folder, summary
 
 
 def collect(args):
@@ -115,15 +135,16 @@ def collect(args):
     separate = getattr(args, "capture", None) is not None
     require(args.mode in ("capture", "certify", "replay") and
             (args.mode == "replay" or separate == (args.mode == "certify")), "invalid capture mode")
-    folder = retained(args, base) if separate else out
     replay = args.mode == "replay"
     if replay:
-        old = CENSUS["pinned"](out / "formal.json", args.report_pin)
+        folder, old = read_formal(args, base, args.report_pin)
         require(old["policySha256"] == args.pin, "different proof policy")
         inventory_pin = old["inventorySha256"]
     elif separate:
+        folder = retained(args, base)
         inventory_pin = args.inventory_report_pin
     else:
+        folder = out
         inventory_pin = None
     # v1's own replay independently re-executes strict verification on a private
     # copy, checks Git, the toolchain and every live object and regenerates roles.
@@ -158,6 +179,8 @@ def collect(args):
                   pathsSha256=path_hash(files), leanFiles=sum(p.endswith(".lean") for p in files))
     result.update(inventorySha256=pin, policySha256=args.pin, root=rpc["root"], commit=base["commit"],
                   assumptions=base["assumptions"], exactWrites=doc["exactWrites"], levels=doc["levels"])
+    if separate:
+        result["inventoryLayout"] = "separate"
     if replay:
         require(encode(result) == encode(old), "different proof summary")
         summary_pin = args.report_pin

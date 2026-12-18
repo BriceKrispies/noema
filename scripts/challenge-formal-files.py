@@ -5,6 +5,8 @@ pinned policy and formal report and contains a list of {id,path,inputs,changes}.
 Use observe to create the producer seal, record both salted hashes before
 reveal, then judge to authenticate both answers and repeat the measurements.
 The caller supplies the trusted repository and verifier, never the batch.
+For separate certificates use --out for the formal pair and --capture for
+the original inventory in both modes. Keep the producer seal outside both.
 """
 import argparse
 from pathlib import Path
@@ -13,6 +15,7 @@ import runpy
 
 from formal_replay import _request, _worker
 from inventory_audit import authenticate, encode, git_sources, parse, verified_result
+from inventory_native import _digest
 from inventory_store import digest, require, snapshot
 from inventory_subject import Subject
 
@@ -44,11 +47,17 @@ def observe(batch, args):
     policy = pinned(args.policy, batch["policy"])
     require(encode(policy["checker"]) == encode(FILES["checker"]()), "changed proof worker")
     base = policy["inventory"]
-    summary = pinned(args.out / "formal.json", batch["report"])
+    folder, summary = FILES["read_formal"](args, base, batch["report"])
     require(summary["policySha256"] == batch["policy"] and summary["commit"] == batch["commit"]
             == base["commit"] and summary["root"] == batch["root"] == base["root"], "wrong subject")
-    doc = pinned(args.out / "report.json", summary["inventorySha256"])
-    rpc = verified_result(parse((args.out / "response.json").read_bytes()))
+    if getattr(args, "capture", None) is not None:
+        if args.mode == "observe":
+            parent = args.producer.parent.resolve(strict=True)
+            require(not any(FILES["inside"](parent, root) for root in (folder, args.out)),
+                    "producer seal overlaps retained evidence")
+        require(_digest(args.out / "formal.jsonl") == summary["graphSha256"], "changed formal table")
+    doc = pinned(folder / "report.json", summary["inventorySha256"])
+    rpc = verified_result(parse((folder / "response.json").read_bytes()))
     require(digest(encode(rpc)) == doc["reportSha256"] and rpc["snapshot"] == doc["snapshot"]
             == summary["snapshot"], "changed reply")
     tree, files, sources, _ = git_sources(args.repo.resolve(), base["commit"], base["exclusions"])
@@ -59,7 +68,7 @@ def observe(batch, args):
     requests = []
     tasks = batch["tasks"]
     require(tasks and len({t["id"] for t in tasks}) == len(tasks), "empty or duplicate challenge")
-    with snapshot(args.out / "store.db", 2, doc["snapshot"], base["foundation"]) as (ids, get):
+    with snapshot(folder / "store.db", 2, doc["snapshot"], base["foundation"]) as (ids, get):
         authenticate(rpc, repo=base["repo"], commit=base["commit"], tree=tree, files=files,
                      sources=sources, exclusions=base["exclusions"], tool_hashes=base["toolHashes"],
                      ids=ids, get=get)
@@ -87,6 +96,7 @@ def main():
     for arg in ("batch", "producer", "policy", "out", "lean", "repo"):
         parser.add_argument("--" + arg, type=Path, required=True)
     parser.add_argument("--reviewer", type=Path)
+    parser.add_argument("--capture", type=Path, help="original inventory for separate certificates")
     parser.add_argument("--subject", nargs=2, metavar=("BIN", "SHA256"))
     parser.add_argument("--role-pin", help="independent role authority SHA-256 for a classified inventory")
     parser.add_argument("--pins", nargs="+", required=True)
