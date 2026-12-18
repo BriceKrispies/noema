@@ -4157,6 +4157,15 @@
    "capability":
    "Observe when local Lean kernel constants first appear across top-level command snapshots, including constants without declaration ranges."},
   {"status": "partial",
+   "source": "WG-7193.json",
+   "modules": ["scripts/InventoryLean.lean", "scripts/inventory_lean.py"],
+   "limitations":
+   ["Only supported leading syntax, macro and elaborator declarations contribute grammar. The parser never runs their bodies or loads project modules.",
+    "The reader needs an unambiguous, source-matched provider before its consumers. Missing, conflicting, scoped or unsupported grammar leaves an explicit gap.",
+    "Command boundaries and tokens alone give no evidence of elaboration, command ownership or proof coverage."],
+   "capability":
+   "Parse Lean command boundaries with declarative syntax inherited from the ordered imports of Git sources in a pinned compiler catalog."},
+  {"status": "partial",
    "source": "WG-7194.json",
    "modules":
    ["Noema.Api.Ownership",
@@ -4280,7 +4289,7 @@
    "limitations":
    ["Discovery covers names with multiple visible theorem records in the supplied project set. The observer rejects additional owners for a discovered name.",
     "The catalog builder can emit a separate diagnostic for named consumers with --shared-theorems NEW-OUTPUT.json CONSUMERS.json. It rejects visible non-theorem collisions in the project and unsupported expression metadata.",
-    "scripts/inspect-shared-theorems.py checks the observation against a separately pinned, history-bound inventory, a full-root diagnostic and the catalog. The compiler observation remains a trusted input. Missing receipts remain explicit.",
+    "scripts/inspect-shared-theorems.py checks a v3 observation against a separately pinned, history-bound inventory, a full-root diagnostic and the catalog. The compiler supplies the private project order, external import headers and external owners of direct references in the requested consumers. These observations add no proof receipts. Stored caller edges retain their indexed scope and unknowns.",
     "The report binds the catalog bytes, compiler, sources and proof records. It does not establish generator provenance, certify proofs, resolve stored impact or authorize an edit."],
    "capability":
    "Observe shared theorem records for requested consumers in a compiler import pool. Retain each imported proof, the module index owner and the exact proof Lean selected."},
@@ -4482,5 +4491,5 @@
  "audit":
  {"violation_count": 0,
   "modules_audited": 504,
-  "exported_theorems": 2544,
-  "constants_audited": 70396}}
+  "exported_theorems": 2549,
+  "constants_audited": 70439}}

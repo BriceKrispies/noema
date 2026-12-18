@@ -177,7 +177,7 @@ def impact_pin(root, target, ids, get):
 def strict_metadata(data, steps, ids, get):
     # _modules already bound the role table to the compiler catalog and
     # verified all call tables against their checked program members.
-    derived, programs = {}, {}
+    derived, programs, calls = {}, {}, {}
     for step in steps:
         if step["plugin"] != "elaborator:lean-compiler-syntax":
             continue
@@ -191,7 +191,14 @@ def strict_metadata(data, steps, ids, get):
                     require(name not in derived and type(flag) is bool, "invalid derivation flag")
                     derived[name] = flag
             if key.startswith(CALL):
-                _, _, (name, entry, _, _) = _hashed(key, CALL, get)
+                name, entry, domain, rows = fields_of(_hashed(key, CALL, get),
+                                                      "lean.checked.ScalarDefinition")
+                require(domain == [] and type(rows) is list and len(rows) == 1,
+                        "expected a nullary scalar program")
+                args, encoded = fields_of(rows[0], "lean.checked.ScalarCall")
+                value = parse(encoded)
+                require(args == [] and type(value) is dict and set(value) == {"int"}
+                        and type(value["int"]) is int, "unexpected strict scalar call")
                 require(name not in programs and data["checked"][name]["linkedMembers"],
                         "unbound or duplicate strict program")
                 # Canon SemObject.defn, zero type parameters, Ty.int.
@@ -200,10 +207,12 @@ def strict_metadata(data, steps, ids, get):
                 require(raw.startswith(b"\x02\x00\x00") and len(raw) > 3 and digest(raw) == ids[entry],
                         "unsupported strict program type or content")
                 programs[name] = dict(id=entry, content=ids[entry], type="int", entryEffects=[])
+                calls[name] = dict(name=name, id=entry, calls=[dict(args=[], result=value)],
+                                   agreement="exhaustive")
     require(derived.keys() == data["decls"].keys(), "missing strict dependency roles")
     require(programs.keys() == {n for n, r in data["checked"].items() if r["linkedMembers"]},
             "incomplete strict programs")
-    return derived, programs
+    return derived, programs, calls
 
 
 def strict_reference(report, target, modules, sources, ids, get):
@@ -218,7 +227,7 @@ def strict_reference(report, target, modules, sources, ids, get):
         data = modules[m]
         if m not in metadata:
             metadata[m] = strict_metadata(data, steps[data["path"]], ids, get)
-        derived, programs = metadata[m]
+        derived, programs, _ = metadata[m]
         d = data["decls"][n]
         require(m in MODULES and n in NAMES and MODULES[m] + NAMES[n] in QUESTIONS["references"]
                 and row["kind"] in ("definition", "theorem") and row["unsafe"] is False,
@@ -240,7 +249,13 @@ def strict_reference(report, target, modules, sources, ids, get):
                                  derivedOperation=derived[n], rolesKnown=True, checkedMember=member,
                                  storedProgram=programs.get(n), typeHash=str(d["typeHash"]),
                                  bodyHash=None if d["bodyHash"] < 0 else str(d["bodyHash"])))
+    # The frozen strict success includes the target's own checked program.
+    # A truthfully reported absence still leaves this challenge unsatisfied.
+    module, name = target
+    calls = metadata[module][2]
+    require(modules[module]["proof"] and set(calls) == {name}, "missing checked target program")
     return dict(impactSha256=impact_pin(report["root"], target, ids, get), wholeTreeTraceChecked=True,
+                checkedDefinitions=[dict(calls[name], module=module)],
                 compiler=report["leanVersion"], unindexedLean=scope["unindexedLean"],
                 unindexedImports=scope["unindexedImports"], affectedDeclarations=declarations,
                 affectedProofs=proofs, affectedTheorems=[p["name"] for p in proofs])

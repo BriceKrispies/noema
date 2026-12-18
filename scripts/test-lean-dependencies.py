@@ -35,7 +35,7 @@ def strict_fixture():
         outputs = [key]
         if kind == 1:
             table = ("lean.checked.ScalarDefinition", 0, [name, "program", [],
-                     [("lean.checked.ScalarCall", 0, [[], "4"])]])
+                     [("lean.checked.ScalarCall", 0, [[], '{"int":4}'])]])
             key = "lean.calls:" + _data_hash(table)
             objects[key] = object_value(table[0], *table[2])
             outputs.extend([key, "program"])
@@ -75,6 +75,20 @@ class DependencyChallenge(unittest.TestCase):
             return probe["project"](call, reply, strict={target: expected})
 
         self.assertEqual(project(deepcopy(expected)), ["ok", ["Hb"]])
+        for change in (lambda rows: rows.clear(), lambda rows: rows[0].update(module="Fixture.Left"),
+                       lambda rows: rows[0].update(id="other"), lambda rows: rows[0].update(entryEffects=[]),
+                       lambda rows: rows[0]["calls"][0].update(result={"int": 5})):
+            altered = deepcopy(expected)
+            change(altered["checkedDefinitions"])
+            with self.assertRaises(ValueError):
+                project(altered)
+        missing = deepcopy(report)
+        missing["entries"][0]["steps"][0]["outputs"] = [
+            o for o in missing["entries"][0]["steps"][0]["outputs"] if not o["id"].startswith("lean.calls:")]
+        no_entry = deepcopy(modules)
+        no_entry[target[0]]["checked"][target[1]]["linkedMembers"] = 0
+        with self.assertRaisesRegex(ValueError, "missing checked target program"):
+            probe["strict_reference"](missing, target, no_entry, sources, ids, objects.__getitem__)
         for pin in ["f" * 64, _data_hash(("Impact", 0, ["root", "census", *target, pins[:-1]])),
                     _data_hash(("Impact", 0, ["root", "census", *target, pins[::-1]])),
                     _data_hash(("Impact", 0, ["root", "census", *target, pins + [ids["other"]]]))]:
