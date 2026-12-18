@@ -3,9 +3,11 @@
 Run directly with python -B scripts/test-inventory-native.py.
 """
 from hashlib import sha256
+from io import BytesIO
 import json
 import os
 from pathlib import Path
+import struct
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -13,6 +15,7 @@ from unittest.mock import patch
 import inventory_artifacts as artifacts
 import inventory_link as link
 import inventory_native as native
+import inventory_selection as selection
 
 
 class LakeFixture(unittest.TestCase):
@@ -378,6 +381,90 @@ class LeanLink(LakeFixture):
                     worker.assert_not_called()
                 finally:
                     path.write_bytes(original)
+
+
+class DeploymentSelection(unittest.TestCase):
+    """Pinned CLI and helper shapes. No compiler, linker or executable runs."""
+
+    ENTRY = "ir/NoemaDist/Main.c.o.noexport"
+    INIT = "initialize_noema_NoemaDist_Main"
+    DIRECT = "ir/NoemaShell/Telemetry.c.o.export"
+    OFFER = "ir/NoemaShell/Telemetry.c.o.noexport"
+    SYMBOL = "initialize_noema_NoemaShell_Telemetry"
+    ARCHIVE = "lib/noemasqlite.a"
+
+    def setUp(self):
+        self.defs = {self.ENTRY: {self.INIT}, self.DIRECT: {self.SYMBOL}, self.OFFER: {self.SYMBOL},
+                     selection.WRAPPER: {"__wrap_lean_run_main"}}
+        self.report = dict(
+            exe="bin/noema.exe",
+            jobs=[dict(inputs=[self.ENTRY, self.DIRECT, self.ARCHIVE]),
+                  dict(path=self.ARCHIVE, inputs=[selection.WRAPPER, self.OFFER])],
+            objects=[dict(object=obj, direct=obj in (self.ENTRY, self.DIRECT)) for obj in self.defs],
+            modules=[dict(module="NoemaDist.Main", symbol=self.INIT, selectedObject=self.ENTRY,
+                          objectCandidates=[dict(object=self.ENTRY)]),
+                     dict(module="NoemaShell.Telemetry", symbol=self.SYMBOL, selectedObject=self.DIRECT,
+                          objectCandidates=[dict(object=self.DIRECT), dict(object=self.OFFER)])])
+        self.log = [dict(message="ld.lld: Loaded noemasqlite.a(noema_entry.o) for __wrap_lean_run_main")]
+        self.members, extracted, unused = selection._loads(self.report, self.defs, self.log)
+        self.post = dict(entryModule="NoemaDist.Main", entryObject=self.ENTRY,
+                         direct=sorted([self.ENTRY, self.DIRECT]), extracted=extracted, unextracted=unused,
+                         providers={self.ENTRY: [[self.INIT, 4096]], self.DIRECT: [[self.SYMBOL, 8192]]},
+                         startup=dict(targets=[[self.ENTRY, ".text$main", 61, self.INIT, self.INIT, 4096]]))
+        self.report["selection"] = self.post
+
+    def test_post_link_entry_independent_of_catalog(self):
+        selection.validate_selection(self.report, "NoemaDist.Main")
+        self.report["catalog"] = {"NoemaDist.Main": self.INIT}
+        for key in ("entryObject", "entryModule", "startup"):
+            with self.subTest(key=key), patch.dict(self.post), self.assertRaisesRegex(ValueError, "entry"):
+                del self.post[key]
+                selection.validate_selection(self.report, "NoemaDist.Main")
+        with patch.dict(self.report, exe="bin/noema-lean-index.exe"), self.assertRaisesRegex(ValueError, "entry"):
+            selection.validate_selection(self.report, "NoemaDist.Main")
+        with patch.dict(self.post["providers"], {self.OFFER: [[self.SYMBOL, 8192]]}), \
+                self.assertRaisesRegex(ValueError, "unextracted"):
+            selection.validate_selection(self.report, "NoemaDist.Main")
+        self.report["modules"][1]["selectedObject"] = self.OFFER
+        with self.assertRaisesRegex(ValueError, "wrong selected object"):
+            selection.validate_selection(self.report, "NoemaDist.Main")
+
+    def test_addresses_extractions_and_variants(self):
+        self.assertEqual(self.members, {"noema_entry.o": selection.WRAPPER})
+        self.assertEqual(self.post["unextracted"], [[self.ARCHIVE, self.OFFER]])
+        with self.assertRaisesRegex(ValueError, "ambiguous extraction"):
+            selection._loads(self.report, self.defs, self.log * 2)
+        with self.assertRaisesRegex(ValueError, "unbound"):
+            selection._loads(self.report, self.defs, [dict(message=self.log[0]["message"].replace(
+                "__wrap_lean_run_main", self.INIT))])
+
+        def resolve(file, rva):
+            raw = ("Address  Size     Align Out     In      Symbol\n"
+                   "00001000 00003000  4096 .text\n"
+                   f"00002000 00000020    16         {file}:(.text${self.SYMBOL})\n"
+                   f"{rva:08x} 00000000     0                 {self.SYMBOL}\n").encode()
+            return selection._mapped(BytesIO(raw), {self.DIRECT, self.ENTRY}, self.members,
+                                     self.defs, {self.SYMBOL: 8192}, self.ENTRY)[0]
+
+        self.assertEqual(resolve("Z:/.lake/build/" + self.DIRECT, 8192), {self.SYMBOL: self.DIRECT})
+        for target in (Path(self.OFFER).name, "Z:/.lake/build/" + self.ENTRY):
+            with self.subTest(target=target), self.assertRaisesRegex(ValueError, "provider"):
+                resolve(target, 8192)
+        with self.assertRaisesRegex(ValueError, "RVA"):
+            resolve("Z:/.lake/build/" + self.DIRECT, 8193)
+
+    def test_wrapper_target_is_read_from_image(self):
+        # main+0x6f is the REL32 operand for lean_run_main in this CLI object.
+        site = 0x106f
+        wrapper, unwrapped = 0x2000, 0x3000
+        for actual in (wrapper, unwrapped):
+            raw = bytes(0x6e) + b"\xe8" + struct.pack("<i", actual - site - 4)
+            args = BytesIO(raw), (0x1000, len(raw), 0), site, wrapper, False
+            if actual == wrapper:
+                selection._relative(*args)
+            else:
+                with self.assertRaisesRegex(ValueError, "substituted startup target"):
+                    selection._relative(*args)
 
 
 if __name__ == "__main__":
