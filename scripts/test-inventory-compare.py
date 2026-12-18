@@ -68,7 +68,7 @@ class Comparison(unittest.TestCase):
         path.write_bytes(raw)
         return digest(raw)
 
-    def compare(self, role_pins=(None, None)):
+    def compare(self, role_pins=(None, None), *, identical=True):
         @contextmanager
         def checked(store, revision, snapshot, foundation):
             require(revision == 2 and snapshot == self.rpc["snapshot"] and
@@ -79,7 +79,27 @@ class Comparison(unittest.TestCase):
         git = (self.policy["tree"], {"x": ("100644", "b" * 40)}, {"x": b"source"}, {})
         with patch.object(comparison, "snapshot", checked), patch.object(comparison, "authenticate"), \
                 patch.object(comparison, "git_sources", return_value=git):
-            return comparison.bundles(self.before, self.after, self.pins, True, role_pins)
+            return comparison.bundles(self.before, self.after, self.pins, identical, role_pins)
+
+    def test_delta_is_bound_to_both_checked_graphs(self):
+        self.assertNotIn("ownership", self.compare())
+        policy = dict(self.policy, checker={"check.py": digest(b"new checker")})
+        raw, ownership = generation(policy, self.rpc, {}, {})
+        (self.after.parent / "ownership.json").write_bytes(raw)
+        data = dict(self.data, policy=policy, policySha256=digest(encode(policy)), ownership=ownership)
+        self.pins[1] = self.write(self.after, data)
+        result = self.compare(identical=False)
+        self.assertEqual(result["changed"], [])
+        graph = result["ownership"]
+        self.assertEqual([graph[k]["reportPin"] for k in ("before", "after")], self.pins)
+        self.assertEqual(graph["after"]["graphSha256"], digest(raw))
+        self.assertEqual(graph["occurrences"], [])
+        self.assertEqual(graph["sourceEdits"], [])
+        self.assertEqual(graph["origins"], [dict(key=("registration",),
+                         before=self.data["ownership"]["generation"], after=ownership["generation"])])
+        (self.after.parent / "ownership.json").write_bytes((self.before.parent / "ownership.json").read_bytes())
+        with self.assertRaisesRegex(ValueError, "ownership graph digest mismatch"):
+            self.compare(identical=False)
 
     @contextmanager
     def certification(self):
