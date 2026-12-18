@@ -9,6 +9,9 @@ Use the same --subject BIN SHA256 as the inventory for an external installation.
 Only this mode records a schema-4 installation binding for selected images.
 Optional --recipes JSON maps executable SHA-256 to an ordered list of
 [relative path with / separators, SHA-256] pairs for its private cwd.
+Creation serials correlate surviving name notifications across private
+walks and loader events. They do not establish file-handle identity or
+exclude concurrent writes between observations.
 """
 import argparse
 from contextlib import closing
@@ -119,6 +122,7 @@ class _Temp:
     """Listen only below a fresh private TEMP. Fence each walk with a marker."""
     def __init__(self, k, root):
         self.k, self.root, self.entries = k, root, {}
+        self.serial = 0
         self.buffer = c.create_string_buffer(65536)
         # FILE_LIST_DIRECTORY, share all, OPEN_EXISTING, BACKUP_SEMANTICS | OVERLAPPED.
         self.dir = k.CreateFileW(str(root), 1, 7, None, 3, 0x42000000, None)
@@ -144,7 +148,8 @@ class _Temp:
         path = self.root / name
         if action in (1, 5):
             require(path not in self.entries, "duplicate staging creation")
-            self.entries[path] = None
+            self.serial += 1
+            self.entries[path] = self.serial
         else:
             require(action in (2, 4), "bad file notification")
             # A moved-in tree has no witnessed creation order at its new
@@ -206,7 +211,16 @@ class _Temp:
         require(sorted(notified) == sorted(walked), "incomplete staging walk")
         created = [name for name in notified if name in files]
         _staged_paths(created)
-        return dict(created=created, files=files)
+        return dict(created=created, files=files, creationIds=[self.entries[cwd / name] for name in created])
+
+    def bind_image(self, image):
+        """Check notifications again at a private mapping, even without another walk."""
+        path = Path(image["path"])
+        if path.is_relative_to(self.root):
+            self._drain()
+            require(path in self.entries, "missing private image creation")
+            image["creationId"] = self.entries[path]
+        return image
 
 
 def observe(argv, temporary, log, *, cwd=None, env=None):
@@ -234,7 +248,7 @@ def observe(argv, temporary, log, *, cwd=None, env=None):
             pid, kind, status = event.pid, event.kind, 0x00010002  # DBG_CONTINUE
             base = dict(index=len(events), pid=pid)
             if kind == 3:  # CREATE_PROCESS
-                image = _image(k, event.data[0])
+                image = temp.bind_image(_image(k, event.data[0]))
                 parent = _parent(event.data[1])
                 if not events:
                     require(child.pid == pid and parent == os.getpid(), "wrong process root")
@@ -254,7 +268,7 @@ def observe(argv, temporary, log, *, cwd=None, env=None):
                 live[pid] = base["index"]
                 pending.add(pid)
             elif kind == 6:  # LOAD_DLL
-                events.append(dict(base, operation="load", **_image(k, event.data[0])))
+                events.append(dict(base, operation="load", **temp.bind_image(_image(k, event.data[0]))))
             elif kind == 5:  # EXIT_PROCESS
                 events.append(dict(base, operation="exit", code=event.data[0] & 0xffffffff))
                 del live[pid]
@@ -274,7 +288,7 @@ def observe(argv, temporary, log, *, cwd=None, env=None):
         _check(k.QueryInformationJobObject(job, 1, c.byref(counts), c.sizeof(counts), None))
         require(counts.active == 0 and counts.total == sum(e["operation"] == "start" for e in events),
                 "missing descendant process")
-        return dict(observer=observer, events=events, temporary=str(temporary),
+        return dict(observer=observer, events=events, temporary=str(temporary), staging="creation-ids-v1",
                     accounting=dict(total=counts.total, active=counts.active))
     finally:
         temp.close()

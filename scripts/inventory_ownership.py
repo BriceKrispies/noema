@@ -201,6 +201,7 @@ def _build(g, root, images, files, expected, *, historical_inputs=False):
         origin = digest(encode([label, image]))
         rows = image["artifactHashes"]
         for path, row in rows.items():
+            require(not path.startswith("runtime/"), "runtime occurrence in build evidence")
             g.node("artifact", path, row["sha256"], trace=row["traceSha256"])
         exe = "artifact:" + image["exe"]
         require(g.nodes[exe]["content"] == image["sha256"], "stale image")
@@ -362,6 +363,8 @@ def checked_ingest(raw, doc, rpc, role_pin=None, *, runtime_images=None):
             elif origin == trace:
                 require(nodes[parent]["kind"] in ("process", "staged"), "foreign runtime occurrence")
             else:
+                require(not parent.startswith("artifact:runtime/") and not child.startswith("artifact:runtime/"),
+                        "runtime occurrence in build evidence")
                 require((relation == "image" and parent == root) if index == 0 else
                         nodes[parent]["kind"] == "artifact", "foreign ownership occurrence")
     if runtime is not None and "schema" in runtime:

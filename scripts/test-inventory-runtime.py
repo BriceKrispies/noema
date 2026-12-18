@@ -71,7 +71,10 @@ class Runtime(unittest.TestCase):
         fixture.setUp()
         subject = dict(subjectDirectory=argument(r"C:\bin"), subjectInstallation=argument("installation"))
         store = dict(foundation=self.lib, snapshot=self.worker, rootContent=self.data)
-        body = dict(deepcopy(self.body), schema=4, store=store, subject=subject)
+        body = dict(deepcopy(self.body), schema=4, store=store, subject=subject, staging="creation-ids-v1")
+        body["events"][1]["stage"]["creationIds"] = [2, 3, 4]
+        body["events"][1]["creationId"] = 2
+        body["events"][2]["creationId"] = 3
         body["events"][3].update(path=r"C:\bin\noema-lean-index.exe", sha256=self.data,
                                  argv=[argument("noema-lean-index.exe")])
         body["events"].insert(4, dict(operation="load", pid=20, path=r"C:\bin\noema-lean-index.exe",
@@ -156,6 +159,35 @@ class Runtime(unittest.TestCase):
             changed_doc = dict(doc, ownership=dict(summary, sha256=digest(data), occurrences=summary["occurrences"]-1))
             with self.assertRaisesRegex(ValueError, "different runtime"):
                 checked_ingest(data, changed_doc, rpc, runtime_images=images)
+        # No relation in the link observation may consume or manufacture
+        # a runtime occurrence, even if selection rows are left untouched.
+        occurrence = "artifact:runtime/" + trace["sha256"] + "/1"
+        for edge in (["link-input", key, occurrence], ["generated-from", occurrence, key]):
+            changed = deepcopy(graph)
+            changed["observations"][origin].append(edge)
+            data = encode(changed)
+            changed_doc = dict(doc, ownership=dict(summary, sha256=digest(data), occurrences=summary["occurrences"]+1))
+            with self.subTest(edge=edge), self.assertRaisesRegex(ValueError, "runtime occurrence in build"):
+                checked_ingest(data, changed_doc, rpc, runtime_images=images)
+
+    def test_private_image_requires_the_observed_creation(self):
+        body, policy, rpc, images, expected = self.installed()
+        for mutate in (
+                lambda b: b.pop("staging"),
+                lambda b: b["events"][1]["stage"].pop("creationIds"),
+                lambda b: b["events"][1]["stage"].update(creationIds=[2, 3, 3]),
+                lambda b: b["events"][1]["stage"].update(creationIds=[2, 4, 3]),
+                lambda b: b["events"][1]["stage"].update(creationIds=[True, 3, 4]),
+                lambda b: b["events"][1].pop("creationId"),
+                lambda b: b["events"][2].pop("creationId"),
+                lambda b: b["events"][2].update(creationId=True),
+                # Replaced between start and load. No second launch or
+                # walk is needed to invalidate the mapping.
+                lambda b: b["events"][2].update(creationId=8)):
+            changed = deepcopy(body)
+            mutate(changed)
+            with self.subTest(mutate=mutate), self.assertRaises(ValueError):
+                generation(dict(policy, runtimeTrace=_seal(changed)), rpc, images, expected)
 
     def test_unknown_launch_and_replaced_selected_image(self):
         body, policy, rpc, images, expected = self.installed()
@@ -321,6 +353,7 @@ class Runtime(unittest.TestCase):
 
         watcher = _Temp.__new__(_Temp)
         watcher.root, watcher.entries = PureWindowsPath(self.body["temporary"]), {}
+        watcher.serial = 0
         for name in ("stage", r"stage\lib.dll", r"stage\input.c", "stage-sibling",
                      r"stage-sibling\keep"):
             watcher._notify(1, name)
@@ -333,6 +366,29 @@ class Runtime(unittest.TestCase):
         watcher._notify(1, r"stage\input.c")
         watcher._notify(1, r"stage\lib.dll")
         self.assertEqual([p.name for p in watcher.entries][-2:], ["input.c", "lib.dll"])
+        ordered = list(watcher.entries)
+        original = watcher.entries[ordered[-1]]
+        watcher._notify(2, r"stage\lib.dll")
+        watcher._notify(1, r"stage\lib.dll")
+        self.assertEqual(list(watcher.entries), ordered)
+        self.assertGreater(watcher.entries[ordered[-1]], original)
+
+    def test_private_mapping_drains_notifications(self):
+        watcher = _Temp.__new__(_Temp)
+        watcher.root, watcher.entries, watcher.serial = Path("private"), {}, 0
+        path = watcher._notify(1, "lib.dll")
+        first = watcher.entries[path]
+
+        def replace():
+            watcher._notify(2, "lib.dll")
+            watcher._notify(1, "lib.dll")
+
+        watcher._drain = replace
+        image = watcher.bind_image(dict(path=str(path)))
+        self.assertGreater(image["creationId"], first)
+        watcher._drain = lambda: watcher._notify(2, "lib.dll")
+        with self.assertRaisesRegex(ValueError, "missing private image creation"):
+            watcher.bind_image(dict(path=str(path)))
 
     @staticmethod
     def _renumber(rows):
@@ -381,6 +437,36 @@ class Runtime(unittest.TestCase):
         body["events"][2]["stage"]["created"] = ["worker.exe", "input.c", "lib.dll"]
         with self.assertRaisesRegex(ValueError, "stale staging"):
             replay(Graph(), _seal(body), self.policy)
+
+    def test_same_order_replacement(self):
+        # The last path is removed and recreated with the same bytes and
+        # rank. Only the new notification serial distinguishes the walks.
+        body = self._overlap({"lib.dll": self.lib}, pid=20)
+        store = dict(foundation=self.lib, snapshot=self.worker, rootContent=self.data)
+        body.update(schema=3, store=store, staging="creation-ids-v1")
+        policy = dict(self.policy, foundation=self.lib)
+        rows = body["events"]
+        order = ["worker.exe", "input.c", "lib.dll"]
+        body["recipes"][self.worker] = [[name, rows[1]["stage"]["files"][name]] for name in order]
+        for i in (1, 2):
+            rows[i]["stage"].update(created=order, creationIds=[2, 5, 7])
+        rows[1]["creationId"] = 2
+        rows[3]["creationId"] = 7
+        self.assertEqual(replay(Graph(), _seal(body), policy, generation=store)["mapped"], 2)
+        rows[2]["stage"]["creationIds"] = [2, 5, 9]
+        rows[3]["creationId"] = 9
+        with self.assertRaisesRegex(ValueError, "stale staging"):
+            replay(Graph(), _seal(body), policy, generation=store)
+        # The child can map its own fresh occurrence.
+        rows[3]["pid"] = 30
+        graph, trace = Graph(), _seal(body)
+        replay(graph, trace, policy, generation=store)
+        self.assertEqual([e[2] for e in graph.events[trace["sha256"]] if e[0] == "mapped"][-1],
+                         "staged:" + trace["sha256"] + "/2/2")
+        for ids in ([2, 5, 6], [2, 7, 9]):
+            rows[2]["stage"]["creationIds"] = ids
+            with self.subTest(ids=ids), self.assertRaisesRegex(ValueError, "(reused|regressed) staging creation"):
+                replay(Graph(), _seal(body), policy, generation=store)
 
     def test_ambiguous_staging_paths(self):
         # Each second walk would otherwise appear unrelated, preserving
@@ -461,6 +547,10 @@ if child.returncode != 17:
         self.assertEqual([r["parent"] for r in roots], [-1, 0, roots[1]["index"]])
         self.assertEqual(roots[1]["stage"]["created"], ["second", "first"])
         self.assertEqual(roots[1]["stage"]["files"], {"second": digest(b"2"), "first": digest(b"1")})
+        self.assertEqual(observation["staging"], "creation-ids-v1")
+        self.assertEqual(roots[1]["stage"]["creationIds"], roots[2]["stage"]["creationIds"])
+        first, second = roots[1]["stage"]["creationIds"]
+        self.assertLess(first, second)
         self.assertTrue(any(e["operation"] == "load" for e in events))
         self.assertEqual([e["code"] for e in events if e["operation"] == "exit"], [17, 0, 0])
         self.assertNotIn(leader.encode(), encode(events))
