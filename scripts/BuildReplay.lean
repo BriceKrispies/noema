@@ -1,5 +1,6 @@
 import NoemaDist.CargoProof
 import DataFormats.CargoRequirements
+import DataFormats.CargoTargets
 import Noema.Persist.HexFast
 import Lean
 
@@ -11,6 +12,7 @@ open Lean (Json toJson fromJson?)
 run_cmd do
   for n in [``StructuredProof.decode_sound, ``StructuredProof.check_sound, ``CargoProof.check_sound,
       ``DataFormats.CargoRequirements.check_sound, ``DataFormats.CargoRequirements.activation_sound,
+      ``DataFormats.CargoTargets.check_sound,
       ``CargoProof.checkLock_sound,
       ``CargoProof.syntaxCheck_sound, ``DataFormats.Cargo.dependency_sound] do
     let .thmInfo _ ← Lean.getConstInfo n | throwError "expected theorem {n}"
@@ -39,6 +41,7 @@ private structure Batch where
   lock : Document
   other : List Document
   selections : List Selection
+  targetManifests : List String
   deriving Lean.FromJson
 
 private def readObject (p : String × String) : Option (ObjId × SemObject) := do
@@ -66,6 +69,14 @@ private def requirementInfo (r : DataFormats.CargoRequirements.Requirement) : Js
   Json.mkObj [("name", .str r.name), ("version", toJson r.version), ("manifest", toJson r.manifest),
     ("defaultFeatures", toJson r.defaultFeatures), ("features", toJson r.features)]
 
+private def targets (snap : Snapshot) (files : List String) (inputs : List CargoProof.Input)
+    (manifest : String) : Option (String × List Json) := do
+  let [i] := inputs.filter (fun i => i.path == manifest) | none
+  let v ← StructuredProof.decode? snap i.path "elaborator:data" i.bytes i.ids
+  let ts ← DataFormats.CargoTargets.check files i.path v
+  return (i.path, ts.map fun t => Json.mkObj
+    [("name", .str t.name), ("path", .str t.path), ("kind", .str t.kind)])
+
 private def select (snap : Snapshot) (inputs : List CargoProof.Input) (s : Selection) : Option Json := do
   let [i] := inputs.filter (fun i => i.path == s.manifest) | none
   let v ← StructuredProof.decode? snap i.path "elaborator:data" i.bytes i.ids
@@ -91,8 +102,9 @@ private def replay (batch : Batch) : Option Json := do
     guard (CargoProof.syntaxCheck snap i)
     guard (StructuredProof.check snap i.path "elaborator:data" i.bytes i.ids)
   let selected ← batch.selections.mapM (select snap (manifests ++ other))
+  let products ← batch.targetManifests.mapM (targets snap batch.files (manifests ++ other))
   return Json.mkObj [("packages", toJson (ps.map packageInfo)), ("lock", .str lock.path),
-    ("selections", toJson selected),
+    ("selections", toJson selected), ("targets", toJson products),
     ("graphs", toJson graphs), ("documents", toJson (other.map (·.path)))]
 
 /- Probe the exact graph function independently of the live replay above.

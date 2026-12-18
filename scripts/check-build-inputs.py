@@ -1,7 +1,7 @@
 """Check a local library family against an authenticated full-root inventory.
 
 Prepare a policy with an external inventory report pin, a selection document
-{manifests, lock, other, selections}, and a trusted Cargo executable. Each
+{manifests, lock, other, selections, targetManifests}, and a trusted Cargo executable. Each
 optional selection names a manifest, complete positive target facts, a defaults
 switch and requested root features. An optional registry map associates exact
 source IDs with absolute directories containing local crate archives. Freeze the resulting
@@ -17,6 +17,7 @@ import sys
 
 import cargo_archives
 import cargo_requirements
+import cargo_targets
 from cargo_observer import compare, tomllib
 from formal_replay import HERE, LIB, TEXT, _syntax, run_worker
 from inventory_audit import authenticate, encode, git_sources, parse, verified_result
@@ -39,17 +40,21 @@ def checker(lean, cargo):
                 cargo=_digest(cargo), toml=parser_files, scripts={p.name: _digest(p) for p in
                 (Path(__file__), HERE / "check-formal-files.py", HERE / "BuildReplay.lean",
                  HERE / "cargo_observer.py", HERE / "cargo_lock.py", HERE / "cargo_archives.py",
-                 HERE / "cargo_requirements.py", HERE / "challenge-build-inputs.py",
+                 HERE / "cargo_requirements.py", HERE / "cargo_targets.py", HERE / "challenge-build-inputs.py",
                  HERE / "challenge-formal-files.py", HERE / "check-blind-lean.py")})
 
 
 def paths(plan):
-    require(type(plan) is dict and set(plan) - {"selections"} == {"manifests", "lock", "other"}
+    require(type(plan) is dict and set(plan) - {"selections", "targetManifests"} == {"manifests", "lock", "other"}
             and type(plan["manifests"]) is list and plan["manifests"]
             and type(plan["other"]) is list, "invalid selection")
     selected = [*plan["manifests"], plan["lock"], *plan["other"]]
     require(all(type(p) is str and p for p in selected) and len(selected) == len(set(selected)),
             "empty or duplicate path")
+    targets = plan.get("targetManifests", [])
+    require(type(targets) is list and len(set(targets)) == len(targets)
+            and all(p in selected and p.split("/")[-1] == "Cargo.toml" for p in targets),
+            "unexpected target manifest")
     selections = plan.get("selections", [])
     require(type(selections) is list and len({encode(s) for s in selections}) == len(selections),
             "ambiguous root configurations")
@@ -105,7 +110,8 @@ def request(plan, rpc, regular, ids, get):
     lock = document(plan["lock"])
     other = [document(p) for p in plan["other"]]
     return dict(files=sorted(regular), objects=sorted(objects.items()), manifests=manifests,
-                lock=lock, other=other, selections=plan.get("selections", []))
+                lock=lock, other=other, selections=plan.get("selections", []),
+                targetManifests=plan.get("targetManifests", []))
 
 
 def selections(batch, result, regular):
@@ -164,14 +170,18 @@ def check(args, policy):
                          edges=sum(len(n["dependencies"]) for n in nodes),
                          registry=sum(n["source"] is not None for n in nodes), archives=archives)
     configs = selections(batch, result, regular)
+    require([p for p, _ in result["targets"]] == batch["targetManifests"], "wrong target selection")
+    products = {p: cargo_targets.verify(batch["files"], p, regular[p], ts) for p, ts in result["targets"]}
     observed = compare(args.cargo, policy["checker"]["cargo"], result["packages"], regular)
     require(encode(checker(args.lean, args.cargo)) == encode(policy["checker"]), "changed verifier")
     return dict(policySha256=args.pin, inventorySha256=policy["inventory"], root=base["root"],
                 commit=base["commit"], snapshot=doc["snapshot"], requestSha256=digest(encode(batch)),
                 documents=paths(plan), localMetadata=observed, lockGraphs=graphs, directRequirements=configs,
+                targets=products,
                 rules=["NoemaDist.CargoProof.check_sound", "NoemaDist.CargoProof.checkLock_sound",
                        "NoemaDist.StructuredProof.check_sound", "NoemaDist.CargoProof.syntaxCheck_sound",
-                       "DataFormats.CargoRequirements.check_sound", "DataFormats.CargoRequirements.activation_sound"],
+                       "DataFormats.CargoRequirements.check_sound", "DataFormats.CargoRequirements.activation_sound",
+                       "DataFormats.CargoTargets.check_sound"],
                 scope="Typed inputs, lock edges, direct selections and archive observations. Build and execution remain open.")
 
 
