@@ -130,4 +130,66 @@ theorem literal {enc : β → Lit} {typed : ∀ z, (enc z).ty = b} {inj : Functi
     ((Parallel.halts_iff_run _ _ (.value w)).mpr hw.success)
   exact congrArg Value.observe (Eq.trans rv (Eq.symm rw))
 
+/-- A nullary consumer whose entire instantiated body applies the named
+reference to these literals in order. Read the body at the live caller key,
+independently of the submitted arguments and occurrence reports. -/
+def Side.direct (s : Side) (caller name : String) (lits : List Lit) (ty : Ty) : Bool :=
+  match s.live.toProgram.def? (objId s.pre caller) with
+  | none => false
+  | some d =>
+    decide (d.params = 0 ∧ d.ty = ty ∧ d.body.substTy [] =
+      (lits.map Expr.lit).foldl Expr.app (.ref (objId s.pre name) [])) &&
+    LiveLink.check s.slice s.live (objId s.pre caller) [] []
+
+/-- Require an inventoried caller on both sides. Its arguments are also
+the arguments of the two submitted applications. -/
+def checkCallers (ds : List IngestDecl) (compiler : CallOccurrences.Compiler)
+    (caller name : String) (old new : Side) (lits : List Lit) (ty : Ty) : Bool :=
+  decide (caller ∈ ds.map IngestDecl.name) &&
+  old.direct caller name lits ty && new.direct caller name lits ty &&
+  check ds compiler name old new (lits.map Value.lit) (lits.map Value.lit)
+
+private theorem evalLits (P : Program) (lits : List Lit) :
+    Forall2 (Parallel.Ev P []) (lits.map Expr.lit) (lits.map Value.lit) := by
+  induction lits with
+  | nil => exact .nil
+  | cons _ _ ih => exact .cons Parallel.ev_lit ih
+
+variable {caller : String} {lits : List Lit} {enc : β → Lit}
+  {typed : ∀ z, (enc z).ty = b} {inj : Function.Injective enc}
+
+private theorem callerEval {s : Side} (body : s.direct caller name lits b = true)
+    (call : Result s name (lits.map Value.lit) (.atom enc typed inj) y) :
+    Parallel.Ev s.live.toProgram [] (.ref (objId s.pre caller) []) (.lit (enc y)) := by
+  unfold Side.direct at body
+  split at body
+  · contradiction
+  next d lookup =>
+    obtain ⟨_, _, shape⟩ := of_decide_eq_true (Bool.and_eq_true_iff.mp body).1
+    obtain ⟨_, w, hw, rel, _⟩ := call
+    change w = .lit (enc y) at rel
+    subst w
+    apply ev_ref lookup
+    rw [shape]
+    exact ev_call hw.success (evalLits _ _)
+
+/-- Run both stored consumers in their own programs. Their actual bodies
+and operand evaluations connect the standalone application theorem to the
+caller references. No caller evaluation or equivalence is assumed. -/
+theorem directCallers (ok : checkCallers ds compiler caller name old new lits b = true)
+    (left : Head old name A x) (right : Head new name A x)
+    (pair : SpinePair old.live.toProgram new.live.toProgram A x
+      (lits.map Value.lit) (lits.map Value.lit) (.atom enc typed inj) y) :
+    Returns old.live.toProgram (LiveLink.config (objId old.pre caller) [] []) (.lit (enc y)) ∧
+    Returns new.live.toProgram (LiveLink.config (objId new.pre caller) [] []) (.lit (enc y)) ∧
+    Rewrite.XObsEq old.live.toProgram new.live.toProgram
+      (LiveLink.config (objId old.pre caller) [] []) (LiveLink.config (objId new.pre caller) [] []) := by
+  simp only [checkCallers, Bool.and_eq_true] at ok
+  obtain ⟨⟨⟨_, oldBody⟩, newBody⟩, checked⟩ := ok
+  obtain ⟨_, _, l, r⟩ := transport checked left right pair
+  have u := callerEval oldBody l
+  have v := callerEval newBody r
+  exact ⟨returns ((Parallel.halts_iff_run _ _ _).mp u),
+    returns ((Parallel.halts_iff_run _ _ _).mp v), Rewrite.halts_xobsEq u v rfl⟩
+
 end Noema.Ingest.ApplicationTransport

@@ -1,6 +1,6 @@
 [
   {
-    "capability": "Relate two independently lowered copies of an extracted scalar declaration group under different key prefixes. Check each live dependency closure, caller inventory, ordered operands and submitted arguments. Relate curried and partial applications through a common source value and prove observational equivalence at identically encoded literal results.",
+    "capability": "Relate two independently lowered copies of an extracted scalar declaration group under different key prefixes. Check each live dependency closure, caller inventory, ordered operands and submitted arguments. Relate curried and partial applications through a common source value and prove observational equivalence at identically encoded literal results. For nullary callers consisting of one direct call with literal operands, derive both stored caller results and their observational equivalence.",
     "status": "partial",
     "modules": [
       "Noema.Ingest.ApplicationTransport",
@@ -13,6 +13,7 @@
     "limitations": [
       "The verifier supplies both live snapshots, prefixes, intended calls, the shared extracted group and ordered compiler observations. Source extraction, completeness outside this group and the authority to change a contract remain separate obligations.",
       "Each live head needs a kernel derivation for the same source function at one valid representation. Structural replay alone gives no execution agreement. Consumer rewrites must already be justified on their respective sides.",
+      "Only checkCallers binds the submitted arguments to evaluated consumer operands. It requires the entire caller body to be a direct application of the named reference to the ordered literals. Other contexts require separate execution proofs.",
       "Checked occurrence replay covers direct monomorphic scalar groups. Arbitrary changes of IR, rekeyed data layouts and effectful applications are outside this rule. No edit is promoted and no change ledger is discharged."
     ]
   }
