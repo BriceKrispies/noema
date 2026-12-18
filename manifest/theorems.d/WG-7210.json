@@ -1,8 +1,8 @@
 [
   {
     "id": "Noema.Ingest.PairedLedger.checkSourcePairs_sound",
-    "statement": "∀ {a : Noema.Ingest.PairedLedger.Approval} {src : Noema.Ingest.PairedLedger.SourceApproval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.checkSourcePairs a src old new ledger before after = true → Noema.Ingest.PairedLedger.SourceReplay a src old new ledger before after",
-    "intent": "Replay both closures for the exact approved delta. Preserve the pinned files, trust context, inherited proof objects and role owners. Bind each explicitly edited file to its original and candidate declarations and canonical key move.",
+    "statement": "∀ {a : Noema.Ingest.PairedLedger.Approval} {src : Noema.Ingest.PairedLedger.SourceApproval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {models : Noema.Ingest.PairedLedger.SameModels a old new} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.checkSourcePairs a src old new models ledger before after = true → Noema.Ingest.PairedLedger.SourceReplay a src old new ledger before after",
+    "intent": "Replay both closures for the exact approved delta. Preserve the pinned files, trust context, inherited proof objects, role owners and actual role models at the approved keys. Bind each explicitly edited file to its original and candidate declarations and canonical key move.",
     "depends_on": [
       "Noema.checkDecide_sound",
       "Noema.reachable_from_init",
@@ -11,7 +11,7 @@
     "module": "Noema.Ingest.PairedLedger",
     "axioms": ["propext", "Classical.choice", "Quot.sound"],
     "assumptions": [
-      "The verifier independently authenticates both tables, source interpretations, change intent, key relation and trust pins. It supplies the complete source partition with every imported file pinned."
+      "The verifier independently authenticates both tables, source interpretations, change intent, key relation and trust pins. It supplies the complete source partition with every imported file pinned and proves equality of each inherited model at its approved destination."
     ],
     "status": "proven"
   },
