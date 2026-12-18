@@ -77,7 +77,12 @@ db.close()
                 try:
                     assert probe.execute(query).fetchone()[0] == count
                 except sqlite3.OperationalError as exc:
-                    if exc.sqlite_errorcode != sqlite3.SQLITE_BUSY:
+                    # Python 3.10 exposes only SQLite's message. Accept the
+                    # exact BUSY message, never a table lock or an I/O error.
+                    if sys.version_info < (3, 11):
+                        if exc.args != ("database is locked",):
+                            raise
+                    elif exc.sqlite_errorcode != sqlite3.SQLITE_BUSY:
                         raise
                     # The writer now excludes new readers (PENDING). The
                     # original reader still excludes commit. No sleep race.
