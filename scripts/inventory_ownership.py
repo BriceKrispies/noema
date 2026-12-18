@@ -20,6 +20,7 @@ RELATIONS = {
     "declared-generator": ("source", "source"), "declared-input": ("source", "source"),
     "build-recorder": ("artifact", "source"),
     "build-config": ("artifact", "source"), "toolchain-pin": ("artifact", "source"),
+    "compiler-walk": ("artifact", "directory"),
     "parsed-as": ("source", "object"), "registered-image": ("tool", "artifact"),
     "built-by": ("artifact", "build-unit"), "build-input": ("build-unit", "build-unit"),
     "subject": ("reader", "source"), "read": ("reader", "source"),
@@ -177,8 +178,21 @@ def _readers(g, rpc, tool, excluded):
     _paths((row["path"] for row in rpc["entries"]), probes=sorted(probes))
 
 
+def _build_crossings(g, observations, excluded):
+    """Keep each crossing at its link origin as well as at the reader."""
+    for origin in sorted(pin for pin, rows in observations.items() if rows[0][0] == "image"):
+        rows = observations[origin]
+        for i, (relation, _, endpoint) in enumerate(rows):
+            if relation == "compiler-walk":
+                prefix = g.nodes[endpoint]["prefix"]
+                for rule in excluded:
+                    if prefix.startswith(rule) or rule.startswith(prefix):
+                        g.crossings.append([origin, i, rule])
+
+
 def _build(g, root, images, files, expected, *, historical_inputs=False):
     owners = {record["module"]: path for path, record in expected.items() if record["module"]}
+    memberships = {}
     # Every image refers to the same build tree. An identical artifact
     # name can recur across link jobs, an alternate spelling cannot.
     _paths(sorted({path for image in images.values() for path in image["artifactHashes"]}))
@@ -212,10 +226,32 @@ def _build(g, root, images, files, expected, *, historical_inputs=False):
                         require(path in files and files[path]["mode"] in REGULAR_MODES,
                                 "missing or nonregular build input " + path)
                         g.append(origin, relation, "artifact:" + c, "source:" + path)
-                for kind, _, data in expected[owner]["compilerInputs"]:
-                    if kind == "Input":
+                # Grammar and imported modules may also walk directories in
+                # this step. Consume one matching read per catalog occurrence.
+                walks = (read for step in files[owner]["steps"]
+                         if step["plugin"] == "elaborator:lean-compiler-syntax"
+                         for read in step["reads"] if read["kind"] == "walk")
+                for kind, tag, data in expected[owner]["compilerInputs"]:
+                    if (kind, tag) == ("Input", 0):
                         require(data[1] == g.nodes["source:" + data[0]]["sha256"], "stale embedded input")
                         g.append(origin, "embedded", "artifact:" + c, "source:" + data[0])
+                    else:
+                        require((kind, tag) == ("Walk", 0), "unsupported compiler input")
+                        if historical_inputs:
+                            continue
+                        prefix, paths = data
+                        if prefix not in memberships:
+                            names = sorted(p for p in files if p.startswith(prefix))
+                            require(prefix.endswith("/") and prefix != "/" and
+                                    all(files[p]["mode"] in REGULAR_MODES for p in names),
+                                    "irregular compiler directory " + prefix)
+                            listing = sorted(f"{p}\t{files[p]['mode']}\n" for p in names)
+                            memberships[prefix] = names, digest("".join(listing).encode())
+                        names, membership = memberships[prefix]
+                        require(names == paths, "stale compiler directory " + prefix)
+                        require(any(r["prefix"] == prefix and r["digest"] == membership for r in walks),
+                                "unobserved compiler directory " + prefix)
+                        g.append(origin, "compiler-walk", "artifact:" + c, "directory:**/" + prefix)
         for member in image["objects"]:
             obj = member["object"]
             if obj.startswith("ir/"):
@@ -325,6 +361,7 @@ def checked_ingest(raw, doc, rpc, role_pin=None):
             else:
                 require((relation == "image" and parent == root) if index == 0 else
                         nodes[parent]["kind"] == "artifact", "foreign ownership occurrence")
+    _build_crossings(g, observations, policy["exclusions"])
     require(encode(graph["crossings"]) == encode(g.crossings), "different exclusion crossings")
     require(encode([summary[k] for k in ("nodes", "occurrences", "crossingEdges", "runtimeTracePinned")]) ==
             encode([len(nodes), sum(map(len, observations.values())), len(g.crossings), runtime is not None]),
@@ -337,6 +374,7 @@ def generation(policy, rpc, images, expected, role_pin=None, *, historical_input
     """Derive stable nodes and ordered evidence. Caller authenticates the data first."""
     g, subject, files, root, identity = _ingest(policy, rpc, role_pin)
     _build(g, root, images, files, expected, historical_inputs=historical_inputs)
+    _build_crossings(g, g.events, policy["exclusions"])
     trace = policy["runtimeTrace"]
     observed = {}
     if type(trace) is dict and "schema" in trace:

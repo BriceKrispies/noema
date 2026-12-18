@@ -321,7 +321,7 @@ class Ownership(unittest.TestCase):
         with self.assertRaises(ValueError):
             g.node("artifact", "app", "0" * 64)
 
-    def test_selected_build_inputs(self):
+    def selected_build(self):
         paths = ["a", "lakefile.lean", "lean-toolchain"]
         for path in paths[1:]:
             self.rpc["entries"].append(dict(self.rpc["entries"][0], path=path, source="id:" + path, steps=[]))
@@ -331,6 +331,10 @@ class Ownership(unittest.TestCase):
         image = dict(exe="app", sha256=self.sha, jobs=[], objects=[], modules=[member], unselectedModules=[],
                      artifactHashes={k: artifact for k in ("app", "ir/M.c", "ir/M.o")})
         expected = {"a": dict(module="M", compilerInputs=[])}
+        return paths, image, expected
+
+    def test_selected_build_inputs(self):
+        paths, image, expected = self.selected_build()
         evidence = dict(path="a", sha256=self.sha)
         origin = digest(encode(["image", image]))
         for excluded in [None, *paths[1:]]:
@@ -352,6 +356,36 @@ class Ownership(unittest.TestCase):
                     ["compiled-from", "artifact:ir/M.c", "source:a"],
                     ["build-config", "artifact:ir/M.c", "source:lakefile.lean"],
                     ["toolchain-pin", "artifact:ir/M.c", "source:lean-toolchain"]])
+
+    def test_compiler_walk_occurrences(self):
+        _, image, expected = self.selected_build()
+        self.step["plugin"] = "elaborator:lean-compiler-syntax"
+        self.step["reads"].append(dict(self.step["reads"][-1]))
+        expected["a"]["compilerInputs"] = [("Walk", 0, ["corpus/", []])] * 2
+        args = (self.policy, self.rpc, {"image": image}, expected)
+        raw, summary = generation(*args)
+        origin = digest(encode(["image", image]))
+        graph = parse(raw)
+        rows = graph["observations"][origin]
+        self.assertEqual(rows[-2:], [["compiler-walk", "artifact:ir/M.c", "directory:**/corpus/"]] * 2)
+        self.assertEqual(graph["crossings"][-2:], [[origin, i, "corpus/"] for i in range(len(rows)-2, len(rows))])
+        doc = dict(policy=self.policy, policySha256=digest(encode(self.policy)), ownership=summary,
+                   snapshot=self.rpc["snapshot"], root=self.rpc["root"], toolHashes=self.rpc["toolHashes"])
+        self.assertEqual(checked_ingest(raw, doc, self.rpc), graph)
+        graph["crossings"].pop()
+        doc["ownership"] = dict(summary, sha256=digest(encode(graph)), crossingEdges=summary["crossingEdges"] - 1)
+        with self.assertRaisesRegex(ValueError, "different exclusion crossings"):
+            checked_ingest(encode(graph), doc, self.rpc)
+        old = parse(generation(*args, historical_inputs=True)[0])
+        self.assertEqual(old["observations"][origin][-1], ["compiled-from", "artifact:ir/M.c", "source:a"])
+        self.step["reads"].pop()
+        with self.assertRaisesRegex(ValueError, "unobserved compiler directory"):
+            generation(*args)
+        self.rpc["entries"].append(dict(self.rpc["entries"][0], path="assets/b", source="b", steps=[]))
+        self.policy["files"] += 1
+        expected["a"]["compilerInputs"] = [("Walk", 0, ["assets/", []])]
+        with self.assertRaisesRegex(ValueError, "stale compiler directory"):
+            generation(*args)
 
     def test_build(self):
         artifact = dict(sha256=self.sha, traceSha256=self.sha)
