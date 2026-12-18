@@ -14,7 +14,7 @@ from unittest.mock import Mock, patch
 from inventory_audit import encode, parse
 from inventory_compare import REPORT, link_pins
 from inventory_store import apply, digest, history, nat, snapshot_hash, snapshot_view, string
-from ownership_delta import (AUTHOR, GEN, IMAGE, MESSAGE, PATH, _types, additions, projection,
+from ownership_delta import (AUTHOR, GEN, IMAGE, MESSAGE, PATH, _types, additions, producer_records, projection,
                              selected_providers, verify_delta)
 
 
@@ -150,6 +150,60 @@ def paired_fixture(root, api, *, legacy=False):
 
 
 class OwnershipStore(unittest.TestCase):
+    def test_producer_membership_is_independent_of_re_pinned_graph(self):
+        h = digest(b"pin")
+        names = ["main.o", "other.o", "static.o", "discarded.o"]
+        objects = [dict(object=name, sha256=digest(name.encode()), selectedDefinitions=int(i < 2),
+                        contributesSections=i < 3) for i, name in enumerate(names)]
+        image = dict(exe="bin/app", sha256=h, objects=objects,
+                     artifactHashes={r["object"]: dict(sha256=r["sha256"]) for r in objects},
+                     selection=dict(providers={name: [[name, i]] if i < 2 else []
+                                               for i, name in enumerate(names)},
+                                    direct=names, extracted=[], discarded=names[3:]))
+        images = {"lake-image/app": image}
+        origin = digest(encode(["lake-image/app", image]))
+        exe = "artifact:bin/app"
+        paths = []
+        for i, obj in enumerate(objects[:2]):
+            name, content = "artifact:" + obj["object"], obj["sha256"]
+            paths.append((PATH, 0, [i + 5, name, content, -1, name, content, i + 7, "unit", "sid", h]))
+
+        def generation(rows):
+            # Re-pin the changed projection while retaining the original link observation.
+            return [digest(encode(rows)), h, h, "c" * 40, "root", h, h, [(IMAGE, 0, [origin, exe, h, rows])]]
+
+        value = generation(paths)
+        raw, producers, records = producer_records(images, value)
+        self.assertEqual([digest(s.encode()) for s in raw], [origin])
+        cid, fields = producers["ownership.producer:" + origin]
+        self.assertEqual(records, [[origin, exe, cid, 2, [["artifact:static.o", objects[2]["sha256"]]]]])
+        self.assertEqual([tag for _, tag, _ in fields[-1]], [0, 0, 1])
+        produced = [*value, [cid]]
+        self.assertIn("ownership.producer:" + origin, additions(produced, producers))
+        with self.assertRaisesRegex(ValueError, "ordered producer pins"):
+            additions([*value, [h]], producers)
+        with self.assertRaisesRegex(ValueError, "missing producer records"):
+            additions(produced)
+        for changed in (paths[:1], paths + paths[:1], paths[::-1]):
+            with self.assertRaisesRegex(ValueError, "producer owner"):
+                producer_records(images, generation(changed))
+        wrong = deepcopy(paths)
+        wrong[0][2][2] = h
+        with self.assertRaisesRegex(ValueError, "unobserved provider"):
+            producer_records(images, generation(wrong))
+        with self.assertRaisesRegex(ValueError, "unbound or repeated producer"):
+            producer_records({"lake-image/app": dict(image, objects=objects[:2])}, value)
+        api = runpy.run_path(str(Path(__file__).with_name("check-ownership-store.py")))
+        args = SimpleNamespace(all_sources=True, source=None)
+        inputs = (args, produced, [[origin, exe, h]], [dict(image=exe, path="unit")], {})
+        _, expected, _ = api["expected_queries"](*inputs, schema=4, records=records)
+        for answer in (expected[0], expected[1]["results"][0]):
+            self.assertEqual(answer["producerRecords"], records)
+            self.assertIs(answer["complete"], False)
+        for schema, evidence in [(4, []), (3, records), (2, records)]:
+            with self.assertRaisesRegex(ValueError, "unsupported query receipt"):
+                api["expected_queries"](*inputs, schema=schema, records=evidence)
+
     def test_paired_paths_match_replay_and_exclude_nested_trees(self):
         api = runpy.run_path(str(Path(__file__).with_name("check-ownership-store.py")))
         compare = api["compare_stores"]
@@ -209,6 +263,8 @@ class OwnershipStore(unittest.TestCase):
                     self.assertEqual(result["historyScope"], "ownership-record-only" if legacy else "capture")
                     for key in ("complete", "independentProductionVerified", "independentObservationVerified"):
                         self.assertIs(result[key], False)
+                    with self.assertRaisesRegex(ValueError, "different ownership receipt schema"):
+                        compare(SimpleNamespace(**(vars(args) | dict(producers=True, all_sources=True))))
                     for field in ("report_pins", "capture_ids", "receipt_pins"):
                         for values in ([getattr(args, field)[0]] * 2, list(reversed(getattr(args, field)))):
                             with self.subTest(field=field, values=values), self.assertRaises(ValueError):

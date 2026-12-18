@@ -104,11 +104,13 @@ def main : IO Unit := do
   let image := "artifact:bin/image"
   let provider := "artifact:input.o"
   let generated := "artifact:generated"
+  let sectionOnly := "artifact:static.o"
   let reader := "reader:" ++ step.id
   let node := fun (kind content : String) => J.obj [("kind", .str kind), ("content", .str content)]
   let ns := J.obj [(root, node "generation" (h subject.render)), ("tool:" ++ r.tool, node "tool" (cid worker)),
     ("tool:registered/0", node "tool" tool),
     (generated, node "artifact" (h "generated")),
+    (sectionOnly, node "artifact" (h "static")),
     (image, node "artifact" (h "image")), (provider, node "artifact" (h "provider")),
     (reader, node "reader" (cid step.toValue)),
     ("absent:link", node "absent" (h (J.arr [.str "blob", .str "link", .str "", .str ""]).render)),
@@ -129,15 +131,57 @@ def main : IO Unit := do
   let via := edge "generated-from" provider generated
   let embedded := edge "embedded" generated "source:unit"
   let generatedOwner := edge "compiled-from" generated "source:unit"
-  let params := fun (es : List J) =>
+  let paramsOf := fun (origin : String) (es : List J) =>
     let graph := (J.obj [("schema", .num 1), ("nodes", ns), ("subject", subject), ("crossings", .arr []),
       ("observations", .obj [(h subject.render, .arr [edge "registration" root "tool:registered/0"]),
         (cid step.toValue, .arr [edge "uses" reader ("tool:" ++ r.tool),
           edge "subject" reader "source:link", edge "miss" reader "absent:link"]),
-        (h "origin", .arr (subjectEdges ++ es))])]).render
+        (origin, .arr (subjectEdges ++ es))])]).render
     J.obj [("graph", .str graph), ("graphSha256", .str (h graph)), ("policySha256", .str (h "policy")),
       ("baseSnapshot", .str base), ("commit", .str commit), ("toolHashes", .arr [.str tool]),
-      ("images", .arr [.arr [.str (h "origin"), .str image, .str (h "image")]])]
+      ("images", .arr [.arr [.str origin, .str image, .str (h "image")]])]
+  let params := paramsOf (h "origin")
+  -- The producer comes from the original observation. Rehashing a
+  -- different graph cannot remove even one of several contributors.
+  let unit := fun (name digest : String) (count : Int) => J.obj [
+    ("object", .str name), ("sha256", .str (h digest)), ("selectedDefinitions", .num count),
+    ("contributesSections", .bool true)]
+  let symbols := J.obj [("input.o", .arr [.arr [.str "main", .num 1]]),
+    ("generated", .arr [.arr [.str "other", .num 2]]), ("static.o", .arr [])]
+  let raw := (J.arr [.str "lake-image/image", .obj [("exe", .str "bin/image"), ("sha256", .str (h "image")),
+    ("selection", .obj [("providers", symbols)]), ("objects", .arr [
+      unit "input.o" "provider" 1, unit "generated" "generated" 1, unit "static.o" "static" 0])]]).render
+  let origin := h raw
+  let request := fun es => match paramsOf origin es with
+    | .obj fs => J.obj (("producers", .arr [.str raw]) :: fs)
+    | _ => .null
+  let observed := [edge "direct-object" image generated, edge "direct-object" image sectionOnly]
+  let live := [edge "selected-provider" image generated, selected, owner, generatedOwner]
+  let full := request (observed ++ live)
+  mustRefuse sv "ownership.record" (request (observed ++ [selected, owner, generatedOwner]))
+  mustRefuse sv "ownership.record" (request (observed ++ [selected, edge "selected-provider" image generated,
+    owner, generatedOwner]))
+  mustRefuse sv "ownership.record" (request (observed.take 1 ++ live))
+  mustRefuse sv "ownership.record" (request (observed ++ live ++ [edge "discarded-object" image sectionOnly]))
+  mustRefuse sv "ownership.record" (replaceField full "producers" (.arr [.str (raw ++ " ")]))
+  mustRefuse sv "ownership.record" (replaceField full "producers" (.arr []))
+  let (produced, recorded) ← runRpc sv "ownership.record" full
+  let some producedRev := produced.api.store.getRev 3 | throw (IO.userError recorded.render)
+  let some stored := producedRev.snapshot.get? (producerKey origin) | throw (IO.userError "missing producer")
+  unless attached (producerKey origin) stored == some rid do throw (IO.userError "orphan producer")
+  let some receipt := recorded.get? "result" | throw (IO.userError recorded.render)
+  let ask := J.obj [("snapshot", .str producedRev.snapId.hex), ("image", .str image),
+    ("generationContent", (receipt.get? "generationContent").getD .null), ("baseSnapshot", .str base),
+    ("policySha256", .str (h "policy")), ("graphSha256", (full.get? "graphSha256").getD .null)]
+  let (_, reply) ← runRpc produced "ownership.sources" ask
+  let some answer := reply.get? "result" | throw (IO.userError reply.render)
+  let expected := J.arr [.arr [.str origin, .str image, .str (cid stored), .num 2,
+    .arr [.arr [.str sectionOnly, .str (h "static")]]]]
+  unless (answer.get? "producerRecords").map J.render == some expected.render &&
+      (answer.get? "complete").map J.render == some "false" do throw (IO.userError "wrong producer scope")
+  for replacement in [none, some worker] do
+    let broken := fun k => if k == producerKey origin then replacement else producedRev.snapshot.get? k
+    if ((query (m := Id) broken ask false).run).isOk then throw (IO.userError "accepted missing or stale producer")
   let p := params [selected, owner, header, header]
   let repeated := edge "include" provider "source:a.h"
   checkBatch sv (params [selected, owner, repeated, header, repeated])
