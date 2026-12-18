@@ -1,0 +1,20 @@
+[{"status": "proven",
+  "statement":
+  "∀ {α : Type} {db : NoemaShell.Sqlite.Db} {q : String} {body : NoemaShell.Store.M α} {h : NoemaShell.StoreProof.History α} {w v : Void IO.RealWorld}, NoemaShell.StoreProof.Follows db q body h w v → ExceptT.run (NoemaShell.Store.withTx db q body) w = EST.Out.ok (NoemaShell.StoreProof.observe h (NoemaShell.StoreProof.transaction q)).snd v",
+  "module": "NoemaShell.StoreExecution",
+  "intent":
+  "For any history whose reached actions return the given replies in sequence, withTx returns the observed result with the final action’s IO token.",
+  "id": "NoemaShell.StoreProof.follows_result",
+  "depends_on": [],
+  "assumptions":
+  ["Uses the Lean semantics of IO and returned store replies. This gives no guarantee about database contents or unhandled IO exceptions."]},
+ {"status": "proven",
+  "statement":
+  "∀ {α : Type} {db : NoemaShell.Sqlite.Db} {q : String} {body : NoemaShell.Store.M α} {w v : Void IO.RealWorld} {out : NoemaShell.StoreProof.Reply α}, ExceptT.run (NoemaShell.Store.withTx db q body) w = EST.Out.ok out v ↔ ∃ h, NoemaShell.StoreProof.Follows db q body h w v ∧ (NoemaShell.StoreProof.observe h (NoemaShell.StoreProof.transaction q)).snd = out",
+  "module": "NoemaShell.StoreExecution",
+  "intent":
+  "Every actual withTx invocation returning a store reply admits a history of its reached actions that explains the same reply and final IO token, and conversely.",
+  "id": "NoemaShell.StoreProof.returned_iff",
+  "depends_on": ["NoemaShell.StoreProof.follows_result"],
+  "assumptions":
+  ["Uses the Lean semantics of IO and returned store replies. This gives no guarantee about database contents or unhandled IO exceptions."]}]

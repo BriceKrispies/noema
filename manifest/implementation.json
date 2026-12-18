@@ -3952,6 +3952,53 @@
    "capability":
    "Replay kernel-checked source derivations against an exact live declaration. Prove existence of fuel, uniqueness and faithful results for every well-formed type substitution and related sequence of arguments, including callbacks, returned functions and functions in constructor fields."},
   {"status": "implemented",
+   "source": "WG-7160-commit.json",
+   "modules": ["Noema.Persist.Transaction", "NoemaShell.StoreProof"],
+   "limitations":
+   ["The database under lock must represent the encoded base for the logical reload result to describe physical storage. Revision count, clock and branch metadata cannot establish full image equality.",
+    "The body is a single opaque event in the control trace. No trace of its internal SQL operations, external I/O failures, scheduling, process failures or telemetry effects follows from this trace.",
+    "Edit reconstruction requires replay of the same stream in order on the same parent pairs. The SQL writer, reader, SQLite engine and durable storage require separate evidence.",
+    "A rollback attempt may fail. The shell returns the first error even after a rollback error. Physical recovery and atomicity are not inferred. An accepted application rollback instead appends a revision.",
+    "The initial witness uses a restoring transaction on the empty snapshot. Its control history is a sequence of supplied responses, with no assertion about a live database."],
+   "capability":
+   "Connect accepted transactions and restoring rollbacks to the logical persistence image, generated revision edits and actual shell transaction controller. Record the exact BEGIN, body, COMMIT and ROLLBACK choices for returned replies."},
+  {"status": "implemented",
+   "source": "WG-7160-denial.json",
+   "modules": ["Noema.Sim.Denial", "NoemaShell.Denial"],
+   "limitations":
+   ["The guarded kernel handler applies the existing authority decision to the first suspension. No rollback of previously performed effects is inferred.",
+    "The stored proof requires a live unary forwarding definition, a successful lowering, eight or more kernel steps and a positive reference round budget. The console contract has a concrete snapshot and lowering witness.",
+    "The shell equations cover one invocation of performV, directly or through bindV. Native literal conversion is proved. Recursive conversion of compound arguments, code generation, operating system behavior and separate invocations remain outside the result."],
+   "capability":
+   "Prove denial at the first effect boundary, including exact kernel and replay traces, protected machine and handler state, the model host and shell dispatch. Derive the linked result for stored literal forwarders and show a typed console write under empty grants."},
+  {"status": "implemented",
+   "source": "WG-7160-ir-lockstep.json",
+   "modules": ["Noema.Sim.IRLockstep"],
+   "limitations":
+   ["The theorem covers well-typed programs with closure-free effect arguments and final values. For non-base response types, the general theorem requires a paired host with proved response representations and agreement on all permitted typed requests.",
+    "Arbitrary new host callbacks are excluded. A returned closure requires related captured values and matching code already present in the target function table. Even an identity closure cannot be returned through an empty table.",
+    "Both machines use the same stateful host model and choice history. The theorem does not establish an external service, sandbox, scheduler fairness or independent native host implementation.",
+    "One tick corresponds to one machine step including any handler action. The bounded drive equivalence uses a fixed host."],
+   "capability":
+   "Preserve stateful effects through Compile.lower, with identical ordered events, outcomes and host state, including every cut, infinite trace and divergence. Lift arbitrary independently specified histories of well-typed reference handlers for base response types. Prove the exact request count and divergence of a lowered recursive example."},
+  {"status": "implemented",
+   "source": "WG-7160-lockstep.json",
+   "modules": ["Noema.Sim.Lockstep"],
+   "limitations":
+   ["Each translation must prove its own step and terminal matching obligations, initial state relation and faithful representation of results, errors, world state and observable events. The relation preserves tick boundaries and does not permit asymmetric stuttering.",
+    "A concrete application must supply and independently justify an inhabited environmental contract and its schedule assumptions. The theorem supplies no host implementation or fairness guarantee.",
+    "The equivalence of infinite execution with exhaustion of every budget is specific to the deterministic reference drive with a fixed handler. No finite timeout establishes divergence."],
+   "capability":
+   "Prove two-way trace correspondence for nondeterministic lockstep systems under a shared environmental and scheduling history. Include silent ticks, exact ordered finite prefixes, related outcomes and final states, and coherent infinite executions. Link the relation to Noema.step and Noema.drive."},
+  {"status": "implemented",
+   "source": "WG-7160-store-execution.json",
+   "modules": ["NoemaShell.StoreExecution"],
+   "limitations":
+   ["An underlying IO exception is distinct from a returned store error. The transaction body is one action in this observation.",
+    "The token records IO sequencing. It exposes no SQLite state and implies neither durability nor successful restoration."],
+   "capability":
+   "Relate returned transaction control histories in both directions to the IO actions in withTx, including the last world token, SQL failures, and preservation of the original error after an unsuccessful rollback attempt."},
+  {"status": "implemented",
    "source": "WG-7170-data.json",
    "modules": ["NoemaDist.DataProof"],
    "limitations":
@@ -3975,9 +4022,70 @@
    ["The admitted program consists of one guarded decimal conversion and its binder names note. Other native programs receive no certificate from this checker.",
     "The caller authenticates the source, step and snapshot. The theorem uses the existing native frontend and codec as the source interpretation."],
    "capability":
-   "Replay the native program step against a supplied snapshot and source. Verify all ordered outputs, the writer, checked payload and fresh elaboration, and prove the behavior of the actual isolated program for every signed integer."}],
+   "Replay the native program step against a supplied snapshot and source. Verify all ordered outputs, the writer, checked payload and fresh elaboration, and prove the behavior of the actual isolated program for every signed integer."},
+  {"status": "implemented",
+   "source": "WG-7171-cargo-lock.json",
+   "modules": ["DataFormats.CargoLock"],
+   "limitations":
+   ["Admits nonempty lockfiles over local rows and a conservative registry+https:// URL fragment with literal source identity. Git, replacement and patch records are unsupported.",
+    "The lock graph preserves declared checksums and checks their spelling. It does not authenticate package contents, reconstruct workspaces or assert that the graph builds. Cycles are retained.",
+    "The caller supplies authenticated typed values. The result does not certify file reconstruction or the TOML reader."],
+   "capability":
+   "Select an ordered graph from typed Cargo.lock v3 and v4 values. Resolve package names with optional version and source qualifiers. Reject unknown fields, ambiguous names, duplicate identities and repeated or unresolved edges."},
+  {"status": "implemented",
+   "source": "WG-7171-cargo-requirements.json",
+   "modules": ["DataFormats.CargoRequirements"],
+   "limitations":
+   ["The caller authenticates the typed manifest and supplies all positive target facts. An absent fact evaluates to false. The result does not establish that these facts describe a particular compiler or target.",
+    "The fragment excludes workspace inheritance, version ranges, prereleases, renamed, build and development dependencies, repeated dependency names across target tables and forwarding features through slash syntax. Unsupported fields fail closed.",
+    "This is direct package selection only. Workspace and profile applicability, build targets, library existence, lock resolution, feature unification and compilation remain separate claims."],
+   "capability":
+   "Derive active direct Cargo requirements under explicit target facts and root feature choices. Interpret path-only and exact release dependencies, default features, dep: terminals, implicit optional features, and nested cfg predicates."},
+  {"status": "implemented",
+   "source": "WG-7171-cargo-targets.json",
+   "modules": ["DataFormats.CargoTargets"],
+   "limitations":
+   ["The caller authenticates the typed manifest and supplies the complete repository-relative regular file inventory. Path comparison uses normalized repository paths and ASCII case folding.",
+    "Only the CargoRequirements manifest subset is supported. Explicit binaries need a name and a path. Library crate types are limited to lib and rlib. Build scripts, tests, benches, nested automatic target directories and unsupported target fields are rejected.",
+    "This selects package source roots only. Command-specific target choice, profile and workspace applicability, dependency and feature resolution, compiler acceptance and build behavior remain separate claims."],
+   "capability":
+   "Select ordinary Cargo library, binary and example source roots from a typed package manifest and a regular file inventory. Check explicit library and binary declarations, default roots, flat binary and example discovery, and name and path collisions."},
+  {"status": "implemented",
+   "source": "WG-7171-cargo.json",
+   "modules": ["DataFormats.Cargo"],
+   "limitations":
+   ["The caller authenticates the typed documents, the enclosing lock and the regular-file inventory. Paths are interpreted lexically relative to the repository root.",
+    "The fragment requires explicit library paths, plain release versions, an explicit edition, and direct path-only dependencies. It excludes build scripts, other targets, workspace inheritance, features and conditional dependencies.",
+    "The result describes local selection only. It does not establish compiled behavior, verify unrelated registry contents or certify entire files."],
+   "capability":
+   "Resolve a selected family of local Cargo libraries from typed manifest and lock values. Check repository-relative paths, unique manifest and name resolution, acyclic dependencies and exact local lock links."},
+  {"status": "implemented",
+   "source": "WG-7171-link.json",
+   "modules": ["NoemaDist.CargoProof"],
+   "limitations":
+   ["The caller authenticates the regular-file inventory, the source and step identities, and the supplied parser responses against a pinned tool.",
+    "Applies to the local path-only library subset of DataFormats.Cargo. Selection of the enclosing build, features and target, external packages, compilation and host behavior need separate evidence."],
+   "capability":
+   "Compose checked data and syntax replay with local Cargo library resolution under a selected enclosing lock in one snapshot."},
+  {"status": "implemented",
+   "source": "WG-7171-structured.json",
+   "modules": ["NoemaDist.StructuredProof"],
+   "limitations":
+   ["Limited to documents supported by both repository decoders for their format.",
+    "The caller authenticates the source, step and snapshot. Every additional syntax step needs its own evidence.",
+    "Cargo dependency resolution, selected build configuration, tool identity and behavior of consumers require separate proofs."],
+   "capability":
+   "Prove typed data and layout correspondence for TOML, including Cargo lock files, and JSON. Expose the checked ordered value to consumer proofs."},
+  {"status": "implemented",
+   "source": "WG-7178.json",
+   "modules": ["Noema.Git.Repo", "NoemaShell.GitDir"],
+   "limitations":
+   ["Each miss permits one refresh. An object still unavailable after refresh is refused.",
+    "The reader retains the original packs and the latest refreshed set in memory."],
+   "capability":
+   "Read Git objects moved from loose storage to a new pack after the repository was opened. Verify the object name and isolate refreshed pack offsets from the original cache."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 483,
-  "exported_theorems": 2407,
-  "constants_audited": 67871}}
+  "modules_audited": 491,
+  "exported_theorems": 2466,
+  "constants_audited": 68845}}
