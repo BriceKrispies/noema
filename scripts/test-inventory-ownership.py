@@ -3,6 +3,7 @@ from copy import deepcopy
 import unittest
 
 from inventory_audit import encode, parse
+from inventory_evidence import inventory, key_of, root_key
 from inventory_ownership import Graph, ROLES, _paths, check_roles, generation
 from inventory_store import digest
 
@@ -65,6 +66,44 @@ class Ownership(unittest.TestCase):
         self.step["reads"][:2] = [dict(miss, mode="100644", gitBlob="c" * 40)] * 2
         _, new = generation(self.policy, self.rpc, {}, {})
         self.assertNotEqual(summary["sha256"], new["sha256"])
+        self.rpc["entries"].pop()
+        self.policy["files"] -= 1
+        with self.assertRaisesRegex(ValueError, "missing endpoint"):
+            generation(self.policy, self.rpc, {}, {})
+
+    def test_misses_share_spelling_but_do_not_occupy_git_leaves(self):
+        entries = self.rpc["entries"]
+        entries.extend([dict(entries[0], path="d/file", steps=[], mode="100755", source="file-id"),
+                        dict(entries[0], path="lean-toolchain", steps=[], mode="120000", source="link-id")])
+        self.policy["files"] = len(entries)
+        paths = ["lean-toolchain", "d", "a/child", "missing", "missing/child"]
+        misses = [dict(kind="blob", path=p, mode="", gitBlob="") for p in paths]
+        hit = dict(kind="blob", path="d/file", mode="100755", gitBlob="c" * 40)
+        self.step["reads"] = misses + [hit]
+        graph = parse(generation(self.policy, self.rpc, {}, {})[0])
+        self.assertEqual(graph["nodes"]["source:lean-toolchain"]["mode"], "120000")
+        self.assertEqual(graph["observations"][self.step["content"]][2:-1],
+                         [["miss", "reader:reader", "absent:" + p] for p in paths] +
+                         [["read", "reader:reader", "source:d/file"]])
+
+        report = dict(leanVersion="v", entries=[dict(r, level="bytes", exactWrite=False) for r in entries])
+        ids = {r["source"]: r["sourceContent"] for r in entries}
+        ids[self.step["id"]] = self.step["content"]
+        items, _ = inventory(report, {r["path"]: b"" for r in entries}, {}, [], [], ids, None)
+        reader = items[key_of("a", "buildDependency", "reader test")]
+        self.assertEqual(reader["deps"], [root_key("d/file")])
+        self.assertEqual(reader["details"]["reads"], misses + [hit])
+
+        for invalid in (dict(hit, path="lean-toolchain", mode="120000"),
+                        dict(hit, path="lean-toolchain"), dict(misses[0], path="D"),
+                        dict(misses[0], path="Missing/sibling"), dict(misses[0], path="A/child")):
+            self.step["reads"] = misses + [invalid]
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                generation(self.policy, self.rpc, {}, {})
+        self.step["reads"] = misses
+        entries[-1]["mode"] = "100644"
+        with self.assertRaisesRegex(ValueError, "present source"):
+            generation(self.policy, self.rpc, {}, {})
 
     def test_roles(self):
         files, sources = {"a": ("100644", "c" * 40)}, {"a": b"pinned"}

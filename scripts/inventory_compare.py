@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 
 from inventory_audit import LEVELS, authenticate, encode, git_sources, parse, verified_result
-from inventory_evidence import key_of, native_members, rank_blockers, root_key
+from inventory_evidence import key_of, native_members, rank_blockers, reader_sources, root_key
 from inventory_store import digest, require, snapshot
 from inventory_ownership import check_roles
 
@@ -219,6 +219,7 @@ def _graph(path, doc, ids, rpc):
             if key in readers:
                 step = readers.pop(key)
                 require(item["objectId"] == step["id"] and
+                        item["deps"] == sorted(map(root_key, reader_sources(step["reads"]) - {owner})) and
                         encode(item.get("details")) == encode(dict(reads=step["reads"], outputs=step["outputs"])),
                         "reader obligation differs from stored trace")
             deps = item["deps"]
