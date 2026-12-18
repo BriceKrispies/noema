@@ -1,0 +1,66 @@
+[
+  {
+    "id": "Noema.Ingest.PairedLedger.Replayed.claims",
+    "statement": "∀ {t : Noema.Ingest.FormalCoverage.Graph.Table} {proofs : Noema.Ingest.PairedLedger.Proofs t} {fuel : Nat} {rows : Noema.Ingest.PairedLedger.Side}, Noema.Ingest.PairedLedger.Replayed t proofs fuel rows → ∀ (k : Noema.ObjId) (p : Noema.PropDecl), t.snapshot.get? k = some (Noema.SemObject.prop p) → Noema.PropExpr.denote t.snapshot.toProgram [] p.stmt",
+    "module": "Noema.Ingest.PairedLedger",
+    "intent": "Recover the truth of each proposition in the replayed snapshot.",
+    "depends_on": [],
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "assumptions": [
+      "A replay proof for this exact table, proof set, fuel and ledger side."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.PairedLedger.Replayed.roles",
+    "statement": "∀ {t : Noema.Ingest.FormalCoverage.Graph.Table} {proofs : Noema.Ingest.PairedLedger.Proofs t} {fuel : Nat} {rows : Noema.Ingest.PairedLedger.Side}, Noema.Ingest.PairedLedger.Replayed t proofs fuel rows → ∀ (k : String) (o : Noema.Ingest.FormalCoverage.Obligation), (k, o) ∈ t.inventory → ∀ (d : String), Noema.Ingest.FormalCoverage.Required t.inventory o.owner d → Noema.Ingest.FormalCoverage.Graph.Covered t o.owner proofs d",
+    "module": "Noema.Ingest.PairedLedger",
+    "intent": "Recover coverage of every required role of an inventory owner.",
+    "depends_on": [],
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "assumptions": [
+      "A replay proof for this exact table, proof set, fuel and ledger side."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.PairedLedger.Replayed.machines",
+    "statement": "∀ {t : Noema.Ingest.FormalCoverage.Graph.Table} {proofs : Noema.Ingest.PairedLedger.Proofs t} {fuel : Nat} {rows : Noema.Ingest.PairedLedger.Side}, Noema.Ingest.PairedLedger.Replayed t proofs fuel rows → ∀ (k : Noema.ObjId) (m : Noema.MachineDecl), t.snapshot.get? k = some (Noema.SemObject.machine m) → ∃ v, Noema.initState t.snapshot.toProgram m fuel = some v ∧ ∀ (σ : Type) (host : Noema.Handler σ) (hs : σ) (requests : List Noema.TransReq) (s : Noema.Value), s ∈ Noema.statesFrom t.snapshot.toProgram m fuel host (hs, v) requests → m.InvOk t.snapshot.toProgram fuel s",
+    "module": "Noema.Ingest.PairedLedger",
+    "intent": "Recover initialization and invariant preservation for every reachable machine state at the replayed fuel.",
+    "depends_on": [],
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "assumptions": [
+      "A replay proof for this exact table, proof set, fuel and ledger side."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.PairedLedger.Replayed.objects",
+    "statement": "∀ {t : Noema.Ingest.FormalCoverage.Graph.Table} {proofs : Noema.Ingest.PairedLedger.Proofs t} {fuel : Nat} {rows : Noema.Ingest.PairedLedger.Side}, Noema.Ingest.PairedLedger.Replayed t proofs fuel rows → ∀ (k : Noema.ObjId) (o : Noema.SemObject), t.snapshot.get? k = some o → ∃ peers, { key := k, obj := o, counterparts := peers } ∈ rows.objects",
+    "module": "Noema.Ingest.PairedLedger",
+    "intent": "Witness the object row corresponding to every live snapshot key.",
+    "depends_on": [],
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "assumptions": [
+      "A replay proof for this exact table, proof set, fuel and ledger side."
+    ],
+    "status": "proven"
+  }
+]
