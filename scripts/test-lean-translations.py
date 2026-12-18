@@ -805,7 +805,19 @@ class Agreement(unittest.TestCase):
             foreign[key]["defn"]["body"]["fn"]["body"] = body
             with self.assertRaisesRegex(ValueError, "unsupported pinned natural expression"):
                 tr.render_linked(batch, foreign, canonical)
-        proof, names = tr.render_linked(batch, records, canonical)
+        # Exercise a genuine conditional through extraction, canonical lookup,
+        # ordered uses, and the independently generated invocation theorem.
+        maximum = dict(t, id="m", name="Probe.maximum")
+        max_key = self.prefix + maximum["name"]
+        maximum_body = deepcopy(records[key])
+        x, one = {"var": 0}, {"lit": {"int": 1}}
+        maximum_body["defn"]["body"]["fn"]["body"] = {"if": [{"prim": ["int.le", [x, one]]}, one, x]}
+        max_raw = bytes([2, 0, 6, 0, 0, 0, 2, 0, 0, 0, 9, 8, 7, 2, 0, 0,
+                         1, 0, 0, 1, 1, 0, 0, 1, 0, 0])
+        proof, names = tr.render_linked(dict(tasks=[t, maximum]), {**records, max_key: maximum_body},
+                                        {**canonical, max_key: max_raw})
+        self.assertIn("Expected_m.orderedUses", names)
+        self.assertIn("Expected_m.invocation", names)
         self.assertIn("Expected_x.irSignature", names)
         self.assertIn("Expected_x.orderedUses", names)
         self.assertIn("Expected_x.boundForAll", names)
@@ -813,8 +825,41 @@ class Agreement(unittest.TestCase):
         self.assertNotIn("Expected_x.coverage", names)  # typed integers include negative values
         self.assertIn(tr.digest(raw).encode(), proof)
         proof = proof.replace(b"open Noema Noema.Ingest Noema.Parallel",
-                              b"def Probe.polynomial (x : Nat) := x * x + 1\nopen Noema Noema.Ingest Noema.Parallel")
+                              b"def Probe.polynomial (x : Nat) := x * x + 1\n"
+                              b"def Probe.maximum (x : Nat) := if x <= 1 then 1 else x\n"
+                              b"open Noema Noema.Ingest Noema.Parallel")
         proof += """
+#guard (LeanElab.Finite.replay Expected_m.slice Expected_m.table).toOption.isSome
+-- Negative integers are valid wire values, but they cannot represent a Nat.
+#guard match LeanElab.Finite.prepare Expected_m.slice Expected_m.table [Api.encLit (.int (-1))] with
+  | .error "argument 0 could be outside the Lean natural number domain" => true
+  | _ => false
+-- Use the same lowering on a conditional with real helper references.
+-- The test observes both branches, even though any one run selects only one.
+def Probe.bump (x : Nat) := x + 2
+def Probe.branch (x : Nat) :=
+  cond (Nat.ble (Probe.bump x) (Probe.polynomial x)) (Probe.polynomial x) (Probe.bump x)
+namespace BranchUses
+open CallOccurrences
+def ds : List IngestDecl := extract_closure% Probe.branch
+def compiler : Compiler := compiler_uses% Probe.branch
+def live := Snapshot.ofList ((translate "branch" ds).toOption.getD [])
+def rows := (inventory "branch" ds compiler live).getD []
+example : Forall2 (Corresponds "branch" ds compiler live) ds rows :=
+  (reconcile_sound (s := live) (fun _ _ h => h)
+    (show reconcile "branch" ds compiler live rows = true from rfl)).2.2.2
+#guard rows.any fun r =>
+  r.caller == "branch.Probe.branch" &&
+    r.source.map Prod.snd == ["Probe.bump", "Probe.polynomial", "Probe.polynomial", "Probe.bump"] &&
+    r.stored.map Prod.fst == [[2,5,8,0,0], [2,5,8,1,0], [2,6,0], [2,7,0]]
+-- Retain valid source routes but swap the two branches, or drop the final
+-- reference whose target already appears in the guard. Recomputing the
+-- report must reject each altered observation.
+def changeTargets (f : List String → List String) : Compiler :=
+  compiler.map fun (n, sites) => (n, (sites.map Prod.fst).zip (f (sites.map Prod.snd)))
+#guard (inventory "branch" ds (changeTargets fun ks => ks.take 2 ++ (ks.drop 2).reverse) live).isNone
+#guard (inventory "branch" ds (changeTargets fun ks => ks.take 3) live).isNone
+end BranchUses
 open Expected_x
 def stale : Snapshot := Snapshot.ofList
   [(key0, .defn ⟨0, .arrow .int [] .int, .fn .int [] .int (.lit (.int 1))⟩)]

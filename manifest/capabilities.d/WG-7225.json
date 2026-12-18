@@ -10,7 +10,7 @@
     ]
   },
   {
-    "capability": "Compare the ordered targets of scalar references in elaborated Lean bodies with the exact live lowering. Retain both route lists and expand each use in a census that already binds every declaration to its own unit and object.",
+    "capability": "Compare the ordered targets of scalar references in elaborated Lean bodies with the exact live lowering. Count each occurrence in a conditional's guard and both branches. Retain both route lists and expand each use in a census that already binds every declaration to its own unit and object.",
     "status": "partial",
     "modules": [
       "Noema.Ingest.CallOccurrences",
