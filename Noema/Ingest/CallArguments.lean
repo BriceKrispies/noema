@@ -120,10 +120,35 @@ def calls : IngestDecl → List Site
   | .func _ [] _ _ b => sites [] b
   | _ => []
 
+private def allowed (x : String) : Bool := !x.isEmpty && !x.toList.contains '$'
+
+mutual
+private def closedTerm (ctx : List String) : IngestTerm → Bool
+  | .var x => ctx.contains x
+  | .natLit _ | .intLit _ | .boolLit _ => true
+  | .call _ [] args | .prim _ args => closedArgs ctx args
+  | .letE x v b =>
+    allowed x && !ctx.contains x && closedTerm ctx v && closedTerm (x :: ctx) b
+  | .ite c t e => closedTerm ctx c && closedTerm ctx t && closedTerm ctx e
+  | _ => false
+private def closedArgs (ctx : List String) : List IngestTerm → Bool
+  | [] => true
+  | a :: rest => closedTerm ctx a && closedArgs ctx rest
+end
+
+/-- Establish closure before lowering so a generated binder such as $a or
+$self can neither shadow an IR binder nor capture a free IR variable. -/
+def hygienic : IngestDecl → Bool
+  | .func _ [] ps _ b =>
+    let ctx := ps.map Prod.fst
+    ctx.all allowed && decide ctx.Nodup && closedTerm ctx b
+  | _ => false
+
 /-- Every IR call must account for exactly its reference in the existing
 inventory. The spine length is fixed by the IR arity, not by the report. -/
 def AccountsFor (pre : String) (ds : List IngestDecl) (d : IngestDecl) (r : Row)
     (body : Expr) (apps : List Application) : Prop :=
+  hygienic d = true ∧
   Paired (Matches pre (Sig.ofDecls ds) d body) (calls d) apps ∧
   r.stored = ((calls d).zip apps).map fun (s, a) =>
     (a.stored ++ List.replicate s.args.length 0, objId pre s.callee)
