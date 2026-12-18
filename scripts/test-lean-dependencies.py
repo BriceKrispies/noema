@@ -121,15 +121,40 @@ class DependencyChallenge(unittest.TestCase):
             probe["receipts"](module, dict(proofs=[proof]), evidence)
 
     def test_refusal_class(self):
-        call = dict(method=probe["STRICT"], params=dict(impact="symbol"))
+        report, modules, sources, ids, objects = strict_fixture()
+        target = ("Fixture.Right", "shared")
+        strict = {target: probe["strict_reference"](report, target, modules, sources, ids, objects.__getitem__)}
         envelope = dict(id=1, jsonrpc="2.0")
+        calls = {t["id"]: t["inputs"][0] for t in probe["tasks"]("root")}
+        for ident, call in calls.items():
+            symbol = call["params"].get("impact", probe["EQ"])
+            for scope in ("Fixture", "Fixture.SharedJoin", "Fixture.SharedReverse"):
+                message = f"multiple visible definitions of {symbol} in {scope}"
+                reply = dict(envelope, error=dict(code=1, message=message, data=None))
+                with self.subTest(ident=ident, scope=scope):
+                    if ident == "3":
+                        self.assertEqual(probe["project"](call, reply, strict=strict),
+                                         ["ambiguous", probe["NAMES"][symbol]])
+                    else:
+                        with self.assertRaisesRegex(ValueError, "unexpected refusal"):
+                            probe["project"](call, reply, strict=strict)
+        call = calls["3"]
         for message in ("unknown declaration", "multiple visible definitions of another in Fixture",
-                        "multiple visible definitions of symbol in Other"):
+                        f"multiple visible definitions of {probe['EQ']} in Other"):
             error = dict(code=1, message=message, data=None)
             with self.assertRaises(ValueError):
-                probe["project"](call, dict(envelope, error=error))
-        with self.assertRaises(ValueError):
-            probe["project"](call, dict(envelope, error=error, result={}))
+                probe["project"](call, dict(envelope, error=error), strict=strict)
+        error = dict(code=1, message=f"multiple visible definitions of {probe['EQ']} in Fixture", data=None)
+        with self.assertRaisesRegex(ValueError, "unexpected refusal"):
+            probe["project"](call, dict(envelope, error=error),
+                             strict={("Fixture.SharedLeft", probe["EQ"]): {}})
+        with self.assertRaisesRegex(ValueError, "unexpected refusal"):
+            foreign = dict(call, params=dict(call["params"], path="Fixture/SharedRight.lean"))
+            probe["project"](foreign, dict(envelope, error=error), strict=strict)
+        for reply in (dict(envelope, error=error, result={}), dict(envelope, error=dict(error, code=True)),
+                      dict(envelope, error=dict(error, data={})), dict(envelope, error=dict(error, message=None))):
+            with self.assertRaisesRegex(ValueError, "unexpected refusal"):
+                probe["project"](call, reply, strict=strict)
 
     def test_diagnostic_evidence_and_duplicates(self):
         params = dict(root="sample", path="Test.lean", name="x")
