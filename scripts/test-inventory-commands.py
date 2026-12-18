@@ -107,16 +107,19 @@ class Commands(unittest.TestCase):
         roles = [("Roles", 0, ["A", [], ["A.up"], False]),
                  ("Roles", 0, ["A.up", [], ["A.up"], False]),
                  ("Roles", 0, ["A.rec", [], ["A"], False])]
+        reverse = deepcopy(family)
+        reverse[0][2][4] = []
+        reverse[1][2][4] = [2, 14, 2, 16]
         sha = digest(src)
         for raw, declarations, target, flag, covered in (
                 (tree, [], key, True, 1), (tree, [helper], key, True, 0),
                 (tree + b"\0", [], None, True, 0), (tree, [], key, False, 0),
-                (tree, [], key, None, 0), (tree, family, key, None, 0)):
+                (tree, [], key, None, 0), (tree, family, key, None, 0), (tree, reverse, key, None, 0)):
             model = ("lean.graph.Module", 0, ["Test", [], declarations])
             module = ("lean.graph.SourceModule", 0, [path, sha, "test", model])
             graph_id = GRAPH + _data_hash(module)
             objects = {key: value(("lean.grammar.Syntax", 0, [kinds, raw])), graph_id: value(module)}
-            if declarations is family:
+            if declarations is family or declarations is reverse:
                 roles_key, table = role_table(graph_id, roles)
                 objects[roles_key] = table
             proof_id = None
@@ -134,7 +137,7 @@ class Commands(unittest.TestCase):
             get = objects.__getitem__
             file = dict(graph_rows(model), path=path, sha256=sha, receiptId=proof_id,
                         commands=commands, blockers=[])
-            if declarations is family:
+            if declarations is family or declarations is reverse:
                 file["catalogRolesSha256"] = catalog_roles_pin([("DependencyRoles", 0, [roles])])
             with TemporaryDirectory() as folder:
                 # Capture retains references to compiler rows, command details and reader outputs.
@@ -166,7 +169,26 @@ class Commands(unittest.TestCase):
                         del summary["obligationsByKind"][kind]
 
                 verify()
-                if declarations is family:
+                if declarations is reverse:
+                    self.assertEqual(summary["evidence"]["familyCommandOrigins"], 1)
+                    self.assertEqual(summary["evidence"]["unknownCommandOrigins"], 1)
+                    self.assertEqual(summary["evidence"]["unresolvedCommandOrigins"], 2)
+                    self.assertEqual(summary["evidence"]["declarationsInCommands"], 1)
+                    parent = items[key_of(path, "source", "declaration A")]
+                    ctor = items[key_of(path, "source", "declaration A.up")]["details"]
+                    rec = items[key_of(path, "source", "declaration A.rec")]["details"]
+                    self.assertNotIn("containingCommand", parent["details"])
+                    self.assertIn(key_of(path, "source", "command origin A"), parent["deps"])
+                    self.assertEqual(parent["details"]["commandOrigin"],
+                                     dict(kind="family", constructors=["A.up"], roles=roles_key,
+                                          command=ctor["containingCommand"],
+                                          catalogRolesSha256=file["catalogRolesSha256"]))
+                    # Inferred provenance cannot anchor another spanless declaration.
+                    self.assertEqual(rec["commandOrigin"], {"kind": "unknown"})
+                    parent["details"]["commandOrigin"]["constructors"] = ["A.rec"]
+                    with self.assertRaisesRegex(ValueError, "wrong Lean command origin"):
+                        verify()
+                elif declarations is family:
                     self.assertEqual(summary["evidence"]["familyCommandOrigins"], 2)
                     self.assertEqual(summary["evidence"]["unresolvedCommandOrigins"], 2)
                     self.assertEqual(summary["evidence"]["declarationsInCommands"], 1)
@@ -324,6 +346,44 @@ class Commands(unittest.TestCase):
         lookalike = [roles[0], ("Roles", 0, ["A.rec", ["A"], [], False])]
         self.assertFalse(origins(rows=lookalike, declarations=[root, dict(child, name="A.rec")]))
 
+    def test_family_requires_consensus_across_all_direct_ranges(self):
+        mutual = "Lean.Parser.Command.mutual"
+        decl = "Lean.Parser.Command.declaration"
+
+        def origins(declarations, rows, anchors, kinds):
+            key, raw = role_table("graph", rows)
+            cid = digest(raw)
+            step = dict(plugin="elaborator:lean-compiler-syntax", outputs=[dict(id=key, content=cid)])
+            return family_origins(_data_hash(rows), "graph", declarations, [dict(kind=k) for k in kinds],
+                                  ["first", "second"], anchors, [step], {key: cid}, {key: raw}.get)
+
+        a = dict(name="A", kind=5, range=[2, 2, 2, 13], unsafe=False, bodyHash=-1,
+                 typeUses=[], uses=[])
+        b = dict(a, name="B", range=[3, 2, 3, 13])
+        r = dict(a, name="unrelated", kind=7, range=[], typeUses=["A", "B"], uses=["A", "B"])
+        rows = [("Roles", 0, [n, [], [], False]) for n in ("A", "B")]
+        rows.append(("Roles", 0, ["unrelated", [], ["B", "A"], False]))
+        together = {"A": 0, "B": 0}
+        result = origins([a, b, r], rows, together, [mutual])
+        self.assertEqual(result["unrelated"]["parents"], ["B", "A"])
+        self.assertEqual(result["unrelated"]["command"], "first")
+        for anchors, kinds in (({"A": 0}, [mutual]), ({"A": 0, "B": 1}, [mutual, mutual]),
+                               (together, [decl]), (together, ["import"])):
+            self.assertFalse(origins([a, b, r], rows, anchors, kinds))
+        self.assertFalse(origins([a, b, dict(r, typeUses=["A"])], rows, together, [mutual]))
+        self.assertFalse(origins([a, dict(b, unsafe=True), r], rows, together, [mutual]))
+
+        root = dict(a, name="T", range=[], uses=["left", "right"])
+        ctors = [dict(a, name=n, kind=6, typeUses=["T"], uses=["T", n]) for n in root["uses"]]
+        rows = [("Roles", 0, ["T", [], root["uses"], False])]
+        rows.extend(("Roles", 0, [n, [], [n], False]) for n in root["uses"])
+        for anchors in ({"left": 0}, {"left": 0, "right": 1}):
+            self.assertFalse(origins([root, *ctors], rows, anchors, [decl, decl]))
+        both = {"left": 0, "right": 0}
+        self.assertEqual(origins([root, *ctors], rows, both, [decl])["T"]["constructors"], root["uses"])
+        for change in (dict(range=[]), dict(unsafe=True), dict(bodyHash=0), dict(typeUses=[])):
+            self.assertFalse(origins([root, ctors[0], dict(ctors[1], **change)], rows, both, [decl]))
+
     def test_parser_state_is_file_local(self):
         repo = Path(__file__).resolve().parents[1]
         lean = Path(os.environ["LEAN_SYSROOT"]) / "bin" / ("lean.exe" if os.name == "nt" else "lean")
@@ -336,14 +396,22 @@ class Commands(unittest.TestCase):
                   b'elab "parseThis% " x:ident : term => doesNotExist\n'
                   b"@[inline] private def foo := parseThis% Nat\n"
                   b"attribute [simp] foo\n#check foo\n")
+        mutual = "mutual\r\n  inductive Α\r\n  inductive Β\r\nend\r\n".encode()
         sources = {"First.lean": decl + use + b"def localStep := 0\n", "Next.lean": use,
+                   "Mutual.lean": mutual,
                    "Tokens.lean": b"prelude\r\n#check Nat\r\n",
                    "Grammar.lean": syntax, "Scoped.lean": b'local syntax "item" : term\ndef x := item\n',
                    "Duplicate.lean": decl + decl + use, path: (repo / path).read_bytes()}
         result = {p: dict(commands=[], blockers=[]) for p in sources}
         _commands(sources, lean, result, (repo / "lean-toolchain").read_text().strip())
-        for p in ("First.lean", "Grammar.lean", path):
+        for p in ("First.lean", "Grammar.lean", "Mutual.lean", path):
             self.assertFalse(result[p]["blockers"], result[p])
+        group, = result["Mutual.lean"]["commands"]
+        self.assertEqual(group["kind"], "Lean.Parser.Command.mutual")
+        self.assertEqual(mutual[group["startByte"]:group["endByte"]], mutual.rstrip())
+        self.assertEqual(command_bindings(mutual, [group], [
+            dict(name=n, range=[line, 2, line, 13]) for line, n in enumerate(("Α", "Β"), 2)]),
+            {"Α": 0, "Β": 0})
         first, last, _ = result["First.lean"]["commands"]
         self.assertEqual(last["startByte"], len(decl))
         self.assertEqual(last["normalizedStart"], len(decl.replace(b"\r\n", b"\n")))
