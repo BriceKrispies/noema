@@ -1,4 +1,4 @@
-"""Four pointwise dependency observations on a trusted, pinned fixture.
+"""Four pointwise dependency calls with a pinned compiler observation.
 
 Run check-proof-ingest.py --capture-dependencies NEW_DIR on a clean built
 revision. Record the printed batch hash before either participant answers.
@@ -30,6 +30,7 @@ import tempfile
 from inventory_audit import authenticate, git_sources, parse
 from inventory_native import _digest
 from inventory_store import digest, encode, history, require, snapshot
+from check_lean_impact import SHARED_CONSUMERS
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
@@ -41,10 +42,12 @@ GIT = BLIND["git"]
 INSPECT, STRICT = "lean.inspectDependencies", "lean.sourceDeclarations"
 EQ = "sharedFlip.eq_1"
 MODULES = dict(zip(("Fixture." + s for s in ("SharedBase", "SharedLeft", "SharedRight",
-                    "SharedJoin", "Left", "Right", "LeftUser", "RightUser")), "ABCDEFGH", strict=True))
+                    "SharedJoin", "Left", "Right", "LeftUser", "RightUser", "SharedReverse")),
+                    "ABCDEFGHI", strict=True))
 NAMES = dict(zip(("sharedFlip", EQ, "sharedLeftLaw", "sharedRightLaw", "sharedJoinLaw",
                   "sharedWitness", "rightWitness", "sharedJoinWitness", "shared", "LeftLaw",
-                  "RightLaw"), "felrjwvkxab", strict=True))
+                  "RightLaw", "sharedDenied", "sharedJoinDenied", "sharedReverseAllowed",
+                  "sharedReverseWitness"), "felrjwvkxabdpqu", strict=True))
 
 
 def tasks(root):
@@ -61,9 +64,9 @@ def tasks(root):
 # Independent, finite specification of the named slice of the fixture. It
 # contains input incidences, never a traversal result or expected refusal.
 QUESTIONS = dict(
-    imports=dict(A="", B="A", C="A", D="BC", E="", F="", G="E", H="F"),
+    imports=dict(A="", B="A", C="A", D="BC", E="", F="", G="E", H="F", I="CB"),
     references=dict(Af="", Be="f", Ce="f", Bl="fe", Cr="fe", Dj="fe", Bw="", Cw="v",
-                    Cv="", Dk="w", Ex="", Fx="", Ga="x", Hb="x"),
+                    Cv="", Dk="w", Ex="", Fx="", Ga="x", Hb="x", Bd="", Cd="", Dp="d", Iq="d", Iu="w"),
     definitions=["Af", "Ex", "Fx"],
     inputs={"1": ["possible", "Af"], "2": ["possible", "Be"],
             "3": ["strict", "Be"], "4": ["strict", "Fx"]},
@@ -78,6 +81,11 @@ QUESTIONS = dict(
         "for each of e,w with multiple owners visible in D if D has a reached declaration.",
         "For strict, if a reached symbol has multiple owners visible together in an importing scope, "
         "return [\"ambiguous\",symbol]. Otherwise return [\"ok\",reachedTheoremKeys].",
+        "For input 1 only add a field selections. For each scope B,D,I and each of d,e,w with two visible "
+        "owners in that scope, include [scope,symbol,indexOwner,proofOwner,callerKeys]. The index takes "
+        "the first owner in listed import order, the proof takes the last. Use single letters for these owners. "
+        "callerKeys lists all local keys in that scope referring to the symbol, even outside reachability. "
+        "Sort selections by scope then symbol. The conflicts field still uses D and only e,w.",
         "Return answers keyed by the four input IDs. Use sorted arrays of strings for keys and owner letters. "
         "Sort edges and conflicts by their first field. Empty collections are arrays.",
     ])
@@ -94,7 +102,7 @@ def external(path):
     return path
 
 
-def capture(folder, project, binaries, db, report):
+def capture(folder, project, binaries, db, report, observation, observed_sha):
     folder = external(folder)
     require(not folder.is_relative_to(project.parent.resolve()), "capture must survive fixture cleanup")
     folder.mkdir(mode=0o700)
@@ -118,7 +126,10 @@ def capture(folder, project, binaries, db, report):
     require(_digest(folder / "lean.catalog") == tools["lean.catalog"], "catalog changed during capture")
     (folder / "inventory.json").write_bytes(encode(report))
     (folder / "sources.json").write_bytes(encode({p: [*files[p], data.hex()] for p, data in sources.items()}))
-    batch = dict(schema="lean.dependencies.v1", commit=commit, fixture=fixture, tree=tree,
+    shutil.copyfile(observation, folder / "observations.json")
+    require(_digest(folder / "observations.json") == observed_sha, "compiler observation changed")
+    batch = dict(schema="lean.dependencies.v2", commit=commit, fixture=fixture, tree=tree,
+                 consumers=SHARED_CONSUMERS, observation=observed_sha,
                  root=report["root"], snapshot=report["snapshot"], revision=2, foundation=foundation,
                  history=lineage, tools=tools, files={p: _digest(folder / p) for p in
                  ("inventory.json", "sources.json", "store.db")}, questions=QUESTIONS, tasks=tasks(report["root"]))
@@ -128,10 +139,11 @@ def capture(folder, project, binaries, db, report):
 
 
 def validate(batch, folder, backup):
-    require(batch["schema"] == "lean.dependencies.v1" and batch["commit"] == source_commit()
+    require(batch["schema"] == "lean.dependencies.v2" and batch["commit"] == source_commit()
             and encode(batch["revision"]) == b"2" and encode(batch["questions"]) == encode(QUESTIONS)
             and encode(batch["tasks"]) == encode(tasks(batch["root"])), "changed challenge or host source")
-    require(batch["files"] == {p: _digest(folder / p) for p in ("inventory.json", "sources.json", "store.db")}
+    require(batch["consumers"] == SHARED_CONSUMERS and _digest(folder / "observations.json") == batch["observation"]
+            and batch["files"] == {p: _digest(folder / p) for p in ("inventory.json", "sources.json", "store.db")}
             and batch["tools"] == {HOST: _digest(BUILD / HOST), INDEX: _digest(BUILD / INDEX),
                                   "lean.catalog": _digest(folder / "lean.catalog")}, "changed capture or tools")
     report = parse((folder / "inventory.json").read_bytes())
@@ -146,6 +158,26 @@ def validate(batch, folder, backup):
                   history_pin=batch["history"], copy_to=backup) as (ids, get):
         authenticate(report, repo="example", commit=batch["fixture"], tree=batch["tree"], files=files,
                      sources=sources, exclusions=[], tool_hashes=hashes, ids=ids, get=get)
+    return report, sources
+
+
+def selected(batch, folder, db, report, sources, diagnostic):
+    from shared_theorem_join import join_shared_theorems
+    with snapshot(db, 2, batch["snapshot"], batch["foundation"], history_pin=batch["history"]) as (ids, get):
+        joined = join_shared_theorems(
+            observation=(folder / "observations.json").read_bytes(), observation_sha256=batch["observation"],
+            catalog=(folder / "lean.catalog").read_bytes(), catalog_sha256=batch["tools"]["lean.catalog"],
+            diagnostic=diagnostic, root=batch["root"], target=("Fixture.SharedBase", "sharedFlip"),
+            consumers=batch["consumers"], inventory=report, sources=sources, ids=ids, get=get)
+    require(joined["diagnosticOnly"] is True, "unexpected authority")
+    rows = []
+    for consumer in joined["consumers"]:
+        m = MODULES[consumer["module"]]
+        for t in consumer["theorems"]:
+            if t["name"] in (EQ, "sharedWitness", "sharedDenied"):
+                callers = sorted(m + NAMES[e["caller"]] for e in t["edges"] if e["caller"] in NAMES)
+                rows.append([m, NAMES[t["name"]], MODULES[t["selectedOwner"]], MODULES[t["proofOwner"]], callers])
+    return sorted(rows), encode(joined)
 
 
 def owner_letters(row):
@@ -205,7 +237,7 @@ def project(call, reply):
                 and set(error) == {"code", "data", "message"} and encode(error["code"]) == b"1"
                 and error["data"] is None and re.fullmatch(
                     r"multiple visible definitions of " + re.escape(call["params"]["impact"]) +
-                    r" in Fixture(?:\.SharedJoin)?", error["message"]), "unexpected refusal")
+                    r" in Fixture(?:\.Shared(?:Join|Reverse))?", error["message"]), "unexpected refusal")
         return ["ambiguous", NAMES[call["params"]["impact"]]]
     require(set(reply) == {"jsonrpc", "id", "result"}, "missing or mixed result")
     result = reply["result"]
@@ -254,12 +286,17 @@ def observe(batch, args):
     with tempfile.TemporaryDirectory(prefix="dependency-observation-") as scratch:
         directory = Path(scratch).resolve()
         backup = directory / "initial.db"
-        validate(batch, folder, backup)
+        report, sources = validate(batch, folder, backup)
         for i, task in enumerate(batch["tasks"]):
             call, = task["inputs"]
             raw = run_call(directory / str(i), backup, batch, call)
             replies.append(raw)
-            answers[task["id"]] = project(call, parse(raw))
+            reply = parse(raw)
+            answers[task["id"]] = project(call, reply)
+            if i == 0:
+                choices, joined = selected(batch, folder, backup, report, sources, reply["result"])
+                answers[task["id"]]["selections"] = choices
+                replies.append(joined)
     transcript = b"\n".join(replies) + b"\n"
     if args.mode == "observe":
         with raw_file.open("xb") as stream:

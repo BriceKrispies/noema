@@ -35,7 +35,7 @@ class DependencyChallenge(unittest.TestCase):
             probe["owner_letters"](dict(ownerCandidates=["Fixture.Left", "Fixture.Left"]))
 
     def test_changed_calls_before_replay(self):
-        batch = dict(schema="lean.dependencies.v1", commit="revision", revision=2, root="sample",
+        batch = dict(schema="lean.dependencies.v2", commit="revision", revision=2, root="sample",
                      questions=probe["QUESTIONS"], tasks=probe["tasks"]("sample"))
         batch["tasks"][0]["inputs"][0]["params"]["root"] = "different"
         from unittest.mock import patch
