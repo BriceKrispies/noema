@@ -73,7 +73,7 @@ def native_rows(images, entries, sources, emit):
 
 def lean_rows(sources, expected, entries, ids, get, compiler, emit, assumptions, images=()):
     from inventory_receipts import read_receipts
-    from inventory_lean import compare_graph
+    from inventory_lean import command_bindings, compare_graph
 
     owners = defaultdict(list)
     modules = {}
@@ -118,10 +118,15 @@ def lean_rows(sources, expected, entries, ids, get, compiler, emit, assumptions,
             emit(path, "unsupported", reason, "compiler inventory mismatch")
         if not commands:
             emit(path, "source", "complete command ownership", "uncovered commands")
+        positions = command_bindings(sources[path], file["commands"], file["declarations"])
+        command_keys = []
         for c in file["commands"]:
             counts["commands"] += 1
-            emit(path, "source", "source command " + digest(encode(c)), "source command verification",
+            label = "source command " + digest(encode(c))
+            command_keys.append(key_of(path, "source", label))
+            emit(path, "source", label, "source command verification",
                  deps=deps, details=c)
+        counts["commandsWithoutRangedMembers"] += len(command_keys) - len(set(positions.values()))
         indexed = {d["name"]: d for d in file["declarations"]}
         # Keep every stored-only declaration visible even if its catalog source is stale.
         if actual:
@@ -138,6 +143,15 @@ def lean_rows(sources, expected, entries, ids, get, compiler, emit, assumptions,
             if externals:
                 edges.append(key_of(path, "buildDependency", "resolve references " + name))
             detail = dict(compiler=d, receipt=recorded.get(name), unresolvedOrExternal=externals)
+            if name in positions:
+                detail["containingCommand"] = command_keys[positions[name]]
+                edges.append(detail["containingCommand"])
+                counts["declarationsInCommands"] += 1
+            else:
+                missing = "command origin " + name
+                edges.append(key_of(path, "source", missing))
+                emit(path, "source", missing, "unresolved command origin")
+                counts["unresolvedCommandOrigins"] += 1
             emit(path, "source", "declaration " + name, "declaration correspondence",
                  objectId=graphs[0] if graphs else None, edges=edges, details=detail)
             if needs_behavior(d):
