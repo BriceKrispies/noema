@@ -200,6 +200,31 @@ theorem RwStar.trans {e₁ e₂ e₃ : Expr} : RwStar e₁ e₂ → RwStar e₂ 
 
 theorem RwStar.single {e e' : Expr} (h : Rw e e') : RwStar e e' := .step h .refl
 
+private theorem atArguments (P : Program) (args : List Value) {e f : Expr}
+    (h : RwStar e f) :
+    XObsEq P P (.eval e [] (args.map fun v => .appArg [v] (.var 0)))
+      (.eval f [] (args.map fun v => .appArg [v] (.var 0))) := by
+  have frames : Forall2 FR (args.map fun v => .appArg [v] (.var 0))
+      (args.map fun v => .appArg [v] (.var 0)) := by
+    induction args with
+    | nil => exact .nil
+    | cons x _ ih => exact .cons (.appArg (envR_single (VR.refl x)) (.var rfl)) ih
+  induction h with
+  | refl => exact CObsEq.refl P _
+  | step h _ ih =>
+    exact (cr_xobsEq (ProgR.refl P) (.eval (EnvR.nil some) h.toER frames)).trans ih
+
+/-- Rewrites of the two callers compose with a separately proved relation
+on their applied heads. Each caller runs in its own program, retaining the
+ordered application frames and all captures in those argument values. -/
+theorem RwStar.applied {P Q : Program} {e f x y : Expr} {xs ys : List Value}
+    (left : RwStar e x) (right : RwStar f y)
+    (heads : XObsEq P Q (.eval x [] (xs.map fun v => .appArg [v] (.var 0)))
+      (.eval y [] (ys.map fun v => .appArg [v] (.var 0)))) :
+    XObsEq P Q (.eval e [] (xs.map fun v => .appArg [v] (.var 0)))
+      (.eval f [] (ys.map fun v => .appArg [v] (.var 0))) :=
+  (atArguments P xs left).trans (heads.trans (atArguments Q ys right).symm)
+
 /-- `P` with the body of definition `d` replaced by `b`. -/
 def setDefBody (P : Program) (d : DefId) (b : Expr) : Program :=
   { P with def? := fun x => if x = d then (P.def? d).map ({ · with body := b }) else P.def? x }
