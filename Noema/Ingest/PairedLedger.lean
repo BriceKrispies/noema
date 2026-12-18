@@ -260,10 +260,20 @@ private def sourcesOk (a : Approval) (src : SourceApproval) (old new : Graph.Tab
       s.path = t.path ∧ s.repo = t.repo ∧ s.mode = t.mode ∧ s.bytes ≠ t.bytes ∧
       sourceKey s ≠ sourceKey t ∧ a.objects.lookup (sourceKey s) = some (sourceKey t))
 
+/-- The original verifier-owned model must be used again at the approved
+role key. This equality includes the actual reader function, writer grammar
+and pin, or executable specification. It cannot be checked by comparing
+statement text, so the verifier supplies a kernel-checked equality. -/
+def SameModels (a : Approval) (old new : Graph.Table) : Prop :=
+  ∀ k b, (k, b) ∈ old.rows → ∃ c,
+    new.rows.lookup ((a.roles.lookup k).getD k) = some c ∧
+    c.subject.role = b.subject.role
+
 /-- Replay an approved change of source content. The exact change set and
 the source partition are separate from the submitted ledger. Keys in an
 edited pair must move one-to-one. All other moves use strict replay. -/
 def checkSourcePairs (a : Approval) (src : SourceApproval) (old new : Graph.Table)
+    (_models : SameModels a old new)
     (ledger : Ledger) (before : Proofs old) (after : Proofs new) : Bool :=
   decide (ledger = derive a old new) && sourcesOk a src old new &&
     approved src.edits a old new && replaySide old a.fuel before && replaySide new a.fuel after
@@ -335,6 +345,7 @@ Their `roles` fields cover the full witnessed closure at that owner. -/
 structure SourceReplay (a : Approval) (src : SourceApproval) (old new : Graph.Table)
     (ledger : Ledger) (before : Proofs old) (after : Proofs new) : Prop where
   exactLedger : ledger = derive a old new
+  models : SameModels a old new
   original : Replayed old before a.fuel ledger.original
   candidate : Replayed new after a.fuel ledger.candidate
   trust : old.pins = a.trust ∧ new.pins = {a.trust with snapshotRoot := (Hash.snapshotId new.snapshot).hex}
@@ -356,8 +367,9 @@ structure SourceReplay (a : Approval) (src : SourceApproval) (old new : Graph.Ta
     new.snapshot.get? ((a.objects.lookup k).getD k) = some (.evidence ev)
 
 theorem checkSourcePairs_sound {a : Approval} {src : SourceApproval}
-    {old new : Graph.Table} {ledger : Ledger} {before : Proofs old} {after : Proofs new}
-    (ok : checkSourcePairs a src old new ledger before after = true) :
+    {old new : Graph.Table} {models : SameModels a old new}
+    {ledger : Ledger} {before : Proofs old} {after : Proofs new}
+    (ok : checkSourcePairs a src old new models ledger before after = true) :
     SourceReplay a src old new ledger before after := by
   simp only [checkSourcePairs, Bool.and_eq_true, decide_eq_true_eq] at ok
   obtain ⟨⟨⟨⟨rfl, files⟩, auth⟩, left⟩, right⟩ := ok
@@ -365,7 +377,7 @@ theorem checkSourcePairs_sound {a : Approval} {src : SourceApproval}
     List.all_eq_true] at auth files
   obtain ⟨⟨⟨⟨⟨pin, _⟩, intent⟩, moves⟩, _⟩, kept⟩ := auth
   obtain ⟨⟨⟨⟨⟨_, distinct⟩, oldPaths⟩, newPaths⟩, fixed⟩, edits⟩ := files
-  refine ⟨rfl, replayed _ _ _ left, replayed _ _ _ right, ?_, intent, distinct, ?_, fixed,
+  refine ⟨rfl, models, replayed _ _ _ left, replayed _ _ _ right, ?_, intent, distinct, ?_, fixed,
     fun s t => edits (s, t), ?_, ?_⟩
   · exact ⟨pin.1.1.2, pin.2⟩
   · intro e mem
