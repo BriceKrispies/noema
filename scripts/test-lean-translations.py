@@ -610,7 +610,7 @@ end Wire
         with patch.object(tr, "generate", return_value=(b"theorem fake : True := trivial", ["fake"])), \
                 patch.object(tr, "check_source") as verify:
             tr.verify(batch, wire, True, canonical)
-            verify.assert_called_once_with(batch, proof, names, True)
+            verify.assert_called_once_with(batch, proof, names, True, linked=True)
         proof = proof.replace(b"open Noema Noema.Ingest Noema.Parallel",
                               b"def Probe.rem (n : Int) := (n % 3).toNat\nopen Noema Noema.Ingest Noema.Parallel")
         proof += """
@@ -643,7 +643,7 @@ example : True := by
         with self.assertRaisesRegex(ValueError, "incomplete"):
             tr.audit([], [])
         with self.assertRaisesRegex(ValueError, "separate linked"):
-            tr.verify(dict(tasks=[entry, dict(entry, domain="Nat")]), records, True, {key: b"abc"})
+            tr.verify(dict(tasks=[entry, dict(entry, domain=["Nat", "Nat"])]), records, True, {key: b"abc"})
 
 
 class Agreement(unittest.TestCase):
@@ -666,6 +666,63 @@ class Agreement(unittest.TestCase):
 
         self.records = {self.prefix + "Probe.polynomial": function("int", poly),
                         self.key: function({"adt": [self.prefix + "List", ["int"]]}, fold)}
+
+    def test_pinned_natural_application(self):
+        t = dict(self.batch["tasks"][0], path="Init.lean")
+        batch = dict(tasks=[t])
+        key = self.prefix + t["name"]
+        records = {key: self.records[key]}
+        raw = bytes([2, 0, 6, 0, 0, 0, 2, 0, 0, 0, 8, 0, 2, 8, 2, 2, 0, 0, 0, 0, 1, 0, 0, 1])
+        canonical = {key: raw}
+        self.assertFalse(tr.linked_batch(batch, False))
+        self.assertTrue(tr.linked_batch(batch, True))
+        table = ("lean.checked.ScalarBody", 0, [t["name"], key, ["Nat", "Nat"], tr.digest(raw)])
+        tr.check_nat_table(t, key, tr.digest(raw), table)
+        with self.assertRaisesRegex(ValueError, "natural scalar table"):
+            tr.check_nat_table(dict(t, domain="Int"), key, tr.digest(raw), table)
+        for index, replacement in enumerate(["Other", key + "x", ["Nat", "Int"], "0" * 64]):
+            forged = deepcopy(table)
+            forged[2][index] = replacement
+            with self.assertRaisesRegex(ValueError, "natural scalar table"):
+                tr.check_nat_table(t, key, tr.digest(raw), forged)
+        with self.assertRaisesRegex(ValueError, "natural application carrier"):
+            tr.catalog_call(t, dict(kernelBodies=[dict(module=t["module"], sourceLF=t["sha256"],
+                            definitions=[dict(name=t["name"], executableAgreement=True)])]),
+                            dict(agreement="kernelDefEq", domains=["Int"], returns="Nat"), [{"int": 0}])
+        with self.assertRaisesRegex(ValueError, "canonical"):
+            tr.verify(batch, records, True, {})
+        foreign = deepcopy(records)
+        foreign[key]["defn"]["body"]["fn"]["body"] = {"ref": [key + "x", []]}
+        with self.assertRaisesRegex(ValueError, "natural helper"):
+            tr.render_linked(batch, foreign, canonical)
+        proof, names = tr.render_linked(batch, records, canonical)
+        self.assertIn("Expected_x.boundForAll", names)
+        self.assertIn("Expected_x.prepared", names)
+        self.assertNotIn("Expected_x.coverage", names)  # typed integers include negative values
+        self.assertIn(tr.digest(raw).encode(), proof)
+        proof = proof.replace(b"open Noema Noema.Ingest Noema.Parallel",
+                              b"def Probe.polynomial (x : Nat) := x * x + 1\nopen Noema Noema.Ingest Noema.Parallel")
+        proof += """
+open Expected_x
+example : True := by
+  have pin : (slice.get? key0).map Canon.encObject = some raw0 := by
+    rw [show slice.get? key0 = some (.defn decl0) from rfl]
+    exact congrArg some bytes0
+  have preparedAll := Expected_x.prepared slice pin
+  have invokedAll := Expected_x.invocation slice pin
+  fail_if_success have : (n : Nat) → LeanElab.Finite.prepare slice table [Api.encValue (input n)] =
+    .ok (some ⟨key0, [input (n+1)], .int, none⟩) := preparedAll
+  fail_if_success have : (n : Nat) → LeanElab.Finite.invoke slice table [Api.encValue (input n)] =
+    .error "checked call exceeded the execution bound" := invokedAll
+  fail_if_success have : (n : Int) → Application.Returns slice.toProgram (intended n.toNat)
+    (output (Probe.polynomial n.toNat)) := Expected_x.allFuel slice pin
+  exact True.intro
+""".encode()
+        env = dict(os.environ, LEAN_PATH=str(tr.base.REPO / ".lake/build/lib/lean"))
+        result = subprocess.run(["lean", "-t0", "-DwarningAsError=true", "--stdin"],
+                                env=env, input=proof, capture_output=True)
+        self.assertEqual(result.returncode, 0, (result.stdout + result.stderr).decode("utf8", "replace"))
+        tr.audit(result.stdout.decode().splitlines(), names)
 
     def test_linked_arithmetic_with_shadowing(self):
         source = r"""import Noema.Ingest.LinkedTranslation

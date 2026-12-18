@@ -8,10 +8,11 @@ As with the rest of the verifier, only trusted templates may emit Lean commands.
 """
 import json
 import re
+from hashlib import sha256
 
 
 _NAME = re.compile(r"[A-Za-z][A-Za-z0-9_']*(\.[A-Za-z][A-Za-z0-9_']*)*")
-_TYPES = {("Int", "Nat"), ("List Nat", "Nat"), ("List UInt8", "Nat"),
+_TYPES = {("Nat", "Nat"), ("Int", "Nat"), ("List Nat", "Nat"), ("List UInt8", "Nat"),
           ("List Nat", "List Nat")}
 
 
@@ -65,6 +66,10 @@ def _keys(t, prefix, records):
     """Roles in certificate order. Lean checks the entire sorted lowering too."""
     root = prefix + t["name"]
     deps = set(_refs(records[root])) - {root}
+    if t["domain"] == "Nat":
+        if any(_refs(records[root])):
+            raise ValueError("unsupported natural helper closure")
+        return [root]
     if t["domain"] == "Int":
         if len(deps) > 1:
             raise ValueError("unsupported signed helper closure")
@@ -107,7 +112,7 @@ def _task(t, records, canonical):
     cert = "_root_.Certificate_" + ident
     prefix = "lean.eval." + sha + "."
     keys = _keys(t, prefix, records)
-    listed = domain != "Int"
+    listed = domain.startswith("List ")
     src = f"(_root_.{name} x)"
     lines = [f"namespace {ns}", "open Noema.Ingest.RecursiveCalls",
              f"def extracted : List IngestDecl := extract_closure% _root_.{name}"]
@@ -160,6 +165,8 @@ def _task(t, records, canonical):
             datum = "sequence Datum.byte x"
         if result == "List Nat":
             check("mapCaptured", _map_claim())
+    elif domain == "Nat":
+        inp, datum = "natValue", "Datum.nat x"
     else:
         inp, datum = "fun y : Int => Value.lit (.int y)", "Datum.int x"
         if len(keys) == 2:
@@ -235,7 +242,52 @@ theorem execution (live : Snapshot) {pinned} (x : {domain}) :
     checks += f"""
 theorem allFuel (live : Snapshot) {pinned} (x : {domain}) :
     Application.Returns live.toProgram (intended x) (output {src}) :=
-  Application.returns (execution live {args} x).1
+  Application.returns (execution live {args} x).1"""
+    names.extend([ns + ".allFuel", ns + ".invocation"])
+    if domain == "Nat":
+        # Fix the entire table from the independent source challenge and raw
+        # executable content. No table, carrier, decoding or success oracle
+        # is selected by the proof searcher or by a sampled call.
+        path = t["path"]
+        if not re.fullmatch(r"[a-zA-Z0-9_.'/-]+", path):
+            raise ValueError("unsupported natural source path")
+        content = _symbol(sha256(bytes(canonical[keys[0]])).hexdigest())
+        checks += f"""
+def table : DataVal := LeanElab.Finite.natTable {_symbol(name)} key0 {content}
+theorem prepared (live : Snapshot) {pinned} (x : Nat) :
+    LeanElab.Finite.prepare live table [Api.encValue (input x)] =
+      .ok (some ⟨key0, [input x], .int, none⟩) := by
+  have pins : LiveBytes.Pins live objects := {pins}
+  have found : live.get? key0 = some (.defn decl0) :=
+    LiveBytes.Pins.lookup (slice := slice) pins rfl
+  exact LeanElab.Finite.prepare_nat (body := decl0.body) found {_symbol(name)} {content} x
+theorem invocation (live : Snapshot) {pinned} (x : Nat) :
+    LeanElab.Finite.invoke live table [Api.encValue (input x)] =
+      match LeanElab.BoundedEval.run live.toProgram (intended x) with
+      | none => .error "checked call exceeded the execution bound"
+      | some _ => .ok (.obj [("args", .arr [Api.encValue (input x)]),
+          ("result", Api.encValue (output {src}))]) := by
+  have exactCall := LeanElab.Finite.invoke_exact (out := output {src})
+    (prepared live {args} x) (fun _ h =>
+      call_unique (execution live {args} x).1 (LeanElab.BoundedEval.run_sound h).choose_spec)
+  exact exactCall
+theorem boundForAll (step : Snapshot) {projected}
+    (link k : String) (bytes : ByteArray) (ty : Ty) (proof : DataVal) (others : List String)
+    (verified : LeanElab.Proof.verifyStep step {json.dumps(path)} {_symbol(sha)} link k bytes = .ok ())
+    (checked : step.get? k = some (.value ⟨ty, proof⟩))
+    (programs : LeanElab.Proof.checkPrograms (some proof)
+      (LeanElab.Finite.tableKey table :: others) = .ok ())
+    (storedTable : step.get? (LeanElab.Finite.tableKey table) =
+      some (LeanElab.Finite.tableObject table))
+    (replay : ∃ desc, LeanElab.Finite.replay (LeanElab.Finite.programOfStep step) table = .ok desc) :
+    ∀ x : Nat, LeanElab.Application.Bound step {_symbol(sha)} {_symbol(name)}
+      table ⟨key0, [input x], .int, none⟩ := by
+  intro x
+  exact ⟨⟨_, _, _, _, _, _, _, verified, checked, programs⟩, storedTable,
+    ⟨_, _, _, rfl⟩, replay, prepared (LeanElab.Finite.programOfStep step) {args} x⟩"""
+        names.extend([ns + ".prepared", ns + ".boundForAll"])
+    else:
+        checks += f"""
 theorem invocation (step : Snapshot) {projected} (x : {domain})
     (table : DataVal) (ty : Ty) (layout : Option LeanElab.Structural.Layout)
     (bound : LeanElab.Application.Bound step {_symbol(sha)} {_symbol(name)}
@@ -243,7 +295,6 @@ theorem invocation (step : Snapshot) {projected} (x : {domain})
     LeanElab.Application.Reply step table ⟨key0, [input x], ty, layout⟩ (output {src}) :=
   LeanElab.Application.invocation bound
     (allFuel (LeanElab.Finite.programOfStep step) {args} x)"""
-    names.extend([ns + ".allFuel", ns + ".invocation"])
     if result == "List Nat":
         checks += f"""
 theorem applications (live : Snapshot) {pinned} (n : Nat) (ys : List Nat) :
@@ -280,6 +331,8 @@ def emit(batch, records, canonical):
     # own axiom reports as well as those for each generated specialization.
     names = ["LeanElab.Finite.invoke_sound", "LeanElab.Finite.invoke_exact",
              "LeanElab.Application.invocation"]
+    if any(t["domain"] == "Nat" for t in batch["tasks"]):
+        names.append("LeanElab.Finite.prepare_nat")
     before, after = [], ["#print axioms " + name for name in names]
     seen = set()
     for t in batch["tasks"]:
