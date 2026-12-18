@@ -267,8 +267,8 @@ def _postorder(module, imports, *, indexed_only):
 def _private_scopes(modules, headers, consumers):
     """External adjacency comes only from the separately pinned compiler capture.
 
-    Validate exact reachable membership across all consumers, then project the
-    full postorder onto the project. Never extend the stored dependency graph.
+    Keep the full private postorder for compiler observations only. Never
+    extend the stored dependency graph with these additional imports.
     """
     imports = {m: d["imports"] for m, d in modules.items()}
     require(type(headers) is list, "invalid external import table")
@@ -284,7 +284,7 @@ def _private_scopes(modules, headers, consumers):
         require(m in modules, "unknown project consumer")
         full = _postorder(m, imports, indexed_only=False)
         external.update(n for n in full if n not in modules)
-        scopes[m] = {n: i for n, i in full.items() if n in modules}
+        scopes[m] = full
     require(len(external) == len(headers), "unreachable external import header")
     return scopes
 
@@ -406,11 +406,41 @@ class _Index:
         self.observed[owner, name] = result, pair[0]
         return result, pair[0]
 
+    def external_references(self, m, rows, scope):
+        """Account for every reference absent from the private project scope.
+
+        The store fixes the spelling and the consumer. Only the pinned compiler
+        observes external declaration slots, including IR-only index owners.
+        A unique compiler observation never becomes a stored proof or removes
+        an unknown from the separately reconstructed impact diagnostic.
+        """
+        refs = {n for d in self.modules[m]["decls"].values() for n in d["uses"]}
+        expected = sorted(n for n in refs if not any(o in scope for o in self.owners.get(n, ())))
+        require(type(rows) is list and len(rows) == len(expected), "incomplete external reference table")
+        external = scope.keys() - self.modules.keys()
+        for name, row in zip(expected, rows, strict=True):
+            _fields(row, "name ownerCandidates selectedOwner status")
+            require(row["name"] == name, "different external reference")
+            owners = _names(row["ownerCandidates"])
+            selected = row["selectedOwner"]
+            require((selected is None or (type(selected) is str and selected in external))
+                    and all(o in external for o in owners)
+                    and owners == sorted(set(owners), key=scope.__getitem__),
+                    "foreign or unordered external owner")
+            status = row["status"]
+            require((status == "missing" and not owners and selected is None)
+                    or (status == "unique" and owners == [selected])
+                    or (status == "ambiguous" and len(owners) > 1 and owners[0] == selected)
+                    or status == "unresolved", "inconsistent external owner selection")
+        return rows
+
     def consumer(self, m, row, scope):
-        _fields(row, "module privateProjectOrder theorems")
+        _fields(row, "module privateProjectOrder theorems externalReferences")
         require(row["module"] == m and m in self.modules and type(row["theorems"]) is list,
                 "wrong consumer")
-        require(row["privateProjectOrder"] == list(scope), "different private project order")
+        order = [owner for owner in scope if owner in self.modules]
+        require(row["privateProjectOrder"] == order, "different private project order")
+        external = self.external_references(m, row["externalReferences"], scope)
         shared = {}
         for name in sorted(self.shared):
             owners = [o for o in self.owners[name] if o in scope]
@@ -444,7 +474,7 @@ class _Index:
             joined.append(dict(name=name, selectedOwner=owners[0], proofOwner=owners[-1],
                                selectedRecordSha256=realizations[-1]["recordSha256"], realizations=realizations,
                                assumptionAgreement=agreement, edges=edges))
-        return dict(module=m, privateProjectOrder=list(scope), theorems=joined)
+        return dict(module=m, privateProjectOrder=order, theorems=joined, externalReferences=external)
 
 
 def join_shared_theorems(*, observation, observation_sha256, catalog, catalog_sha256,
@@ -464,9 +494,8 @@ def join_shared_theorems(*, observation, observation_sha256, catalog, catalog_sh
             and _names(consumers) and len(set(consumers)) == len(consumers), "invalid requested scope")
     report = parse(observation.decode("utf-8"))
     del observation
-    # A v1 observation cannot establish private scope through unindexed modules.
-    require(type(report) is dict and report.get("schema") == "lean.sharedTheorems.v2",
-            "expected a v2 compiler observation with private import coverage")
+    require(type(report) is dict and report.get("schema") == "lean.sharedTheorems.v3",
+            "expected a v3 compiler observation with private imports and external references")
     _fields(report, "schema diagnosticOnly compiler toolchain catalogSha256 modules externalImports consumers")
     require(report["diagnosticOnly"] is True
             and report["compiler"] == inventory["leanVersion"]
@@ -481,7 +510,7 @@ def join_shared_theorems(*, observation, observation_sha256, catalog, catalog_sh
     require(encode(diagnostic) == encode(expected), "different conservative dependency diagnostic")
     results = [index.consumer(m, row, scopes[m])
                for m, row in zip(sorted(consumers), report["consumers"], strict=True)]
-    return dict(schema="lean.sharedTheoremJoin.v2", diagnosticOnly=True, root=root,
+    return dict(schema="lean.sharedTheoremJoin.v3", diagnosticOnly=True, root=root,
                 snapshot=inventory["snapshot"], target=expected["target"], catalogSha256=catalog_sha256,
                 observationSha256=observation_sha256, diagnosticSha256=digest(encode(expected)),
                 diagnostic=expected, consumers=results)

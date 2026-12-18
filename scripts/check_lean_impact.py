@@ -64,8 +64,13 @@ def check_observation(project, db, inventory, diagnostic, observation, pin, cata
                       consumers=SHARED_CONSUMERS, inventory=inventory, sources=sources, ids=ids, get=get)
         result = join_shared_theorems(**params)
         assert result["diagnostic"] == diagnostic and result["diagnosticOnly"] is True
-        assert result["schema"] == "lean.sharedTheoremJoin.v2"
+        assert result["schema"] == "lean.sharedTheoremJoin.v3"
         join, isolated, reverse = result["consumers"]
+        # Check an actual reference to the imported foundation. Its compiler
+        # owner has no local receipt and must not change the indexed result.
+        for consumer in (join, isolated, reverse):
+            assert any(r["status"] == "unique" and r["ownerCandidates"] == [r["selectedOwner"]]
+                       for r in consumer["externalReferences"]), consumer["module"]
         assert [r["module"] for r in result["consumers"]] == SHARED_CONSUMERS and not isolated["theorems"]
         records = {t["name"]: t for t in join["theorems"]}
         backwards = {t["name"]: t for t in reverse["theorems"]}
@@ -98,7 +103,8 @@ def check_observation(project, db, inventory, diagnostic, observation, pin, cata
                 assert first["recordSha256"] != last["recordSha256"]
             edge, = (e for e in row["edges"] if e["caller"] == caller)
             assert edge["body"] is True and edge["type"] is False and edge["family"] is False
-        for case in ("stale", "omitted", "owner", "role", "selection", "proof", "header", "order", "isolated"):
+        for case in ("stale", "omitted", "owner", "role", "selection", "proof", "header", "order",
+                     "isolated", "external", "project"):
             changed = {}
             if case == "stale":
                 changed["observation_sha256"] = "0" * 64
@@ -115,6 +121,12 @@ def check_observation(project, db, inventory, diagnostic, observation, pin, cata
                     doc["externalImports"].pop()
                 elif case == "order":
                     doc["consumers"][0]["privateProjectOrder"].reverse()
+                elif case == "external":
+                    doc["consumers"][0]["externalReferences"].pop()
+                elif case == "project":
+                    c = doc["consumers"][0]
+                    c["externalReferences"][0].update(status="unique", ownerCandidates=[c["module"]],
+                                                      selectedOwner=c["module"])
                 elif case == "isolated":
                     # No collision or theorem row can reveal this missing dependency.
                     left, = (c for c in doc["consumers"] if c["module"] == "Fixture.SharedLeft")

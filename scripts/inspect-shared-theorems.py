@@ -1,11 +1,13 @@
 """Check a shared theorem observation against a retained formal inventory.
 
 Supply a trusted report pin from check-formal-inventory.py and a separate
-observation pin from the compiler's v2 --shared-theorems export. --diagnostic
+observation pin from the compiler's v3 --shared-theorems export. --diagnostic
 is the original JSON-RPC reply (id 1) to lean.inspectDependencies for the
 given module and name. The reply is untrusted. Reconstruct its full indexed
 closure from authenticated objects before attaching any compiler selections.
-The observation supplies the external import graph and private project order.
+The observation supplies the external import graph, private project order,
+and compiler owners of references outside the project. Even a unique
+external owner remains a compiler observation without a local proof receipt.
 Caller edges retain the indexed diagnostic's scope even when a compiler
 selection reaches additional project modules through an external import.
 
