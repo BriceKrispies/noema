@@ -125,24 +125,18 @@ example : ApplicationTransport.check (group "a") compiler "first"
       [natValue 1, natValue 1] = false := by decide
   simp [ApplicationTransport.check, h]
 
-private def first : DefDecl :=
-  ⟨0, .arrow .int [] (.arrow .int [] .int),
-    .fn .int [] (.arrow .int [] .int) (.fn .int [] .int (.var 2))⟩
-
 private def firstCode := Code.arrow .nat (.arrow .nat .nat)
 
-private theorem firstHead (s : Side) (h : s.live.toProgram.def? (objId s.pre "first") = some first) :
-    Head s "first" firstCode (fun a _ => a) := by
-  let P := s.live.toProgram
-  have nv : Code.nat.Valid P := ⟨0⟩
-  have nt : Code.nat.Total P := fun n => ⟨natValue n, rfl⟩
-  have body : HasType P [.int, .arrow .int [] .int, .int, first.ty] [] (.var 2) .int := .var rfl
-  have outer : ValTy P (.clo [] (.fn .int [] .int (.var 2))) first.ty := .clo .nil (.fn body)
-  refine ⟨⟨⟨fun a _ => a⟩, nv, ⟨⟨fun a => a⟩, nv, nv, nt⟩, nt⟩, ?_⟩
-  refine Deriv.ref (d := first) h rfl ?_
-  refine .fn outer (fun _ _ ha => .fn (.clo (.cons (Code.typed ha) (.cons outer .nil)) body) ?_)
-  intro _ _ _
-  exact .var rfl ha
+private theorem firstMember :
+    IngestDecl.func "first" [] [("a",.nat),("b",.nat)] .nat (.var "a") ∈ group "a" := .head _
+
+private theorem firstMeaning (n m : Nat) :
+    NatMeaning (fun z => if z = "b" then some m else if z = "a" then some n else none)
+      (.var "a") n := .var rfl (by decide)
+
+private theorem firstHead {s : Side} (ok : s.check (group "a") compiler "first" args = true)
+    (typed : s.binaryNatTyped "first" = true) : Head s "first" firstCode (fun a _ => a) :=
+  binaryNatHead (Bool.and_eq_true_iff.mp ok).2 typed firstMember (by decide) firstMeaning
 
 -- This uses the actual translated closures. The first application captures
 -- its argument under a second lambda and the second retrieves slot two.
@@ -150,7 +144,8 @@ private theorem rekeyed : Rewrite.XObsEq old.live.toProgram fresh.live.toProgram
     (LiveLink.config "old.first" [] args) (LiveLink.config "new.first" [] args) := by
   have pair : SpinePair old.live.toProgram fresh.live.toProgram firstCode (fun a _ => a)
       args args .nat 1 := .cons (x := 1) rfl rfl (.cons (x := 2) rfl rfl .nil)
-  exact literal accepted (firstHead old (by decide)) (firstHead fresh (by decide)) pair
+  obtain ⟨l,r⟩ := Bool.and_eq_true_iff.mp accepted
+  exact literal accepted (firstHead l (by decide)) (firstHead r (by decide)) pair
 
 private def operands : List Lit := [.int 1, .int 2]
 
@@ -163,10 +158,8 @@ example :
       (LiveLink.config "old.caller" [] []) (LiveLink.config "new.caller" [] []) := by
   have ok : checkCallers (group "a") compiler "caller" "first" old fresh operands .int = true :=
     Bool.and_eq_true_iff.mpr ⟨by decide, accepted⟩
-  have pair : SpinePair old.live.toProgram fresh.live.toProgram firstCode (fun a _ => a)
-      args args .nat 1 := .cons (x := 1) rfl rfl (.cons (x := 2) rfl rfl .nil)
-  have verified := directCallers ok (firstHead old (by decide)) (firstHead fresh (by decide)) pair
-  exact verified
+  exact binaryNatCallers (n := 1) (m := 2) (f := fun a _ => a) ok
+    (by decide) (by decide) firstMember (by decide) firstMeaning
 
 -- Both submissions match the reversed request. The caller still applies
 -- first to (1,2), so a standalone call to first(2,1) cannot stand in for it.
@@ -207,8 +200,31 @@ example : validSubmission (changedCaller fresh) = true ∧
 
 example : ¬ Head fresh "first" firstCode (fun _ b => b) := by
   intro other
-  have same := (firstHead fresh (by decide)).unique other
+  have same := (firstHead (Bool.and_eq_true_iff.mp accepted).2 (by decide)).unique other
   exact Nat.zero_ne_one (congrFun (congrFun same 0) 1)
+
+-- Subtraction inserts temporary binders. The proof covers both branches
+-- and rejects reversed operands even though they agree on the diagonal.
+private def minusTerm : IngestTerm := .prim "Nat.sub" [.var "a", .var "b"]
+private def minusGroup : List IngestDecl :=
+  [.func "minus" [] [("a",.nat),("b",.nat)] .nat minusTerm]
+private def minusSide : Side :=
+  let live := Snapshot.ofList ((translate "sub" minusGroup).toOption.getD [])
+  ⟨"sub",live,live,[],[],"sub.minus",[]⟩
+
+example : Head minusSide "minus" firstCode Nat.sub ∧
+    ¬ Head minusSide "minus" firstCode (fun a b => b - a) := by
+  let rows := (LiveLink.lowerRows "sub" (Sig.ofDecls minusGroup) minusGroup).getD []
+  have lower : LiveLink.checkLowering "sub" minusGroup minusSide.slice minusSide.live "sub.minus" = true :=
+    LiveLink.check_of_rows (rows := rows) rfl rfl (by decide) (by decide) rfl
+  have h : Head minusSide "minus" firstCode Nat.sub :=
+    binaryNatHead (u := "a") (v := "b") (term := minusTerm) lower (by decide) (.head _)
+      (by decide) (fun _ _ => .sub (.var rfl (by decide)) (.var rfl (by decide)))
+  exact ⟨h, fun other => Nat.zero_ne_one (congrFun (congrFun (h.unique other) 0) 1)⟩
+
+-- A missing entry and a present, well-typed scalar caller both fail
+-- the live binary function check.
+example : minusSide.binaryNatTyped "caller" = false ∧ fresh.binaryNatTyped "caller" = false := by decide
 
 example : Rewrite.XObsEq old.live.toProgram fresh.live.toProgram
     (.eval (.ite (.lit (.bool true)) (.ref "old.first" []) (.lit .unit)) []

@@ -65,6 +65,26 @@ private theorem binary_env {x : String} (hx : x ≠ "$self") (y : String) (n m :
     · next hz => subst z; cases h; exact ⟨2, by simp [lookupIdx, hy, hx], rfl⟩
     · contradiction
 
+/-- Lower once and evaluate the resulting body in any matching curried
+environment. Neither self slot is available as a source variable. -/
+theorem nat_binary_body (pre name x y : String) (sg : Sig) (term : IngestTerm)
+    (f : Nat → Nat → Nat) (hx : x ≠ "$self")
+    (h : ∀ n m, NatMeaning (fun z => if z = y then some m else if z = x then some n else none)
+      term (f n m)) :
+    ∃ e : Expr, (IngestDecl.func name [] [(x, .nat), (y, .nat)] .nat term).toObject pre sg =
+      .ok (objId pre name, .defn ⟨0, .arrow .int [] (.arrow .int [] .int),
+        .fn .int [] (.arrow .int [] .int) (.fn .int [] .int e)⟩) ∧
+      ∀ P n m inner outer, Ev P [natValue m, inner, natValue n, outer] (e.substTy []) (natValue (f n m)) := by
+  obtain ⟨named, e, ht, hd, _⟩ := nat_translation pre sg [] Snapshot.empty.toProgram (h 0 0)
+    (binary_env hx y 0 0 (.lit .unit) (.lit .unit))
+  refine ⟨e, ?_, ?_⟩
+  · rw [IngestDecl.toObject, ht]
+    simp only [List.mapM_cons, List.mapM_nil, IngestTy.toTy, pure, bind, Except.bind, Except.pure,
+      List.map_cons, List.map_nil, curryFn, arrows, NExpr.toDB, hd]
+    rfl
+  · intro P n m inner outer
+    exact ev_translated P ht hd (h n m) (binary_env hx y n m inner outer)
+
 /-- Two curried arguments introduce two self bindings. The outer argument must
 remain visible past the inner self binding. The inner argument may shadow it. -/
 theorem nat_binary_translation (pre name x y : String) (sg : Sig) (term : IngestTerm)
@@ -76,16 +96,9 @@ theorem nat_binary_translation (pre name x y : String) (sg : Sig) (term : Ingest
       ∀ P : Program, P.def? (objId pre name) = some d → ∀ n m,
         ∃ fuel, (run P fuel (callConfig (objId pre name) [natValue n, natValue m])).1 =
           .value (natValue (f n m)) := by
-  obtain ⟨named, e, ht, hd, _⟩ := nat_translation pre sg [] Snapshot.empty.toProgram (h 0 0)
-    (binary_env hx y 0 0 (.lit .unit) (.lit .unit))
-  refine ⟨⟨0, .arrow .int [] (.arrow .int [] .int),
-    .fn .int [] (.arrow .int [] .int) (.fn .int [] .int e)⟩, ?_, ?_⟩
-  · rw [IngestDecl.toObject, ht]
-    simp only [List.mapM_cons, List.mapM_nil, IngestTy.toTy, pure, bind, Except.bind, Except.pure,
-      List.map_cons, List.map_nil, curryFn, arrows, NExpr.toDB, hd]
-    rfl
-  · intro P hp n m
-    exact binary_run hp (body := e.substTy []) (a := .int) (b := .int) (c := .int) rfl
-      (ev_translated P ht hd (h n m) (binary_env hx y n m _ _))
+  obtain ⟨e, lower, body⟩ := nat_binary_body pre name x y sg term f hx h
+  refine ⟨_, lower, ?_⟩
+  intro P hp n m
+  exact binary_run hp (body := e.substTy []) (a := .int) (b := .int) (c := .int) rfl (body P n m _ _)
 
 end Noema.Ingest
