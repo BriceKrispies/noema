@@ -153,7 +153,10 @@ private def inventory (initial : Environment) (simpLemma : Parser.Parser) (expor
 def main : IO Unit := do
   searchPathRef.set [((← findSysroot) / "lib" / "lean")]
   unsafe enableInitializersExecution
-  let env ← importModules #[{module := `Lean}, {module := `Std}, {module := `Lake.Build.Trace}]
+  -- Fixed compiler libraries only, including the kernel export library.
+  -- Import names from the inspected sources never enter this loader.
+  let env ← importModules #[{module := `Lean}, {module := `Std}, {module := `Lake.Build.Trace},
+      {module := `LeanExport.Basic}]
     {} (loadExts := true)
   -- Resolve this fixed toolchain parser once. Input names never reach
   -- compileParserDescr, which can evaluate a named parser declaration.

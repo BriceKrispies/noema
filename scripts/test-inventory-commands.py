@@ -470,6 +470,7 @@ class Commands(unittest.TestCase):
         # Provider order comes from the catalog, independent of Git path order.
         # Put consumers first in the source map and use nonstandard source roots.
         sources.update({
+            "Export.lean": b"import LeanExport.Basic\nexample : True := by trivial\n",
             "Use.lean": b"import Project.Reexport\nimport Project.Direct\n" + use,
             "Via.lean": b"import Project.Reexport\n" + use,
             "Gather.lean": b"import Project.Gather\nexample : True := by gather [h, h']\n",
@@ -520,7 +521,7 @@ class Commands(unittest.TestCase):
                        ("Partial.lean", "missing or incomplete grammar provider"),
                        ("Unsupported.lean", "unsupported grammar")):
             self.assertTrue(any(why in problem for problem in result[p]["blockers"]), (p, result[p]))
-        for p in ("First.lean", "Grammar.lean", "Mutual.lean", path):
+        for p in ("First.lean", "Grammar.lean", "Mutual.lean", "Export.lean", path):
             self.assertFalse(result[p]["blockers"], result[p])
         group, = result["Mutual.lean"]["commands"]
         self.assertEqual(group["kind"], "Lean.Parser.Command.mutual")
