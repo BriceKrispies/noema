@@ -55,7 +55,7 @@ def historical : InputSchema :=
 
 def currentInputs : InputSchema :=
   ⟨"ownership.InputPath.v2", "ownership.Image.v2", "ownership.Generation.v3", "ownership.Generation.v4",
-   historical.relations ++ ["build-config", "toolchain-pin"]⟩
+   historical.relations ++ ["build-config", "toolchain-pin", "compiler-walk"]⟩
 
 def pathTy := currentInputs.path
 def imageTy := currentInputs.image
@@ -68,7 +68,7 @@ def key (graph : String) := "ownership.generation:" ++ graph
 def kinds := currentInputs.relations
 
 /-- Include observations in the reachability listing of their ingest root.
-All path endpoints already belong to that root's census. -/
+Git paths belong to its census and directory listings to its reader traces. -/
 def attached (id : ObjId) : SemObject → Option ObjId
   | .value ⟨.adt ty [], .con t 0 [.lit (.str g), _, _, _, .lit (.str root), _, _, _, _]⟩ =>
     if (ty == producedTy || ty == historical.produced) && t == ty && id == key g then some root else none
@@ -80,7 +80,8 @@ def attached (id : ObjId) : SemObject → Option ObjId
 
 /-- The image edge has ordinal zero. Each path retains its selected-provider
 ordinal, optional generated-from ordinal (-1 for direct), and input ordinal.
-The last fields identify a census source by path, object id and content id. -/
+The last fields identify a census source by path, object id and content id,
+or a compiler walk by prefix, directory id and membership digest. -/
 def InputSchema.types (s : InputSchema) : List (ObjId × SemObject) :=
   [(s.path, .type ⟨0, s.relations.map fun k =>
     ⟨k, [.int, .str, .str, .int, .str, .str, .int, .str, .str, .str]⟩⟩),
@@ -155,6 +156,7 @@ private def linkSorts : String → Option (String × String)
   | "compiled-from" | "include" | "embedded" | "build-recorder" | "build-config" | "toolchain-pin" =>
       some ("artifact:", "source:")
   | "uses-compiler" => some ("artifact:", "tool:")
+  | "compiler-walk" => some ("artifact:", "directory:**/")
   | "system-include" => some ("artifact:", "external:")
   | "generated-from" | "selected-provider" | "initializer" | "link-input" | "archive-member"
   | "direct-object" | "extracted-member" | "unextracted-member" | "discarded-object" =>
@@ -290,17 +292,22 @@ def imageValue (nodes : Nodes) (root origin image expected : String) (es : Array
       let owner :: config :: pinEdge :: rest := inputs.toList | throw "missing generated build inputs"
       unless owner.rel == "compiled-from" && config.rel == "build-config" &&
           pinEdge.rel == "toolchain-pin" && config.dst != pinEdge.dst &&
-          rest.all (·.rel == "embedded") do throw "wrong generated build inputs"
-    else if inputs.any (fun e => e.rel == "build-config" || e.rel == "toolchain-pin") then
+          rest.all (fun e => e.rel == "embedded" || e.rel == "compiler-walk") do
+        throw "wrong generated build inputs"
+    else if inputs.any (fun e => ["build-config", "toolchain-pin", "compiler-walk"].contains e.rel) then
       throw "unexpected generated build inputs"
     for input in inputs do
       let tag := kinds.idxOf input.rel
       if tag >= kinds.length then throw "unsupported generation chain"
       let n ← bound nodes input.dst
-      unless n.regular && !n.source.isEmpty do throw "unbound or nonregular source"
+      let walk := input.rel == "compiler-walk"
+      let path := (input.dst.drop (if walk then "directory:**/".length else 7)).toString
+      if walk then
+        unless path.endsWith "/" && path != "/" do throw "invalid compiler walk prefix"
+      else unless n.regular && !n.source.isEmpty do throw "unbound or nonregular source"
       paths := paths.push (DataVal.con pathTy tag [natD p.index, strD p.dst,
         strD (← bound nodes p.dst).content, .lit (.int via), strD target, strD (← bound nodes target).content,
-        natD input.index, strD (input.dst.drop 7).toString, strD n.source, strD n.content])
+        natD input.index, strD path, strD (if walk then input.dst else n.source), strD n.content])
   return .con imageTy 0 [strD origin, strD image, strD expected, SourceSeq.pack paths]
 
 private def otherSorts : String → Option (String × String)
@@ -322,7 +329,7 @@ private def otherSorts : String → Option (String × String)
 /-- Reader events already have an authoritative ordered store representation.
 Check the projection against it, retaining repeated outputs and misses. -/
 private def checkReader (nodes : Nodes) (r : RootRec) (snap : Snapshot) (sid origin : String)
-    (entries : List J) : Except String Unit := do
+    (entries : List J) : Except String (String × Array String) := do
   let some obj := snap.get? sid | throw "missing reader"
   let some step := StepRec.ofObject obj | throw "invalid reader"
   unless step.toValue == obj && step.id == sid && toolId step.tool == r.tool do throw "stale reader"
@@ -332,6 +339,7 @@ private def checkReader (nodes : Nodes) (r : RootRec) (snap : Snapshot) (sid ori
       sourceId r.repo step.mode step.blob step.path do throw "stale reader subject"
   let edge := fun (rel dst : String) => J.arr [.str rel, .str reader, .str dst]
   let mut expected := #[edge "uses" ("tool:" ++ r.tool), edge "subject" ("source:" ++ step.path)]
+  let mut walks := #[]
   for read in step.reads do
     match read with
     | .blob path mode blob =>
@@ -347,12 +355,22 @@ private def checkReader (nodes : Nodes) (r : RootRec) (snap : Snapshot) (sid ori
       let id := "directory:**/" ++ pre
       unless filter == "**" && (← bound nodes id).content == digest do throw "wrong walk binding"
       expected := expected.push (edge "walk" id)
+      walks := walks.push id
   for (id, hash) in step.outputs do
     unless (← bound nodes ("object:" ++ id)).content == hash do throw "wrong output binding"
     expected := expected.push (edge "output" ("object:" ++ id))
   unless expected.size == entries.length do throw "incomplete reader observations"
   for actual in entries, wanted in expected do
     unless actual.render == wanted.render do throw "changed reader observation"
+  return ("source:" ++ step.path, walks)
+
+/-- A reader can also list grammar and imported inputs. Match the entire
+ordered compiler subsequence against one trace of this unit's owner. -/
+private def coversWalks (needed reads : Array String) : Bool := Id.run do
+  let mut i := 0
+  for id in reads do
+    if needed[i]? == some id then i := i + 1
+  return i == needed.size
 
 private def imageRows (nodes : Nodes) (root : String) (r : RootRec) (rev : Revision)
     (params graph : J) (owner policy base : String) : Except String (DataVal × List (ObjId × SemObject)) := do
@@ -395,6 +413,8 @@ private def imageRows (nodes : Nodes) (root : String) (r : RootRec) (rev : Revis
     wanted := wanted.insert origin (image, content)
     ids := ids.insert image
   let mut readers : Std.HashMap String String := {}
+  let mut directories : Std.HashMap String (List (Array String)) := {}
+  let mut requiredDirectories : Array (String × Array String) := #[]
   for sid in r.steps do
     let some hash := rev.cmap.get.get? sid | throw "missing reader content"
     if readers.contains hash.hex then throw "duplicate reader origin"
@@ -419,10 +439,22 @@ private def imageRows (nodes : Nodes) (root : String) (r : RootRec) (rev : Revis
         if a == "reader:" && !readers.contains origin then throw "foreign reader"
         if rel == "registration" && origin != generation then throw "foreign registration"
     if let some sid := readers[origin]? then
-      checkReader nodes r rev.snapshot sid origin entries
+      let (source, walks) ← checkReader nodes r rev.snapshot sid origin entries
+      unless walks.isEmpty do
+        directories := directories.insert source (walks :: directories.getD source [])
       readers := readers.erase origin
     if let some (image, expected) := wanted[origin]? then
       let row ← imageValue nodes root origin image expected es
+      if es.any (·.rel == "compiler-walk") then
+        let mut owners : Std.HashMap String String := {}
+        let mut walks : Std.HashMap String (Array String) := {}
+        for e in es do
+          if e.rel == "compiled-from" then owners := owners.insert e.src e.dst
+          if e.rel == "compiler-walk" then
+            walks := walks.insert e.src ((walks.getD e.src #[]).push e.dst)
+        for (unit, needed) in walks do
+          let some source := owners[unit]? | throw "compiler walk without an owner"
+          requiredDirectories := requiredDirectories.push (source, needed)
       if produced then
         let some producer := producers[origin]? | throw "missing pinned producer"
         let mut loaded : Std.HashMap String String := {}
@@ -439,6 +471,8 @@ private def imageRows (nodes : Nodes) (root : String) (r : RootRec) (rev : Revis
   unless wanted.isEmpty do throw "missing pinned image"
   unless registered do throw "missing tool registrations"
   unless readers.isEmpty do throw "missing reader observations"
+  for (source, needed) in requiredDirectories do
+    unless (directories.getD source []).any (coversWalks needed) do throw "unobserved compiler directory"
   return (SourceSeq.pack out, records.toList)
 
 /-- The base must be the original ingest. The next snapshot will contain
@@ -573,6 +607,11 @@ def query {m : Type → Type} [Monad m] (get : ObjId → m (Option SemObject))
       let some rel := schema.relations[tag]? | throw "unsupported input relation"
       unless pt == schema.path && pi > 0 && i > 0 && sha pc && sha uc && sha sc &&
           (via > 0 || (via == -1 && provider == unit && pc == uc)) do throw "invalid path binding"
+      if rel == "compiler-walk" then
+        unless via > 0 && path.endsWith "/" && path != "/" && sid == "directory:**/" ++ path do
+          throw "invalid compiler walk"
+        -- A directory observation is not a Git blob or a source answer.
+        continue
       let name := if reverse then path else image
       let some found := out[name]? | continue
       let some (.source s) ← get sid | throw "missing source endpoint"

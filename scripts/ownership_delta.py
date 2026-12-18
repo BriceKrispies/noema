@@ -24,7 +24,7 @@ class InputSchema(NamedTuple):
 HISTORICAL = InputSchema("ownership.InputPath.v1", "ownership.Image.v1", "ownership.Generation.v1",
                          "ownership.Generation.v2", ("compiled-from", "include", "embedded", "build-recorder"))
 CURRENT = InputSchema("ownership.InputPath.v2", "ownership.Image.v2", "ownership.Generation.v3",
-                      "ownership.Generation.v4", HISTORICAL.relations + ("build-config", "toolchain-pin"))
+                      "ownership.Generation.v4", HISTORICAL.relations + ("build-config", "toolchain-pin", "compiler-walk"))
 PATH, IMAGE, GEN, PRODUCED, KINDS_INPUT = CURRENT
 PRODUCER = "ownership.ImageProducer.v1"
 CONTRIBUTOR = "ownership.Contributor.v1"
@@ -142,11 +142,15 @@ def _provider_inputs(image, live, catalog, entries, schema):
         inputs = [("compiled-from", "source:" + owner)]
         if schema == CURRENT:
             inputs.extend([("build-config", "source:lakefile.lean"), ("toolchain-pin", "source:lean-toolchain")])
-        for kind, _, data in catalog[owner]["compilerInputs"]:
-            if kind == "Input":
+        for kind, tag, data in catalog[owner]["compilerInputs"]:
+            if (kind, tag) == ("Input", 0):
                 path, sha = data
                 require(entries[path]["sha256"] == sha, "wrong catalog input")
                 inputs.append(("embedded", "source:" + path))
+            else:
+                require((kind, tag) == ("Walk", 0), "unsupported catalog input")
+                if schema == CURRENT:
+                    inputs.append(("compiler-walk", "directory:**/" + data[0]))
         result[provider] = ("artifact:" + unit, inputs)
     selected, seen = set(live), set()
     for obj in image["objects"]:
@@ -180,6 +184,7 @@ def projection(doc, rpc, graph, images, catalog, *, schema=CURRENT):
             {k for k, es in graph["observations"].items() if any(e[0] == "image" for e in es)} == pinned.keys(),
             "missing or extra image")
     image_pins, image_rows, answers = [], [], []
+    directories = {}
     for origin, image in sorted(pinned.items()):
         exe = "artifact:" + image["exe"]
         artifacts = {"artifact:" + path: n["sha256"] for path, n in image["artifactHashes"].items()}
@@ -204,6 +209,22 @@ def projection(doc, rpc, graph, images, catalog, *, schema=CURRENT):
             require((unit, [(rel, key) for _, rel, key in inputs]) == observed[provider],
                     "different selected input occurrences for " + provider)
             for index, relation, key in inputs:
+                if relation == "compiler-walk":
+                    # Store the typed membership event, including empty or
+                    # repeated walks. File queries return only Git inputs.
+                    prefix = key.removeprefix("directory:**/")
+                    directory = graph["nodes"][key]
+                    if prefix not in directories:
+                        directories[prefix] = digest("".join(sorted(
+                            f"{p}\t{e['mode']}\n" for p, e in entries.items()
+                            if p.startswith(prefix) and e["mode"] in REGULAR_MODES)).encode())
+                    membership = directories[prefix]
+                    require(directory == dict(kind="directory", prefix=prefix, content=membership),
+                            "stale selected directory")
+                    values = [position, provider, artifacts[provider], via, unit, artifacts[unit], index,
+                              prefix, key, membership]
+                    rows.append((schema.path, schema.relations.index(relation), values))
+                    continue
                 require(relation in KINDS_INPUT and key.startswith("source:"), "unsupported selected input")
                 path = key.removeprefix("source:")
                 e = entries[path]

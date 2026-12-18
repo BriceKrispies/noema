@@ -88,14 +88,16 @@ def main : IO Unit := do
   let link := sourceOf "sample" ⟨"link", "120000", Git.objectName .blob "unit".toUTF8, "unit".toUTF8.toList⟩
   let lid := sourceId "sample" link.mode link.gitBlob link.path
   let step : StepRec := ⟨"fixture", tool, link.path, link.mode, link.gitBlob,
-    [.blob link.path "" ""], [], "bytes", "fixture"⟩
+    [.blob link.path "" "", .walk "other/" "**" (h "")], [], "bytes", "fixture"⟩
+  let compiler : StepRec := ⟨"compiler", tool, source.path, source.mode, source.gitBlob,
+    [.walk "empty/" "**" (h ""), .walk "empty/" "**" (h "")], [], "bytes", "fixture"⟩
   let c : CensusDecl := ⟨"sample", tree, [⟨"a.h", iid, "bytes", "fixture"⟩,
     ⟨"config", configId, "bytes", "fixture"⟩, ⟨"link", lid, "bytes", "fixture"⟩,
     ⟨"pin", pinId, "bytes", "fixture"⟩, ⟨"unit", sid, "bytes", "fixture"⟩]⟩
-  let r : RootRec := ⟨"sample", "", tree, censusIdOf c, toolId tool, [step.id]⟩
+  let r : RootRec := ⟨"sample", "", tree, censusIdOf c, toolId tool, [step.id, compiler.id]⟩
   let worker := toolValue tool Lean.versionString
   let snap := (recordTypes ++ [(sid, .source source), (iid, .source inc), (lid, .source link), (step.id, step.toValue),
-    (configId, .source config), (pinId, .source toolPin),
+    (configId, .source config), (pinId, .source toolPin), (compiler.id, compiler.toValue),
     (r.census, .census c), (r.tool, worker),
     (rid, r.toValue), (headId "sample" "", headValue rid)]).foldl
       (fun s (id,o) => s.insert id o) genesisSnapshot
@@ -112,6 +114,7 @@ def main : IO Unit := do
   let generated := "artifact:generated"
   let sectionOnly := "artifact:static.o"
   let reader := "reader:" ++ step.id
+  let compilerReader := "reader:" ++ compiler.id
   let node := fun (kind content : String) => J.obj [("kind", .str kind), ("content", .str content)]
   let ns := J.obj [(root, node "generation" (h subject.render)), ("tool:" ++ r.tool, node "tool" (cid worker)),
     ("tool:registered/0", node "tool" tool),
@@ -119,6 +122,8 @@ def main : IO Unit := do
     (sectionOnly, node "artifact" (h "static")),
     (image, node "artifact" (h "image")), (provider, node "artifact" (h "provider")),
     (reader, node "reader" (cid step.toValue)),
+    (compilerReader, node "reader" (cid compiler.toValue)),
+    ("directory:**/empty/", node "directory" (h "")), ("directory:**/other/", node "directory" (h "")),
     ("absent:link", node "absent" (h (J.arr [.str "blob", .str "link", .str "", .str ""]).render)),
     ("source:a.h", .obj [("kind", .str "source"), ("content", .str (cid (.source inc))),
       ("mode", .str inc.mode), ("gitBlob", .str inc.gitBlob), ("source", .str iid),
@@ -145,11 +150,15 @@ def main : IO Unit := do
   let generatedOwner := edge "compiled-from" generated "source:unit"
   let configEdge := edge "build-config" generated "source:config"
   let pinEdge := edge "toolchain-pin" generated "source:pin"
+  let membership := edge "compiler-walk" generated "directory:**/empty/"
+  let walkRead := edge "walk" compilerReader "directory:**/empty/"
   let paramsOf := fun (origin : String) (es : List J) =>
     let graph := (J.obj [("schema", .num 1), ("nodes", ns), ("subject", subject), ("crossings", .arr []),
       ("observations", .obj [(h subject.render, .arr [edge "registration" root "tool:registered/0"]),
         (cid step.toValue, .arr [edge "uses" reader ("tool:" ++ r.tool),
-          edge "subject" reader "source:link", edge "miss" reader "absent:link"]),
+          edge "subject" reader "source:link", edge "miss" reader "absent:link", edge "walk" reader "directory:**/other/"]),
+        (cid compiler.toValue, .arr [edge "uses" compilerReader ("tool:" ++ r.tool),
+          edge "subject" compilerReader "source:unit", walkRead, walkRead]),
         (origin, .arr (subjectEdges ++ es))])]).render
     J.obj [("graph", .str graph), ("graphSha256", .str (h graph)), ("policySha256", .str (h "policy")),
       ("baseSnapshot", .str base), ("commit", .str commit), ("toolHashes", .arr [.str tool]),
@@ -200,8 +209,11 @@ def main : IO Unit := do
   let repeated := edge "include" provider "source:a.h"
   checkBatch sv (params [selected, owner, repeated, header, repeated])
   let generatedInputs := [selected, via, generatedOwner]
-  let generatedRecord ← IO.ofExcept (project rev (params (generatedInputs ++ [configEdge, pinEdge, embedded])))
+  let completeInputs := generatedInputs ++ [configEdge, pinEdge, embedded]
+  let generatedRecord ← IO.ofExcept (project rev (params (completeInputs ++ [membership, membership])))
   unless attached generatedRecord.1 generatedRecord.2 == some rid do throw (IO.userError "orphan generation")
+  mustRefuse sv "ownership.record" (params (completeInputs ++ [edge "compiler-walk" generated "directory:**/other/"]))
+  mustRefuse sv "ownership.record" (params (completeInputs ++ [membership, membership, membership]))
   for tail in [[], [configEdge], [pinEdge], [pinEdge, configEdge], [configEdge, configEdge, pinEdge],
                [configEdge, edge "toolchain-pin" generated "source:config"], [embedded, configEdge, pinEdge]] do
     mustRefuse sv "ownership.record" (params (generatedInputs ++ tail))
