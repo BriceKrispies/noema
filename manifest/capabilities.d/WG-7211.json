@@ -45,6 +45,7 @@
     ],
     "limitations": [
       "The verifier supplies the source function and extracted group. NatMeaning requires an all-input proof for that exact term, excludes calls, recursion and reads of $a, and does not certify extraction.",
+      "For pinned Nat to Nat batches, scripts/prove-lean-translations.py --extraction --unary-nat-head generates a NatMeaning proof for the actual extracted singleton and a Head proof at its byte-pinned live key. This option covers variables, natural literals, addition and multiplication. It proves each selected head separately and supplies no caller or cross-snapshot proof.",
       "Each live body must type-check as a pure unary integer function. The logical relation covers nonnegative integer encodings of naturals.",
       "Both nullary callers must pass checkCallers, including ordered group replay, and directly apply the named unary head to the same natural literal. This rule grants no edit authority."
     ]
