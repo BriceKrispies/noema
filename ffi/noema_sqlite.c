@@ -5,10 +5,25 @@
  * text cells.  All interpretation of the rows happens in Lean.
  */
 #include <lean/lean.h>
+#include <stdlib.h>
 #include <string.h>
 #include "sqlite3.h"
 
-static void noema_db_finalize(void *p) { if (p) sqlite3_close_v2((sqlite3 *)p); }
+/* All aliases of a Db share this cell.  close borrows the Lean object, so it
+ * cannot use lean_set_external_data, which consumes a reference when shared. */
+typedef struct { sqlite3 *db; } noema_db;
+
+static void noema_db_close(noema_db *handle) {
+  if (handle->db) {
+    sqlite3_close_v2(handle->db);
+    handle->db = NULL;
+  }
+}
+
+static void noema_db_finalize(void *p) {
+  noema_db_close((noema_db *)p);
+  free(p);
+}
 static void noema_db_foreach(void *p, b_lean_obj_arg f) { (void)p; (void)f; }
 static lean_external_class *g_db_class = NULL;
 
@@ -29,9 +44,15 @@ static lean_obj_res open_db(b_lean_obj_arg path, int flags) {
     if (db) sqlite3_close_v2(db);
     return r;
   }
+  noema_db *handle = malloc(sizeof(*handle));
+  if (!handle) {
+    sqlite3_close_v2(db);
+    return io_err("out of memory allocating SQLite handle");
+  }
+  handle->db = db;
   sqlite3_busy_timeout(db, 5000);
   sqlite3_extended_result_codes(db, 1);
-  return lean_io_result_mk_ok(lean_alloc_external(db_class(), db));
+  return lean_io_result_mk_ok(lean_alloc_external(db_class(), handle));
 }
 
 /* noema_sqlite_open : @& String -> IO Db */
@@ -46,14 +67,13 @@ LEAN_EXPORT lean_obj_res noema_sqlite_open_readonly(b_lean_obj_arg path, lean_ob
 
 /* noema_sqlite_close : @& Db -> IO Unit  (idempotent) */
 LEAN_EXPORT lean_obj_res noema_sqlite_close(b_lean_obj_arg h, lean_obj_arg w) {
-  sqlite3 *db = (sqlite3 *)lean_get_external_data(h);
-  if (db) { sqlite3_close_v2(db); lean_set_external_data(h, NULL); }
+  noema_db_close((noema_db *)lean_get_external_data(h));
   return lean_io_result_mk_ok(lean_box(0));
 }
 
 /* noema_sqlite_query : @& Db -> @& String -> @& Array (Option String) -> IO (Array (Array (Option String))) */
 LEAN_EXPORT lean_obj_res noema_sqlite_query(b_lean_obj_arg h, b_lean_obj_arg sql, b_lean_obj_arg params, lean_obj_arg w) {
-  sqlite3 *db = (sqlite3 *)lean_get_external_data(h);
+  sqlite3 *db = ((noema_db *)lean_get_external_data(h))->db;
   if (!db) return io_err("database is closed");
   sqlite3_stmt *st = NULL;
   const char *tail = NULL;
