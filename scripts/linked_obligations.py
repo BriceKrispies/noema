@@ -243,6 +243,19 @@ theorem execution (live : Snapshot) {pinned} (x : {domain}) :
     ∀ n v, (Noema.run live.toProgram n (intended x)).1 = .value v → v = output {src} :=
   (total live (authenticated live {args}).1 x).2.2"""
     names.extend([ns + ".authenticated", ns + ".execution"])
+    if not listed:
+        # The original compiler terms and decoded kernel bodies are traversed
+        # independently. Transport the complete lists with canonical lookups.
+        checks += f"""
+def compilerUses : CallOccurrences.Compiler := compiler_uses% _root_.{name}
+def useRows := (CallOccurrences.inventory {pre} extracted compilerUses slice).getD []
+theorem orderedUses (live : Snapshot) {pinned} :
+    Forall2 (CallOccurrences.Corresponds {pre} extracted compilerUses live) extracted useRows := by
+  have pins : LiveBytes.Pins live objects := {pins}
+  have ok : CallOccurrences.reconcile {pre} extracted compilerUses slice useRows = true := rfl
+  exact (CallOccurrences.reconcile_sound
+    (fun _ _ h => LiveBytes.Pins.lookup (slice := slice) pins h) ok).2.2.2"""
+        names.append(ns + ".orderedUses")
     checks += f"""
 theorem allFuel (live : Snapshot) {pinned} (x : {domain}) :
     Application.Returns live.toProgram (intended x) (output {src}) :=

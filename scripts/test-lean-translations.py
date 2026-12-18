@@ -12,8 +12,9 @@ tr = module_from_spec(spec)
 spec.loader.exec_module(tr)
 
 
-def kernel(batch, records, extraction=False, extra=b""):
+def kernel(batch, records, extraction=False, extra=b"", imports=b""):
     source, names = tr.generate(batch, records, extraction)
+    source = imports + source
     source = source.replace(b"open Noema Noema.Ingest", b"""
 def Probe.polynomial (x : Nat) := x * x + 1
 def Probe.restricted (x : Int) := x.toNat * x.toNat + 1
@@ -375,10 +376,69 @@ class Extraction(unittest.TestCase):
             self.entry: unary({"let": [call, {"prim": ["int.add", [call, self.outer]]}]})}
 
     def test_all_inputs_and_linked_snapshot(self):
-        s = kernel(self.batch, self.records, True)
+        # Use the same compiler and object projection as the generated proof.
+        # Both calls refer to the same helper. A target set would miss every
+        # one of these changes, including swapping two equal-target uses.
+        s = kernel(self.batch, self.records, True, r"""
+namespace Certificate_c
+open CallOccurrences
+private def replayUses (rows : List Row) :=
+  reconcile (key1.dropEnd ".Probe.nested".length).toString extracted compilerUses
+    (Snapshot.ofList objects) rows
+#guard replayUses useRows
+#guard useRows.any fun r =>
+  r.caller == key1 && (r.source.map Prod.snd == ["Probe.bump", "Probe.bump"]) &&
+  (r.stored.map Prod.snd == [key0, key0])
+#guard !(replayUses (useRows.map fun r => {r with stored := r.stored.take 1}))
+#guard !(replayUses (useRows.map fun r => {r with source := r.source.reverse}))
+#guard !(replayUses (useRows.map fun r => {r with stored := r.stored.reverse}))
+#guard !(replayUses (useRows.map fun r =>
+  {r with stored := r.stored.map fun (path, k) => (0 :: path, k)}))
+#guard !(replayUses (useRows.map fun r =>
+  {r with source := r.source.map fun (path, k) => (1 :: path, k)}))
+#guard (inventory (key1.dropEnd ".Probe.nested".length).toString extracted
+  (compilerUses.map fun (name, sites) => (name, sites.take 1)) (Snapshot.ofList objects)).isNone
+end Certificate_c
+
+def Probe.duplicate (x : Nat) := Probe.bump x + Probe.bump x
+def Probe.ordered (x : Nat) := Probe.bump x + Probe.polynomial x
+namespace Uses
+open CallOccurrences
+private def observe (ds : List IngestDecl) (compiler : Compiler) := do
+  let os ← (translate "uses" ds).toOption
+  inventory "uses" ds compiler (Snapshot.ofList os)
+private def twice := observe (extract_nat% Probe.duplicate) (compiler_uses% Probe.duplicate)
+#guard twice.any fun rows => rows.any fun r =>
+  r.caller == "uses.Probe.duplicate" && r.stored.map Prod.snd == ["uses.Probe.bump", "uses.Probe.bump"]
+open FormalCoverage FormalCoverage.Census
+private def expand (claim : ObjId → Option Obligation) := do
+  let ds : List IngestDecl := extract_nat% Probe.duplicate
+  let os ← (translate "uses" ds).toOption
+  let live := Snapshot.ofList os
+  let pins : Pins := ⟨(Hash.snapshotId live).hex, "t", "i", "e", "b", "o", "m", "c", "a"⟩
+  let base : Scope := ⟨"cfg", pins, []⟩
+  base.withDirectUses "uses" ds (compiler_uses% Probe.duplicate) live some claim
+private def observed := expand fun k => some ⟨"owner", .unsupported, "unproved", k, []⟩
+#guard observed.any fun s =>
+  s.required.length == 2 && (s.required.map Occurrence.ordinal).contains 0 &&
+  (s.required.map Occurrence.ordinal).contains 1 &&
+  !(s.matchesTable s.pins s.inventory.tail)
+#guard (expand (fun _ => none)).isNone
+#guard (expand (fun _ => some ⟨"owner", .allInputs, "wrong", "other", []⟩)).isNone
+#guard (expand (fun k => some ⟨"owner", .semantics, "data", k, []⟩)).isNone
+private def ds : List IngestDecl := extract_nat% Probe.ordered
+private def original : Compiler := compiler_uses% Probe.ordered
+#guard (observe ds original).isSome
+#guard (observe ds (original.map fun (n, sites) =>
+  (n, (sites.map Prod.fst).zip (sites.map Prod.snd).reverse))).isNone
+#guard (observe ds (original.map fun (n, sites) =>
+  (n, sites.map fun (_, k) => ([], k)))).isNone
+end Uses
+""".encode(), imports=b"import Noema.Ingest.UnitCensus\n")
         self.assertIn(b"extract_nat% _root_.Probe.nested", s)
         self.assertIn(b"theorem source0", s)
         self.assertIn(b"theorem lowered", s)
+        self.assertIn(b"theorem orderedUses", s)
         self.assertIn(b"theorem linked", s)
 
     def test_stale_helper(self):
@@ -582,6 +642,7 @@ end Wire
             linked_obligations.emit(batch, effect, canonical)
         proof, names = tr.generate(batch, wire, True, canonical)
         self.assertIn("Expected_signed.coverage", names)
+        self.assertIn("Expected_signed.orderedUses", names)
         self.assertIn("Expected_signed.allFuel", names)
         self.assertIn("Expected_signed.invocation", names)
         self.assertIn(b"LeanElab.Finite.programOfStep step", proof)
@@ -713,6 +774,7 @@ class Agreement(unittest.TestCase):
                 tr.render_linked(batch, foreign, canonical)
         proof, names = tr.render_linked(batch, records, canonical)
         self.assertIn("Expected_x.irSignature", names)
+        self.assertIn("Expected_x.orderedUses", names)
         self.assertIn("Expected_x.boundForAll", names)
         self.assertIn("Expected_x.prepared", names)
         self.assertNotIn("Expected_x.coverage", names)  # typed integers include negative values
