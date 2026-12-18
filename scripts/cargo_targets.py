@@ -5,6 +5,9 @@ The target list does not establish compilation, module reachability or effects.
 """
 from __future__ import annotations
 
+from pathlib import Path
+import re
+
 from cargo_requirements import _NAME, _read, _require, _resolve
 
 
@@ -79,3 +82,71 @@ def verify(files: list[str], manifest: str, raw: bytes, claimed: object) -> list
     expected = project(files, manifest, raw)
     _require(type(claimed) is list and claimed == expected, "Cargo target selection differs")
     return expected
+
+
+def dep_info(raw: bytes, outputs: list[Path], *, rustc: bool) -> list[Path]:
+    """Check every rule of one Cargo or rustc depfile, including rustc's
+    empty source rules. Keep Windows drive colons and directory separators.
+    Only the literal path dialect emitted by these producers is supported.
+    """
+    rows, leaves = [], []
+    for line in raw.decode("utf-8").splitlines():
+        if not line or (rustc and line.startswith("# env-dep:")):
+            continue
+        left, sep, right = line.partition(": ")
+        if not sep:
+            _require(rustc and line.endswith(":"), "unexpected dep-info rule")
+            leaves.append(line[:-1].replace("\\ ", " "))
+            continue
+        _require(not leaves and right and not re.search(r"[$#\t\x00]", line),
+                 "unsupported dep-info spelling")
+        paths = [s.replace("\\ ", " ") for s in re.split(r"(?<!\\) ", right)]
+        _require(all(paths) and len(paths) == len(set(paths)), "duplicate or empty dep-info input")
+        rows.append((left.replace("\\ ", " "), paths))
+    _require(rows and [out for out, _ in rows] == list(map(str, outputs))
+             and all(paths == rows[0][1] for _, paths in rows)
+             and (not rustc or leaves == rows[0][1]), "inconsistent dep-info outputs or inputs")
+    return [Path(p) for p in rows[0][1]]
+
+
+def declarations(raw, source, kinds):
+    """Index Rust syntax item occurrences by byte range. These include
+    cfg-inactive items. Dep-info only establishes file membership.
+    """
+    from inventory_regions import _Stream
+    from inventory_store import digest
+
+    reader = _Stream(raw)
+    _require(reader.take(4) == b"NSYN" and reader.number() == 1 and reader.text() == "rust"
+             and reader.text() and reader.number() and reader.number() == len(kinds)
+             and reader.number() == 0 and reader.number() == len(source), "wrong Rust syntax header")
+    cursor, items, stack = 0, [], [[1, None]]
+    while stack:
+        count, item = stack[-1]
+        if not count:
+            if item is not None:
+                item["end"] = cursor
+                item["sha256"] = digest(source[item["start"]:cursor])
+            stack.pop()
+            continue
+        stack[-1][0] -= 1
+        index, form = divmod(reader.number(), 4)
+        _require(index < len(kinds) and (form != 2 or index == 0), "invalid Rust syntax kind")
+        kind = kinds[index]
+        if len(stack) == 1:
+            _require(kind == "source_file" and form == 1, "missing Rust source root")
+        if form == 1:
+            entry = None
+            if kind.endswith("_item") or kind in ("macro_definition", "macro_invocation",
+                                                  "use_declaration", "extern_crate_declaration"):
+                entry = dict(kind=kind, start=cursor)
+                items.append(entry)
+            stack.append([reader.number(), entry])
+        else:
+            _require(form in (0, 2), "Rust syntax recovery")
+            value = reader.blob()
+            _require(source[cursor:cursor + len(value)] == value, "stale Rust syntax bytes")
+            cursor += len(value)
+    reader.end()
+    _require(cursor == len(source), "incomplete Rust syntax")
+    return items

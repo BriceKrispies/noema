@@ -34,6 +34,11 @@ private structure Selection where
   requested : List String
   deriving Lean.FromJson
 
+private structure Binary where
+  selection : Nat
+  name : String
+  deriving Lean.FromJson
+
 private structure Batch where
   files : List String
   objects : List (String × String)
@@ -42,6 +47,7 @@ private structure Batch where
   other : List Document
   selections : List Selection
   targetManifests : List String
+  binaries : List Binary
   deriving Lean.FromJson
 
 private def readObject (p : String × String) : Option (ObjId × SemObject) := do
@@ -83,8 +89,32 @@ private def select (snap : Snapshot) (inputs : List CargoProof.Input) (s : Selec
   let rs ← DataFormats.CargoRequirements.check i.path v s.facts s.defaults s.requested
   let plan ← DataFormats.CargoRequirements.read i.path v
   let seen ← DataFormats.CargoRequirements.activation plan s.defaults s.requested
-  return Json.mkObj [("manifest", .str i.path), ("active", toJson seen),
+  return Json.mkObj [("manifest", .str i.path), ("package", toJson [plan.name, plan.version]),
+    ("active", toJson seen),
     ("requirements", toJson (rs.map requirementInfo))]
+
+/-- Join the selected binary to its local lock node and each active direct
+registry edge. The external observer still has to identify the actual image. -/
+private def binaryRoot (snap : Snapshot) (batch : Batch) (inputs : List CargoProof.Input)
+    (b : Binary) : Option Json := do
+  let s ← batch.selections[b.selection]?
+  guard (batch.targetManifests.contains s.manifest)
+  let [i] := inputs.filter (fun i => i.path == s.manifest) | none
+  let v ← StructuredProof.decode? snap i.path "elaborator:data" i.bytes i.ids
+  let plan ← DataFormats.CargoRequirements.read i.path v
+  let ts ← DataFormats.CargoTargets.check batch.files i.path v
+  let [t] := ts.filter (fun t => t.kind == "bin" && t.name == b.name) | none
+  let path := (i.path.dropEnd "Cargo.toml".length).toString ++ "Cargo.lock"
+  let [lock] := inputs.filter (fun d => d.path == path) | none
+  let nodes ← CargoProof.checkLock snap lock
+  let [(root, index)] := nodes.zipIdx.filter (fun (n, _) =>
+    n.name == plan.name && n.version == plan.version && n.source.isNone) | none
+  let deps ← root.dependencies.mapM fun j => nodes[j]?
+  for r in ← DataFormats.CargoRequirements.check i.path v s.facts s.defaults s.requested do
+    let some version := r.version | none
+    guard ((deps.filter (fun n =>
+      n.name == r.name && n.version == version && n.source.isSome)).length == 1)
+  return Json.arr #[.str t.path, .str path, toJson index]
 
 private def replay (batch : Batch) : Option Json := do
   let os ← batch.objects.mapM readObject
@@ -103,8 +133,9 @@ private def replay (batch : Batch) : Option Json := do
     guard (StructuredProof.check snap i.path "elaborator:data" i.bytes i.ids)
   let selected ← batch.selections.mapM (select snap (manifests ++ other))
   let products ← batch.targetManifests.mapM (targets snap batch.files (manifests ++ other))
+  let roots ← batch.binaries.mapM (binaryRoot snap batch (lock :: manifests ++ other))
   return Json.mkObj [("packages", toJson (ps.map packageInfo)), ("lock", .str lock.path),
-    ("selections", toJson selected), ("targets", toJson products),
+    ("selections", toJson selected), ("targets", toJson products), ("binaryRoots", toJson roots),
     ("graphs", toJson graphs), ("documents", toJson (other.map (·.path)))]
 
 /- Probe the exact graph function independently of the live replay above.
