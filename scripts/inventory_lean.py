@@ -5,7 +5,7 @@ private and generated constants without source ranges, come from a separately
 pinned compiler catalog. Neither enumeration reads responses from the store.
 The catalog is a trusted compiler input, not a proof of semantic agreement.
 """
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 import json
 import os
 from pathlib import Path
@@ -93,8 +93,45 @@ def _commands(sources, lean, result, pin):
         for kind, start, end in commands:
             require(kind and last <= start < end <= len(data) - len(cr), "invalid Lean command span")
             file["commands"].append(dict(kind=kind, startByte=start + bisect_left(cr, start),
-                                         endByte=end + bisect_left(cr, end)))
+                                         endByte=end + bisect_left(cr, end),
+                                         normalizedStart=start, normalizedEnd=end))
             last = end
+
+
+def command_bindings(source, commands, declarations):
+    """Containment of compiler ranges in independently parsed commands.
+
+    Lean uses one-based lines and zero-based Unicode scalar columns. A
+    generated member may have no range or share a range with its parent.
+    Containment is positional evidence only, never proof of a generator.
+    """
+    result = {}
+    if not commands:
+        return result
+    text = source.replace(b"\r\n", b"\n").decode("utf-8")
+    lines = text.split("\n")
+    offsets, offset = [], 0
+    for line in lines:
+        offsets.append(offset)
+        offset += len(line.encode()) + 1
+    starts = [c["normalizedStart"] for c in commands]
+
+    def position(line, column):
+        if 1 <= line <= len(lines) and 0 <= column <= len(lines[line - 1]):
+            return offsets[line - 1] + len(lines[line - 1][:column].encode())
+        return None
+
+    for d in declarations:
+        if not d["range"]:
+            continue
+        a, b, c, e = d["range"]
+        start, end = position(a, b), position(c, e)
+        if start is None or end is None or end <= start:
+            continue
+        i = bisect_right(starts, start) - 1
+        if i >= 0 and end <= commands[i]["normalizedEnd"]:
+            result[d["name"]] = i
+    return result
 
 
 def _decode(raw):
