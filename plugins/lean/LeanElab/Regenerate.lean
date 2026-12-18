@@ -127,6 +127,7 @@ private abbrev Slot := String × String × String
 
 private structure Inventory where
   entries : Std.HashMap Slot String := {}
+  traces : Std.HashMap String (List Read) := {}
   modules : Std.HashMap String String := {}
   imports : Std.HashMap String (List String) := {}
   declarations : Std.HashMap (String × String) DataVal := {}
@@ -202,6 +203,7 @@ private def inventory (snap : Snapshot) (root changed target : String) (shift : 
     let some digest := inv.digests[path]? | throw "source outside census"
     let pre := "lean.eval." ++ digest ++ "."
     inv ← add inv path "step" "" sid
+    inv := {inv with traces := inv.traces.insert path step.reads}
     let mut schemaCounts : Std.HashMap String Nat := {}
     for (id,_) in step.outputs do
       let some obj := snap.get? id | throw "missing compiler member"
@@ -231,6 +233,14 @@ private def inventory (snap : Snapshot) (root changed target : String) (shift : 
         schemaCounts := schemaCounts.insert id (count + 1)
   return inv
 
+/-- Catalog has checked the values read against each whole-tree census.
+The literal edit can refresh the edited blob, but cannot omit an import,
+redirect a lookup, or change the order or multiplicity of recorded reads. -/
+private def sameRead (edited : String) (a b : Read) : Bool :=
+  match a, b with
+  | .blob p m x, .blob q n y => p == q && m == n && (p == edited || x == y)
+  | _, _ => a == b
+
 private def relate (e : Edit) (snap : Snapshot) (root newTarget : String) (impact : J) : Except String J := do
   let old := e.parent.snapshot
   let a ← inventory old e.intent.root e.path e.name (some e.shift)
@@ -239,6 +249,9 @@ private def relate (e : Edit) (snap : Snapshot) (root newTarget : String) (impac
       a.declarations.size == b.declarations.size do
     throw "changed compiler inventory"
   let some owner := a.modules[e.path]? | throw "missing target module"
+  for (path,reads) in a.traces do
+    unless b.traces[path]?.any (reads.isEqv · (sameRead e.path)) do
+      throw s!"changed compiler read trace in {path}"
   let mut copies : Std.HashSet String := {}
   let mut refreshed : Std.HashSet String := {}
   for (p,m) in a.modules do
