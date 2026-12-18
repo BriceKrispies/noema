@@ -4085,6 +4085,22 @@
    "capability":
    "Read Git objects moved from loose storage to a new pack after the repository was opened. Verify the object name and isolate refreshed pack offsets from the original cache."},
   {"status": "partial",
+   "source": "WG-7190.json",
+   "modules":
+   ["scripts/cargo_observer.py",
+    "scripts/cargo_targets.py",
+    "scripts/cargo_items.py",
+    "scripts/cargo_requirements.py",
+    "scripts/cargo_products.py",
+    "scripts/cargo_archives.py",
+    "scripts/check-build-inputs.py"],
+   "limitations":
+   ["Requires trusted stationary build records and an independently retained observation pin. Only native Cargo v1 dep-info without checksums or tracked environment entries and ordinary GNU archives are supported.",
+    "Rust activity describes source items before expansion. Derives and expression macros remain unexpanded. Unknown predicates, module path overrides, inner attributes and item macros are unsupported. Neither source selection nor matching archive bytes prove compiler provenance, final linker selection or execution.",
+    "Registry source inputs are checked against the locked crate. The observer does not independently replay transitive feature unification or derive all generator outputs from source."],
+   "capability":
+   "Reconcile a native Cargo release binary with rustc inputs, registry build scripts and the Lake installation. Compare tracked paths with binary dep-info and generated objects with GNU archive and rlib members. Replay Rust syntax and resolve ordinary modules and item conditions against a separate native compiler probe and checked root features."},
+  {"status": "partial",
    "source": "WG-7192.json",
    "modules":
    ["scripts/inventory_runtime_win.py",
@@ -4112,11 +4128,18 @@
    "Project structured writer inputs from a selected ingest root for writers-only checkout and inventory. Validate every step output, withhold opaque diagnostics, and check both hashes of rendered bytes. Independent writers need a receipt binding their exact dependencies to the root, writer, path, mode and source digests."},
   {"status": "implemented",
    "source": "WG-7196.json",
-   "modules": ["NoemaShell.Repo", "NoemaShell.CheckoutFold"],
+   "modules":
+   ["NoemaShell.Repo",
+    "NoemaShell.CheckoutFold",
+    "NoemaShell.Store",
+    "NoemaShell.Sqlite",
+    "NoemaShell.Shell",
+    "NoemaShell.Rpc"],
    "limitations":
    ["The caller supplies the trusted selection digest. Discovering the required inputs and authenticating the caller are separate responsibilities.",
     "Selected writers require a root-bound step or an independent receipt for the selected subject and declared inputs.",
-    "The selection projector performs direct lookups inside the loaded snapshot. This is not a process or database isolation boundary.",
+    "A read-only selection authenticates the snapshot ID listing from revision metadata and checks only the requested object rows. It does not certify unrelated payloads or isolate registered writer code in a separate process.",
+    "Checkout rejects collisions under raw case folding and under Unicode 18 NFC followed by Unicode 15 full case folding. Host Unicode versions may differ. Publication checks the exact destination basename and enumerated staged names and types, without requiring a canonical spelling of every ancestor.",
     "The native publisher needs an existing local parent. It assumes other writers with the same authority do not tamper with the staging tree. Publication provides no crash durability.",
     "Windows refuses executable files and Unix mode certification. Replacing an empty Windows directory can make the destination briefly absent."],
    "capability":
@@ -4125,11 +4148,24 @@
    "source": "WG-7197.json",
    "modules": ["NoemaShell.Sandbox"],
    "limitations":
-   ["The trusted supervisor must supply an independent, complete access observer and authenticated pins. No host observer is bundled. Missing observation refuses replay.",
+   ["The trusted supervisor must provide an independent host observer and verify policy and receipt authenticity. No collector or authentication backend is bundled. Missing observation refuses replay.",
     "The protocol uses four self-contained Windows executables and hex streams. It does not yet support a directory-based build toolchain or certify the repository build.",
     "AppContainer can read ambient system resources. Detection of undeclared reads and denied attempts depends on the independent observer."],
    "capability":
-   "Isolate self-contained rendering, building, execution and comparison in separate AppContainers and check a supervisor's access histories against frozen pins."},
+   "Run four self-contained replay stages in separate AppContainers and bind each host receipt to the frozen policy, run, stage, process lifetime, SID, streams and runtime file identities."},
+  {"status": "partial",
+   "source": "WG-7198.json",
+   "modules":
+   ["scripts/rendered_root.py",
+    "Noema.Git.Repo",
+    "NoemaShell.GitDir",
+    "NoemaShell.Repo"],
+   "limitations":
+   ["The coordinator authenticates the exact selection, predecessor boundary and release membership. The bridge does not establish writer provenance, build closure, snapshot equality or process isolation.",
+    "The predecessor must be a full repository root. A release projection identifies only its own included files. Omitted entries need their pinned Git names and modes.",
+    "Construction requires a stable local POSIX filesystem with Unix modes and no-follow descriptor operations. Windows supports metadata planning only."],
+   "capability":
+   "Construct a fresh parentless bare Git root from an externally pinned strict render and compare the selected content and modes separately from the predecessor Git tree."},
   {"status": "partial",
    "source": "WG-7202.json",
    "modules":
@@ -4151,12 +4187,13 @@
     "LeanElab.Finite",
     "LeanElab.Application"],
    "limitations":
-   ["Linked replay handles the supported pure list traversals, arithmetic map callers and signed arithmetic shapes. The nested witness uses every captured natural addend and every related implementation, with no machine-word bound.",
+   ["Linked replay handles pure list traversals, arithmetic map callers, signed arithmetic shapes and unary natural expressions built from variables, literals, addition, multiplication and the supported maximum shape. Natural replay checks the extracted Nat parameter and result before lowering and refuses helper calls. The nested witness uses every captured natural addend and every related implementation, with no machine-word bound.",
     "Function arguments and escaped closures are internal machine observations. The monomorphic wire API accepts only first-order data, may refuse for resource limits, and must decode the exact represented input. No claim covers unrestricted raw integers as naturals.",
-    "The wire theorem requires the checked source receipt, owned table, successful replay and exact decoding of the canonical input tuple. The catalog and theorem project the executable definitions and types from that same step. After preparation a call can refuse at bounded execution or result validation.",
+    "Given the pinned executable bytes, unary natural replay derives preparation on every encoded natural for the exact symbolic carrier table. Invocation returns the encoded source result or the bounded evaluator's refusal. A separate theorem binds all these calls to a verified module step with that table. Unpinned natural arithmetic replay is diagnostic only.",
+    "For signed and list calls, the wire theorem requires the checked source receipt, owned table, successful replay and exact decoding of the canonical input tuple. After preparation a call can refuse at bounded execution or result validation.",
     "Linked verification separately requires one successful catalog call per declaration on the first pinned input, checks the ordered decoded values and source equality, and authenticates the receipt and transitive program members in the pinned step. This pointwise check does not establish that the bounded API accepts all inputs.",
     "Effectful arrows, effect handlers, explicit failures and unsupported dependency shapes have no application certificate. The pure reference result excludes failure, stuck states and effect requests at every fuel.",
-    "LeanElab.Finite.invoke_sound, LeanElab.Finite.invoke_exact and LeanElab.Application.invocation are audited by the linked proof verifier. Plugin declarations are outside the pure Noema theorem registry."],
+    "The linked verifier audits LeanElab.Finite.invoke_sound, LeanElab.Finite.invoke_exact and LeanElab.Application.invocation, plus LeanElab.Finite.prepare_nat for natural calls. Plugin declarations are outside the pure Noema theorem registry."],
    "capability":
    "Verify applications of a linked Lean translation at every fuel, including escaped and nested callbacks in the live polymorphic list map."},
   {"status": "implemented",
@@ -4182,11 +4219,13 @@
     "LeanElab.Grammar",
     "LeanElab.Proposal",
     "LeanElab.Catalog",
-    "LeanElab.Regenerate"],
+    "LeanElab.Regenerate",
+    "LeanElab.RebindEvidence"],
    "limitations":
    ["The inverse accepts a direct Nat argument plus a decimal numeral in the supported ordinary definition form. It refuses other syntax, ambiguous origins and missing or changed members.",
     "The comparison requires an active whole-tree original and an ingest on its direct child. The trusted verifier checks both inventories against Git, runs Lake and the baseline indexer in a disposable checkout using a copy of the store, and refuses cached candidate steps. The read-only RPC alone cannot attest how a stored ingest was produced. No candidate is promoted.",
     "A preview predicts the next proposal id without reserving it. Replay requires that id in the staged record and refuses older unbound drafts. Generic transaction messages cannot use the isolated edit prefix.",
+    "Rebinding preserves checked statements, ordered assumptions, dependency roles, observations, source carriers and unchanged kernel declarations. It supports expression renumbering in the edited module. Changes to names, levels, unedited module archives or unsupported kernel export shapes are refused.",
     "The result checks correspondence of the stored programs and replayed evidence within the indexed Lean scope. It does not certify semantic equivalence, discharge change obligations or establish independent verification."],
    "capability":
    "Regenerate the source of a pending typed Lean edit from its compiler tree. Compare a fresh ingest against the immutable parent and staged definition. Report canonical old and new keys and content ids for source objects, Lean compiler steps and their outputs, including generated siblings and imported executable copies."},
@@ -4212,7 +4251,8 @@
    "modules": ["Noema.Compile.LoweringReplay"],
    "limitations":
    ["The verifier supplies the post-specialization snapshot, entry, signature and authority manifest. The replay models closed startup without external arguments and refuses foreign calls.",
-    "Simulation covers the reference and IR machines up to each value, failure or request. Native source identity does not prove generated Lean execution, C translation, inlining, ABI layout, allocation, external optimizers, linking or host behavior.",
+    "Entry simulation ends at the first value, failure or request. Each resumption needs a well-typed kernel response and one related IR response shared by all three IR stages. There is no host or termination guarantee.",
+    "Native source identity does not prove generated Lean execution, C translation, inlining, ABI layout, allocation, external optimizers, linking or host behavior.",
     "Evidence is checked by a pure function. The shell and inventory do not authorize executable substitutions from this result."],
    "capability":
    "Decode canonical noema-ir/1 programs and replay typed lowering, constant folding, dead-let elimination and native Lean source generation"},
@@ -4235,5 +4275,5 @@
  "audit":
  {"violation_count": 0,
   "modules_audited": 497,
-  "exported_theorems": 2492,
-  "constants_audited": 69634}}
+  "exported_theorems": 2493,
+  "constants_audited": 69673}}
