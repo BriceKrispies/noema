@@ -160,7 +160,7 @@ private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
   -- An input can occur in many transitive import traces. Hash it once,
   -- even when it has no declaration graph of its own.
   let mut unchecked : Std.HashMap String SourceDecl := {}
-  let mut missing : Std.HashMap String ObjId := {}
+  let mut missing : Std.HashMap String SourceDecl := {}
   if rootImpact then
     let tool := (r.tool.drop "ingest.tool:".length).toString
     unless snap.get? r.tool == some (toolValue tool Lean.versionString) do throw "stale ingest toolchain"
@@ -179,7 +179,7 @@ private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
       if unchecked.contains file then throw s!"duplicate census input {file}"
       unchecked := unchecked.insert file src
       if src.mode == "100644" || src.mode == "100755" then inputs := inputs.insert file (src.mode,src.gitBlob)
-      if e.path.endsWith ".lean" then missing := missing.insert file e.source
+      if e.path.endsWith ".lean" then missing := missing.insert file src
   let observe ← match p.get? "observation" with
     | none => pure none
     | some (.str op) => do
@@ -231,6 +231,14 @@ private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
     unless s.id == sid && toolId s.tool == r.tool do throw s!"invalid ingest step identity {sid}"
     unless compiler do continue
     if rootImpact then
+      -- The subject is part of the step identity, separate from its reads.
+      -- Bind it even when parsing failed or the file has no compiled graph.
+      let some subject := missing[s.path]? | throw s!"duplicate or stale compiler source {s.path}"
+      unless subject.mode == s.mode && subject.gitBlob == s.blob do
+        throw s!"stale compiler subject {s.path}"
+      if unchecked.contains s.path then
+        checkInputBytes s.path subject
+        unchecked := unchecked.erase s.path
       pins := pins.push (strD (Repo.contentHex s.toValue))
       for read in s.reads do
         match read with
@@ -287,14 +295,7 @@ private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
       let srcId := sourceId r.repo s.mode s.blob rel
       let some (.source src) := snap.get? srcId | throw "missing compiler source"
       unless src.sha256 == sha do throw "compiler source digest mismatch"
-      if rootImpact then
-        unless missing[file]? == some srcId && src.repo == r.repo && src.path == rel &&
-            src.mode == s.mode && src.gitBlob == s.blob do
-          throw s!"duplicate or stale compiler source {file}"
-        if unchecked.contains file then
-          checkInputBytes file src
-          unchecked := unchecked.erase file
-        missing := missing.erase file
+      if rootImpact then missing := missing.erase file
       owner := some (mn,k,sha,src,m)
       if selectedPath then
         targetModule := some mn
