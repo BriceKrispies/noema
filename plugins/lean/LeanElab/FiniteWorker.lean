@@ -45,7 +45,10 @@ private def bounded (e : Lean.Expr) (nodes : Nat := 16384) : Bool := Id.run do
   return work.isEmpty
 
 private def checkAxioms [Monad m] [MonadExceptOf Blocker m] (env : Environment) (n : Name) : m Unit := do
-  let denied := (Proof.axiomDependencies env n).filter (!Proof.allowed.contains ·)
+  let assumptions ← match Proof.axiomDependencies env n with
+    | .ok axs => pure axs
+    | .error why => stop "dependency" "invalid-axiom-closure" why n.toString
+  let denied := assumptions.filter (!Proof.allowed.contains ·)
   if let some ax := (denied.qsort Name.lt)[0]? then
     stop "dependency" "disallowed-axiom" s!"{n} depends on an assumption outside the allowed set" ax.toString
 

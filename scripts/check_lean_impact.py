@@ -9,6 +9,7 @@ import sqlite3
 import subprocess
 
 from inventory_audit import authenticate, git_sources
+from check_lean_axioms import AXIOM_FIXTURES, AXIOM_PROBE, check_axiom_receipts
 from inventory_receipts import _data_parts
 from inventory_store import Reader, digest, encode, fields_of, snapshot
 
@@ -84,6 +85,7 @@ def check_observation(project, db, inventory, diagnostic, observation, pin, cata
             raise AssertionError("accepted changed observation: " + case)
 
 FIXTURES = {
+    **AXIOM_FIXTURES,
     "ImpactBase": "inductive ImpactTree where\n  | leaf\n  | next (child : ImpactTree)\n"
                   "def impactSeed := true\n",
     "ImpactLeft": "import Fixture.ImpactBase\n"
@@ -115,6 +117,7 @@ FIXTURES = {
         "theorem rightWitness : True := Classical.choice (show Nonempty True from ⟨True.intro⟩)\n"
         "theorem sharedWitness : True := rightWitness\n"
         "theorem sharedDenied : True := untrusted.elim\n"
+        "theorem rightOnly : True := sharedDenied\n"
     ),
     "SharedJoin": (
         "import Fixture.SharedLeft\nimport Fixture.SharedRight\n"
@@ -127,6 +130,7 @@ FIXTURES = {
         "import Fixture.SharedRight\nimport Fixture.SharedLeft\n"
         "theorem sharedReverseWitness : True := sharedWitness\n"
         "theorem sharedReverseAllowed : True := sharedDenied\n"
+        "theorem viaRight : True := rightOnly\n"
     ),
 }
 
@@ -215,7 +219,8 @@ run_meta do
   let checkAxioms (e : Environment) (names expected : Array Name) : CoreM Unit := do
     let index ← LeanElab.Proof.axiomIndex e names
     for n in names do
-      unless LeanElab.Proof.axiomDependencies e n == expected && index.find? n == some expected do
+      unless (LeanElab.Proof.axiomDependencies e n).toOption == some expected &&
+          index.find? n == some expected do
         throwError "wrong assumptions for selected proof {n}"
   checkAxioms scope #[witness,`sharedJoinWitness] #[``Classical.choice]
   checkAxioms scope #[`sharedDenied,`sharedJoinDenied] #[`untrusted]
@@ -252,7 +257,7 @@ run_meta do
   let changed := expected.insert witness (proofs.insert left (.thmInfo other))
   if (observe scope consumer changed).toOption.isSome then throwError "ignored changed nonselected proof"
   if (observe env consumer expected).toOption.isSome then throwError "accepted unrelated import roots"
-"""
+""" + AXIOM_PROBE
 
 
 def compare(rows, result, target="ImpactTree"):
@@ -318,6 +323,8 @@ def check_shared_impact(declarations, root):
     assert "sharedJoinDenied" not in forward, forward
     reverse = assumptions("SharedReverse")
     assert reverse["sharedReverseWitness"] == reverse["sharedReverseAllowed"] == [], reverse
+    assert "viaRight" not in reverse, reverse
+    check_axiom_receipts(assumptions)
 
     # Starting at the definition reaches both compiled realizations. A
     # query pinned to either equation alone would only reach that sibling.

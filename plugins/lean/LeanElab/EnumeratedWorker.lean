@@ -179,7 +179,10 @@ def attempt (env : Lean.Environment) (d : Lean.DefinitionVal) (pre : String) : E
     | stop "signature" "enumerated-signature" "Cannot derive a bounded finite input product and data result"
   unless env.find? d.name == some (.defnInfo d) do
     stop "eligibility" "declaration-mismatch" "Declaration differs from the environment"
-  if let some ax := ((Proof.axiomDependencies env d.name).qsort Name.lt)[0]? then
+  let assumptions ← match Proof.axiomDependencies env d.name with
+    | .ok axs => pure axs
+    | .error why => stop "dependency" "invalid-axiom-closure" why d.name.toString
+  if let some ax := (assumptions.qsort Name.lt)[0]? then
     stop "dependency" "enumeration-axiom" "Enumeration requires an axiom-free definition" ax.toString
   let ctx : Lean.Core.Context := {fileName := d.name.toString,fileMap := FileMap.ofString ""}
   let (found,_) ← (decls d.name).run.run'.toIO ctx {env}
