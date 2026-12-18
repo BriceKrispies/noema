@@ -6,10 +6,11 @@
 //
 // usage: node tsexport.cjs --tslib DIR --project TSCONFIG --out FILE [--toolchain RESOLVED.json]
 //        node tsexport.cjs --tslib DIR --project TSCONFIG --plan PLAN.json --unit N --out-dir DIR [--toolchain RESOLVED.json]
-//        node tsexport.cjs --tslib DIR --project TSCONFIG --repo DIR --units-out UNITS.tsv
+//        node tsexport.cjs --tslib DIR --project TSCONFIG --repo DIR --tracked FILES.txt --units-out UNITS.tsv
 //   --toolchain: the file `toolchain.cjs resolve` wrote; a declared compiler is then recorded as a TOOLCHAIN line
-//   --units-out: the build units of the project (WG-6725, WG-6733, WG-6772): every tsconfig*.json of the project's directory
-//     and of each workspace package's directory inside it, and every project reference, as the manifest `noema units plan`
+//   --units-out: the build units of the project (WG-6725, WG-6733, WG-6772, NM-52): the project's configuration, every tracked
+//     tsconfig*.json under its directory (--tracked: the checkout's tracked paths, one per line, relative to --repo) and every
+//     project reference, as the manifest `noema units plan`
 //     reads: a unit (name, directory, fingerprint of its verdicts) and the files it includes. Which unit owns which file, and
 //     in what order each is offered it (the most specific first, each passing on what it rejects), is decided there.
 //   --plan/--unit: run unit N (or units N,M,... in order, sharing the parsed files with --share-sources) of the plan (docs/design/build-units.md): the configuration's program is created once, checks the
@@ -91,52 +92,13 @@ const fingerprintOf = (parsed, project) => crypto.createHash("sha256").update(JS
 function readConfig(file) {
   return ts.getParsedCommandLineOfConfigFile(file, {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} });
 }
-/** Workspace package directories declared at the repository root: pnpm-workspace.yaml `packages:` and package.json
- * `workspaces` (an array, or `{ packages }`). A pattern is a path with `*` (one directory level) and `**` (any depth)
- * segments; a leading `!` excludes. */
-function workspaceDirs(repo) {
-  const pats = [];
-  const pw = path.join(repo, "pnpm-workspace.yaml");
-  if (fs.existsSync(pw)) {
-    let inPk = false;
-    for (const l of fs.readFileSync(pw, "utf8").split(/\r?\n/)) {
-      if (/^packages:\s*$/.test(l)) { inPk = true; continue; }
-      if (inPk && /^\S/.test(l)) inPk = false;
-      const m = inPk && /^\s+-\s+['"]?([^'"#]+?)['"]?\s*(#.*)?$/.exec(l);
-      if (m) pats.push(m[1].trim());
-    }
-  }
-  const pj = path.join(repo, "package.json");
-  if (fs.existsSync(pj)) {
-    const w = JSON.parse(fs.readFileSync(pj, "utf8")).workspaces;
-    for (const x of Array.isArray(w) ? w : w && Array.isArray(w.packages) ? w.packages : []) pats.push(x);
-  }
-  const expand = (dir, segs) => {
-    if (segs.length === 0) return [dir];
-    const [s, ...rest] = segs;
-    if (s === "**") {
-      const outD = expand(dir, rest);
-      for (const e of fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }) : [])
-        if (e.isDirectory() && e.name !== "node_modules" && !e.name.startsWith(".")) outD.push(...expand(path.join(dir, e.name), segs));
-      return outD;
-    }
-    if (s.includes("*")) {
-      const re = new RegExp("^" + s.split("*").map((x) => x.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("[^/]*") + "$");
-      return (fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }) : [])
-        .filter((e) => e.isDirectory() && e.name !== "node_modules" && re.test(e.name))
-        .flatMap((e) => expand(path.join(dir, e.name), rest));
-    }
-    return expand(path.join(dir, s), rest);
-  };
-  const inc = new Set(), exc = new Set();
-  for (const p of pats) {
-    const neg = p.startsWith("!");
-    const segs = p.replace(/^!/, "").split("/").filter((x) => x !== "" && x !== ".");
-    for (const d of expand(repo, segs)) (neg ? exc : inc).add(path.resolve(d));
-  }
-  return [...inc].filter((d) => !exc.has(d) && fs.existsSync(d));
+/** The tracked configurations under the project's directory: every `tsconfig*.json` the tracked-files list names (one path
+ * per line, relative to the checkout root, as `git ls-files` writes it), outside `node_modules`, in path order. */
+function trackedConfigs(repo, listFile) {
+  return fs.readFileSync(listFile, "utf8").split(/\r?\n/).filter((l) => /(^|\/)tsconfig[^/]*\.json$/i.test(l))
+    .map((l) => path.resolve(repo, l)).filter(inBase).sort();
 }
-function plan(repo, outFile) {
+function plan(repo, listFile, outFile) {
   const configs = [];
   const seen = new Set();
   const add = (f) => {
@@ -150,13 +112,11 @@ function plan(repo, outFile) {
       add(g);
     }
   };
-  const tsconfigsOf = (d) => fs.readdirSync(d).filter((n) => /^tsconfig.*\.json$/i.test(n)).sort().map((n) => path.join(d, n));
-  // the candidates (WG-6733): every tsconfig*.json of the project's own directory and of each workspace package's
-  // directory inside it, and every project reference; a package commonly builds its sources and its tests with
-  // different configurations, and a project may keep the test configuration of all its packages beside its own
+  // the candidates (NM-52): the project's configuration, every tracked tsconfig*.json under the project's directory, and
+  // every project reference. Taken from the tracked tree every other stage reads, not from a package manager's workspace
+  // declaration, which may sit in any enclosing directory and need not name every package that has a configuration.
   add(rootProject);
-  for (const f of tsconfigsOf(baseDir)) add(f);
-  for (const d of workspaceDirs(repo)) if (inBase(path.join(d, "x"))) for (const f of tsconfigsOf(d)) add(f);
+  for (const f of trackedConfigs(repo, listFile)) add(f);
   const rel = (f) => path.relative(baseDir, f).split(path.sep).join("/");
   // the units manifest of `noema units plan` (WG-6772, docs/design/build-units.md): this plugin reports its units (a
   // configuration, the directory it lives in, the fingerprint of its verdicts) and the files each includes; which unit owns
@@ -177,7 +137,7 @@ function plan(repo, outFile) {
   process.stdout.write(`${configs.length} units\n`);
 }
 if (opt("--units-out")) {
-  T("ts.plan", () => plan(path.resolve(flag("--repo")), path.resolve(opt("--units-out"))), true);
+  T("ts.plan", () => plan(path.resolve(flag("--repo")), path.resolve(flag("--tracked")), path.resolve(opt("--units-out"))), true);
   tel.end(root);
   process.exit(0);
 }

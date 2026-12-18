@@ -106,9 +106,12 @@ choices (WG-6733, options (i) and (ii)): they are reversible, and none needs kno
 tsc -b). A reader per build system can replace them if they assign files wrongly.
 
 * **Candidates:**
-  * every `tsconfig*.json` of the project's own directory;
-  * every `tsconfig*.json` of each workspace package's directory inside the project. Workspace packages come from
-    `pnpm-workspace.yaml` `packages:` or `package.json` `workspaces`;
+  * the project's own `tsconfig.json`;
+  * every tracked `tsconfig*.json` under the project's directory, outside `node_modules` (NM-52). The list is the
+    tracked files of the ingest (`files.txt`), the same input every other stage reads, so an untracked or generated
+    configuration is never a candidate. Package-manager workspace declarations are not read: they can sit in any
+    enclosing directory (a project inside a larger checkout declares its own), and they need not name every
+    directory that has a configuration;
   * every project reference.
 
   A package often checks its sources and its tests with different configurations (`tsconfig-build.json`,
@@ -127,7 +130,7 @@ tsc -b). A reader per build system can replace them if they assign files wrongly
 * **Provenance:** an export of a plan records the configuration that checked and accepted all its files, and that
   configuration's place in its group: `PROGRAM <u16 tsconfig> <rank> <ranks>` (`FORMAT` table in
   `TypeScriptPlugin/Export.lean`).
-* **Paths:** `scripts/ts-ingest.sh` takes the project from git (`rev-parse --show-toplevel` plus `--show-prefix`), so a junction or symlink on the way to the project is resolved the same way for the checkout root and the project; the workspace packages are found under the root and must lie inside the project (WG-6782).
+* **Paths:** `scripts/ts-ingest.sh` takes the project from git (`rev-parse --show-toplevel` plus `--show-prefix`), so a junction or symlink on the way to the project is resolved the same way for the checkout root and the project; the tracked paths are relative to the root, and only those inside the project are candidates (WG-6782, NM-52).
 * **Refusals:** a file every configuration of its chain rejects, at every level, is refused by name. It is left out of the export, and
   its errors from every configuration it was checked with go to `<export>.refused.tsv`. The columns are path, line,
   column, code, message and configuration. Errors of a configuration's program itself (an option, a type library: no
