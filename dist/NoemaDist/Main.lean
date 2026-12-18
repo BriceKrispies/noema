@@ -18,6 +18,7 @@ import NoemaDist.Toolchain
 import NoemaDist.ClangSyntax
 import NoemaDist.Archive
 import NoemaDist.Datalog
+import NoemaDist.DatalogFixture
 import DataFormats.Oracle
 /-!
 # `noema`: the shell with every plugin (WG-6539)
@@ -86,7 +87,8 @@ def plugin : IO Plugin := do
     name := "syntax"
     ingestTools := ⟨exe,fun p => claims p || NoemaDist.Archive.claims p⟩ :: NoemaDist.PythonSource.tools ++ ts.tools ++ NoemaDist.ClangSyntax.tools clang
     methods := fun _ => methods ++ NoemaDist.PythonSource.methods ++ NoemaDist.TypeScript.methods ++ NoemaDist.Archive.methods ++ NoemaDist.Datalog.methods
-    elaborators := [NoemaDist.Datalog.elaborator, NoemaDist.Archive.elaborator (request exe cache), {
+    elaborators := [NoemaDist.Datalog.elaborator, NoemaDist.DatalogFixture.elaborator,
+      NoemaDist.Archive.elaborator (request exe cache), {
     name := "syntax"
     claims
     writer := NoemaDist.ClangSyntax.writer (NoemaDist.PythonSource.writer Document.writer)
