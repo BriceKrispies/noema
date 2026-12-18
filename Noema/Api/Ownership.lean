@@ -40,43 +40,63 @@ def table (j : J) (k : String) : Except String (List (String × J)) := do
   let some v := j.get? k | throw s!"missing '{k}'"
   fields v
 
-def pathTy := "ownership.InputPath.v1"
-def imageTy := "ownership.Image.v1"
-def genTy := "ownership.Generation.v1"
+structure InputSchema where
+  path : String
+  image : String
+  generation : String
+  produced : String
+  relations : List String
+
+/-- Historical generations remain queryable at their original, narrower scope.
+Only the current schema is ever emitted by a transaction. -/
+def historical : InputSchema :=
+  ⟨"ownership.InputPath.v1", "ownership.Image.v1", "ownership.Generation.v1", "ownership.Generation.v2",
+   ["compiled-from", "include", "embedded", "build-recorder"]⟩
+
+def currentInputs : InputSchema :=
+  ⟨"ownership.InputPath.v2", "ownership.Image.v2", "ownership.Generation.v3", "ownership.Generation.v4",
+   historical.relations ++ ["build-config", "toolchain-pin"]⟩
+
+def pathTy := currentInputs.path
+def imageTy := currentInputs.image
+def genTy := currentInputs.generation
 def producerTy := "ownership.ImageProducer.v1"
 def contributorTy := "ownership.Contributor.v1"
-def producedTy := "ownership.Generation.v2"
+def producedTy := currentInputs.produced
 def producerKey (origin : String) := "ownership.producer:" ++ origin
 def key (graph : String) := "ownership.generation:" ++ graph
-def kinds := ["compiled-from", "include", "embedded", "build-recorder"]
+def kinds := currentInputs.relations
 
 /-- Include observations in the reachability listing of their ingest root.
 All path endpoints already belong to that root's census. -/
 def attached (id : ObjId) : SemObject → Option ObjId
   | .value ⟨.adt ty [], .con t 0 [.lit (.str g), _, _, _, .lit (.str root), _, _, _, _]⟩ =>
-    if ty == producedTy && t == producedTy && id == key g then some root else none
+    if (ty == producedTy || ty == historical.produced) && t == ty && id == key g then some root else none
   | .value ⟨.adt ty [], .con t 0 [.lit (.str origin), _, _, .lit (.str root), _, _, _]⟩ =>
     if ty == producerTy && t == producerTy && id == producerKey origin then some root else none
   | .value ⟨.adt ty [], .con t 0 [.lit (.str g), _, _, _, .lit (.str root), _, _, _]⟩ =>
-    if ty == genTy && t == genTy && id == key g then some root else none
+    if (ty == genTy || ty == historical.generation) && t == ty && id == key g then some root else none
   | _ => none
 
 /-- The image edge has ordinal zero. Each path retains its selected-provider
 ordinal, optional generated-from ordinal (-1 for direct), and input ordinal.
 The last fields identify a census source by path, object id and content id. -/
-def types : List (ObjId × SemObject) :=
-  [(pathTy, .type ⟨0, kinds.map fun k =>
+def InputSchema.types (s : InputSchema) : List (ObjId × SemObject) :=
+  [(s.path, .type ⟨0, s.relations.map fun k =>
     ⟨k, [.int, .str, .str, .int, .str, .str, .int, .str, .str, .str]⟩⟩),
-   (imageTy, .type ⟨0, [⟨"Image", [.str, .str, .str, SourceSeq.ty (.adt pathTy [])]⟩]⟩),
-   (genTy, .type ⟨0, [⟨"Generation", [.str, .str, .str, .str, .str, .str, .str,
-      SourceSeq.ty (.adt imageTy [])]⟩]⟩)]
+   (s.image, .type ⟨0, [⟨"Image", [.str, .str, .str, SourceSeq.ty (.adt s.path [])]⟩]⟩),
+   (s.generation, .type ⟨0, [⟨"Generation", [.str, .str, .str, .str, .str, .str, .str,
+      SourceSeq.ty (.adt s.image [])]⟩]⟩)]
 
-def producerTypes : List (ObjId × SemObject) :=
+def InputSchema.producerTypes (s : InputSchema) : List (ObjId × SemObject) :=
   [(contributorTy, .type ⟨0, [⟨"Selected", [.str, .str]⟩, ⟨"UnresolvedSection", [.str, .str]⟩]⟩),
    (producerTy, .type ⟨0, [⟨"ImageProducer", [.str, .str, .str, .str, .str, .str,
       SourceSeq.ty (.adt contributorTy [])]⟩]⟩),
-   (producedTy, .type ⟨0, [⟨"Generation", [.str, .str, .str, .str, .str, .str, .str,
-      SourceSeq.ty (.adt imageTy []), SourceSeq.ty .str]⟩]⟩)]
+   (s.produced, .type ⟨0, [⟨"Generation", [.str, .str, .str, .str, .str, .str, .str,
+      SourceSeq.ty (.adt s.image []), SourceSeq.ty .str]⟩]⟩)]
+
+def types := currentInputs.types
+def producerTypes := currentInputs.producerTypes
 
 structure Node where
   content : String
@@ -132,7 +152,8 @@ structure Edge where
 /-- Only the link observer's vocabulary is accepted in a link origin. -/
 private def linkSorts : String → Option (String × String)
   | "image" => some ("generation:", "artifact:")
-  | "compiled-from" | "include" | "embedded" | "build-recorder" => some ("artifact:", "source:")
+  | "compiled-from" | "include" | "embedded" | "build-recorder" | "build-config" | "toolchain-pin" =>
+      some ("artifact:", "source:")
   | "uses-compiler" => some ("artifact:", "tool:")
   | "system-include" => some ("artifact:", "external:")
   | "generated-from" | "selected-provider" | "initializer" | "link-input" | "archive-member"
@@ -182,13 +203,14 @@ private def readProducer (raw root policy base : String) : Except String (String
 /-- Check the exact provider membership and hashes on both write and read.
 Section-only contributors remain explicit unresolved rows. -/
 private def checkProducer (producer : SemObject) (root policy base : String) (imageRow : DataVal)
-    (observed : Option (Std.HashMap String String) := none) : Except String J := do
+    (observed : Option (Std.HashMap String String) := none) (schema : InputSchema := currentInputs) :
+    Except String J := do
   let .con it 0 [.lit (.str origin), .lit (.str image), .lit (.str ic), paths] := imageRow
     | throw "invalid projected image"
   let .value ⟨.adt ty [], .con t 0 [.lit (.str o), .lit (.str e), .lit (.str h),
       .lit (.str r), .lit (.str p), .lit (.str b), contributors]⟩ := producer
     | throw "invalid producer"
-  unless ty == producerTy && t == ty && it == imageTy && o == origin && e == image && h == ic &&
+  unless ty == producerTy && t == ty && it == schema.image && o == origin && e == image && h == ic &&
       r == root && p == policy && b == base do throw "foreign producer"
   let some rows := SourceSeq.unpack contributors | throw "invalid contributors"
   let mut selected : Std.HashMap String String := {}
@@ -211,7 +233,7 @@ private def checkProducer (producer : SemObject) (root policy base : String) (im
   for path in inputs do
     let .con pt tag [.lit (.int position), .lit (.str name), .lit (.str hash), _, _, _, _, _, _, _] := path
       | throw "invalid producer path"
-    unless pt == pathTy && selected[name]? == some hash do throw "unobserved provider"
+    unless pt == schema.path && selected[name]? == some hash do throw "unobserved provider"
     if tag == 0 then
       unless previous < name && ordinal < position do throw "repeated or reordered producer owner"
       owners := owners.insert name
@@ -262,6 +284,15 @@ def imageValue (nodes : Nodes) (root origin image expected : String) (es : Array
     let inputs := outgoing.getD target #[]
     unless (inputs.filter (·.rel == "compiled-from")).size == 1 do
       throw s!"missing or ambiguous source for '{p.dst}'"
+    -- The compiler observer supplies the actual Git paths. Enforce its
+    -- ordered configuration pair here without guessing the source language.
+    if via > 0 then
+      let owner :: config :: pinEdge :: rest := inputs.toList | throw "missing generated build inputs"
+      unless owner.rel == "compiled-from" && config.rel == "build-config" &&
+          pinEdge.rel == "toolchain-pin" && config.dst != pinEdge.dst &&
+          rest.all (·.rel == "embedded") do throw "wrong generated build inputs"
+    else if inputs.any (fun e => e.rel == "build-config" || e.rel == "toolchain-pin") then
+      throw "unexpected generated build inputs"
     for input in inputs do
       let tag := kinds.idxOf input.rel
       if tag >= kinds.length then throw "unsupported generation chain"
@@ -497,14 +528,15 @@ def query {m : Type → Type} [Monad m] (get : ObjId → m (Option SemObject))
   let content ← pin p "generationContent"
   let some obj ← get (key graph) | throw "missing ownership generation"
   unless cid obj == content do throw "wrong generation content"
-  for (id, ty) in types ++ [SourceSeq.object] do
-    unless (← get id) == some ty do throw "wrong ownership schema"
   let .value ⟨.adt ty [], .con t 0 fs⟩ := obj | throw "invalid ownership type"
+  let schema := if ty == historical.generation || ty == historical.produced then historical else currentInputs
+  for (id, decl) in schema.types ++ [SourceSeq.object] do
+    unless (← get id) == some decl do throw "wrong ownership schema"
   let [.lit (.str g), .lit (.str policy), .lit (.str base),
       .lit (.str commit), .lit (.str root), .lit (.str rootCid), .lit (.str generation), images] := fs.take 8
     | throw "invalid ownership record"
-  let produced := ty == producedTy
-  unless ((ty == genTy && fs.length == 8) || (produced && fs.length == 9)) && t == ty &&
+  let produced := ty == schema.produced
+  unless ((ty == schema.generation && fs.length == 8) || (produced && fs.length == 9)) && t == ty &&
       graph == g && policy == (← pin p "policySha256") &&
       base == (← pin p "baseSnapshot") && sha generation && sha commit 40 do throw "foreign generation"
   let some rootObj ← get root | throw "missing source root"
@@ -515,7 +547,7 @@ def query {m : Type → Type} [Monad m] (get : ObjId → m (Option SemObject))
   let mut contents := []
   let mut evidence := #[]
   if produced then
-    for (id, expected) in producerTypes do
+    for (id, expected) in schema.producerTypes do
       unless (← get id) == some expected do throw "wrong producer schema"
     let some pins := fs[8]?.bind SourceSeq.unpack | throw "invalid producer pins"
     unless pins.length == rows.length do throw "missing producer pins"
@@ -525,21 +557,21 @@ def query {m : Type → Type} [Monad m] (get : ObjId → m (Option SemObject))
   for row in rows do
     let .con it 0 [.lit (.str origin), .lit (.str image), .lit (.str imageCid), paths] := row
       | throw "invalid image"
-    unless it == imageTy && sha origin && sha imageCid do throw "invalid image binding"
+    unless it == schema.image && sha origin && sha imageCid do throw "invalid image binding"
     if produced then
       let .lit (.str expected) :: rest := contents | throw "missing producer content"
       contents := rest
       let some producer ← get (producerKey origin) | throw "missing stored producer"
       unless cid producer == expected do throw "changed stored producer"
-      evidence := evidence.push (← checkProducer producer root policy base row)
+      evidence := evidence.push (← checkProducer producer root policy base row none schema)
     let some inputs := SourceSeq.unpack paths | throw "invalid input sequence"
     if inputs.isEmpty then throw "empty image"
     for input in inputs do
       let .con pt tag [.lit (.int pi), .lit (.str provider), .lit (.str pc), .lit (.int via),
         .lit (.str unit), .lit (.str uc), .lit (.int i), .lit (.str path), .lit (.str sid), .lit (.str sc)] := input
         | throw "invalid input path"
-      let some rel := kinds[tag]? | throw "unsupported input relation"
-      unless pt == pathTy && pi > 0 && i > 0 && sha pc && sha uc && sha sc &&
+      let some rel := schema.relations[tag]? | throw "unsupported input relation"
+      unless pt == schema.path && pi > 0 && i > 0 && sha pc && sha uc && sha sc &&
           (via > 0 || (via == -1 && provider == unit && pc == uc)) do throw "invalid path binding"
       let name := if reverse then path else image
       let some found := out[name]? | continue

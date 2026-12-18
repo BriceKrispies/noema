@@ -321,6 +321,38 @@ class Ownership(unittest.TestCase):
         with self.assertRaises(ValueError):
             g.node("artifact", "app", "0" * 64)
 
+    def test_selected_build_inputs(self):
+        paths = ["a", "lakefile.lean", "lean-toolchain"]
+        for path in paths[1:]:
+            self.rpc["entries"].append(dict(self.rpc["entries"][0], path=path, source="id:" + path, steps=[]))
+        self.policy["files"] = len(paths)
+        artifact = dict(sha256=self.sha, traceSha256=self.sha)
+        member = dict(module="M", generatedC=dict(path="ir/M.c"), objectCandidates=[dict(object="ir/M.o")])
+        image = dict(exe="app", sha256=self.sha, jobs=[], objects=[], modules=[member], unselectedModules=[],
+                     artifactHashes={k: artifact for k in ("app", "ir/M.c", "ir/M.o")})
+        expected = {"a": dict(module="M", compilerInputs=[])}
+        evidence = dict(path="a", sha256=self.sha)
+        origin = digest(encode(["image", image]))
+        for excluded in [None, *paths[1:]]:
+            records = {}
+            for path in paths:
+                label = "catalog-only" if path == excluded else "authored"
+                records[path] = dict(mode="100644", sha256=self.sha, roles=[label], basis={label: evidence})
+            manifest = dict(schema=1, configurationSha256=digest(encode(self.policy)), products=[],
+                            release=[p for p in paths if p != excluded], sources=records)
+            policy = dict(self.policy, sourceRoles=manifest)
+            args = (policy, self.rpc, {"image": image}, expected, digest(encode(manifest)))
+            if excluded:
+                with self.subTest(excluded=excluded), self.assertRaisesRegex(ValueError, "outside release scope"):
+                    generation(*args)
+            else:
+                raw, summary = generation(*args)
+                self.assertFalse(summary["releaseComplete"])
+                self.assertEqual(parse(raw)["observations"][origin][-3:], [
+                    ["compiled-from", "artifact:ir/M.c", "source:a"],
+                    ["build-config", "artifact:ir/M.c", "source:lakefile.lean"],
+                    ["toolchain-pin", "artifact:ir/M.c", "source:lean-toolchain"]])
+
     def test_build(self):
         artifact = dict(sha256=self.sha, traceSha256=self.sha)
         native = dict(path="a", mode="100644", sha256=self.sha)
@@ -335,6 +367,8 @@ class Ownership(unittest.TestCase):
         self.policy["runtimeTrace"] = dict(root="root", events=events, sha256=digest(encode(events)))
         raw, summary = generation(self.policy, self.rpc, {"image": image}, {})
         self.assertTrue(summary["runtimeTracePinned"])
+        self.assertFalse(any(row[0] in ("build-config", "toolchain-pin")
+                             for group in parse(raw)["observations"].values() for row in group))
         doc = dict(policy=self.policy, policySha256=digest(encode(self.policy)), ownership=summary,
                    snapshot=self.rpc["snapshot"], root=self.rpc["root"], toolHashes=self.rpc["toolHashes"])
         self.assertEqual(checked_ingest(raw, doc, self.rpc), parse(raw))
