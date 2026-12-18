@@ -1,0 +1,13 @@
+[
+  {
+    "capability": "Relate returned transaction control histories in both directions to the IO actions in withTx, including the last world token, SQL failures, and preservation of the original error after an unsuccessful rollback attempt.",
+    "status": "implemented",
+    "modules": [
+      "NoemaShell.StoreExecution"
+    ],
+    "limitations": [
+      "An underlying IO exception is distinct from a returned store error. The transaction body is one action in this observation.",
+      "The token records IO sequencing. It exposes no SQLite state and implies neither durability nor successful restoration."
+    ]
+  }
+]
