@@ -1,0 +1,12 @@
+[
+  {
+    "capability": "Observe when local Lean kernel constants first appear across top-level command snapshots, including constants without declaration ranges.",
+    "status": "partial",
+    "modules": ["LeanElab.CommandOrigins"],
+    "limitations": [
+      "Requires full snapshots from a trusted compiler invocation. Command positions refer to the compiler input. Header directives are excluded.",
+      "A later command can force earlier work. First visibility alone does not establish the generating source expression or bind a compilation to a catalog, Git blob or stored module.",
+      "This opt-in observation leaves the parser-only inventory, receipts, ownership decisions and proof status unchanged."
+    ]
+  }
+]
