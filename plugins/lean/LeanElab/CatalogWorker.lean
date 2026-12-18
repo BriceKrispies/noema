@@ -221,7 +221,8 @@ def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 :
   let parser ← Proof.parserEnvironment builtin
   let requested := imports ++ extra.toArray.map fun s => {module := s.toName}
   let pool ← ImportPool.load requested
-  let env ← pool.environment imports
+  let sharedScope ← pool.scopedEnvironment imports
+  let env := sharedScope.env
   let project := (← IO.FS.realPath lib).components
   let mut ordered := #[]
   for (mn,md) in pool.modules do
@@ -247,7 +248,7 @@ def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 :
       sharedRoots := sharedRoots ++ Finite.Audit.roots md.constants
   -- Audit each environment once for finite candidates, their lowered
   -- helpers and literal witnesses. Kernel replay has its own environment.
-  let sharedAudit := Finite.Audit.create env sharedRoots
+  let sharedAudit := Finite.Audit.ofScope sharedScope sharedRoots
   let verbose := (← IO.getEnv "NOEMA_CATALOG_TRACE") == some "1"
   for (mn,md,file) in ordered do
     let declared := owners[mn.toString]?
@@ -266,8 +267,12 @@ def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 :
         SourceSeq.pack (defs.map fun ci => Closure.declaration scope ci
           ((shared && !ci.isUnsafe && !ci.isPartial) || owns scope owner ci))]
       let generated ← IO.mkRef ({} : NameSet)
+      -- Regeneration and kernel replay use the same immutable base. Retain
+      -- it only while processing this module and never cache a failed load.
+      let load ← pool.moduleLoader md.imports
       let (covered,theoremOnly,why) ← try
-          Proof.commands parser mn md txt.crlfToLf scope (some pool.environment) (some generated)
+          Proof.commands parser mn md txt.crlfToLf scope
+            (some fun imports => do return (← load imports).env) (some generated)
         catch _ => pure (false,false,"parser-exception")
       -- Bind spanless candidates and their proof rows to the same replay.
       -- A failed command pass can leave a partial set in the accumulator.
@@ -278,7 +283,7 @@ def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 :
       if verbose then IO.eprintln s!"{mn} proof {verified.size}"
       let receipt ← try
           if why == "parser-exception" then pure none
-          else Proof.certify pool.environment scope mn md txt m verified covered theoremOnly derived
+          else Proof.certifyScoped load scope mn md txt m verified covered theoremOnly derived
         catch e =>
           IO.eprintln s!"{mn}: no kernel receipt: {e}"
           pure none
@@ -305,7 +310,7 @@ def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 :
     -- Use the same private scope for every finite check, witness and proof.
     -- A single requested root already has that exact environment.
     let (count,executed,payload) ← if shared || env.header.imports == #[{module := mn}] then certify sharedAudit
-      else certify (Finite.Audit.create (← pool.environment #[{module := mn}]) (Finite.Audit.roots defs))
+      else certify (Finite.Audit.ofScope (← pool.scopedEnvironment #[{module := mn}]) (Finite.Audit.roots defs))
     proofs := proofs + count
     agreements := agreements + executed
     if verbose then IO.eprintln s!"{mn} export {payload.size}"
