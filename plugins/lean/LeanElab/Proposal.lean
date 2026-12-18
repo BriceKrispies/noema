@@ -271,23 +271,33 @@ private def select (snap : Snapshot) (root path name : String) (expected : Optio
   return (src,mn,decl,report,binding,syntaxValue)
 
 /-- A typed edit must additionally select a unique replayed executable. -/
-def checkedTarget (snap : Snapshot) (root path name sha : String) :
-    Except String (String × J × J × String) := do
+def checkedTargetWithImpact (snap : Snapshot) (root path name sha : String) :
+    Except String (String × J × J × J) := do
   let (_,mn,decl,report,_,_) ← select snap root path name (some (.str sha))
   let some row ← evidence report "checkedDefinitions" mn name | throw "missing checked definition"
+  return (mn,decl,row,report)
+
+def checkedTarget (snap : Snapshot) (root path name sha : String) :
+    Except String (String × J × J × String) := do
+  let (mn,decl,row,report) ← checkedTargetWithImpact snap root path name sha
   let some impact := Repo.param? report "impactSha256" | throw "missing impact identity"
   return (mn,decl,row,impact)
 
 /-- Recover the scalar change from the two executable objects. Neither
 the source span nor replacement text is accepted from the client. -/
-def regenerate (snap : Snapshot) (root path name sha : String) (before after : DefDecl) :
-    Except String ValueDecl := do
+def regenerateWithImpact (snap : Snapshot) (root path name sha : String) (before after : DefDecl) :
+    Except String (ValueDecl × J) := do
   let ⟨0,.arrow .int [] .int,.fn .int [] .int (.prim .intAdd [.var 0,.lit (.int (.ofNat old))])⟩ := before
     | throw "unsupported original body"
   let ⟨0,.arrow .int [] .int,.fn .int [] .int (.prim .intAdd [.var 0,.lit (.int (.ofNat new))])⟩ := after
     | throw "unsupported edited body"
-  let (_,_,_,_,binding,v) ← select snap root path name (some (.str sha))
-  Grammar.replaceNatAddend v binding.rhs.lo binding.rhs.hi binding.identifiers old new
+  let (_,_,_,report,binding,v) ← select snap root path name (some (.str sha))
+  let tree ← Grammar.replaceNatAddend v binding.rhs.lo binding.rhs.hi binding.identifiers old new
+  return (tree,report)
+
+def regenerate (snap : Snapshot) (root path name sha : String) (before after : DefDecl) :
+    Except String ValueDecl := do
+  return (← regenerateWithImpact snap root path name sha before after).1
 
 /-- Preview a half-open RHS splice in the selected snapshot. The compiler
 graph provides the declaration and its range. The grammar supplies the body
