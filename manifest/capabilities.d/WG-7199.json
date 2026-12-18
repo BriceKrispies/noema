@@ -8,5 +8,15 @@
       "The fixture schema comes from one companion. No other file's declarations, lowering templates or evaluated facts are used to verify row contents. Rule locations are relative to the default rules directory or, for files outside it, the repository root.",
       "Only the paired derive and impact row formats are supported. Missing or unsupported companions, ambiguous heads, fixture comments, blank rows and unsupported layouts are refused. Derivation helpers can have empty fixtures. Comparison programs must export a head."
     ]
+  },
+  {
+    "capability": "Reconstruct an unexpanded .ext.in input from its registered syntax grammar when the original UTF-8 text already parses as a single source. The ordinary repository writer binds the original full path to the grammar tree and its digest, checks token coverage and prints the exact bytes.",
+    "status": "partial",
+    "modules": ["NoemaDist.Main", "SyntaxLang.Repository"],
+    "limitations": [
+      "Only the repository ingestion route uses this fallback. Direct claims retain priority. The underlying file name must have a stem and exactly one matching syntax grammar.",
+      "The pinned syntax worker checks parser errors and structural readback. The writer refuses missing nodes, NUL, embedded regions, trees without nonempty tokens and gaps other than spaces, tabs and line endings.",
+      "This establishes syntax only. No substitution, template language, generated file, compiler project membership or behavior is inferred."
+    ]
   }
 ]
