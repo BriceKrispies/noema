@@ -136,6 +136,18 @@ def checkAmbiguousImpact : Except String Unit := do
   if (query #[right,mod "A" #["B"] #[leaf]]).toOption.isSome then throw "accepted unused shadow"
   let both := mod "Both" #["ImportA","ImportB"] #[]
   if (query #[left,right,importA,importB,both]).toOption.isSome then throw "accepted unused conflict"
+  -- The caller mentions only root. A different, unused name can still
+  -- collide in its scope, including through a transitive import.
+  let helper := row "helper" #[]
+  let base := mod "A" #[] #[leaf,helper]
+  let other := mod "B" #[] #[helper]
+  let useRoot := row "useRoot" #["root"]
+  let isolated ← query #[base,other,importA,importB,mod "C" #["ImportA"] #[useRoot]]
+  let some (.arr [_,_]) := isolated.get? "affectedDeclarations" | throw "lost disjoint caller"
+  for imps in [#["A","B"],#["ImportA","ImportB"]] do
+    let .error msg := query #[base,other,importA,importB,mod "C" imps #[useRoot]]
+      | throw "accepted an unused shadowed helper in a caller's scope"
+    unless msg == "multiple visible definitions of helper in C" do throw msg
 
 #guard checkAmbiguousImpact.toOption.isSome
 
