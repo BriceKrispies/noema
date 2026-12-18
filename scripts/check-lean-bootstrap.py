@@ -51,6 +51,48 @@ def change_outputs(obj, outputs):
     return changed
 
 
+def check_invalidation(read, relation, old, new, delta, original, inc):
+    # Recompute reverse reachability from each revision's direct edges.
+    # Never consult query.rdeps or the invalidator's own affected sets.
+    impact = relation["snapshotImpact"]
+    assert impact["diff"] == delta and not delta["removed"]
+    seeds = set(delta["added"] + delta["changed"])
+    for row in relation["identities"]:
+        if row["old"] != row["new"]:
+            seeds.update((row["old"], row["new"]))
+    for rev, key in ((old, "affectedOld"), (new, "affectedNew")):
+        records = read("object.list", dict(rev=rev, limit=10000))["result"]
+        assert not records["page"]["more"]
+        users = {}
+        keys = {r["id"] for r in records["objects"]}
+        for k in keys:
+            direct = read("query.deps", dict(rev=rev, id=k, limit=10000))["result"]
+            assert not direct["page"]["more"]
+            for dep in direct["deps"]:
+                users.setdefault(dep, set()).add(k)
+        reached, work = set(seeds), list(seeds)
+        while work:
+            for k in users.get(work.pop(), ()):
+                if k not in reached:
+                    reached.add(k)
+                    work.append(k)
+        assert impact[key] == sorted(keys & reached)
+
+    ledger = relation["invalidation"]
+    assert ledger["state"] == "pending"
+    fresh = read("lean.sourceDeclarations", inc | {"root": relation["after"], "impact": inc["name"]})["result"]
+    for side, report in (("before", original), ("after", fresh)):
+        assert ledger[side] == {k: report[k] for k in ("impactSha256", "unindexedLean", "unindexedImports")}
+        assert [r[side] for r in ledger["obligations"]] == report["affectedDeclarations"]
+    rows = {(r["before"]["module"], r["before"]["name"]): r for r in ledger["obligations"]}
+    assert len(rows) == len(ledger["obligations"])
+    assert rows["Fixture", inc["name"]]["reason"] == "target"
+    assert rows["Fixture", inc["name"]]["identity"] == "rekeyed"
+    assert rows["Fixture", "Example.twice"]["reason"] == "caller"
+    assert rows["Consumer", "callerOfInc"]["reason"] == "caller"
+    assert rows["Consumer", "bound"]["reason"] == "proof"
+
+
 def check(tmp):
     project = tmp / "example"
     project.mkdir()
@@ -332,6 +374,7 @@ def check(tmp):
             fresh = {key: read("object.get", {"id": key})["result"]
                      for key in delta["added"] + delta["changed"]}
             puts = {key: obj["object"] for key, obj in fresh.items()}
+            check_invalidation(read, rebuilt["relation"], parent["rev"], head["rev"], delta, report, inc)
     relation = rebuilt["relation"]
     assert rebuilt["ok"] and not rebuilt["accepted"] and not relation["promotionAuthorized"]
     rows = relation["identities"]
@@ -370,7 +413,7 @@ def check(tmp):
     assert any(k.startswith("lean.proof.source:") and identities[k]["new"] != k for k in identities)
     assert (project / path).read_bytes() == source and rpc("rev.get") == parent
 
-    def challenge(label, objects, refusal=None):
+    def challenge(label, objects, refusal=None, *, overwrite=(), remove=()):
         # A second commit on top of the candidate would always fail the
         # parent check. Replay one transaction on a fresh copy of the draft.
         store = tmp / (label + ".db")
@@ -378,8 +421,10 @@ def check(tmp):
         with live_rpc(store) as request:
             assert request("lean.regenerateEdit", pins)["result"] == generated
             result = request("txn.commit", dict(base=parent["rev"],
-                             authorizedChanges=[k for k in delta["changed"] if k in objects],
-                             ops=[{"put": [k, v]} for k, v in objects.items()]))
+                             authorizedChanges=[k for k in delta["changed"] if k in objects] +
+                                               list(overwrite) + list(remove),
+                             ops=[{"put": [k, v]} for k, v in objects.items()] +
+                                 [{"remove": k} for k in remove]))
             assert result.get("result", {}).get("committed"), str(result)[:500]
             current = request("rev.get", {})["result"]
             assert current["parents"] == [parent["rev"]]
@@ -398,6 +443,13 @@ def check(tmp):
         return identities[step["id"]]["new"], [(o["id"], o["content"]) for o in step["outputs"]]
 
     challenge("intact", puts)
+    # The old key still belongs to the original snapshot. Even a candidate
+    # with every current writer and proof intact cannot rewrite its history.
+    challenge("overwrite-original", puts | {entry: puts[relation["target"]]},
+              "unrelated parent object changed " + entry, overwrite=[entry])
+    challenge("unrelated-addition", puts | {"unrelated": before["object"]},
+              "unrelated candidate object unrelated")
+    challenge("drop-original-root", puts, "removed parent object " + root, remove=[root])
     sid, _ = compiler_step(path)
     outputs = step_outputs(puts[sid])
     answer = (sibling["new"], sibling["newContent"])

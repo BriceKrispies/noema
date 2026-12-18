@@ -1,5 +1,6 @@
 import LeanElab.Intent
 import LeanElab.RebindEvidence
+import LeanElab.RebindImpact
 
 /-! Replay a pending typed change from its parent, print through the syntax
 writer, then compare the result against a newly elaborated ingest. Neither
@@ -24,6 +25,7 @@ private structure Edit where
   tree : ValueDecl
   text : String
   shift : Shift
+  impact : J
 
 private def field (j : J) (k : String) : Except String String := do
   let some s := Repo.param? j k | throw s!"missing {k}"
@@ -61,7 +63,7 @@ private def recover (s : Store) (p : J) : Except String Edit := do
   let path ← field rule "path"
   let name ← field rule "name"
   let source ← field rule "sourceSha256"
-  let tree ← Proposal.regenerate parent.snapshot root path name source before after
+  let (tree,impact) ← Proposal.regenerateWithImpact parent.snapshot root path name source before after
   let some text := String.fromUTF8? (← Grammar.render tree) | throw "invalid writer output"
   let some (.arr [_,_,line,col]) := (binding.get? "declaration").bind (·.get? "range")
     | throw "missing target range"
@@ -69,7 +71,7 @@ private def recover (s : Store) (p : J) : Except String Edit := do
   let some c := col.getNat? | throw "invalid target column"
   let some x := (rule.get? "from").bind J.getNat? | throw "missing original numeral"
   let some y := (rule.get? "to").bind J.getNat? | throw "missing edited numeral"
-  return ⟨parent,staged,i,path,name,source,tree,text,⟨l,c,(toString x).length,(toString y).length⟩⟩
+  return ⟨parent,staged,i,path,name,source,tree,text,⟨l,c,(toString x).length,(toString y).length⟩,impact⟩
 
 private def normalized (text : String) := Hash.sha256HexBA text.crlfToLf.toUTF8
 
@@ -229,7 +231,7 @@ private def inventory (snap : Snapshot) (root changed target : String) (shift : 
         schemaCounts := schemaCounts.insert id (count + 1)
   return inv
 
-private def relate (e : Edit) (snap : Snapshot) (root newTarget : String) : Except String J := do
+private def relate (e : Edit) (snap : Snapshot) (root newTarget : String) (impact : J) : Except String J := do
   let old := e.parent.snapshot
   let a ← inventory old e.intent.root e.path e.name (some e.shift)
   let b ← inventory snap root e.path e.name none
@@ -299,11 +301,15 @@ private def relate (e : Edit) (snap : Snapshot) (root newTarget : String) : Exce
     rows := rows.push (J.obj [("old",.str x),("new",.str y),("oldContent",.str (Repo.contentHex original)),
       ("newContent",.str (Repo.contentHex fresh))])
   let some oldDigest := a.digests[e.path]? | throw "missing original source"
+  let some r := (snap.get? root).bind RootRec.ofObject | throw "missing candidate root"
+  let invalidation ← RebindImpact.pair ids (owner,e.name) e.impact impact
+  let changes ← RebindImpact.snapshot old snap r ids reverse
   let coverage ← Catalog.compareSnapshots old snap e.intent.root root
   return .obj [("before",.str e.intent.root),("after",.str root),("target",.str newTarget),
     ("sourceSha256",.str e.source),("normalizedSha256",.str oldDigest),
     ("candidateSha256",.str (Hash.sha256HexBA e.text.toUTF8)),
     ("candidateNormalizedSha256",.str (normalized e.text)),("identities",.arr rows.toList),
+    ("invalidation",invalidation),("snapshotImpact",changes),
     ("coverage",coverage),("promotionAuthorized",.bool false)]
 
 /-- Repeating the compiler query with impact checks the whole root's
@@ -318,11 +324,11 @@ def rebind (s : Store) (p : J) : Except String J := do
   let snap := current.snapshot
   let sha := Hash.sha256HexBA e.text.toUTF8
   unless snap.get? (Grammar.key sha) == some (.value e.tree) do throw "writer tree differs on re-ingest"
-  let (_,_,row,_) ← Proposal.checkedTarget snap root e.path e.name sha
+  let (_,_,row,impact) ← Proposal.checkedTargetWithImpact snap root e.path e.name sha
   let newTarget ← field row "id"
   unless Repo.param? row "agreement" == some "kernelDefEq" && Repo.param? row "returns" == some "Nat" &&
       (row.get? "domains" matches some (.arr [.str "Nat"])) do throw "re-elaborated signature differs"
-  relate e snap root newTarget
+  relate e snap root newTarget impact
 
 private def method (name doc : String) (run : Store → J → Except String J) : Rpc.StoreRead :=
   (name,doc,fun sv p => (run sv.api.store p).mapError fun msg => (Api.eRejected,msg,.null))
