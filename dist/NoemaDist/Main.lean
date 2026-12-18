@@ -82,7 +82,7 @@ def plugin : IO Plugin := do
       let some sha := Repo.param? p "sha256" | Repo.errOf Api.eParams "sha256 is required"
       let some snap := Repo.headSnapshot sv | Repo.errOf Api.eNotFound "missing snapshot"
       (Document.query snap sha ((Repo.param? p "kind").getD "*")).mapError (fun m => (Api.eRejected,m,.null)))]
-  let claims := fun path => (claimFirst plugins path).isSome
+  let claims := fun path => (claimFirst plugins path).isSome || (templateGrammar? path).isSome
   return {
     name := "syntax"
     ingestTools := ⟨exe,fun p => claims p || NoemaDist.Archive.claims p⟩ :: NoemaDist.PythonSource.tools ++ ts.tools ++ NoemaDist.ClangSyntax.tools clang
@@ -93,6 +93,14 @@ def plugin : IO Plugin := do
     claims
     writer := NoemaDist.ClangSyntax.writer (NoemaDist.PythonSource.writer Document.writer)
     read := fun inputs path bytes => do
+      -- Templates never enter a compiler project, a document elaborator
+      -- or the C raw-token fallback. Request the unchanged Git bytes.
+      if let some grammar := templateGrammar? path then
+        let result ← request exe cache grammar.name bytes
+        return do
+          let data ← result.mapError fun why => s!"unexpanded {grammar.name} template: {why}"
+          return {objects := templateObjects path grammar.name bytes data, level := .syntax,
+                  reason := s!"Unexpanded template, {grammar.pin}: exact syntax and parser readback"}
       let some grammar := claimFirst plugins path | return .error "unregistered syntax"
       let result ← request exe cache grammar.name bytes
       if grammar.name == "c" then
