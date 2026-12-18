@@ -11,7 +11,7 @@ from pathlib import Path, PureWindowsPath
 import re
 import unicodedata
 
-from inventory_audit import encode
+from inventory_audit import REGULAR_MODES, encode
 from inventory_link_ownership import append_selection
 from inventory_store import digest, require
 
@@ -52,19 +52,26 @@ def _path(path):
     return unicodedata.normalize("NFC", path).casefold()
 
 
-def _paths(names):
-    """Reject directory aliases too, including a file used as a directory."""
+def _paths(names, *, probes=()):
+    """Only real files occupy leaves. All observed paths must agree on spelling."""
     spellings, leaves = {}, set()
-    for name in names:
+
+    def record(name):
         parts = name.split("/")
         for i in range(1, len(parts) + 1):
             prefix = "/".join(parts[:i])
             key = _path(prefix)
             require(spellings.setdefault(key, prefix) == prefix, "aliased path " + name)
+        return key
+
+    for name in names:
+        key = record(name)
         require(key not in leaves, "duplicate path " + name)
         leaves.add(key)
     for key in spellings:
         require(key.rpartition("/")[0] not in leaves, "file used as a directory")
+    for name in probes:
+        record(name)
 
 
 def check_roles(roles, files, sources):
@@ -150,8 +157,8 @@ def _readers(g, rpc, tool, excluded):
                     _path(path)
                     source = "source:" + path
                     observed = (read["mode"], read["gitBlob"])
-                    if source in g.nodes:
-                        node = g.nodes[source]
+                    node = g.nodes.get(source)
+                    if node is not None and node["mode"] in REGULAR_MODES:
                         require(observed == (node["mode"], node["gitBlob"]) and all(observed),
                                 "stale or missing blob lookup for present source")
                         g.append(origin, "read", reader, source)
@@ -176,7 +183,8 @@ def _readers(g, rpc, tool, excluded):
             for output in step["outputs"]:
                 target = g.node("object", output["id"], output["content"])
                 g.append(origin, "output", reader, target)
-    _paths([row["path"] for row in rpc["entries"]] + sorted(missing))
+    if missing:
+        _paths((row["path"] for row in rpc["entries"]), probes=sorted(missing))
 
 
 def _build(g, root, images, files, expected):
@@ -260,6 +268,7 @@ def generation(policy, rpc, images, expected):
     roles = policy["sourceRoles"]
     for path, row in files.items():
         require(not any(path.startswith(p) for p in policy["exclusions"]), "excluded source in generation")
+        require(row["mode"] in (*REGULAR_MODES, "120000"), "invalid Git blob mode")
         g.node("source", path, row["sourceContent"], mode=row["mode"], gitBlob=row["gitBlob"],
                source=row["source"], sha256=row["sha256"], classification=roles[path] if roles else None)
     _readers(g, rpc, tool, policy["exclusions"])
