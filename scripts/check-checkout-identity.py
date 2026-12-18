@@ -39,12 +39,16 @@ def check(work):
         ("marks/D\u0307\u0323.txt", "marks/\u1e0c\u0307.txt"),
         ("hangul/각.txt", "hangul/\u1100\u1161\u11a8.txt"),
         ("raw/ß\u0301.txt", "raw/ss\u0301.txt"),
+        ("cross/ss\u0301.txt", "cross/ß\u0341.txt"),
     ]
     for x, y in pairs:
         a, b = x.split("/")[1], y.split("/")[1]
         raw = a.casefold() == b.casefold()
         nfc = unicodedata.normalize("NFC", a).casefold() == unicodedata.normalize("NFC", b).casefold()
-        assert raw != nfc and raw == x.startswith("raw/")
+        if x.startswith("cross/"):
+            assert not raw and not nfc and a.casefold() == unicodedata.normalize("NFC", b).casefold()
+        else:
+            assert raw != nfc and raw == x.startswith("raw/")
     good = ["a/same.txt", "b/same.txt", "a/é.txt", "b/e\u0301.txt", "a/😀/same.txt"]
     sources = {p: (p + "\n").encode() for p in good + [p for pair in pairs for p in pair]}
     tree = {}
@@ -75,8 +79,10 @@ def check(work):
         rows[row["path"]] = entry
     assert rows.keys() == sources.keys()
 
-    def selection(paths):
+    def selection(paths, hashes=None):
         data = {k: inv[k] for k in ("snapshot", "root", "rootContent", "toolHashes")}
+        if hashes is not None:
+            data["toolHashes"] = hashes
         data["entries"] = [rows[p] for p in paths]
         raw = json.dumps(data, ensure_ascii=False).encode()
         manifest = work / "selection.json"
@@ -90,6 +96,26 @@ def check(work):
     for pair in pairs:
         invoke(*checkout, *selection(pair), refusal=b"path collision")
         assert not target.exists() and not list(work.glob(".noema-*"))
+    invoke(*checkout, *selection(pairs[-1][::-1]), refusal=b"path collision")
+    # Worker digests are delimited by newlines in the tool identity. An
+    # embedded delimiter must fail validation before comparing that identity.
+    merged = "a" * 64 + "\n" + "b" * 64
+    invoke(*checkout, *selection(good[:2], [inv["toolHashes"][0], merged]), refusal=b"invalid tool digest")
+    assert not target.exists() and not list(work.glob(".noema-*"))
+
+    if os.name == "posix":
+        # Only the absent destination can be normalized in this selection.
+        dest = work / "café"
+        dest.mkdir()
+        preserved = dest.name in os.listdir(work)
+        dest.rmdir()
+        args = [*cmd, "checkout", key, dest, *selection(good[:2])]
+        if preserved:
+            invoke(*args)
+            assert dest.name in os.listdir(work)
+        else:
+            invoke(*args, refusal=b"destination basename")
+            assert not dest.exists() and not list(work.glob(".noema-*"))
 
     vacant = work / "Vacant"
     vacant.mkdir()

@@ -51,7 +51,7 @@ def check(work):
         return run(*git, "mktree", "--missing", "-z", data=b"".join(
             f"{mode} {kind} {oid}\t{path}\0".encode() for path, mode, kind, oid in entries)).decode().strip()
 
-    sources = {".noemaignore": b"# explicit exclusion\r\n/docs/\r\n", "a.txt": b"text\r\n",
+    sources = {".noemaignore": b"# explicit exclusion\r\n/docs/\r\n/#cache/\r\n/!draft.txt\r\n", "a.txt": b"text\r\n",
                "a/dep.txt": "π\n".encode(), "run.txt": b"entry\n"}
     blobs = {p: run(*git, "hash-object", "-w", "--stdin", data=raw).decode().strip()
              for p, raw in sources.items()}
@@ -80,8 +80,9 @@ def check(work):
     def included(names):
         return sha(b"".join(f"{p}\0{modes[p]}\0{sha(sources[p])}\n".encode() for p in sorted(names)))
 
+    assert inv["exclusions"] == ["!draft.txt", "#cache/", "docs/"]
     policy = dict(repo="fixture", tree=old, scope="census", selectionSha256=sha(selection),
-                  includedSha256=included(sources), exclusions=["docs/"],
+                  includedSha256=included(sources), exclusions=inv["exclusions"],
                   frontier=[dict(path="docs", mode="040000", oid=omitted_tree)])
     raw = encode(policy)
     inputs = raw, sha(raw), selection
@@ -92,7 +93,8 @@ def check(work):
     refused("digest", bridge.plan, raw, sha(raw), selection + b" ")
     dup = b'{"repo":"fixture",' + raw[1:]
     refused("duplicate JSON", bridge.plan, dup, sha(dup), selection)
-    for pair in [("src/a", "Src/b"), ("a", "A/b"), ("ß", "ss"), ("Å/x", "A\u030a/y"), ("x", "x")]:
+    for pair in [("src/a", "Src/b"), ("a", "A/b"), ("ß", "ss"), ("Å/x", "A\u030a/y"),
+                 ("ss\u0301.txt", "ß\u0341.txt"), ("x", "x")]:
         refused("path", bridge.layout, [(p, ("100644", blobs["a.txt"])) for p in pair])
     for bad in ("../x", ".GIT/objects", "x/GIT~1", "AUX.txt", "x:stream", "a."):
         refused("unsafe", bridge.components, bad)
@@ -101,6 +103,8 @@ def check(work):
         manifest = encode(dict(doc, entries=entries))
         boundary = encode(dict(policy, selectionSha256=sha(manifest), **changes))
         return bridge.plan(boundary, sha(boundary), manifest)[0]
+
+    refused("normalized exclusion", replan, rows, exclusions=["docs/", "docs/"])
 
     # Even a re-pinned hash cannot disguise an included edit under the old
     # full tree. A genuine release omission must be classified separately.
@@ -153,7 +157,7 @@ def check(work):
         assert json.loads(run(*fresh))["tree"] == projected
         after = json.loads(run(*fresh, "--verify", "--inventory"))
         assert after["gitCommit"] == observed["commit"] and after["repo"] == "fixture"
-        assert after["exclusions"] == ["docs/"] and after["root"] != inv["root"]
+        assert after["exclusions"] == inv["exclusions"] and after["root"] != inv["root"]
         assert {(r["path"], r["mode"], r["sha256"], r["gitBlob"]) for r in after["entries"]} == {
             (p, modes[p], sha(data), blobs[p]) for p, data in sources.items()}
     assert receipts[0] == receipts[1]

@@ -211,7 +211,8 @@ static void discard_file(Dir d, const char *name) { unlinkat(d.fd,name,0); }
 /* A successful lookup can still be an alias on a case-insensitive or
  * normalizing mount. Never replace an existing directory via another name. */
 static int exact_destination(Dir owner, const char *name) {
-    int fd = dup(owner.fd);
+    /* A probe in the stage must leave its later inventory at offset zero. */
+    int fd = openat(owner.fd,".",DIR_FLAGS);
     if (fd < 0) return 0;
     DIR *stream = fdopendir(fd);
     if (!stream) { close(fd); return 0; }
@@ -357,13 +358,25 @@ LEAN_EXPORT lean_obj_res noema_publish_checkout(b_lean_obj_arg target, b_lean_ob
         name = slash+1;
     }
     struct stat old;
-    if (!fstatat(owner.fd,name,&old,AT_SYMLINK_NOFOLLOW)) {
+    int absent = fstatat(owner.fd,name,&old,AT_SYMLINK_NOFOLLOW) != 0;
+    if (!absent) {
         if (!S_ISDIR(old.st_mode) || !exact_destination(owner,name)) goto end;
     } else if (errno != ENOENT) goto end;
 #endif
     why = "checkout: could not stage and verify the requested paths, bytes and modes";
     if (!make_dir(owner,string(stage),nodes)) goto end;
     ++created;
+#ifndef _WIN32
+    /* A normalizing mount may rewrite even a previously absent basename.
+     * Check it inside the private sibling before creating any output. */
+    if (absent) {
+        why = "checkout: cannot preserve the exact destination basename";
+        if (mkdirat(nodes[0].fd,name,0700)) goto end;
+        int exact = exact_destination(nodes[0],name);
+        if (unlinkat(nodes[0].fd,name,AT_REMOVEDIR) || !exact) goto end;
+        why = "checkout: could not stage and verify the requested paths, bytes and modes";
+    }
+#endif
     for (size_t i=0; i<nd; ++i) {
         b_lean_obj_arg node = item(dirs,i);
         if (parent(node) >= created || !make_dir(nodes[parent(node)],leaf(node),nodes+created)) goto end;
