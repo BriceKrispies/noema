@@ -1,17 +1,19 @@
-"""WG-7156. Reconcile a sealed input tree with independent link observations.
+"""WG-7156, WG-7180. Reconcile a sealed input tree with independent link observations.
 
 Run directly with python -B scripts/test-inventory-native.py.
 """
+from hashlib import sha256
 import json
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
+import inventory_link as link
 import inventory_native as native
 
 
-class NativeInventory(unittest.TestCase):
+class LakeFixture(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -23,6 +25,22 @@ class NativeInventory(unittest.TestCase):
         for path in (self.exe, self.archive, self.provider, self.client):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b"not an executable")
+        self.link(self.exe, [str(self.client), str(self.archive), "-lforeign"])
+
+    @staticmethod
+    def trace(path, inputs):
+        Path(str(path) + ".trace").write_text(json.dumps({
+            "synthetic": False, "inputs": [[x, "untrusted"] for x in inputs]
+        }), encoding="utf-8")
+
+    def link(self, path, args):
+        self.trace(path, [x for x in args if not x.startswith("-")])
+        Path(str(path) + ".rsp").write_text("\n".join(map(json.dumps, args)), encoding="utf-8")
+
+
+class NativeInventory(LakeFixture):
+    def setUp(self):
+        super().setUp()
         self.files = {
             "lakefile.lean": b'import Lake\ntarget foo where\n',
             "src/App/Client.lean": (b'import App.Other\n/- /- inner -/ @[extern "fake"] -/\n'
@@ -36,7 +54,6 @@ class NativeInventory(unittest.TestCase):
         }
         self.trace(self.provider, ["Z:/checkout/native/provider.c"])
         self.link(self.archive, [str(self.provider)])
-        self.link(self.exe, [str(self.client), str(self.archive), "-lforeign"])
         self.outputs = {
             self.exe: b"host_call T 202 0\n",
             self.archive: (b"fixture.a[provider.o]: host_call T 0 0\n"
@@ -44,16 +61,6 @@ class NativeInventory(unittest.TestCase):
             self.client: b"host_call U 0 0\n",
             self.provider: b"host_call T 0 0\nos_service U 0 0\n",
         }
-
-    @staticmethod
-    def trace(path, inputs):
-        Path(str(path) + ".trace").write_text(json.dumps({
-            "synthetic": False, "inputs": [[x, "untrusted"] for x in inputs]
-        }), encoding="utf-8")
-
-    def link(self, path, args):
-        self.trace(path, [x for x in args if not x.startswith("-")])
-        Path(str(path) + ".rsp").write_text("\n".join(map(json.dumps, args)), encoding="utf-8")
 
     def observe(self, tool, path, *opts):
         if "--coff-imports" in opts:
@@ -101,6 +108,114 @@ class NativeInventory(unittest.TestCase):
             run.assert_not_called()
         self.assertTrue(any(r["reason"] == "trusted observer missing" for r in rows))
         self.assertTrue(any(r["reason"] == "unreconciled foreign binding" for r in rows))
+
+
+class LeanLink(LakeFixture):
+    """Only the installed observer processes are replaced. Read actual files and traces."""
+
+    def setUp(self):
+        super().setUp()
+        self.archive.write_bytes(b"!<arch>\nfixture")
+        self.service = self.client.with_name("Service.c.o.export")
+        self.unused = self.client.with_name("Unused.c.o")
+        self.symbols = {self.provider: b"host_call T 0 0\n"}
+        for path in (self.client, self.service, self.unused):
+            self.module(path)
+        self.image = (self.symbols[self.client] + self.symbols[self.service] +
+                      b"initialize_Runtime T 0 0\n")
+        # One direct object also appears in the archive. Preserve both occurrences.
+        members = [self.provider, self.client, self.service, self.unused]
+        self.link(self.archive, list(map(str, members)))
+        self.listing = "".join(
+            f"rw-r--r-- 0/0 {p.stat().st_size} Jan 1 00:00 1970 {p.name}\n" for p in members
+        ).encode()
+        self.payload = b"".join(p.read_bytes() for p in members)
+
+    def module(self, path):
+        name = path.name.split(".")[0]
+        path.write_bytes(("object " + name).encode())
+        self.trace(path, [f"App.{name}:c", f"Z:/original/.lake/build/ir/App/{name}.c"])
+        self.symbols[path] = f"initialize_fixture_App_{name} T 0 0\n".encode()
+
+    def observe(self, tool, path, *opts):
+        if tool == self.archive:
+            self.assertEqual(path, self.archive)
+            return {("tv",): self.listing, ("p",): self.payload}[opts]
+        self.assertEqual(tool, self.exe)
+        self.assertIn("--defined-only", opts)
+        self.assertIn("--extern-only", opts)
+        if path == self.exe:
+            return self.image
+        self.assertIn("--print-file-name", opts)
+        return b"".join(str(p).encode() + b": " + self.symbols[p]
+                        for p in (*opts, path) if isinstance(p, Path))
+
+    def report(self):
+        tools = {"llvm-nm": self.exe, "llvm-ar": self.archive}
+        with patch.object(link, "_llvm", tools.get), patch.object(link, "_observe", self.observe):
+            return link.observe_link(self.exe)
+
+    def test_direct_and_archive_only(self):
+        report = self.report()
+        self.assertEqual(len(report["objects"]), 4)
+        client, service = report["modules"]
+        self.assertEqual((client["module"], client["direct"]), ("App.Client", True))
+        self.assertEqual((service["module"], service["direct"]), ("App.Service", False))
+        self.assertEqual(service["symbol"], "initialize_fixture_App_Service")
+        self.assertEqual(service["sha256"], sha256(self.service.read_bytes()).hexdigest())
+        self.assertEqual(service["object"], "ir/App/Service.c.o.export")
+        self.assertEqual(client["archives"], ["lib/fixture.a"])
+        self.assertEqual(service["archives"], client["archives"])
+        self.assertEqual([r["module"] for r in report["unselectedModules"]], ["App.Unused"])
+        self.assertEqual(report["externalInitializers"], ["initialize_Runtime"])
+        self.assertEqual(report["externalArguments"], ["-lforeign"])
+        self.assertEqual(report["symbolsSha256"], sha256(self.image).hexdigest())
+
+    def test_missing_extra_or_duplicate_definitions(self):
+        original = self.image
+        for image, error in [
+            (self.symbols[self.service], "missing direct initializer"),
+            (original + b"initialize_fixture_App_Other T 0 0\n", "unaccounted local initializer"),
+            (original + self.symbols[self.service], "ambiguous initializer"),
+        ]:
+            with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
+                self.image = image
+                self.report()
+        self.image = original
+        self.symbols[self.service] = b"initialize_fixture_App_Impostor T 0 0\n"
+        with self.assertRaisesRegex(ValueError, "module and initializer disagree"):
+            self.report()
+
+    def test_archive_substitution_or_missing_input(self):
+        # Same length and symbol table. Alter an unselected member as well.
+        original = self.payload
+        for member in (self.service, self.unused):
+            with self.subTest(member=member), self.assertRaisesRegex(ValueError, "member bytes differ"):
+                self.payload = original.replace(member.read_bytes(), b"!" * member.stat().st_size)
+                self.report()
+        self.payload = original
+        self.service.unlink()
+        with self.assertRaisesRegex(ValueError, "missing link input"):
+            self.report()
+
+    def test_inconsistent_trace(self):
+        self.trace(self.service, ["App.Wrong:c", "Z:/original/.lake/build/ir/App/Service.c"])
+        with self.assertRaisesRegex(ValueError, "module trace mismatch"):
+            self.report()
+        self.module(self.service)
+        self.trace(self.archive, list(map(str, [self.client, self.provider, self.service, self.unused])))
+        with self.assertRaisesRegex(ValueError, "trace and response inputs differ for lib/"):
+            self.report()
+        self.trace(self.exe, [str(self.client), str(self.client), str(self.archive)])
+        with self.assertRaisesRegex(ValueError, "trace and response inputs differ for bin/"):
+            self.report()
+
+    def test_ambiguous_module_across_distinct_objects(self):
+        other = self.client.with_name("Client.c.o.export")
+        self.module(other)
+        self.link(self.exe, list(map(str, [self.client, other, self.archive])))
+        with self.assertRaisesRegex(ValueError, "ambiguous module"):
+            self.report()
 
 
 if __name__ == "__main__":
