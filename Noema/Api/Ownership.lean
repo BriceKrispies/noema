@@ -66,6 +66,7 @@ def types : List (ObjId × SemObject) :=
 structure Node where
   content : String
   source : String := ""
+  regular : Bool := false
 
 abbrev Nodes := Std.HashMap String Node
 
@@ -85,6 +86,7 @@ private def nodesOf (rev : Revision) (c : CensusDecl) (graph : J) : Except Strin
             "external", "process", "staged", "exit"].contains kind do throw "unknown ownership node"
     unless id.startsWith (kind ++ ":") && id.length > kind.length + 1 do throw "incorrect node kind"
     let mut source := ""
+    let mut regular := false
     if kind == "source" then
       let path := (id.drop 7).toString
       let some sid := files[path]? | throw s!"source outside census '{path}'"
@@ -94,12 +96,15 @@ private def nodesOf (rev : Revision) (c : CensusDecl) (graph : J) : Except Strin
           sourceId c.repo s.mode s.gitBlob path == sid && s.mode == (← string node "mode") &&
           s.gitBlob == (← string node "gitBlob") && s.sha256 == (← pin node "sha256") &&
           cid (.source s) == content do throw s!"stale source '{path}'"
-      if ["100644", "100755"].contains s.mode then source := sid
-      else unless s.mode == "120000" do throw "unknown Git mode"
+      -- A reader can own a symlink blob. Only regular files participate in
+      -- positive input lookups or selected-provider paths.
+      source := sid
+      regular := ["100644", "100755"].contains s.mode
+      unless regular || s.mode == "120000" do throw "unknown Git mode"
     if kind == "object" || kind == "reader" then
       let k := (id.drop 7).toString
       unless (rev.cmap.get.get? k).map (·.hex) == some content do throw s!"stale stored object '{k}'"
-    nodes := nodes.insert id ⟨content, source⟩
+    nodes := nodes.insert id ⟨content, source, regular⟩
   unless files.isEmpty do throw "missing census sources"
   return nodes
 
@@ -169,7 +174,7 @@ def imageValue (nodes : Nodes) (root origin image expected : String) (es : Array
       let tag := kinds.idxOf input.rel
       if tag >= kinds.length then throw "unsupported generation chain"
       let n ← bound nodes input.dst
-      if n.source.isEmpty then throw "unbound source"
+      unless n.regular && !n.source.isEmpty do throw "unbound or nonregular source"
       paths := paths.push (DataVal.con pathTy tag [natD p.index, strD p.dst,
         strD (← bound nodes p.dst).content, .lit (.int via), strD target, strD (← bound nodes target).content,
         natD input.index, strD (input.dst.drop 7).toString, strD n.source, strD n.content])
@@ -208,7 +213,9 @@ private def checkReader (nodes : Nodes) (r : RootRec) (snap : Snapshot) (sid ori
     match read with
     | .blob path mode blob =>
       if mode.isEmpty != blob.isEmpty then throw "incomplete lookup"
-      let observed := ((nodes["source:" ++ path]?).map (·.source)).getD ""
+      let observed := match nodes["source:" ++ path]? with
+        | some n => if n.regular then n.source else ""
+        | none => ""
       unless observed == (if mode.isEmpty then "" else sourceId r.repo mode blob path) do
         throw "stale lookup"
       expected := expected.push (if mode.isEmpty then edge "miss" ("absent:" ++ path)
@@ -372,7 +379,8 @@ def query {m : Type → Type} [Monad m] (get : ObjId → m (Option SemObject))
           (via > 0 || (via == -1 && provider == unit && pc == uc)) do throw "invalid path binding"
       if (if reverse then path else image) != wanted then continue
       let some (.source s) ← get sid | throw "missing source endpoint"
-      unless s.path == path && s.repo == r.repo && sourceId s.repo s.mode s.gitBlob path == sid &&
+      unless ["100644", "100755"].contains s.mode && s.path == path && s.repo == r.repo &&
+          sourceId s.repo s.mode s.gitBlob path == sid &&
           cid (.source s) == sc do throw "stale source endpoint"
       out := out.push (J.obj [("origin", .str origin), ("image", .str image), ("imageSha256", .str imageCid),
         ("provider", .str provider), ("providerSha256", .str pc), ("unit", .str unit), ("unitSha256", .str uc),

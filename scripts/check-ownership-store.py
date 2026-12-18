@@ -7,7 +7,9 @@ Use --subject ABSOLUTE_BIN INSTALLATION_SHA for an independently authorized
 host, or --host-sha256 EXE_SHA if the local plugin host differs from the
 original ingest. --catalog can point to the original, separately pinned
 lean.catalog. Repeat --source PATH to choose reverse queries, or use
---all-sources. Replay takes the same inputs and --receipt-pin RECEIPT_SHA.
+--all-sources. Each image must have a selected-provider observation.
+Replay takes the same inputs and --receipt-pin RECEIPT_SHA. The schema-2
+receipt binds the original schema, revision headers and parent edits.
 
 Neither operation passes a retained database to the executable. Replay validates
 the retained receipts offline. The graph, host and policy are external inputs.
@@ -25,9 +27,10 @@ from inventory_audit import authenticate, encode, git_sources, parse, verified_r
 from inventory_compare import LINK_PREFIX, _pinned, link_pins
 from inventory_native import _digest
 from inventory_ownership import generation
-from inventory_store import digest, require, snapshot, snapshot_hash
+from inventory_store import digest, require, snapshot_hash, snapshot_view
 from inventory_subject import OBSERVER, Subject
-from ownership_delta import AUTHOR, MESSAGE, additions, catalog_owners, history, projection, readonly, verify_delta
+from ownership_delta import (AUTHOR, MESSAGE, additions, catalog_owners, history, projection,
+                             selected_providers, verify_delta)
 
 
 def file(folder, name):
@@ -50,17 +53,18 @@ def source_bundle(args, folder, repo, catalog, copy_to):
     rpc = verified_result(parse(file(folder, "response.json").read_bytes()))
     require(digest(encode(rpc)) == report["reportSha256"] and rpc["snapshot"] == report["snapshot"]
             and encode(rpc["revision"]) == b"2", "wrong source inventory")
+    links = {k: v for k, v in policy["observers"].items() if k.startswith(LINK_PREFIX)}
+    require(links, "capture has no link observations")
     raw = file(folder, "link-images.json").read_bytes()
     images = parse(raw)
-    require(images and raw == encode(images) and
-            link_pins(images) == {k: v for k, v in policy["observers"].items() if k.startswith(LINK_PREFIX)},
-            "unbound link evidence")
+    require(type(images) is dict and raw == encode(images) and link_pins(images) == links, "unbound link evidence")
+    for label, image in images.items():
+        selected_providers(label, image)
     require(any(image["sha256"] == policy["tools"]["executable"] for image in images.values()),
             "missing original ingest image")
     base = file(folder, "store.db")
-    with readonly(base) as sql:
-        history(sql, 2)
-    with snapshot(base, 2, report["snapshot"], policy["foundation"], copy_to=copy_to) as (ids, get):
+    with snapshot_view(base, 2, report["snapshot"], policy["foundation"], copy_to=copy_to) as (ids, get, sql):
+        history_pin = digest(encode(history(sql, 2)))
         authenticate(rpc, repo=repo.name, commit=policy["commit"], tree=tree, files=files,
                      sources=sources, exclusions=policy["exclusions"], tool_hashes=policy["toolHashes"],
                      ids=ids, get=get)
@@ -77,7 +81,7 @@ def source_bundle(args, folder, repo, catalog, copy_to):
     request = dict(graph=regenerated.decode(), graphSha256=args.graph_pin, policySha256=args.policy_pin,
                    baseSnapshot=report["snapshot"], commit=policy["commit"], toolHashes=policy["toolHashes"],
                    images=image_pins)
-    return base, ids, request, value, answers
+    return base, ids, request, value, answers, history_pin
 
 
 def invoke(subject, host, database, calls):
@@ -136,10 +140,15 @@ def run(args):
     if recording:
         out.mkdir()
     else:
-        require(out.is_dir() and digest(file(out, "receipt.json").read_bytes()) == args.receipt_pin,
-                "retained receipt pin mismatch")
+        raw = file(out, "receipt.json").read_bytes()
+        require(digest(raw) == args.receipt_pin, "retained receipt pin mismatch")
+        retained = parse(raw)
+        require(type(retained) is dict and retained.get("schema") == 2, "expected a schema-2 ownership receipt")
     database = out / "store.db"
-    base, ids, params, value, answers = source_bundle(args, capture, repo, catalog, database if recording else None)
+    base, ids, params, value, answers, history_pin = source_bundle(
+        args, capture, repo, catalog, database if recording else None)
+    if not recording:
+        require(retained.get("baseHistorySha256") == history_pin, "retained parent history changed")
     if args.host_sha256 or not args.subject:
         require(host == (args.host_sha256 or params["toolHashes"][0]),
                 "local plugin host differs from ingest, supply --host-sha256 or --subject")
@@ -157,7 +166,7 @@ def run(args):
             stream.write(encode(result))
     else:
         result = parse(file(out, "commit.json").read_bytes())
-    require(verify_delta(base, database, ids, value) == sid, "wrong stored snapshot")
+    require(verify_delta(base, database, ids, value, history_pin) == sid, "wrong stored snapshot")
     require(set(result) == {"generationObject", "generationContent", "complete", "baseSnapshot", "commit"}
             and result["generationObject"] == key and result["generationContent"] == extra[key]
             and result["complete"] is False and result["baseSnapshot"] == value[2], "wrong write response")
@@ -166,15 +175,17 @@ def run(args):
                     time=3, verification=[], objects=len(ids) + 4)
     require(type(commit) is dict and set(commit) == {"committed", "rev", "revision", "next"}
             and commit.get("committed") is True and encode(commit["rev"]) == b"3" and
+            commit["next"] == ["rev.diff", "project.markdown", "query.rdeps"] and
             encode(commit["revision"]) == encode(revision), "commit receipt differs from verified delta")
     if recording:
         # Separate process. The plugin must resolve the just-committed rows from SQLite.
         observed = invoke(subject, host, database, calls)
-        require(verify_delta(base, database, ids, value) == sid, "query mutated the copy")
+        require(verify_delta(base, database, ids, value, history_pin) == sid, "query mutated the copy")
         with (out / "queries.json").open("xb") as stream:
             stream.write(encode(observed))
     require(file(out, "queries.json").read_bytes() == encode(expected), "wrong persisted query answers")
-    receipt = dict(schema=1, complete=False, scope="observed selected-provider inputs", **pins,
+    receipt = dict(schema=2, complete=False, scope="observed selected-provider inputs", **pins,
+                   baseHistorySha256=history_pin,
                    generation=value[6], commit=value[3], root=value[4], sourceReport=args.report_pin,
                    roleAuthority=args.role_pin, host=host, installation=subject.pin or None,
                    additions=extra, commitReceipt=digest(file(out, "commit.json").read_bytes()),

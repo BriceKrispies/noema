@@ -75,6 +75,13 @@ def apply(base, edits):
 @contextmanager
 def snapshot(path, revision, expected, foundation, *, copy_to=None):
     """Replay edits under one read transaction and rehash every live object."""
+    with snapshot_view(path, revision, expected, foundation, copy_to=copy_to) as (ids, get, _):
+        yield ids, get
+
+
+@contextmanager
+def snapshot_view(path, revision, expected, foundation, *, copy_to=None):
+    """Expose the same read transaction for additional checks on the authenticated backup view."""
     with closing(sqlite3.connect(path.resolve(strict=True).as_uri() + "?mode=ro", uri=True)) as db:
         db.execute("PRAGMA trusted_schema=OFF")
         db.execute("PRAGMA query_only=ON")
@@ -124,7 +131,7 @@ def snapshot(path, revision, expected, foundation, *, copy_to=None):
                 pass
             with closing(sqlite3.connect(copy_to)) as dest:
                 db.backup(dest)
-        yield ids, get
+        yield ids, get, sql
 
 
 class Reader:
