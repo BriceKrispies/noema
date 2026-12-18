@@ -2405,6 +2405,17 @@
     "next_back of skip, take, enumerate, zip, scan, take_while, skip_while and map_while runs the iterator forward; rposition after a closure adapter, ExactSizeIterator::len and Take::nth are not exact; sorts above 20 items do not run std's comparison sequence"],
    "capability":
    "Heap-threading variants (rust.std.<id>@heap) of the higher-order models, generated mechanically from the pure models by plugins/rust/std/harness/lift.py: closures that write their captures run in Rust's order with the heap passed through each call"},
+  {"status": "implemented",
+   "source": "WG-6452-literal.json",
+   "modules":
+   ["Noema.KernelMirror.Literal",
+    "Noema.KernelMirror.Type",
+    "Noema.Ingest.TypePackage"],
+   "limitations":
+   ["The reader checks the kernel.Lit declaration. The projection also requires the exact reference definition and the kernel.Ty and kernel.List declarations.",
+    "This correspondence covers literal syntax and its type projection only. It neither installs the package in a persistent store nor grants the mirror kernel authority."],
+   "capability":
+   "Read typed kernel.Lit objects with exact bidirectional denotation and execute kernel.Lit.ty against the live snapshot for all 18 literal constructors."},
   {"status": "partial",
    "source": "WG-6452.json",
    "modules": ["Noema.Ingest.TypePackage", "Noema.KernelMirror.Type"],
@@ -4129,7 +4140,9 @@
     "scripts/inventory_ownership.py"],
    "limitations":
    ["Capture requires 64-bit Windows, psutil, native local paths, readable image handles and job assignment. The debugger and private temporary directory can affect behavior. Replay assumes an independently trusted capture and policy pin.",
-    "Only a launch-time working directory under the fresh temporary root has a staging walk. File creation order does not identify the writer. Matching a Git digest or an argument does not establish that a script, compiler input or generated module was read.",
+    "Capture requires the temporary root and every observed working directory to resolve to their recorded paths. Capture and replay reject ambiguous Win32 components, including names that look like generated DOS short aliases even when literal. Replay cannot resolve filesystem aliases independently.",
+    "Only a launch-time working directory under the fresh temporary root has a staging walk. Replay requires private images to appear in a process or ancestor walk. Moving in a populated directory without individual creation notifications fails capture at the walk.",
+    "Replay invalidates earlier bindings on observed removal, different bytes or a creation order reversal among files first seen together. Replacements between walks can go unseen. File creation order does not identify the writer. Matching a Git digest or an argument does not establish that a script, compiler input or generated module was read.",
     "The observer cannot certify warm worker requests, skipped or fallback decisions, derivation of generated inputs, persistent tree walks, unmapped dependencies or possible launches outside this execution. No observation grants formal credit."],
    "capability":
    "Observe a Windows ingest process tree and project its ordered process, image, staging and exit events into the pinned ownership graph. Compare debug starts with job counts, loader handles with staged bytes and optional independent recipes with creation order."},
@@ -4211,6 +4224,21 @@
    "capability":
    "Regenerate ordered query fixtures from typed rows and a traced companion program. The writer checks the sibling path and digest, regenerates the Datalog program and compares every exported head, column type and lowering edge, including for empty fixtures. Per-rule flags preserve omitted parentheses on final aggregates."},
   {"status": "partial",
+   "source": "WG-7199.json",
+   "modules":
+   ["NoemaDist.Main",
+    "SyntaxLang.Repository",
+    "scripts/inventory_regions.py",
+    "scripts/inventory_audit.py",
+    "scripts/formal_scoring.py"],
+   "limitations":
+   ["Only the repository ingestion route uses this fallback. Direct claims retain priority. The underlying file name must have a stem and exactly one matching syntax grammar.",
+    "The pinned syntax worker checks parser errors and structural readback. The writer refuses missing nodes, NUL, embedded regions, trees without nonempty tokens and gaps other than spaces, tabs and line endings.",
+    "The independent inventory checks the route, declared grammar pin, ordered outputs, typed binding and tree reconstruction. It does not rerun the parser or prove the grammar's correspondence to the source.",
+    "This establishes syntax only. No substitution, template language, generated file, compiler project membership or behavior is inferred."],
+   "capability":
+   "Reconstruct an unexpanded .ext.in input from its registered syntax grammar when the original UTF-8 text already parses as a single source. The ordinary repository writer binds the original full path to the grammar tree and its digest, checks token coverage and prints the exact bytes."},
+  {"status": "partial",
    "source": "WG-7202.json",
    "modules":
    ["LeanElab.CatalogWorker",
@@ -4223,6 +4251,15 @@
     "The impact fingerprint conservatively pins all Lean compiler steps, the ingest root and census. A subtree cannot validate reads outside its census. A proposal remains unverified."],
    "capability":
    "Query module-qualified reverse reachability across the indexed Lean sources of an ingest root. Bind source-filtered impact and edit previews to compiler steps, generated declarations, proof records, stored entry effects and direct type, body and inductive family dependencies."},
+  {"status": "partial",
+   "source": "WG-7203.json",
+   "modules": ["Noema.Ingest.CallArguments", "Noema.Ingest.CallOccurrences"],
+   "limitations":
+   ["Argument correspondence starts with the supplied extracted IR. The compiler observer supplies reference routes only. No claim covers argument transformations during frontend normalization.",
+    "Scalar extraction generates argument reports from stored application spines, including empty reports for leaves. Replay requires closed terms and nonempty, distinct in-scope binders without the reserved dollar character. Existing reference-only reports do not establish operand provenance.",
+    "Pinned replay transfers the relation to live snapshots with matching canonical dependency bytes. Unpinned arithmetic evidence remains diagnostic. The check grants no execution or coverage credit."],
+   "capability":
+   "Verify ordered arguments of direct scalar calls against the exact live lowering, including their extracted and kernel routes and the variable indices under generated lets."},
   {"status": "partial",
    "source": "WG-7203.json",
    "modules":
@@ -4249,13 +4286,14 @@
     "NoemaShell.Rpc",
     "NoemaShell.Store",
     "LeanElab.Intent",
-    "LeanElab.Proposal"],
+    "LeanElab.Proposal",
+    "LeanElab.Regenerate"],
    "limitations":
    ["lean.stageEdit supports a direct Nat to Nat addition with a natural literal. It requires an ordinary source definition, replayed compiler evidence and unique ownership in the selected root. Kernel edits are refused.",
     "The revision changes one layer-three definition. Source, impact and agreement evidence belong to the parent. Writer inversion, rebinding and re-verification are separate operations. No candidate is approved for promotion.",
     "The API uses the existing agent role and its commit policy. Independently authorized transactions remain possible. Isolation does not authenticate the database or protect it from external modification."],
    "capability":
-   "Preview and stage a typed definition transformation against an exact main revision and ingest root. Store a pending draft and an isolated revision together, preserving parent history. Refuse promotion through approval, landing, merge, rollback or deployment."},
+   "Preview and stage a typed definition transformation against an exact main revision and ingest root. Store a pending draft and an isolated revision together, preserving parent history. Replay the full preview metadata and match the staged revision’s verification summary before regenerating or rebinding source. Refuse promotion through approval, landing, merge, rollback or deployment."},
   {"status": "implemented",
    "source": "WG-7207.json",
    "modules":
@@ -4278,7 +4316,8 @@
    "modules": ["Noema.Ingest.PairedLedger"],
    "limitations":
    ["Requires authenticated Graph tables, import content pins, exact change approval and key relations from the verifier. No persistence or promotion authority.",
-    "Every listed source needs its canonical snapshot object and a reconstruction role. Existing source paths retain their complete source objects. Replacing pinned sources and discovering imports omitted from both tables are outside this checker.",
+    "Every listed source needs its canonical snapshot object and a reconstruction role. Strict replay retains each original source. The separate checkSourcePairs entry point requires an independently approved partition of all files, with imports pinned and each edited local file moving to a fresh content key at the same repository, path and mode. The verifier must identify imports and supply complete tables.",
+    "Source pair replay requires a kernel proof that the actual model of each inherited role is equal at its approved destination. This includes reader functions, writer grammars and pins, schema declarations and full executable specifications. New roles still require independent specification and replay.",
     "Opaque values, including compiler proof receipts, may remain unchanged without receiving proof credit. Changed value keys require a replayed data or writer role on every side where a value exists. Compiler receipt authentication remains external.",
     "Native replay supports closed first-order results, finite decision evidence and runtime-enforced machine invariants. Unsupported objects and proof forms fail closed. Function roles need Graph witnesses and retained functions must have unchanged live contexts.",
     "Only structurally identical definitions may share a fresh destination. Application proof transport and external source enumeration remain separate obligations."],
@@ -4332,6 +4371,6 @@
    "Compare the ordered targets of scalar references in elaborated Lean bodies with the exact live lowering. Count each occurrence in a conditional's guard and both branches. Retain both route lists and expand each use in a census that already binds every declaration to its own unit and object."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 501,
-  "exported_theorems": 2507,
-  "constants_audited": 70020}}
+  "modules_audited": 503,
+  "exported_theorems": 2531,
+  "constants_audited": 70308}}
