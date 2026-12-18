@@ -1,0 +1,14 @@
+[
+  {
+    "capability": "Derive active direct Cargo requirements under explicit target facts and root feature choices. Interpret path-only and exact release dependencies, default features, dep: terminals, implicit optional features, and nested cfg predicates.",
+    "status": "implemented",
+    "modules": [
+      "DataFormats.CargoRequirements"
+    ],
+    "limitations": [
+      "The caller authenticates the typed manifest and supplies all positive target facts. An absent fact evaluates to false. The result does not establish that these facts describe a particular compiler or target.",
+      "The fragment excludes workspace inheritance, version ranges, prereleases, renamed, build and development dependencies, repeated dependency names across target tables and forwarding features through slash syntax. Unsupported fields fail closed.",
+      "This is direct package selection only. Workspace and profile applicability, build targets, library existence, lock resolution, feature unification and compilation remain separate claims."
+    ]
+  }
+]
