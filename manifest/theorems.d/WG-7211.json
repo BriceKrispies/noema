@@ -119,5 +119,63 @@
       "Classical.choice",
       "Quot.sound"
     ]
+  },
+  {
+    "id": "Noema.Ingest.nat_binary_body",
+    "statement": "∀ (pre name x y : String) (sg : Noema.Ingest.Sig) (term : Noema.Ingest.IngestTerm) (f : Nat → Nat → Nat), x ≠ \"$self\" → (∀ (n m : Nat), Noema.Ingest.NatMeaning (fun z => if z = y then some m else if z = x then some n else none) term (f n m)) → ∃ e, Noema.Ingest.IngestDecl.toObject pre sg (Noema.Ingest.IngestDecl.func name [] [(x, Noema.Ingest.IngestTy.nat), (y, Noema.Ingest.IngestTy.nat)] Noema.Ingest.IngestTy.nat term) = Except.ok (Noema.Ingest.objId pre name, Noema.SemObject.defn { params := 0, ty := Noema.Ty.int.arrow [] (Noema.Ty.int.arrow [] Noema.Ty.int), body := Noema.Expr.fn Noema.Ty.int [] (Noema.Ty.int.arrow [] Noema.Ty.int) (Noema.Expr.fn Noema.Ty.int [] Noema.Ty.int e) }) ∧ ∀ (P : Noema.Program) (n m : Nat) (inner outer : Noema.Value), Noema.Parallel.Ev P [Noema.Ingest.natValue m, inner, Noema.Ingest.natValue n, outer] (Noema.Expr.substTy [] e) (Noema.Ingest.natValue (f n m))",
+    "intent": "Expose the exact curried body produced by binary Nat lowering and its evaluation on every pair of inputs, independently of the two self slots.",
+    "module": "Noema.Ingest.NatFunction",
+    "depends_on": [
+      "Noema.Ingest.nat_translation"
+    ],
+    "assumptions": [
+      "The outer binder differs from $self. NatMeaning proves the supplied function for every input pair under the stated lookup order. The result concerns this arithmetic IR term."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  {
+    "id": "Noema.Ingest.ApplicationTransport.binaryNatHead",
+    "statement": "∀ {ds : List Noema.Ingest.IngestDecl} {name u v : String} {term : Noema.Ingest.IngestTerm} {f : Nat → Nat → Nat} {s : Noema.Ingest.ApplicationTransport.Side}, Noema.Ingest.LiveLink.checkLowering s.pre ds s.slice s.live (Noema.Ingest.objId s.pre name) = true → s.binaryNatTyped name = true → Noema.Ingest.IngestDecl.func name [] [(u, Noema.Ingest.IngestTy.nat), (v, Noema.Ingest.IngestTy.nat)] Noema.Ingest.IngestTy.nat term ∈ ds → u ≠ \"$self\" → (∀ (n m : Nat), Noema.Ingest.NatMeaning (fun z => if z = v then some m else if z = u then some n else none) term (f n m)) → Noema.Ingest.ApplicationTransport.Head s name (Noema.Ingest.LogicalRelation.Code.nat.arrow (Noema.Ingest.LogicalRelation.Code.nat.arrow Noema.Ingest.LogicalRelation.Code.nat)) f",
+    "intent": "Derive the all-input logical relation for the actual stored binary Nat head, including the first argument captured by the returned closure.",
+    "module": "Noema.Ingest.ApplicationTransport",
+    "depends_on": [
+      "Noema.Ingest.nat_binary_body",
+      "Noema.Ingest.LiveLink.lowering",
+      "Noema.Check.infer_sound",
+      "Noema.Ingest.LogicalRelation.Code.typed"
+    ],
+    "assumptions": [
+      "The extracted binary Nat declaration belongs to the supplied group. The live lowering and instantiated body type check, the outer binder differs from $self and a kernel proof establishes NatMeaning for the chosen source function on all input pairs."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  {
+    "id": "Noema.Ingest.ApplicationTransport.binaryNatCallers",
+    "statement": "∀ {ds : List Noema.Ingest.IngestDecl} {compiler : Noema.Ingest.CallOccurrences.Compiler} {name : String} {old new : Noema.Ingest.ApplicationTransport.Side} {caller u v : String} {term : Noema.Ingest.IngestTerm} {f : Nat → Nat → Nat} {n m : Nat}, Noema.Ingest.ApplicationTransport.checkCallers ds compiler caller name old new [Noema.Lit.int (Int.ofNat n), Noema.Lit.int (Int.ofNat m)] Noema.Ty.int = true → old.binaryNatTyped name = true → new.binaryNatTyped name = true → Noema.Ingest.IngestDecl.func name [] [(u, Noema.Ingest.IngestTy.nat), (v, Noema.Ingest.IngestTy.nat)] Noema.Ingest.IngestTy.nat term ∈ ds → u ≠ \"$self\" → (∀ (i j : Nat), Noema.Ingest.NatMeaning (fun z => if z = v then some j else if z = u then some i else none) term (f i j)) → Noema.Ingest.Application.Returns old.live.toProgram (Noema.Ingest.LiveLink.config (Noema.Ingest.objId old.pre caller) [] []) (Noema.Ingest.natValue (f n m)) ∧ Noema.Ingest.Application.Returns new.live.toProgram (Noema.Ingest.LiveLink.config (Noema.Ingest.objId new.pre caller) [] []) (Noema.Ingest.natValue (f n m)) ∧ Noema.Rewrite.XObsEq old.live.toProgram new.live.toProgram (Noema.Ingest.LiveLink.config (Noema.Ingest.objId old.pre caller) [] []) (Noema.Ingest.LiveLink.config (Noema.Ingest.objId new.pre caller) [] [])",
+    "intent": "Derive both direct caller results and observational equivalence from one all-input arithmetic source proof and the independently checked live groups.",
+    "module": "Noema.Ingest.ApplicationTransport",
+    "depends_on": [
+      "Noema.Ingest.ApplicationTransport.binaryNatHead",
+      "Noema.Ingest.ApplicationTransport.directCallers"
+    ],
+    "assumptions": [
+      "The verifier fixes the extracted group, ordered compiler observations, live endpoints and the binary Nat source function. Both nullary callers pass checkCallers at the same two natural literals. Both live head bodies type-check. The shared member satisfies NatMeaning for every input pair and its outer binder differs from $self."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
   }
 ]

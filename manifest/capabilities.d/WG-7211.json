@@ -16,5 +16,21 @@
       "Only checkCallers binds the submitted arguments to evaluated consumer operands. It requires the entire caller body to be a direct application of the named reference to the ordered literals. Other contexts require separate execution proofs.",
       "Checked occurrence replay covers direct monomorphic scalar groups. Arbitrary changes of IR, rekeyed data layouts and effectful applications are outside this rule. No edit is promoted and no change ledger is discharged."
     ]
+  },
+  {
+    "capability": "Derive the live curried head of a binary Nat arithmetic declaration from its source meaning and checked lowering. For two independently lowered copies, prove that both direct callers return the source result on their two stored natural literals and are observationally equivalent.",
+    "status": "partial",
+    "modules": [
+      "Noema.Ingest.ApplicationTransport",
+      "Noema.Ingest.NatFunction",
+      "Noema.Ingest.NatTranslation",
+      "Noema.Ingest.LiveLink",
+      "Noema.Ingest.LogicalRelation"
+    ],
+    "limitations": [
+      "The verifier must fix the original source function and its extracted group. A kernel proof must relate the exact arithmetic term to that function through NatMeaning for all input pairs. This rule does not validate source extraction.",
+      "The head takes two natural numbers and uses the NatMeaning fragment, which excludes calls and recursion. The outer binder cannot be $self. Each live instantiated body must type-check at the pure curried integer type.",
+      "The caller result requires checkCallers, including replay of the group and its ordered compiler observations. Each nullary caller must apply the named head directly to the same two nonnegative integer literals."
+    ]
   }
 ]
