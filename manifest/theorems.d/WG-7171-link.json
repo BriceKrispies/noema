@@ -1,0 +1,26 @@
+[
+  {
+    "id": "NoemaDist.CargoProof.syntaxCheck_sound",
+    "statement": "∀ {snap : Noema.Snapshot} {input : NoemaDist.CargoProof.Input}, NoemaDist.CargoProof.syntaxCheck snap input = true → NoemaDist.CargoProof.SyntaxReplay snap input.path input.bytes input.parsed",
+    "intent": "Require a syntax result exactly when the registered grammar claims the input. For a claimed TOML input bind the supplied parser tree to the complete typed output table and the exact syntax writer.",
+    "module": "NoemaDist.CargoProof",
+    "depends_on": [
+      "Noema.DataVal.check_sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "NoemaDist.CargoProof.check_sound",
+    "statement": "∀ {snap : Noema.Snapshot} {files : List String} {manifests : List NoemaDist.CargoProof.Input} {lock : NoemaDist.CargoProof.Input} {ps : List DataFormats.Cargo.Package}, NoemaDist.CargoProof.check snap files manifests lock = some ps → NoemaDist.CargoProof.Linked snap files manifests lock ps",
+    "intent": "Relate every ordered input and its enclosing lock to their live TOML values, layouts, writers and applicable syntax steps in one snapshot. Prove that these same values yield the selected package order, local dependency targets and exact lock links.",
+    "module": "NoemaDist.CargoProof",
+    "depends_on": [
+      "NoemaDist.StructuredProof.decode_sound",
+      "DataFormats.Cargo.check_sound",
+      "Noema.DataVal.check_sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  }
+]
