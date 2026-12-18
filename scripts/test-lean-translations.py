@@ -377,8 +377,8 @@ class Extraction(unittest.TestCase):
 
     def test_all_inputs_and_linked_snapshot(self):
         # Use the same compiler and object projection as the generated proof.
-        # Both calls refer to the same helper. A target set would miss every
-        # one of these changes, including swapping two equal-target uses.
+        # Both calls refer to the same helper. Ordered routes detect missing
+        # or reversed observations, but do not encode the argument bindings.
         s = kernel(self.batch, self.records, True, r"""
 namespace Certificate_c
 open CallOccurrences
@@ -401,6 +401,22 @@ private def replayUses (rows : List Row) :=
 -- Regenerating the rows must not make a swapped equal-target observation valid.
 #guard (inventory (key1.dropEnd ".Probe.nested".length).toString extracted
   (compilerUses.map fun (name, sites) => (name, sites.reverse)) (Snapshot.ofList objects)).isNone
+-- Replace the second bump y by bump x. Both targets and all routes agree
+-- when the altered IR and its lowering are supplied together. Holding the
+-- extracted IR fixed rejects the altered objects by exact lowering. Holding
+-- the original source fixed independently rejects the altered IR at zero.
+private def changedArgs : List IngestDecl := extracted.map fun d =>
+  if d.name == "Probe.nested" then
+    .func "Probe.nested" [] [("x", .nat)] .nat
+      (.letE "y" (.call "Probe.bump" [] [.var "x"])
+        (.prim "Nat.add" [.call "Probe.bump" [] [.var "x"], .var "x"]))
+  else d
+private def pre := (key1.dropEnd ".Probe.nested".length).toString
+#guard (translate pre changedArgs).toOption.any fun os =>
+  reconcile pre changedArgs compilerUses (Snapshot.ofList os) useRows &&
+  !(reconcile pre extracted compilerUses (Snapshot.ofList os) useRows)
+example : NatEvaluation.eval changedArgs 2 "Probe.nested" [0] = some 2 := rfl
+example : NatEvaluation.eval changedArgs 2 "Probe.nested" [0] ≠ some (Probe.nested 0) := by decide
 end Certificate_c
 
 def Probe.duplicate (x : Nat) := Probe.bump x + Probe.bump x
@@ -824,6 +840,66 @@ class Agreement(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "StructuralDefinitionV2"):
             tr.check_application_table(t, self.key, "b" * 64,
                                        ("lean.checked.StructuralDefinition", 0, table([0, 1], nodes)[2]))
+
+    def test_application_source_owner(self):
+        from inventory_receipts import CALL, GRAPH, PROOF, SOURCE, _data_hash, _data_parts
+        from inventory_store import string
+
+        t = dict(self.batch["tasks"][0], path="Init.lean")
+        path, sha, name = t["path"], t["sha256"], t["name"]
+        key = self.prefix + name
+        raw = bytes([2, 0, 6, 0, 0, 0, 2, 0, 0, 0, 8, 0, 2, 8, 2, 2, 0, 0, 0, 0, 1, 0, 0, 1])
+        receipt = SOURCE + sha + ":" + path
+
+        def value(node):
+            return b"\x0e\x07" + string(node[0]) + b"\0" + b"".join(_data_parts(node))
+
+        def authenticate(*, step_path=path, receipt_path=path, graph_path=path, graph_name=name,
+                         module=t["module"], proof_hash=None, role=1, attached=True):
+            # Rehash every enclosing record after each change. A refusal
+            # based only on stale bytes would miss a coherent foreign graph.
+            objects = {key: raw}
+
+            def put(prefix, node):
+                oid = prefix + _data_hash(node)
+                objects[oid] = value(node)
+                return oid
+
+            table = put(CALL, ("lean.checked.ScalarBody", 0, [name, key, ["Nat", "Nat"], tr.digest(raw)]))
+            links = [("lean.proof.ProgramMember", 0, [k, tr.digest(objects[k])]) for k in (table, key)]
+            decl = ("lean.graph.Declaration", 1, [graph_name, False, 1, 2, [], [], []])
+            model = ("lean.graph.Module", 0, [module, [], [decl]])
+            graph = put(GRAPH, ("lean.graph.SourceModule", 0, [graph_path, sha, "test", model]))
+            row = ("lean.proof.CheckedDeclaration", role, [name, "Nat → Nat", [], links])
+            proof = put(PROOF, ("lean.proof.ReplayedModule", 0, [
+                t["module"], "test", sha, False, [], [row], ("lean.proof.KernelTerms", 0, [1, b"term"]),
+                proof_hash or _data_hash(model), True]))
+            objects[receipt] = value(("lean.proof.Source", 0, [
+                receipt_path, sha, proof, graph, tr.digest(objects[graph])]))
+            outputs = [("ingest.Out", 0, [k, tr.digest(v)]) for k, v in objects.items()]
+            plugin = "elaborator:lean-compiler-syntax"
+            identity = [plugin, "tool", step_path, "100644", "blob"]
+            step = "ingest.step:" + tr.digest("\0".join(identity).encode()) + ":" + tr.digest(b"")
+            objects[step] = value(("ingest.Step", 0, [*identity, [], outputs, "semantic", ""]))
+            ids = {k: tr.digest(v) for k, v in objects.items()}
+            binding = dict(step=step, proof=proof, entry=key, table=table, inputs=[{"int": 0}])
+            return tr.authenticate_call(t, binding, {step} if attached else set(), ids, objects.__getitem__,
+                                        {key: self.records[key]})
+
+        bound = authenticate()
+        self.assertEqual(len(bound), 6)
+        self.assertEqual(bound[key], tr.digest(raw))
+        self.assertIn(receipt, bound)
+        for change, reason in ((dict(attached=False), "outside the pinned root"),
+                               (dict(step_path="Foreign.lean"), "step owner"),
+                               (dict(receipt_path="Foreign.lean"), "source receipt"),
+                               (dict(graph_path="Foreign.lean"), "graph owner"),
+                               (dict(module="Foreign"), "graph owner"),
+                               (dict(graph_name="Probe.other"), "safe application declaration"),
+                               (dict(proof_hash="0" * 64), "module or graph"),
+                               (dict(role=0), "executable declaration role")):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, reason):
+                authenticate(**change)
 
     def test_pinned_natural_application(self):
         t = dict(self.batch["tasks"][0], path="Init.lean")
