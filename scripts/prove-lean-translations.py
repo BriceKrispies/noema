@@ -223,18 +223,27 @@ def catalog_call(task, report, row, args):
     return dict(binding=binding, result=result)
 
 
+def executable_links(schema, declaration, rows, *, ordinary=False):
+    from inventory_receipts import check_declaration
+    row, = (r for r in rows if r[2][0] == declaration["name"])
+    _, tag, (_, _, _, links) = row
+    require(links and tag in ((1, 11) if ordinary else (1, 10, 11, 14)),
+            "wrong executable declaration role")
+    check_declaration(schema, declaration, row)
+    return links
+
+
 def nat_programs(task, entry, root_table, declarations, rows, schema, members, ids, read, records):
     """Each reachable Nat declaration owns its own complete program in this step.
 
     Unrelated declarations may share the step. They cannot pad the selected
     program, supply a missing helper, or substitute a differently typed table.
     """
-    from inventory_receipts import CALL, SCHEMAS, _hashed, _program
+    from inventory_receipts import CALL, _hashed, _program
     from inventory_store import fields_of
     prefix = base.eval_prefix(task)
     require(entry == prefix + task["name"], "wrong application entry")
     graph = {d["name"]: d for d in declarations}
-    row_type, roles = SCHEMAS[schema]
     closures, tables = {}, set()
     for key in nat_dependencies(entry, prefix, records):
         name = key[len(prefix):]
@@ -246,9 +255,7 @@ def nat_programs(task, entry, root_table, declarations, rows, schema, members, i
                 {prefix + n for n in d["uses"] if n in graph} == direct,
                 "different local natural dependencies")
         closures[key] = {key}.union(*(closures[child] for child in direct))
-        (ty, tag, (_, _, _, links)), = (row for row in rows if row[2][0] == name)
-        require(ty == "lean.proof." + row_type and tag in roles and tag == 1 and links,
-                "wrong executable declaration role")
+        links = executable_links(schema, d, rows, ordinary=True)
         table_key, _ = fields_of(links[0], "lean.proof.ProgramMember")
         require(table_key not in tables and (key != entry or table_key == root_table),
                 "different or reused natural agreement table")
@@ -263,7 +270,7 @@ def nat_programs(task, entry, root_table, declarations, rows, schema, members, i
 def authenticate_call(task, binding, steps, ids, read, records):
     """Check the RPC's selected table and every reached member in the pinned step."""
     from inventory_lean import graph_rows
-    from inventory_receipts import CALL, GRAPH, PROOF, SCHEMAS, SOURCE, _data_hash, _hashed, _program, _unwrap
+    from inventory_receipts import CALL, GRAPH, PROOF, SOURCE, _data_hash, _hashed, _program, _unwrap
     from inventory_store import Reader, fields_of
     require(binding["step"] in steps, "application step outside the pinned root")
     plugin, _, path, _, _, _, outputs, _, _ = Reader(read(binding["step"])).value("ingest.Step")
@@ -290,8 +297,9 @@ def authenticate_call(task, binding, steps, ids, read, records):
     file, source, version, model = fields_of(_hashed(graph, GRAPH, read), "lean.graph.SourceModule")
     actual = graph_rows(model)
     require((file, source, actual["module"]) == (path, sha, task["module"]), "wrong application graph owner")
-    require(any(d["name"] == task["name"] and d["kind"] == 1 and not d["unsafe"] and d["bodyHash"] >= 0
-                for d in actual["declarations"]), "missing safe application declaration")
+    declaration = next((d for d in actual["declarations"] if d["name"] == task["name"]), None)
+    require(declaration and declaration["kind"] == 1 and not declaration["unsafe"]
+            and declaration["bodyHash"] >= 0, "missing safe application declaration")
     schema, fields, _ = _unwrap(_hashed(proof, PROOF, read))
     require(fields[:3] == [task["module"], version, base.source_lf(task)] and fields[7] == _data_hash(model),
             "different application module or graph")
@@ -300,10 +308,7 @@ def authenticate_call(task, binding, steps, ids, read, records):
         programs = nat_programs(task, binding["entry"], binding["table"], actual["declarations"],
                                 fields[5], schema, members, ids, read, records)
         return {key: ids[key] for key in sorted(programs | {binding["step"], proof, graph, receipt})}
-    row_type, roles = SCHEMAS[schema]
-    (ty, tag, (_, _, _, links)), = (row for row in fields[5] if row[2][0] == task["name"])
-    require(ty == "lean.proof." + row_type and tag in roles and tag in (1, 10, 11, 14) and links,
-            "wrong executable declaration role")
+    links = executable_links(schema, declaration, fields[5])
     _program(task["name"], links, {binding["table"]}, base.eval_prefix(task), members, read)
     table = _hashed(binding["table"], CALL, read)
     require(table[2][1] == binding["entry"], "application table selected a different entry")

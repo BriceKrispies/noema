@@ -198,6 +198,30 @@ def read_receipts(path, file, steps, ids, get, compiler, sources):
     return recorded, actual, commands, used, links
 
 
+def check_declaration(schema, declaration, row):
+    """Check one proof row against its compiler declaration and module schema.
+
+    The same numeric tag can denote an executable definition in an ordinary
+    module and a predicate in a logical family. Mirror LeanElab.Proof.check.
+    """
+    ty, tag, (name, statement, assumptions, links) = row
+    row_type, roles = SCHEMAS[schema]
+    require(ty == "lean.proof." + row_type and tag in roles and name == declaration["name"]
+            and type(statement) is str and statement, "invalid proof membership")
+    require(not declaration["unsafe"] and declaration["kind"] == KINDS[tag]
+            and (declaration["bodyHash"] >= 0) == (declaration["kind"] < 5),
+            "wrong checked declaration kind")
+    require(type(assumptions) is list and len(set(assumptions)) == len(assumptions)
+            and set(assumptions) <= {"propext", "Classical.choice", "Quot.sound"},
+            "invalid recorded assumptions")
+    require(type(links) is list and (not links or tag in (1, 10, 11, 14)),
+            "unexpected checked program")
+    logical = row_type in ("LogicalDeclaration", "FamilyDeclaration") or schema == BASES[2]
+    if logical and tag != 14:
+        require(bool(links) == (tag in (10, 11)), "incorrect executable role")
+    require(schema != "lean.proof.TheoremsWithMatchAuxiliaries" or not links, "executable proof helper")
+
+
 def stored_receipts(path, steps, ids, get, compiler, sources):
     """Reopen stored compiler evidence. This alone cannot attest to a catalog match."""
     from inventory_lean import graph_rows
@@ -257,26 +281,16 @@ def stored_receipts(path, steps, ids, get, compiler, sources):
             "invalid proof term coverage")
     declarations = {d["name"]: d for d in actual["declarations"]}
     recorded, used, linked = {}, set(), {}
-    row_type, roles = SCHEMAS[schema]
+    row_type, _ = SCHEMAS[schema]
     logical = row_type in ("LogicalDeclaration", "FamilyDeclaration") or schema == BASES[2]
     helpers = schema == "lean.proof.TheoremsWithMatchAuxiliaries"
     if logical or helpers or schema == "lean.proof.CheckedMatchModule":
         require(commands and len(rows) == len(declarations), "incomplete checked module")
     prefix = "lean.eval." + lf + "."
-    for ty, tag, (name, statement, assumptions, links) in rows:
-        require(ty == "lean.proof." + row_type and tag in roles and name not in recorded
-                and name in declarations and type(statement) is str and statement,
-                "invalid proof membership")
-        d = declarations[name]
-        require(not d["unsafe"] and d["kind"] == KINDS[tag] and (d["bodyHash"] >= 0) == (d["kind"] < 5),
-                "wrong checked declaration kind")
-        require(type(assumptions) is list and len(set(assumptions)) == len(assumptions)
-                and set(assumptions) <= {"propext", "Classical.choice", "Quot.sound"},
-                "invalid recorded assumptions")
-        require(type(links) is list and (not links or tag in (1, 10, 11, 14)),
-                "unexpected checked program")
-        if logical and tag != 14:
-            require(bool(links) == (tag in (10, 11)), "incorrect executable role")
+    for row in rows:
+        _, tag, (name, statement, assumptions, links) = row
+        require(name not in recorded and name in declarations, "invalid proof membership")
+        check_declaration(schema, declarations[name], row)
         if links:
             linked[name] = _program(name, links, calls, prefix, outputs, read)
         used.update(assumptions)
@@ -285,6 +299,5 @@ def stored_receipts(path, steps, ids, get, compiler, sources):
     require(not calls, "agreement without a kernel declaration")
     require((row_type == "DerivedDeclaration") == any(r["role"] == 14 for r in recorded.values()),
             "wrong derivation schema")
-    require(not helpers or not linked, "executable proof helper")
     _observations(observations, value[0], recorded, linked, prefix, read)
     return recorded, actual, commands, sorted(used), sorted(linked), proof
