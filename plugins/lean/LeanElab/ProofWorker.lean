@@ -1663,7 +1663,7 @@ def certify (load : Array Import → IO Environment) (env : Environment) (mn : N
             pure 1
         | _ => continue
       unless env.find? ci.name == some ci && env.getModuleIdxFor? ci.name == some owner do continue
-      let some axioms := assumptions.find? ci.name | return none
+      let some axioms := assumptions.find? ci.name | continue
       unless axioms.all allowed.contains do continue
       let deps := SourceSeq.pack ((axioms.qsort Name.lt).map (fun n => strD n.toString))
       let members := if tag == 1 || tag == 10 || tag == 11 || tag == 14 then links.getD ci.name.toString (SourceSeq.pack #[]) else SourceSeq.pack #[]
