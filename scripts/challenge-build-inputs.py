@@ -67,6 +67,7 @@ def main():
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--reviewer", type=Path)
     parser.add_argument("--rustc", type=Path)
+    parser.add_argument("--role-pin", help="independent role authority SHA-256 for a classified inventory")
     parser.add_argument("--pins", nargs="+", required=True)
     args = parser.parse_args()
     args.cargo = args.cargo.resolve(strict=True)

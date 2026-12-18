@@ -373,7 +373,7 @@ def _verify_compilation(row, obj, owner, files, sources, lean, cache, stage):
                     and path.resolve(strict=True) == path and checked(path) == sha,
                     f"unknown or stale system header {path}")
             system[str(path)] = sha
-    return dict(obs, gitInputs=git, systemInputs=system)
+    return dict(obs, gitInputs=git, systemInputs=system, recorderPath=script)
 
 
 def _native_owner(label, checkout, files, folded):
