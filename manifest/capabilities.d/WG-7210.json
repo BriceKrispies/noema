@@ -7,6 +7,7 @@
     ],
     "limitations": [
       "Requires authenticated Graph tables, import content pins, exact change approval and key relations from the verifier. No persistence or promotion authority.",
+      "Every listed source needs its canonical snapshot object and a reconstruction role. Existing source paths retain their complete source objects. Replacing pinned sources and discovering imports omitted from both tables are outside this checker.",
       "Native replay supports closed first-order results, finite decision evidence and runtime-enforced machine invariants. Unsupported objects and proof forms fail closed. Function roles need Graph witnesses and retained functions must have unchanged live contexts.",
       "Only structurally identical definitions may share a fresh destination. Application proof transport and external source enumeration remain separate obligations."
     ]
