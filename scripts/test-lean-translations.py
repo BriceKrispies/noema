@@ -809,7 +809,8 @@ end Wire
         with patch.object(tr, "generate", return_value=(b"theorem fake : True := trivial", ["fake"])), \
                 patch.object(tr, "check_source") as verify:
             tr.verify(batch, wire, True, canonical)
-            verify.assert_called_once_with(batch, proof, names, True, linked=True, compiler_operands=False)
+            verify.assert_called_once_with(batch, proof, names, True, linked=True, compiler_operands=False,
+                                           unary_nat_head=False)
         proof = proof.replace(b"open Noema Noema.Ingest Noema.Parallel",
                               b"def Probe.rem (n : Int) := (n % 3).toNat\nopen Noema Noema.Ingest Noema.Parallel")
         proof += """
@@ -1209,6 +1210,8 @@ def Probe.repeated (_x : Nat) := Probe.forward 1 + Probe.forward 2
         t, source, (root, middle, leaf), records, canonical = self.helper_program()
         batch = dict(tasks=[t])
         proof, names = tr.render_linked(batch, records, canonical, compiler_operands=True)
+        with self.assertRaisesRegex(ValueError, "call-free"):
+            tr.render_linked(batch, records, canonical, unary_nat_head=True)
         for label in ("helperSource1", "helperSource2", "helperIR1", "helperIR2", "helperSignature1",
                       "helperSignature2", "bytes1", "bytes2", "allFuel",
                       "compilerArguments", "invocation", "prepared", "boundForAll"):
@@ -1260,6 +1263,59 @@ end Expected_x
         self.assertEqual(result.returncode, 0, (result.stdout + result.stderr).decode("utf8", "replace"))
         tr.audit(result.stdout.decode().splitlines(), names)
 
+    def test_pinned_unary_nat_head(self):
+        from unittest.mock import patch
+        t = dict(self.batch["tasks"][0], path="Init.lean")
+        batch = dict(tasks=[t])
+        key = self.prefix + t["name"]
+        records = {key: self.records[key]}
+        canonical = {key: bytes([2, 0, 6, 0, 0, 0, 2, 0, 0, 0, 8, 0, 2, 8, 2, 2, 0, 0, 0, 0, 1, 0, 0, 1])}
+        ordinary, labels = tr.render_linked(batch, records, canonical)
+        self.assertNotIn("Expected_x.unaryHead", labels)
+        with self.assertRaisesRegex(ValueError, "pinned extraction"):
+            tr.verify(batch, records, True, unary_nat_head=True)
+        with self.assertRaisesRegex(ValueError, "pinned extraction"):
+            tr.generate(batch, records, False, canonical, unary_nat_head=True)
+        with self.assertRaisesRegex(ValueError, "Nat to Nat"):
+            tr.render_linked(dict(tasks=[dict(t, domain="Int")]), records, canonical, unary_nat_head=True)
+        with patch.object(tr, "render_linked", return_value=(ordinary, labels)), \
+                self.assertRaisesRegex(ValueError, "missing unary Nat head theorem"):
+            tr.verify(batch, records, True, canonical, unary_nat_head=True)
+        proof, names = tr.generate(batch, records, True, canonical, unary_nat_head=True)
+        self.assertTrue(set(labels) <= set(names))
+        self.assertIn("Expected_x.unaryMeaning", names)
+        self.assertIn("Expected_x.unaryHead", names)
+        self.assertEqual((proof, names), tr.render_linked(dict(tasks=[dict(t, inputs=[0])]),
+                                                         records, canonical, unary_nat_head=True))
+        proof = proof.replace(b"open Noema Noema.Ingest Noema.Parallel",
+                              b"def Probe.polynomial (x : Nat) := x * x + 1\n"
+                              b"open Noema Noema.Ingest Noema.Parallel")
+        proof += """
+namespace Expected_x
+def stale : Snapshot := Snapshot.ofList
+  [(key0, .defn ⟨0, .arrow .int [] .int, .fn .int [] .int (.lit (.int 1))⟩)]
+#guard (stale.get? key0).map Canon.encObject != some raw0
+example : ¬ ApplicationTransport.Head (headSide slice) "Probe.polynomial"
+    (.arrow .nat .nat) (fun _ => 1) := by
+  have pin : (slice.get? key0).map Canon.encObject = some raw0 := by
+    rw [show slice.get? key0 = some (.defn decl0) from rfl]
+    exact congrArg some bytes0
+  have good := unaryHead slice pin
+  fail_if_success have := unaryHead stale pin
+  let wrongCarrier : Prop := ∃ arg body, extracted =
+    [.func "Probe.polynomial" [] [(arg, .int)] .int body]
+  fail_if_success have : wrongCarrier := irSignature
+  -- The constant agrees at zero. An all-input head distinguishes it at one.
+  intro other
+  exact (by decide : (2 : Nat) ≠ 1) (congrFun (good.unique other) 1)
+end Expected_x
+""".encode()
+        env = dict(os.environ, LEAN_PATH=str(tr.base.REPO / ".lake/build/lib/lean"))
+        result = subprocess.run(["lean", "-t0", "-DwarningAsError=true", "--stdin"],
+                                env=env, input=proof, capture_output=True)
+        self.assertEqual(result.returncode, 0, (result.stdout + result.stderr).decode("utf8", "replace"))
+        tr.audit(result.stdout.decode().splitlines(), names)
+
     def test_pinned_natural_application(self):
         t = dict(self.batch["tasks"][0], path="Init.lean")
         batch = dict(tasks=[t])
@@ -1302,6 +1358,9 @@ end Expected_x
         maximum_body["defn"]["body"]["fn"]["body"] = {"if": [{"prim": ["int.le", [x, one]]}, one, x]}
         max_raw = bytes([2, 0, 6, 0, 0, 0, 2, 0, 0, 0, 9, 8, 7, 2, 0, 0,
                          1, 0, 0, 1, 1, 0, 0, 1, 0, 0])
+        with self.assertRaisesRegex(ValueError, "unary Nat head requires"):
+            tr.render_linked(dict(tasks=[maximum]), {max_key: maximum_body}, {max_key: max_raw},
+                             unary_nat_head=True)
         proof, names = tr.render_linked(dict(tasks=[t, maximum]), {**records, max_key: maximum_body},
                                         {**canonical, max_key: max_raw}, compiler_operands=True)
         self.assertIn("LeanElab.CallOperands.linked", names)
