@@ -388,13 +388,18 @@ def check(tmp):
     rpc("lean.rebindEdit", **pins, after=root, fail=True)
     typed = command[:-2].copy()
     typed[typed.index("--proposal")] = "--staged"
+    response = dict(jsonrpc="2.0", id=1, result=staged)
+    for ambiguous in (dict(staged, proposal=other, result=staged),
+                      dict(response, error={"code": 1, "message": "rejected"})):
+        preview.write_text(json.dumps(ambiguous), encoding="utf8")
+        assert "unambiguous JSON-RPC success" in json.loads(run(*typed, rc=1))["error"]
     for changed in ({"newContent": "bad"}, {"rule": rule | {"from": True}},
                     {"rule": rule | {"to": 2.0}}, {"promotionAuthorized": 0}, {"proposal": other}):
         preview.write_text(json.dumps(staged | {"change": staged["change"] | changed}), encoding="utf8")
         assert "submitted change differs" in json.loads(run(*typed, rc=1))["error"]
     preview.write_text(json.dumps(staged).replace('"from": 1', '"from": 0, "from": 1'), encoding="utf8")
     assert "duplicate JSON field" in json.loads(run(*typed, rc=1))["error"]
-    preview.write_text(json.dumps(staged | {"preview": {}}), encoding="utf8")
+    preview.write_text(json.dumps(dict(response, result=staged | {"preview": {}})), encoding="utf8")
     assert "submitted preview differs" in json.loads(run(*typed, rc=1))["error"]
     preview.write_text(json.dumps(staged), encoding="utf8")
     # Keep the verifier's private database until we have read the actual

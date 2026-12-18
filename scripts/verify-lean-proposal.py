@@ -333,7 +333,13 @@ def verify(args, tmp):
     commit = git(repo, "rev-parse", "--verify", "HEAD").decode().strip()
     assert_clean(repo, commit)
     p = json.loads((args.staged or args.proposal).read_bytes(), object_pairs_hook=unique_object)
+    require(isinstance(p, dict), "expected a proposal or JSON-RPC response")
     if "result" in p:
+        # Only Api.ok wraps a result. Never let a second draft or an error
+        # beside it redirect verification to a different edit.
+        require(set(p) == {"jsonrpc", "id", "result"} and p["jsonrpc"] == "2.0"
+                and (p["id"] is None or type(p["id"]) in (int, str)),
+                "expected an unambiguous JSON-RPC success response")
         p = p["result"]
     if args.staged:
         require(args.db and args.db.is_file() and isinstance(p, dict)
