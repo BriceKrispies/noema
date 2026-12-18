@@ -4,6 +4,7 @@ Use a frozen batch naming the exact policy, commit, root and a nonempty task
 list. Every task has an id, inputs (TOML lock strings) and changes (queries
 for outgoing edges, target kinds or active direct requirements). These pointwise comparisons
 are separate from the proofs and confer no coverage.
+Repeat the inventory's explicit --subject ABSOLUTE_BIN SHA256 when applicable.
 """
 import argparse
 from pathlib import Path
@@ -67,6 +68,7 @@ def main():
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--reviewer", type=Path)
     parser.add_argument("--rustc", type=Path)
+    parser.add_argument("--subject", nargs=2, metavar=("BIN", "SHA256"))
     parser.add_argument("--role-pin", help="independent role authority SHA-256 for a classified inventory")
     parser.add_argument("--pins", nargs="+", required=True)
     args = parser.parse_args()

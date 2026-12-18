@@ -1,15 +1,100 @@
 """Check the handoff from authenticated steps to the typed build verifier."""
+from argparse import Namespace
 from copy import deepcopy
 from pathlib import Path
 import runpy
+import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from inventory_store import digest
+from inventory_subject import CLI as EXE, Subject, installation
 
 CLI = runpy.run_path(str(Path(__file__).with_name("check-build-inputs.py")))
 request = CLI["request"]
 TEXT, SYNTAX = CLI["TEXT"], CLI["SYNTAX"]
+
+
+class BuildObservers(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name).resolve()
+        self.repo = root / "project"
+        self.repo.mkdir()
+        for name in ("candidate", "copy"):
+            directory = root / name
+            directory.mkdir()
+            (directory / EXE).write_bytes(b"program")
+            (directory / "lean.catalog").write_bytes(b"catalog")
+        binary = root / "candidate"
+        self.subject = Subject(binary, installation(binary))
+        self.base = dict(observers=self.subject.binding(),
+                         tools=dict(executable=digest(b"program"), catalog=digest(b"catalog")))
+        for tool in ("lean", "cargo", "syntax"):
+            (root / tool).write_bytes(tool.encode())
+        (root / "NoemaDist").mkdir()
+        (root / "NoemaDist/CargoProof.olean").write_bytes(b"library")
+        self.args = Namespace(repo=self.repo, subject=[str(binary), self.subject.pin], out=root,
+                              lean=root / "lean", cargo=root / "cargo", rustc=None, policy=root / "policy")
+        self.bind = Mock(return_value={})
+        self.shared = Mock()
+        self.globals = CLI["checker"].__globals__
+        for change in (patch.dict(self.globals, LIB=root, SYNTAX_EXE=root / "syntax",
+                                  _pinned=lambda *_: {"policy": self.base}),
+                       patch.dict(CLI["CENSUS"]["select_subject"].__globals__, observer_tools=self.shared),
+                       patch.dict(CLI["CENSUS"], bindings=self.bind),
+                       patch.dict(CLI["FILES"], checker=lambda: {}),
+                       patch("subprocess.Popen", side_effect=AssertionError("unexpected observer launch"))):
+            change.start()
+            self.addCleanup(change.stop)
+
+    def test_selected_and_diagnostic_bindings(self):
+        CLI["checker"](self.args, self.base, {})
+        self.shared.assert_called_once_with(self.args.lean, self.subject)
+        self.bind.assert_called_once_with(self.args.lean, self.subject)
+        self.args.subject = self.args.repo = None
+        CLI["checker"](self.args, {"observers": {}}, {})
+        self.assertFalse(self.bind.call_args.args[1].pin)
+
+    def test_replay_requires_same_installation_before_binding(self):
+        policy = dict(version=1, selection={}, inventory="pin", checker={})
+        for pair in (None, [str(self.repo.parent / "copy"), self.subject.pin]):
+            self.args.subject = pair
+            with self.subTest(pair=pair), self.assertRaisesRegex(ValueError, "different subject selection"):
+                CLI["check"](self.args, policy)
+        self.bind.assert_not_called()
+
+    def test_prepare_rejects_displaced_catalog_and_observers(self):
+        with self.assertRaisesRegex(ValueError, "executable or catalog"):
+            CLI["checker"](self.args, dict(self.base, tools=dict(self.base["tools"], catalog="0" * 64)), {})
+        for tool in ("cargo", "rustc"):
+            with self.subTest(tool=tool), patch.object(self.args, tool, self.subject.exe):
+                with self.assertRaisesRegex(ValueError, "observer inside subject"):
+                    CLI["checker"](self.args, self.base, {})
+        with patch.dict(self.globals, SYNTAX_EXE=self.subject.exe):
+            with self.assertRaisesRegex(ValueError, "observer inside subject"):
+                CLI["checker"](self.args, self.base, {})
+        self.bind.assert_not_called()
+
+    def test_implicit_rustc_is_checked_before_binding(self):
+        try:
+            (self.repo.parent / "rustc").symlink_to(self.subject.exe)
+        except OSError as exc:
+            self.skipTest(f"symlinks unavailable: {exc}")
+        with self.assertRaisesRegex(ValueError, "observer inside subject"):
+            CLI["checker"](self.args, self.base, {"binaries": [{}]})
+        self.bind.assert_not_called()
+
+    def test_blind_challenge_cannot_omit_installation(self):
+        blind = runpy.run_path(str(Path(__file__).with_name("challenge-build-inputs.py")))
+        policy = dict(version=1, selection={}, inventory="pin", checker={})
+        self.args.subject = None
+        with patch.dict(blind["BUILD"], check=CLI["check"]), \
+                patch.dict(blind["BUILD"]["CENSUS"], pinned=lambda *_: policy):
+            with self.assertRaisesRegex(ValueError, "different subject selection"):
+                blind["observe"]({"policy": "pin"}, self.args)
+        self.bind.assert_not_called()
 
 
 def fixture():
