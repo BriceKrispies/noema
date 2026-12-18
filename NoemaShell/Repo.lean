@@ -799,8 +799,15 @@ private def safeComponent (s : String) : Bool := Id.run do
   if s.isEmpty || s.endsWith "." || s.endsWith " " ||
       s.toList.any (fun c => c.toNat < 32 || "<>:\"/\\|?*".contains c) then return false
   let lower := checkoutFold s
+  -- Git's is_hfs_dotgit (utf8.c) ignores these scalars even when the
+  -- directory entry retains them. Never strip them from ordinary names.
+  let dotGit := if lower.utf8ByteSize == lower.length then lower == ".git" else
+    (lower.toList.filter fun c =>
+      let n := c.toNat
+      !((0x200c ≤ n && n ≤ 0x200f) || (0x202a ≤ n && n ≤ 0x202e) ||
+        (0x206a ≤ n && n ≤ 0x206f) || n == 0xfeff)) == ".git".toList
   let stem := ((lower.splitOn ".").headD "").trimAsciiEnd.toString
-  if [".git", "git~1"].contains lower || ["con","prn","aux","nul","clock$","conin$","conout$"].contains stem then
+  if dotGit || lower == "git~1" || ["con","prn","aux","nul","clock$","conin$","conout$"].contains stem then
     return false
   if stem.length == 4 && (stem.startsWith "com" || stem.startsWith "lpt") &&
       "0123456789¹²³".contains (stem.drop 3).toString.front then return false

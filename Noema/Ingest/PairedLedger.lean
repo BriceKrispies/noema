@@ -105,6 +105,36 @@ def derive (a : Approval) (old new : Graph.Table) : Ledger :=
 
 private def target (moves : Relation) (k : String) := (moves.lookup k).getD k
 
+/-- Keep direct object references, explicit role links, additional subject
+dependencies and the graph's expanded role links at approved destinations.
+An inferred and an explicit edge can mask each other in the expansion. -/
+structure EdgeContinuity (a : Approval) (old new : Graph.Table) : Prop where
+  live : ∀ k x y, old.snapshot.get? k = some x →
+    new.snapshot.get? ((a.objects.lookup k).getD k) = some y →
+    y.deps = x.deps.map (fun d => (a.objects.lookup d).getD d)
+  declared : ∀ k b, (k, b) ∈ old.rows → ∃ c,
+    new.rows.lookup ((a.roles.lookup k).getD k) = some c ∧
+    c.edges = b.edges.map (fun d => (a.roles.lookup d).getD d) ∧
+    c.subject.deps = b.subject.deps.map (fun d => (a.objects.lookup d).getD d)
+  expanded : ∀ k o, (k, o) ∈ old.inventory → ∃ r,
+    new.inventory.lookup ((a.roles.lookup k).getD k) = some r ∧
+    r.deps = o.deps.map (fun d => (a.roles.lookup d).getD d)
+
+/-- There is no permission to rewrite inherited dependencies in Approval.
+Preserve order and multiplicity, including after many-to-one object moves.
+If a move would require folding distinct edges, refuse that move. -/
+private def edgesOk (a : Approval) (old new : Graph.Table) : Bool :=
+  old.snapshot.entries.all (fun (k, x) =>
+    (new.snapshot.get? (target a.objects k)).all fun y =>
+      decide (y.deps = x.deps.map (target a.objects))) &&
+  old.rows.all (fun (k, b) =>
+    (new.rows.lookup (target a.roles k)).any fun c =>
+      decide (c.edges = b.edges.map (target a.roles) ∧
+        c.subject.deps = b.subject.deps.map (target a.objects))) &&
+  old.inventory.all fun (k, o) =>
+    (new.inventory.lookup (target a.roles k)).any fun r =>
+      decide (r.deps = o.deps.map (target a.roles))
+
 /-- A move must leave its old slot and enter a fresh slot. Shared destinations
 are allowed only for exact copies. Never fold evidence or role identities. -/
 private def movesOk (edits : List (SourceDecl × SourceDecl))
@@ -122,10 +152,39 @@ private def movesOk (edits : List (SourceDecl × SourceDecl))
   a.roles.all (fun (k, v) => (old.inventory.lookup k).isSome &&
     (old.inventory.lookup v).isNone && (new.inventory.lookup k).isNone &&
     (new.inventory.lookup v).isSome) &&
+  edgesOk a old new &&
   old.inventory.all fun (k, o) =>
     (new.inventory.lookup (target a.roles k)).any fun r =>
       decide (r.kind = o.kind ∧ r.owner = o.owner ∧ r.statement = o.statement ∧
         r.objectId = target a.objects o.objectId)
+
+private theorem edges_of_moves {a : Approval} {old new : Graph.Table}
+    {edits : List (SourceDecl × SourceDecl)} (h : movesOk edits a old new = true) :
+    EdgeContinuity a old new := by
+  simp only [movesOk, Bool.and_eq_true] at h
+  have links := h.1.2
+  simp only [edgesOk, Bool.and_eq_true, List.all_eq_true] at links
+  constructor
+  · intro k x y live next
+    have row := links.1.1 (k, x) (Snapshot.mem_of_get? live)
+    simp [target, next] at row
+    exact row
+  · intro k b mem
+    have row := links.1.2 (k, b) mem
+    cases dest : new.rows.lookup ((a.roles.lookup k).getD k) with
+    | none => simp [target, dest] at row
+    | some c =>
+      refine ⟨c, rfl, ?_⟩
+      simp [target, dest] at row
+      exact row
+  · intro k o mem
+    have row := links.2 (k, o) mem
+    cases dest : new.inventory.lookup ((a.roles.lookup k).getD k) with
+    | none => simp [target, dest] at row
+    | some r =>
+      refine ⟨r, rfl, ?_⟩
+      simp [target, dest] at row
+      exact row
 
 private def typed (p : Program) (ctx : List Ty) (e : Expr) (ty : Ty) : Bool :=
   (Check.wfTy p 0 "claim" ty).isEmpty && (Check.wfExpr p 0 e).isEmpty &&
@@ -338,6 +397,13 @@ theorem check_sound {a : Approval} {old new : Graph.Table} {ledger : Ledger}
   rw [ok.1.1.1]
   exact ⟨rfl, replayed _ _ _ ok.1.2, replayed _ _ _ ok.2⟩
 
+theorem check_edges {a : Approval} {old new : Graph.Table} {ledger : Ledger}
+    {before : Proofs old} {after : Proofs new}
+    (ok : check a old new ledger before after = true) :
+    EdgeContinuity a old new := by
+  simp only [check, approved, Bool.and_eq_true] at ok
+  exact edges_of_moves ok.1.1.2.1.1.2
+
 /-- Exact intent and the complete source partition, in addition to ordinary
 two-sided replay. `original.files` and `candidate.files` put each of these
 declarations at its canonical snapshot key and require a writer at its owner.
@@ -346,6 +412,7 @@ structure SourceReplay (a : Approval) (src : SourceApproval) (old new : Graph.Ta
     (ledger : Ledger) (before : Proofs old) (after : Proofs new) : Prop where
   exactLedger : ledger = derive a old new
   models : SameModels a old new
+  edges : EdgeContinuity a old new
   original : Replayed old before a.fuel ledger.original
   candidate : Replayed new after a.fuel ledger.candidate
   trust : old.pins = a.trust ∧ new.pins = {a.trust with snapshotRoot := (Hash.snapshotId new.snapshot).hex}
@@ -377,7 +444,8 @@ theorem checkSourcePairs_sound {a : Approval} {src : SourceApproval}
     List.all_eq_true] at auth files
   obtain ⟨⟨⟨⟨⟨pin, _⟩, intent⟩, moves⟩, _⟩, kept⟩ := auth
   obtain ⟨⟨⟨⟨⟨_, distinct⟩, oldPaths⟩, newPaths⟩, fixed⟩, edits⟩ := files
-  refine ⟨rfl, models, replayed _ _ _ left, replayed _ _ _ right, ?_, intent, distinct, ?_, fixed,
+  refine ⟨rfl, models, edges_of_moves moves, replayed _ _ _ left, replayed _ _ _ right, ?_, intent,
+    distinct, ?_, fixed,
     fun s t => edits (s, t), ?_, ?_⟩
   · exact ⟨pin.1.1.2, pin.2⟩
   · intro e mem

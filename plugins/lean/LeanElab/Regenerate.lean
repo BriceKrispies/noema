@@ -131,6 +131,7 @@ private structure Inventory where
   modules : Std.HashMap String String := {}
   imports : Std.HashMap String (List String) := {}
   declarations : Std.HashMap (String × String) DataVal := {}
+  references : Std.HashMap (String × String) (String × List String) := {}
   linked : Std.HashSet (String × String) := {}
   digests : Std.HashMap String String := {}
 
@@ -155,9 +156,16 @@ private def graph (inv : Inventory) (path changed target : String) (v : DataVal)
     pure name
   let some rows := SourceSeq.unpack ds | throw "invalid declarations"
   let mut decls := inv.declarations
+  let mut references := inv.references
   for row in rows do
     let .con t k [.lit (.str n),safe,sig,body,span,ts,refs] := row | throw "invalid declaration"
     if decls.contains (path,n) then throw "ambiguous declaration"
+    let some kind := kinds[k]? | throw "invalid compiler declaration kind"
+    let some uses := SourceSeq.unpack refs | throw "invalid compiler references"
+    let names ← uses.mapM fun ref => do
+      let .lit (.str name) := ref | throw "invalid compiler reference"
+      pure name
+    references := references.insert (mn,n) (kind,names)
     let span ← if path == changed then
         match shift with | some s => shifted s span | none => pure span
       else pure span
@@ -166,7 +174,8 @@ private def graph (inv : Inventory) (path changed target : String) (v : DataVal)
   return {inv with
     modules := inv.modules.insert path mn
     imports := inv.imports.insert mn names
-    declarations := decls}
+    declarations := decls
+    references}
 
 private def proof (inv : Inventory) (path : String) (v : DataVal) : Except String Inventory := do
   let (base,_) ← Proof.unpackObservations v
@@ -249,6 +258,8 @@ private def relate (e : Edit) (snap : Snapshot) (root newTarget : String) (impac
       a.declarations.size == b.declarations.size do
     throw "changed compiler inventory"
   let some owner := a.modules[e.path]? | throw "missing target module"
+  RebindImpact.checkClosure a.modules a.imports a.traces a.references (owner,e.name) e.impact
+  RebindImpact.checkClosure b.modules b.imports b.traces b.references (owner,e.name) impact
   for (path,reads) in a.traces do
     unless b.traces[path]?.any (reads.isEqv · (sameRead e.path)) do
       throw s!"changed compiler read trace in {path}"

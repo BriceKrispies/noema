@@ -65,8 +65,9 @@ def check(work):
             assert not raw and not nfc and a.casefold() == unicodedata.normalize("NFC", b).casefold()
         else:
             assert raw != nfc and raw == x.startswith("raw/")
-    good = ["a/same.txt", "b/same.txt", "a/é.txt", "b/e\u0301.txt", "a/😀/same.txt"]
-    sources = {p: (p + "\n").encode() for p in good + [p for pair in pairs for p in pair]}
+    good = ["a/same.txt", "b/same.txt", "a/é.txt", "b/e\u0301.txt", "a/😀/same.txt", "a/.g\u200citkeep.txt"]
+    reserved = [".g\u200cit/file.txt", "nested/\ufeff.GiT\u202c/file.txt", "src/.gi\u206ft/file.txt"]
+    sources = {p: (p + "\n").encode() for p in good + reserved + [p for pair in pairs for p in pair]}
     tree = {}
     for path, raw in sources.items():
         *dirs, leaf = path.split("/")
@@ -113,6 +114,13 @@ def check(work):
         invoke(*checkout, *selection(pair), refusal=b"path collision")
         assert not target.exists() and not list(work.glob(".noema-*"))
     invoke(*checkout, *selection(pairs[-1][::-1]), refusal=b"path collision")
+    # Each HFS alias is dangerous on its own, without a second spelling.
+    # Include a valid writer first and exercise the destination check too.
+    for path in reserved:
+        invoke(*checkout, *selection([good[0], path]), refusal=b"unsafe checkout path")
+        assert not target.exists() and not list(work.glob(".noema-*"))
+    invoke(*cmd, "checkout", key, work / ".g\u200cit", *selection(good[:2]), refusal=b"destination")
+    assert not (work / ".g\u200cit").exists()
     # Worker digests are delimited by newlines in the tool identity. An
     # embedded delimiter must fail validation before comparing that identity.
     merged = "a" * 64 + "\n" + "b" * 64
