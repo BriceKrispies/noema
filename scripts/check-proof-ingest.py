@@ -14,7 +14,7 @@ import tempfile
 
 from check_beq_observations import CUSTOM, check_beq_invalidation, check_beq_observations
 from check_decision_observations import DECISIONS, check_decision_invalidation, check_decision_observations
-from check_lean_impact import EXPORT, FIXTURES, check_impact, check_impact_recovery
+from check_lean_impact import EXPORT, FIXTURES, SHARED_THEOREMS, check_impact, check_impact_recovery
 
 
 def check_equation_families(root):
@@ -389,9 +389,12 @@ def check_logical_records(root, project):
     # the one Lean accepted. Equal-typed fields must still keep their order.
     probe = r"""
 import LeanElab.ProofWorker
+import LeanElab.ImportPool
+import LeanElab.SharedTheorems
 import Fixture.ProofRecord
 import Fixture.Predicate
 import Fixture.ImpactJoin
+import Fixture.SharedJoin
 open Lean
 run_meta do
   let env ← getEnv
@@ -425,7 +428,7 @@ run_meta do
     let (covered,_,_) ← LeanElab.Proof.commands env `Fixture.Predicate data line env
     if covered then throwError "missing logical declaration accepted"
 """
-    probe += EXPORT
+    probe += EXPORT + SHARED_THEOREMS
     env = dict(os.environ, LEAN_PATH=os.pathsep.join(str(p / ".lake/build/lib/lean") for p in [project, root]))
     subprocess.run(["lean", "-DwarningAsError=true", "--stdin"], input=probe.encode(),
                    cwd=project, env=env, check=True)

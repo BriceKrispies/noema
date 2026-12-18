@@ -24,6 +24,29 @@ FIXTURES = {
         "  impactJoin.eq_1 b\n"
         "unsafe def impactUnsafe (b : Bool) : IO ImpactTree := pure (impactJoin b)\n"
     ),
+    # Realize the same imported equation independently in two compiled
+    # modules. The second pair has deliberately different proof terms so a
+    # reader returning the first module's proof cannot pass by coincidence.
+    "SharedBase": "def sharedFlip (b : Bool) := if b then false else true\n",
+    "SharedLeft": (
+        "import Fixture.SharedBase\n"
+        "theorem sharedLeftLaw (b : Bool) : sharedFlip b = (if b then false else true) :=\n"
+        "  sharedFlip.eq_1 b\n"
+        "theorem sharedWitness : True := True.intro\n"
+    ),
+    "SharedRight": (
+        "import Fixture.SharedBase\n"
+        "theorem sharedRightLaw (b : Bool) : sharedFlip b = (if b then false else true) :=\n"
+        "  sharedFlip.eq_1 b\n"
+        "theorem rightWitness : True := True.intro\n"
+        "theorem sharedWitness : True := rightWitness\n"
+    ),
+    "SharedJoin": (
+        "import Fixture.SharedLeft\nimport Fixture.SharedRight\n"
+        "theorem sharedJoinLaw (b : Bool) : sharedFlip b = (if b then false else true) :=\n"
+        "  sharedFlip.eq_1 b\n"
+        "theorem sharedJoinWitness : True := sharedWitness\n"
+    ),
 }
 
 # Run in the fixture's existing compiler process. Read the kernel environment
@@ -63,10 +86,66 @@ EXPORT = r"""
   IO.FS.writeFile "../impact-compiler.json" (Json.arr rows).compress
 """
 
+# Take the expected records from the probe's ordinary compiler imports.
+# Resolve the consumer separately through the same private loader as the
+# catalog. No observer results are written to the catalog or graph.
+SHARED_THEOREMS = r"""
+run_meta do
+  let env ← getEnv
+  let consumer := `Fixture.SharedJoin
+  let left := `Fixture.SharedLeft
+  let right := `Fixture.SharedRight
+  let equation := `sharedFlip.eq_1
+  let witness := `sharedWitness
+  let readTheorem (owner n : Name) : CoreM TheoremVal := do
+    let some i := env.getModuleIdx? owner | throwError "missing fixture {owner}"
+    let some md := env.header.moduleData[i.toNat]? | throwError "missing table for {owner}"
+    let #[.thmInfo t] := md.constants.filter (·.name == n)
+      | throwError "expected one theorem {n} in {owner}"
+    return t
+  let mut expected : LeanElab.SharedTheorems.Candidates := {}
+  for n in [equation,witness] do
+    let a ← readTheorem left n
+    let b ← readTheorem right n
+    if n == witness && a.value.equal b.value then throwError "indistinguishable proof fixture"
+    expected := expected.insert n (Std.HashMap.ofList [(left,.thmInfo a),(right,.thmInfo b)])
+  let law ← readTheorem consumer `sharedJoinLaw
+  unless law.value.getUsedConstants.contains equation do throwError "join did not use the equation"
+  let pool ← LeanElab.ImportPool.load #[{module := consumer}]
+  let scope ← pool.environment #[{module := consumer}]
+  let observe := LeanElab.SharedTheorems.observe
+  let observations ← match observe scope consumer expected with
+    | .ok rows => pure rows
+    | .error why => throwError "refused compatible theorem records: {why}"
+  unless observations.size == 2 do throwError "missing shared theorem observations"
+  for n in [equation,witness] do
+    let some obs := observations[n]? | throwError "missing observation for {n}"
+    let some idx := scope.getModuleIdxFor? n | throwError "no module index for {n}"
+    let some (.thmInfo selected) := scope.find? n (skipRealize := true)
+      | throwError "no selected proof of {n}"
+    let #[(first,a),(last,b)] := obs.realizations | throwError "lost owners of {n}"
+    unless obs.consumer == consumer && obs.declaration == n && first == left && last == right &&
+        obs.selectedOwner == first && some first == scope.header.moduleNames[idx.toNat]? &&
+        obs.proofOwner == last && selected.value.equal b.value && selected.type.equal b.type do
+      throwError "wrong module index or selected proof for {n}"
+    for (owner,t) in [(first,a),(last,b)] do
+      let original ← readTheorem owner n
+      unless original == t && original.type.equal t.type && original.value.equal t.value do
+        throwError "changed {owner} record for {n}"
+  let some pair := expected[equation]? | throwError "missing equation control inputs"
+  if (observe scope consumer (expected.insert equation (pair.erase right))).toOption.isSome then
+    throwError "accepted omitted equation owner"
+  let some proofs := expected[witness]? | throwError "missing witness control inputs"
+  let other ← readTheorem right witness
+  let changed := expected.insert witness (proofs.insert left (.thmInfo other))
+  if (observe scope consumer changed).toOption.isSome then throwError "ignored changed nonselected proof"
+  if (observe env consumer expected).toOption.isSome then throwError "accepted unrelated import roots"
+"""
+
 
 def compare(rows, result, target="ImpactTree"):
-    # Every fixture declaration has a unique name. The separate Left/Right
-    # executable tests exercise collisions and module selection.
+    # The Impact modules have unique names. The separate Shared and
+    # Left/Right fixtures exercise collisions and module selection.
     by_name = {r["name"]: r for r in rows}
     assert len(by_name) == len(rows)
     roles = ("type", "body", "family")
@@ -115,6 +194,10 @@ def compare(rows, result, target="ImpactTree"):
 
 
 def check_impact(project, declarations, root):
+    # Observing Lean's compatible imports confers no authority on a stored
+    # graph. It still has to reject duplicate names in a common scope.
+    refused = declarations(dict(root=root, path="Fixture/SharedLeft.lean", impact="sharedFlip.eq_1"))
+    assert "multiple visible definitions of sharedFlip.eq_1" in refused["error"]["message"], refused
     rows = json.loads((project.parent / "impact-compiler.json").read_bytes())
     target = dict(root=root, path="Fixture/ImpactBase.lean", impact="ImpactTree", name="ImpactTree")
     result = declarations(target)["result"]
