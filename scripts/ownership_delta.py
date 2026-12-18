@@ -78,7 +78,71 @@ def selected_providers(label, image):
     return sorted("artifact:" + k for k, symbols in providers.items() if symbols)
 
 
-def projection(doc, rpc, graph, images):
+def _native_inputs(row, entries):
+    """Use depfile order, including repeated Git headers. The indexes only bind identities."""
+    source, build = row["nativeSource"], row["nativeCompilation"]
+    owner, recorder = source["path"], build["recorderPath"]
+    cwd = Path(build["cwd"])
+    require(cwd.is_absolute() and build["inputs"] and
+            Path(build["inputs"][0]["path"]) == cwd / owner and
+            (source["mode"], source["sha256"]) == (entries[owner]["mode"], entries[owner]["sha256"]) and
+            build["recorderSha256"] == entries[recorder]["sha256"], "wrong native owner or recorder")
+    rows = [("compiled-from", "source:" + owner), ("build-recorder", "source:" + recorder)]
+    git, system = {}, {}
+    for i, item in enumerate(build["inputs"]):
+        path, sha = Path(item["path"]), item["sha256"]
+        require(path.is_absolute() and ".." not in path.parts, "invalid depfile path")
+        if not path.is_relative_to(cwd):
+            require(build["systemInputs"].get(str(path)) == sha, "wrong external input")
+            system[str(path)] = sha
+            continue
+        name = path.relative_to(cwd).as_posix()
+        require((name == owner) == (i == 0) and entries[name]["sha256"] == sha, "wrong Git input")
+        git[name] = dict(mode=entries[name]["mode"], sha256=sha)
+        if i:
+            rows.append(("include", "source:" + name))
+    require(git == build["gitInputs"] and system == build["systemInputs"], "different depfile indexes")
+    return rows
+
+
+def _provider_inputs(image, live, catalog, entries):
+    """Recover selected units and ordered Git inputs without consulting ownership edges."""
+    owners = {row["module"]: path for path, row in catalog.items()}
+    require(len(owners) == len(catalog), "ambiguous compiler owner")
+    result = {}
+    for member in image["modules"]:
+        obj = member["selectedObject"]
+        provider = "artifact:" + obj
+        unit = member["generatedC"]["path"]
+        owner = owners[member["module"]]
+        require(provider not in result and obj != unit and
+                obj in {r["object"] for r in member["objectCandidates"]} and
+                image["artifactHashes"][unit]["sha256"] == member["generatedC"]["sha256"],
+                "ambiguous or stale generated unit")
+        inputs = [("compiled-from", "source:" + owner)]
+        for kind, _, data in catalog[owner]["compilerInputs"]:
+            if kind == "Input":
+                path, sha = data
+                require(entries[path]["sha256"] == sha, "wrong catalog input")
+                inputs.append(("embedded", "source:" + path))
+        result[provider] = ("artifact:" + unit, inputs)
+    selected, seen = set(live), set()
+    for obj in image["objects"]:
+        name = obj["object"]
+        provider = "artifact:" + name
+        if provider not in selected:
+            continue
+        row = image["artifactHashes"][name]
+        require(provider not in seen and row["sha256"] == obj["sha256"], "ambiguous or stale selected unit")
+        seen.add(provider)
+        if provider not in result:
+            require(not name.startswith("ir/"), "selected object lacks a compiler owner")
+            result[provider] = (provider, _native_inputs(row, entries))
+    require(result.keys() == selected == seen, "different selected units")
+    return result
+
+
+def projection(doc, rpc, graph, images, catalog):
     """Join per-image selections to ordered occurrences, independently of
     the candidate's stored value, proposed CIDs and responses.
     """
@@ -102,6 +166,7 @@ def projection(doc, rpc, graph, images):
         edges = graph["observations"][origin]
         require(edges[0] == ["image", "generation:" + rpc["root"], exe], "wrong image origin")
         live = selected_providers(exe, image)
+        observed = _provider_inputs(image, live, catalog, entries)
         selected = [(i, b) for i, (r, a, b) in enumerate(edges) if r == "selected-provider" and a == exe]
         require(live and [b for _, b in selected] == live, "different selected provider list")
         by_unit = defaultdict(list)
@@ -114,8 +179,8 @@ def projection(doc, rpc, graph, images):
             require(not generated or len(by_unit[provider]) == 1, "ambiguous generated source")
             via, unit = generated[0] if generated else (-1, provider)
             inputs = by_unit[unit]
-            require(sum(rel == "compiled-from" for _, rel, _ in inputs) == 1,
-                    "unresolved selected provider " + provider)
+            require((unit, [(rel, key) for _, rel, key in inputs]) == observed[provider],
+                    "different selected input occurrences for " + provider)
             for index, relation, key in inputs:
                 require(relation in KINDS_INPUT and key.startswith("source:"), "unsupported selected input")
                 path = key.removeprefix("source:")

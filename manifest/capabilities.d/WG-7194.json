@@ -1,6 +1,6 @@
 [
   {
-    "capability": "Record selected link-provider input paths in a typed ownership generation through a checked transaction. Query image inputs or source consumers under independently pinned snapshots and retain repeated occurrences. The store bridge independently predicts all four added content IDs and verifies the exact revision delta and retained query results.",
+    "capability": "Record selected link-provider input paths in a typed ownership generation through a checked transaction. Query image inputs or source consumers under independently pinned snapshots and retain repeated occurrences. The store bridge compares each selected unit's ordered Git inputs with the link observations, native depfile records and compiler catalog. It independently predicts all four added content IDs and verifies the canonical revision edits and retained query results.",
     "status": "partial",
     "modules": [
       "Noema.Api.Ownership",
