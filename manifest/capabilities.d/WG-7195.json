@@ -12,8 +12,7 @@
     "limitations": [
       "Projection reads source metadata from the selected snapshot. Prepared calls omit source objects. This is a data boundary inside the process.",
       "The registered code and typed model decoders remain trusted. Rejecting source objects and known raw encodings cannot rule out every disguised payload.",
-      "A subtree census can recheck only the reads it covers. Full-root inventory checks the complete trace against Git.",
-      "Ordinary checkout still permits the compatibility fallback for files without a writer."
+      "A subtree census can recheck only the reads it covers. Full-root inventory checks the complete trace against Git."
     ]
   }
 ]
