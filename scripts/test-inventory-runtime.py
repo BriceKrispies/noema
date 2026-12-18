@@ -107,6 +107,11 @@ class Runtime(unittest.TestCase):
             with self.subTest(files=files, pid=pid), self.assertRaisesRegex(ValueError, "stale staging"):
                 replay(Graph(), _seal(self._overlap(files, pid)), self.policy)
 
+        # A walk below a former DLL proves it became a directory, even
+        # when the walk contains no files and a later load sees old bytes.
+        with self.assertRaisesRegex(ValueError, "stale staging"):
+            replay(Graph(), _seal(self._overlap({}, pid=20, subdir=r"\lib.dll\nested")), self.policy)
+
         # Seeing the original bytes again is a new observation. In between,
         # an exhaustive walk saw no file at this path.
         body = self._overlap({})
@@ -123,7 +128,7 @@ class Runtime(unittest.TestCase):
         # A matching recheck retains the parent's binding. A changed image
         # in a child's own walk belongs to that new occurrence alone.
         for body, sha, occurrence in (
-                (self._overlap({}, subdir=r"\nested"), self.lib, "1/1"),
+                (self._overlap({}, subdir=r"\lib.dll-other\nested"), self.lib, "1/1"),
                 (self._overlap({"lib.dll": self.lib}, pid=20), self.lib, "1/1"),
                 (self._overlap({"lib.dll": self.data}), self.data, "2/1")):
             with self.subTest(occurrence=occurrence, sha=sha):
