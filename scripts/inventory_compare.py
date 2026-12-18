@@ -179,6 +179,7 @@ def _graph(path, doc, ids, rpc):
     proofs, agreements, axioms = defaultdict(list), defaultdict(list), set()
     lean = {p for p in doc["paths"] if p.endswith(".lean")}
     unmatched, uncovered = set(), set()
+    commands, containing, missing, unresolved = set(), set(), set(), set()
     counts = Counter(recordedSourceProofs=0, recordedAgreements=0)
     readers = {key_of(row["path"], "buildDependency", "reader " + step["plugin"]): step
                for row in rpc["entries"] for step in row["steps"]}
@@ -233,13 +234,26 @@ def _graph(path, doc, ids, rpc):
                 uncovered.add(owner)
             elif kind == "source" and statement.startswith("source command "):
                 require(statement == "source command " + digest(encode(item["details"])), "wrong command identity")
+                commands.add((owner, key))
                 counts["commands"] += 1
+            elif kind == "source" and statement.startswith("command origin "):
+                unresolved.add((owner, key))
             elif kind == "source" and statement.startswith("declaration "):
                 compiler, receipt = item["details"]["compiler"], item["details"]["receipt"]
                 name = compiler["name"]
                 require(statement == "declaration " + name, "wrong declaration identity")
                 counts["declarations"] += 1
                 counts["withoutSourceRange"] += int(not compiler["range"])
+                if "containingCommand" in item["details"]:
+                    command = item["details"]["containingCommand"]
+                    require(compiler["range"] and command in deps, "unbound command origin")
+                    containing.add((owner, command))
+                    counts["declarationsInCommands"] += 1
+                else:
+                    origin = key_of(owner, "source", "command origin " + name)
+                    require(origin in deps, "missing command origin obligation")
+                    missing.add((owner, origin))
+                    counts["unresolvedCommandOrigins"] += 1
                 if receipt is not None:
                     require(_hash(receipt["typeHash"]) and type(receipt["role"]) is int and
                             type(receipt["linkedMembers"]) is int and receipt["linkedMembers"] >= 0
@@ -265,6 +279,8 @@ def _graph(path, doc, ids, rpc):
         counts["recordedSourceProofs"] += len(proofs[owner])
         counts["recordedAgreements"] += len(agreements[owner])
     if lean:
+        require(containing <= commands and missing == unresolved, "invalid command ownership")
+        counts["commandsWithoutRangedMembers"] = len(commands - containing)
         counts["matchingModules"] = len(lean - unmatched)
         counts["reportedCommandCoverage"] = len(lean - uncovered)
     require(encode(doc["evidence"]) == encode(dict(counts, recordedAssumptions=sorted(axioms))),
