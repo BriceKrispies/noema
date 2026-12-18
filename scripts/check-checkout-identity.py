@@ -24,6 +24,22 @@ def invoke(*args, data=None, refusal=None):
     return result.stdout
 
 
+def short_name(path):
+    """Ask the filesystem for the actual 8.3 alias, if it issued one."""
+    import ctypes
+    from ctypes import wintypes
+
+    get_short = ctypes.WinDLL("kernel32", use_last_error=True).GetShortPathNameW
+    get_short.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD]
+    get_short.restype = wintypes.DWORD
+    buf = ctypes.create_unicode_buffer(32768)
+    length = get_short(str(path), buf, len(buf))
+    if not length:
+        raise ctypes.WinError(ctypes.get_last_error())
+    assert length < len(buf)
+    return Path(buf.value).name
+
+
 def check(work):
     root = work / "source"
     root.mkdir()
@@ -123,6 +139,33 @@ def check(work):
     if alias.exists():
         invoke(*cmd, "checkout", key, alias, *selection(good[:2]), refusal=b"destination")
         assert not list(vacant.iterdir()) and "Vacant" in os.listdir(work)
+
+    # Exercise an intermediate ancestor with an exactly spelled child.
+    # Read the real spelling back even on Unicode-normalizing mounts.
+    parents = work / "parents"
+    parents.mkdir()
+    (parents / "Long café parent").mkdir()
+    parent, = parents.iterdir()
+    nested = parent / "Child"
+    nested.mkdir()
+    empty = nested / "vacant"
+    empty.mkdir()
+    aliases = {parent.name.lower(), unicodedata.normalize("NFC", parent.name),
+               unicodedata.normalize("NFD", parent.name)}
+    if os.name == "nt":
+        aliases.add(short_name(parent))
+    for spelling in sorted(aliases - {parent.name}):
+        other = parents / spelling
+        if other.exists():
+            assert other.samefile(parent)
+            for leaf in ("new", "vacant"):
+                invoke(*cmd, "checkout", key, other / "Child" / leaf, *selection(good[:2]),
+                       refusal=b"destination")
+                assert os.listdir(nested) == ["vacant"] and not os.listdir(empty)
+    # An exact native path through the same ancestors must still work.
+    invoke(*cmd, "checkout", key, empty, *selection(good[:2]))
+    assert {p.relative_to(empty).as_posix(): p.read_bytes() for p in empty.rglob("*") if p.is_file()} == {
+        p: sources[p] for p in good[:2]}
 
     # A filesystem which rewrites names must cause a refusal. On a host
     # which stores them exactly, verify every spelling via enumeration.
