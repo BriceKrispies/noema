@@ -18,6 +18,9 @@ verifier's file table in both directions against canonical source objects.
 Native replay supports closed first-order results, finite propositions with
 stored decision proofs and machine invariants under runtime enforcement.
 External roles require Graph witnesses at each original and candidate key.
+Opaque values such as compiler proof receipts can be carried unchanged.
+Changing one requires an independently replayed interpretation on each
+side where the value exists. Type checking alone supplies no such proof.
 This checks ledger completeness and replay, not application proof transport,
 authorization to promote, or the authenticity of the verifier's inputs.
 -/
@@ -197,14 +200,27 @@ private def replaySide (t : Graph.Table) (fuel : Nat) (proofs : Proofs t) : Bool
   s.entries.all fun (k, o) => !k.isEmpty &&
     o.deps.all (fun d => (s.get? d).isSome) && replayObject t fuel k o
 
+/-- A value can contain proof receipts and references invisible to
+`SemObject.deps`. Only a verifier-owned reader or writer interprets it.
+Require its own role, even for an addition or one endpoint of a rekey.
+`replaySide` checks the witnesses at those exact keys on both sides. -/
+private def valueCovered (roles : Inventory) (k : ObjId) : Option SemObject → Bool
+  | some (.value _) => roles.any fun (_, r) =>
+      r.objectId == k && decide (r.kind = .semantics ∨ r.kind = .reconstruction)
+  | _ => true
+
 private def approved (a : Approval) (old new : Graph.Table) : Bool :=
   let s := old.snapshot
   let u := new.snapshot
   let changes := (changedIds s u).map fun k => Change.mk k (s.get? k) (u.get? k)
+  let originalRoles := old.inventory
+  let candidateRoles := new.inventory
   a.trust.present && decide (old.pins = a.trust) &&
     decide (a.trust.snapshotRoot = (Hash.snapshotId s).hex) &&
     decide (new.pins = {a.trust with snapshotRoot := (Hash.snapshotId u).hex}) &&
     !changes.isEmpty && decide (a.changes = changes) && movesOk a old new &&
+    changes.all (fun c => valueCovered originalRoles c.key c.original &&
+      valueCovered candidateRoles c.key c.candidate) &&
     s.entries.all fun (k, o) => preserved a s u k o
 
 /-- The verifier's inputs precede the submission. No transaction verdict,
