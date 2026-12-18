@@ -125,6 +125,8 @@ def compiler_closure(read, rev, root, target):
         visible = {m: set().union(*(visible[i] for i in scope)) for m, scope in visible.items()}
     for module, scope in visible.items():
         reads = modules[module][1][5]
+        positive = {p for _, kind, (p, mode, blob) in reads if kind == 0 and mode and blob}
+        assert {"lean-toolchain", "lakefile.lean"} <= positive
         for provider in scope:
             assert ("ingest.Read", 0, modules[provider][1][2:5]) in reads
     reached = {target}
@@ -583,36 +585,41 @@ def check(tmp):
 
     challenge("intact", puts)
     # A proof-only consumer has no executable copy of the changed helper.
-    # Remove its provider read from BOTH snapshots, preserving the complete
+    # Remove a mandatory read from BOTH snapshots, preserving the complete
     # proof and graph and rekeying each step, root and draft pin. Comparing
     # read lists alone would accept the same omission on each side.
     relay_step, _ = compiler_step("Relay.lean")
     old_relay, = [key for key, row in identities.items() if row["new"] == relay_step]
     original = {root: root_before["object"], old_relay: rpc("object.get", id=old_relay)["object"]}
-    weak_parent = rekey_step(original, root, old_relay, omit_read=path)
-    weak_candidate = rekey_step(puts, relation["after"], relay_step, omit_read=path)
-    stale = tmp / "matched-omissions.db"
-    verifier["copy_db"](db, stale)
-    with live_rpc(stale) as request:
-        current = request("txn.commit", dict(base=parent["rev"], authorizedChanges=[root],
-                          ops=[{"put": [k, v]} for k, v in weak_parent.items()]))["result"]["revision"]
-        pin = request("object.get", dict(id=root))["result"]["contentId"]
-        weak_impact = request("lean.sourceDeclarations", inc | {"impact": inc["name"]})["result"]
-        assert pin != root_before["contentId"] and weak_impact["impactSha256"] != rule["impactSha256"]
-        weak_stage = stage | dict(base=current["rev"], snapshot=current["snapshot"], rootContent=pin,
-                                  branch="candidate/matched-omissions",
-                                  rule=rule | {"impactSha256": weak_impact["impactSha256"]})
-        weak_draft = request(method, weak_stage)["result"]
-        weakened = {k: weak_draft[k] for k in ("proposal", "rev")} | {"after": relation["after"]}
-        for key in weak_candidate.keys() & weak_parent.keys():
-            assert weak_candidate.pop(key) == weak_parent[key]
-        changed_tx = dict(base=current["rev"], authorizedChanges=delta["changed"],
-                          ops=[{"put": [k, v]} for k, v in weak_candidate.items()])
-        candidate_head = request("txn.commit", changed_tx)["result"]["revision"]
-        for operation in ("lean.rebindEdit", "lean.prepareInvalidation"):
-            response = request(operation, weakened)
-            assert response["error"]["message"] == "missing compiler input Fixture.lean in Relay.lean", response
-        assert request("rev.get", {})["result"] == candidate_head
+
+    def matched_omission(label, weak_parent, weak_candidate, refusal):
+        stale = tmp / f"matched-omissions-{label}.db"
+        verifier["copy_db"](db, stale)
+        with live_rpc(stale) as request:
+            current = request("txn.commit", dict(base=parent["rev"], authorizedChanges=[root],
+                              ops=[{"put": [k, v]} for k, v in weak_parent.items()]))["result"]["revision"]
+            pin = request("object.get", dict(id=root))["result"]["contentId"]
+            weak_impact = request("lean.sourceDeclarations", inc | {"impact": inc["name"]})["result"]
+            assert pin != root_before["contentId"] and weak_impact["impactSha256"] != rule["impactSha256"]
+            weak_stage = stage | dict(base=current["rev"], snapshot=current["snapshot"], rootContent=pin,
+                                      branch="candidate/matched-omissions",
+                                      rule=rule | {"impactSha256": weak_impact["impactSha256"]})
+            weak_draft = request(method, weak_stage)["result"]
+            weakened = {k: weak_draft[k] for k in ("proposal", "rev")} | {"after": relation["after"]}
+            for key in weak_candidate.keys() & weak_parent.keys():
+                assert weak_candidate.pop(key) == weak_parent[key]
+            changed_tx = dict(base=current["rev"], authorizedChanges=delta["changed"],
+                              ops=[{"put": [k, v]} for k, v in weak_candidate.items()])
+            candidate_head = request("txn.commit", changed_tx)["result"]["revision"]
+            for operation in ("lean.rebindEdit", "lean.prepareInvalidation"):
+                response = request(operation, weakened)
+                assert response["error"]["message"] == refusal, response
+            assert request("rev.get", {})["result"] == candidate_head
+
+    for required in (path, "lean-toolchain", "lakefile.lean"):
+        matched_omission(required, rekey_step(original, root, old_relay, omit_read=required),
+                         rekey_step(puts, relation["after"], relay_step, omit_read=required),
+                         f"missing compiler input {required} in Relay.lean")
 
     # The old key still belongs to the original snapshot. Even a candidate
     # with every current writer and proof intact cannot rewrite its history.

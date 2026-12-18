@@ -50,6 +50,10 @@ def checkClosure (modules : Keys) (imports : Std.HashMap String (List String))
     for r in reads do
       if let .blob file mode blob := r then
         unless mode.isEmpty || blob.isEmpty do inputs := inputs.insert file
+    -- Grammar.read requires the toolchain before catalog enrichment.
+    -- Catalog.checkInputs reads Lake's configuration before any module.
+    for required in ["lean-toolchain", "lakefile.lean"] do
+      unless inputs.contains required do throw s!"missing compiler input {required} in {path}"
     let mut scope : Std.HashSet String := {}
     let mut pending := [mn]
     while !pending.isEmpty do
