@@ -685,11 +685,21 @@ end Wire
         args = [{"int": -8}]
         binding = dict(step="step", proof="lean.proof.checked:" + "d" * 64,
                        table="lean.calls:" + "a" * 64, entry=key, inputs=deepcopy(args))
-        row = dict(applicationBinding=binding, invocation=dict(args=deepcopy(args), result={"int": 1}))
+        row = dict(agreement="kernelDefEq", domains=["Int"], returns="Nat",
+                   applicationBinding=binding, invocation=dict(args=deepcopy(args), result={"int": 1}))
         receipt = dict(module=t["module"], sourceLF=sha,
                        definitions=[dict(name=t["name"], executableAgreement=True)])
         report = dict(kernelBodies=[receipt])
         self.assertEqual(tr.catalog_call(t, report, row, args)["result"], 1)
+        for change in (dict(domains=["Nat"]), dict(returns="Int"), dict(agreement="exhaustive")):
+            with self.assertRaisesRegex(ValueError, "scalar application carrier"):
+                tr.catalog_call(t, report, dict(row, **change), args)
+        content = tr.digest(canonical[key])
+        table = ("lean.checked.ScalarBody", 0, [t["name"], key, ["Nat", "Int"], content])
+        tr.check_application_table(t, key, content, table)
+        for carriers in (["Nat", "Nat"], ["Int", "Nat"], ["Int", "Int"]):
+            with self.assertRaisesRegex(ValueError, "unary scalar table"):
+                tr.check_application_table(t, key, content, (table[0], 0, [t["name"], key, carriers, content]))
         with self.assertRaisesRegex(ValueError, "prepared application"):
             tr.catalog_call(t, report, dict(row, applicationBinding=dict(binding, inputs=[])), args)
         row["invocation"]["args"] = [{"int": 8}]
@@ -772,6 +782,49 @@ class Agreement(unittest.TestCase):
         self.assertNotIn("diagnosticOnly", tr.replay_scope(dict(tasks=[t]), True))
         self.assertTrue(tr.replay_scope(self.batch, False)["diagnosticOnly"])
 
+    def test_structural_application_carriers(self):
+        # Even [] can be decoded at both List Nat and List Int. The table
+        # must establish which source type owns the erased list definition.
+        t = self.batch["tasks"][1]
+        tag = self.prefix + "List"
+        args = [tr.base.wire(t["domain"], [], self.prefix)]
+        binding = dict(step="step", proof="lean.proof.checked:" + "d" * 64,
+                       table="lean.calls:" + "a" * 64, entry=self.key, inputs=args)
+        receipt = dict(module=t["module"], sourceLF=t["sha256"],
+                       definitions=[dict(name=t["name"], executableAgreement=True)])
+        report = dict(kernelBodies=[receipt])
+        row = dict(agreement="structuralKernelDefEq", domains=[{"adt": [tag, ["int"]]}],
+                   returns="int", applicationBinding=binding, invocation=dict(args=args, result={"int": 0}))
+        self.assertEqual(tr.catalog_call(t, report, row, args)["result"], 0)
+        with self.assertRaisesRegex(ValueError, "list application carrier"):
+            tr.catalog_call(t, report, dict(row, domains=[{"adt": [tag, ["u8"]]}]), args)
+
+        def scalar(name):
+            return ("lean.checked.StructuralCarrier", 0, [name, [], []])
+
+        seq = ("lean.checked.StructuralCarrier", 0, [tag, [0], [[], [0, 1]]])
+
+        def table(roots, nodes):
+            scope = ("lean.checked.StructuralScope", 0, [[self.key, tag], roots, nodes])
+            return ("lean.checked.StructuralDefinitionV2", 0, [t["name"], self.key, scope, "a" * 64])
+
+        nodes = [scalar("Nat"), seq]
+        tr.check_application_table(t, self.key, "b" * 64, table([0, 1], nodes))
+        tr.check_application_table(dict(t, result="List Nat"), self.key, "b" * 64, table([1, 1], nodes))
+        tr.check_application_table(dict(t, domain="List UInt8"), self.key, "b" * 64,
+                                   table([2, 1], [scalar("UInt8"), seq, scalar("Nat")]))
+        wrong_tail = deepcopy(seq)
+        wrong_tail[2][2][1][1] = 0
+        for roots, carriers in (([0, 1], [scalar("Int"), seq]), ([1, 0], nodes),
+                                ([2, 1], [scalar("Int"), seq, scalar("Nat")]),
+                                ([0, 1], [scalar("Nat"), wrong_tail]), ([0, True], nodes),
+                                ([0, 1], [*nodes, scalar("Int")])):
+            with self.assertRaises(ValueError):
+                tr.check_application_table(t, self.key, "b" * 64, table(roots, carriers))
+        with self.assertRaisesRegex(ValueError, "StructuralDefinitionV2"):
+            tr.check_application_table(t, self.key, "b" * 64,
+                                       ("lean.checked.StructuralDefinition", 0, table([0, 1], nodes)[2]))
+
     def test_pinned_natural_application(self):
         t = dict(self.batch["tasks"][0], path="Init.lean")
         batch = dict(tasks=[t])
@@ -782,15 +835,15 @@ class Agreement(unittest.TestCase):
         self.assertFalse(tr.linked_batch(batch, False))
         self.assertTrue(tr.linked_batch(batch, True))
         table = ("lean.checked.ScalarBody", 0, [t["name"], key, ["Nat", "Nat"], tr.digest(raw)])
-        tr.check_nat_table(t, key, tr.digest(raw), table)
-        with self.assertRaisesRegex(ValueError, "natural scalar table"):
-            tr.check_nat_table(dict(t, domain="Int"), key, tr.digest(raw), table)
+        tr.check_application_table(t, key, tr.digest(raw), table)
+        with self.assertRaisesRegex(ValueError, "unary scalar table"):
+            tr.check_application_table(dict(t, domain="Int"), key, tr.digest(raw), table)
         for index, replacement in enumerate(["Other", key + "x", ["Nat", "Int"], "0" * 64]):
             forged = deepcopy(table)
             forged[2][index] = replacement
-            with self.assertRaisesRegex(ValueError, "natural scalar table"):
-                tr.check_nat_table(t, key, tr.digest(raw), forged)
-        with self.assertRaisesRegex(ValueError, "natural application carrier"):
+            with self.assertRaisesRegex(ValueError, "unary scalar table"):
+                tr.check_application_table(t, key, tr.digest(raw), forged)
+        with self.assertRaisesRegex(ValueError, "scalar application carrier"):
             tr.catalog_call(t, dict(kernelBodies=[dict(module=t["module"], sourceLF=t["sha256"],
                             definitions=[dict(name=t["name"], executableAgreement=True)])]),
                             dict(agreement="kernelDefEq", domains=["Int"], returns="Nat"), [{"int": 0}])
