@@ -1,0 +1,12 @@
+[
+  {
+    "capability": "Reconcile per-configuration role occurrences with live obligation tables before counting unit coverage, including repeated roles on shared objects.",
+    "status": "partial",
+    "modules": [
+      "Noema.Ingest.UnitCensus"
+    ],
+    "limitations": [
+      "An external verifier must independently enumerate configurations, units, roles and bindings. The theorem does not prove completeness of the production inventory."
+    ]
+  }
+]
