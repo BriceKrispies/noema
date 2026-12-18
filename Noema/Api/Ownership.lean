@@ -43,12 +43,20 @@ def table (j : J) (k : String) : Except String (List (String × J)) := do
 def pathTy := "ownership.InputPath.v1"
 def imageTy := "ownership.Image.v1"
 def genTy := "ownership.Generation.v1"
+def producerTy := "ownership.ImageProducer.v1"
+def contributorTy := "ownership.Contributor.v1"
+def producedTy := "ownership.Generation.v2"
+def producerKey (origin : String) := "ownership.producer:" ++ origin
 def key (graph : String) := "ownership.generation:" ++ graph
 def kinds := ["compiled-from", "include", "embedded", "build-recorder"]
 
 /-- Include observations in the reachability listing of their ingest root.
 All path endpoints already belong to that root's census. -/
 def attached (id : ObjId) : SemObject → Option ObjId
+  | .value ⟨.adt ty [], .con t 0 [.lit (.str g), _, _, _, .lit (.str root), _, _, _, _]⟩ =>
+    if ty == producedTy && t == producedTy && id == key g then some root else none
+  | .value ⟨.adt ty [], .con t 0 [.lit (.str origin), _, _, .lit (.str root), _, _, _]⟩ =>
+    if ty == producerTy && t == producerTy && id == producerKey origin then some root else none
   | .value ⟨.adt ty [], .con t 0 [.lit (.str g), _, _, _, .lit (.str root), _, _, _]⟩ =>
     if ty == genTy && t == genTy && id == key g then some root else none
   | _ => none
@@ -62,6 +70,13 @@ def types : List (ObjId × SemObject) :=
    (imageTy, .type ⟨0, [⟨"Image", [.str, .str, .str, SourceSeq.ty (.adt pathTy [])]⟩]⟩),
    (genTy, .type ⟨0, [⟨"Generation", [.str, .str, .str, .str, .str, .str, .str,
       SourceSeq.ty (.adt imageTy [])]⟩]⟩)]
+
+def producerTypes : List (ObjId × SemObject) :=
+  [(contributorTy, .type ⟨0, [⟨"Selected", [.str, .str]⟩, ⟨"UnresolvedSection", [.str, .str]⟩]⟩),
+   (producerTy, .type ⟨0, [⟨"ImageProducer", [.str, .str, .str, .str, .str, .str,
+      SourceSeq.ty (.adt contributorTy [])]⟩]⟩),
+   (producedTy, .type ⟨0, [⟨"Generation", [.str, .str, .str, .str, .str, .str, .str,
+      SourceSeq.ty (.adt imageTy []), SourceSeq.ty .str]⟩]⟩)]
 
 structure Node where
   content : String
@@ -128,6 +143,83 @@ private def linkSorts : String → Option (String × String)
 private def bound (nodes : Nodes) (id : String) : Except String Node := do
   let some n := nodes[id]? | throw s!"missing endpoint '{id}'"
   return n
+
+/-- Read the pinned link observer's preimage independently of graph edges.
+Keep nonempty section contributors even when they export no selected symbol.
+The observer and linker themselves remain outside the checked transaction. -/
+private def readProducer (raw root policy base : String) : Except String (String × SemObject) := do
+  let origin := Hash.sha256HexBA raw.toUTF8
+  let .arr [.str label, report] ← parse raw | throw "invalid link observation"
+  discard <| fields report
+  let exe ← string report "exe"
+  let digest ← pin report "sha256"
+  unless exe.startsWith "bin/" && label == "lake-image/" ++ (exe.drop 4).toString do
+    throw "wrong observation label"
+  let some selection := report.get? "selection" | throw "missing producer selection"
+  discard <| fields selection
+  let mut counts : Std.HashMap String Nat := {}
+  for (obj, symbols) in ← table selection "providers" do
+    let .arr xs := symbols | throw "invalid selected symbols"
+    counts := counts.insert obj xs.length
+  let some (.arr objects) := report.get? "objects" | throw "missing producer objects"
+  let mut rows := #[]
+  for obj in objects do
+    discard <| fields obj
+    let name ← string obj "object"
+    let hash ← pin obj "sha256"
+    let some count := counts[name]? | throw "missing or repeated producer object"
+    counts := counts.erase name
+    let some (.num n) := obj.get? "selectedDefinitions" | throw "missing symbol count"
+    let some (.bool contributes) := obj.get? "contributesSections" | throw "missing section observation"
+    unless n == Int.ofNat count && (count == 0 || contributes) do throw "inconsistent contributor"
+    if contributes then
+      rows := rows.push (DataVal.con contributorTy (if count == 0 then 1 else 0)
+        [strD ("artifact:" ++ name), strD hash])
+  unless counts.isEmpty do throw "unmatched producer symbols"
+  return (origin, .value ⟨.adt producerTy [], .con producerTy 0
+    [strD origin, strD ("artifact:" ++ exe), strD digest, strD root, strD policy, strD base, SourceSeq.pack rows]⟩)
+
+/-- Check the exact provider membership and hashes on both write and read.
+Section-only contributors remain explicit unresolved rows. -/
+private def checkProducer (producer : SemObject) (root policy base : String) (imageRow : DataVal)
+    (observed : Option (Std.HashMap String String) := none) : Except String J := do
+  let .con it 0 [.lit (.str origin), .lit (.str image), .lit (.str ic), paths] := imageRow
+    | throw "invalid projected image"
+  let .value ⟨.adt ty [], .con t 0 [.lit (.str o), .lit (.str e), .lit (.str h),
+      .lit (.str r), .lit (.str p), .lit (.str b), contributors]⟩ := producer
+    | throw "invalid producer"
+  unless ty == producerTy && t == ty && it == imageTy && o == origin && e == image && h == ic &&
+      r == root && p == policy && b == base do throw "foreign producer"
+  let some rows := SourceSeq.unpack contributors | throw "invalid contributors"
+  let mut selected : Std.HashMap String String := {}
+  let mut seen : Std.HashSet String := {}
+  let mut gaps := #[]
+  for row in rows do
+    let .con k tag [.lit (.str name), .lit (.str hash)] := row | throw "invalid contributor"
+    unless k == contributorTy && tag ≤ 1 && name.startsWith "artifact:" && sha hash &&
+        !seen.contains name && observed.all (fun m => m[name]? == some hash) do
+      throw "stale or duplicate contributor"
+    seen := seen.insert name
+    if tag == 0 then selected := selected.insert name hash
+    else gaps := gaps.push (J.arr [.str name, .str hash])
+  unless !selected.isEmpty && observed.all (fun m => m.size == seen.size) do
+    throw "incomplete observed contributors"
+  let some inputs := SourceSeq.unpack paths | throw "invalid producer paths"
+  let mut owners : Std.HashSet String := {}
+  let mut previous := ""
+  let mut ordinal := (0 : Int)
+  for path in inputs do
+    let .con pt tag [.lit (.int position), .lit (.str name), .lit (.str hash), _, _, _, _, _, _, _] := path
+      | throw "invalid producer path"
+    unless pt == pathTy && selected[name]? == some hash do throw "unobserved provider"
+    if tag == 0 then
+      unless previous < name && ordinal < position do throw "repeated or reordered producer owner"
+      owners := owners.insert name
+      previous := name
+      ordinal := position
+    else unless name == previous && position == ordinal do throw "detached producer input"
+  unless owners.size == selected.size do throw "missing producer owner"
+  return .arr [.str origin, .str image, .str (cid producer), .num selected.size, .arr gaps.toList]
 
 /-- Resolve each selected object through exactly one direct or generated
 source. Repeated include and embedded edges remain distinct occurrences. -/
@@ -232,7 +324,7 @@ private def checkReader (nodes : Nodes) (r : RootRec) (snap : Snapshot) (sid ori
     unless actual.render == wanted.render do throw "changed reader observation"
 
 private def imageRows (nodes : Nodes) (root : String) (r : RootRec) (rev : Revision)
-    (params graph : J) : Except String DataVal := do
+    (params graph : J) (owner policy base : String) : Except String (DataVal × List (ObjId × SemObject)) := do
   let some (.arr tools) := params.get? "toolHashes" | throw "missing tool pins"
   let mut registrations := #[]
   let mut hashes := #[]
@@ -252,6 +344,17 @@ private def imageRows (nodes : Nodes) (root : String) (r : RootRec) (rev : Revis
   let mut registered := false
   let some (.arr pins) := params.get? "images" | throw "missing image policy"
   if pins.isEmpty then throw "empty image policy"
+  let mut producers : Std.HashMap String SemObject := {}
+  let produced := (params.get? "producers").isSome
+  if produced then
+    let some (.arr raws) := params.get? "producers" | throw "invalid producers"
+    for raw in raws do
+      let .str bytes := raw | throw "expected pinned observation bytes"
+      let (origin, obj) ← readProducer bytes owner policy base
+      if producers.contains origin then throw "duplicate producer"
+      producers := producers.insert origin obj
+    unless producers.size == pins.length do throw "wrong producer count"
+  let mut records := #[]
   let mut wanted : Std.HashMap String (String × String) := {}
   let mut ids : Std.HashSet String := {}
   for row in pins do
@@ -288,17 +391,31 @@ private def imageRows (nodes : Nodes) (root : String) (r : RootRec) (rev : Revis
       checkReader nodes r rev.snapshot sid origin entries
       readers := readers.erase origin
     if let some (image, expected) := wanted[origin]? then
-      out := out.push (← imageValue nodes root origin image expected es)
+      let row ← imageValue nodes root origin image expected es
+      if produced then
+        let some producer := producers[origin]? | throw "missing pinned producer"
+        let mut loaded : Std.HashMap String String := {}
+        let mut discarded : Std.HashSet String := {}
+        for e in es do
+          if e.rel == "direct-object" || e.rel == "extracted-member" then
+            loaded := loaded.insert e.dst (← bound nodes e.dst).content
+          if e.rel == "discarded-object" then discarded := discarded.insert e.dst
+        for name in discarded do loaded := loaded.erase name
+        discard <| checkProducer producer owner policy base row (some loaded)
+        records := records.push (producerKey origin, producer)
+      out := out.push row
       wanted := wanted.erase origin
   unless wanted.isEmpty do throw "missing pinned image"
   unless registered do throw "missing tool registrations"
   unless readers.isEmpty do throw "missing reader observations"
-  return SourceSeq.pack out
+  return (SourceSeq.pack out, records.toList)
 
 /-- The base must be the original ingest. The next snapshot will contain
 this value, so its own hash must never enter the value's preimage. -/
-def project (rev : Revision) (params : J) : Except String (ObjId × SemObject) := do
-  exact params ["graph", "graphSha256", "policySha256", "baseSnapshot", "commit", "images", "toolHashes"]
+def projectBundle (rev : Revision) (params : J) :
+    Except String (ObjId × SemObject × List (ObjId × SemObject)) := do
+  let extra := if (params.get? "producers").isSome then ["producers"] else []
+  exact params (["graph", "graphSha256", "policySha256", "baseSnapshot", "commit", "images", "toolHashes"] ++ extra)
   let raw ← string params "graph"
   let graphPin ← pin params "graphSha256"
   unless Hash.sha256HexBA raw.toUTF8 == graphPin do throw "wrong graph pin"
@@ -335,9 +452,16 @@ def project (rev : Revision) (params : J) : Except String (ObjId × SemObject) :
   let rootNode := "generation:" ++ root
   unless (← bound nodes rootNode).content == generation &&
       (← bound nodes ("tool:" ++ r.tool)).content == cid tool do throw "unbound generation"
-  let images ← imageRows nodes rootNode r rev params graph
-  return (key graphPin, .value ⟨.adt genTy [], .con genTy 0 [strD graphPin, strD policy, strD base,
-    strD commit, strD root, strD (cid obj), strD generation, images]⟩)
+  let (images, producers) ← imageRows nodes rootNode r rev params graph root policy base
+  let header := [strD graphPin, strD policy, strD base, strD commit, strD root, strD (cid obj), strD generation, images]
+  if producers.isEmpty then return (key graphPin, .value ⟨.adt genTy [], .con genTy 0 header⟩, [])
+  let contents := SourceSeq.pack (producers.toArray.map fun (_,o) => strD (cid o))
+  return (key graphPin, .value ⟨.adt producedTy [], .con producedTy 0 (header ++ [contents])⟩,
+    producerTypes ++ producers)
+
+def project (rev : Revision) (params : J) : Except String (ObjId × SemObject) := do
+  let (id, obj, []) ← projectBundle rev params | throw "producer objects require a full transaction"
+  return (id, obj)
 
 def maxConsumerSources := 256
 def maxConsumerSourceBytes := 1048576
@@ -375,22 +499,39 @@ def query {m : Type → Type} [Monad m] (get : ObjId → m (Option SemObject))
   unless cid obj == content do throw "wrong generation content"
   for (id, ty) in types ++ [SourceSeq.object] do
     unless (← get id) == some ty do throw "wrong ownership schema"
-  let .value ⟨.adt ty [], .con t 0 [.lit (.str g), .lit (.str policy), .lit (.str base),
-      .lit (.str commit), .lit (.str root), .lit (.str rootCid), .lit (.str generation), images]⟩ := obj
+  let .value ⟨.adt ty [], .con t 0 fs⟩ := obj | throw "invalid ownership type"
+  let [.lit (.str g), .lit (.str policy), .lit (.str base),
+      .lit (.str commit), .lit (.str root), .lit (.str rootCid), .lit (.str generation), images] := fs.take 8
     | throw "invalid ownership record"
-  unless ty == genTy && t == genTy && graph == g && policy == (← pin p "policySha256") &&
+  let produced := ty == producedTy
+  unless ((ty == genTy && fs.length == 8) || (produced && fs.length == 9)) && t == ty &&
+      graph == g && policy == (← pin p "policySha256") &&
       base == (← pin p "baseSnapshot") && sha generation && sha commit 40 do throw "foreign generation"
   let some rootObj ← get root | throw "missing source root"
   let some r := RootRec.ofObject rootObj | throw "invalid source root"
   unless cid rootObj == rootCid && r.toValue == rootObj &&
       (← get (headId r.repo "")) == some (headValue root) do throw "stale source root"
   let some rows := SourceSeq.unpack images | throw "invalid image sequence"
+  let mut contents := []
+  let mut evidence := #[]
+  if produced then
+    for (id, expected) in producerTypes do
+      unless (← get id) == some expected do throw "wrong producer schema"
+    let some pins := fs[8]?.bind SourceSeq.unpack | throw "invalid producer pins"
+    unless pins.length == rows.length do throw "missing producer pins"
+    contents := pins
   let mut out : Std.HashMap String (List J) := {}
   for name in names do out := out.insert name []
   for row in rows do
     let .con it 0 [.lit (.str origin), .lit (.str image), .lit (.str imageCid), paths] := row
       | throw "invalid image"
     unless it == imageTy && sha origin && sha imageCid do throw "invalid image binding"
+    if produced then
+      let .lit (.str expected) :: rest := contents | throw "missing producer content"
+      contents := rest
+      let some producer ← get (producerKey origin) | throw "missing stored producer"
+      unless cid producer == expected do throw "changed stored producer"
+      evidence := evidence.push (← checkProducer producer root policy base row)
     let some inputs := SourceSeq.unpack paths | throw "invalid input sequence"
     if inputs.isEmpty then throw "empty image"
     for input in inputs do
@@ -416,10 +557,11 @@ def query {m : Type → Type} [Monad m] (get : ObjId → m (Option SemObject))
   for name in names do
     let paths := out.getD name []
     if paths.isEmpty then throw "no observed selected-provider path"
-    let result := J.obj [("generation", .str generation), ("generationContent", .str content), ("snapshot", .str snapshot),
+    let extra := if produced then [("producerRecords", J.arr evidence.toList)] else []
+    let result := J.obj ([("generation", .str generation), ("generationContent", .str content), ("snapshot", .str snapshot),
       ("baseSnapshot", .str base), ("root", .str root), ("commit", .str commit), ("graphSha256", .str graph),
       ("policySha256", .str policy), ("scope", .str "observed selected-provider inputs"),
-      ("complete", .bool false), ("paths", .arr paths.reverse)]
+      ("complete", .bool false), ("paths", .arr paths.reverse)] ++ extra)
     if !batch then return result
     results := results.push result
   return .obj [("results", .arr results.toList)]

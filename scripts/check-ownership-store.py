@@ -20,6 +20,9 @@ original scalar request and response format, including on legacy replay.
       --report-pins REPORT_A REPORT_B --capture-ids ID_A ID_B --receipt-pins RECEIPT_A RECEIPT_B
 
 Compare replays each side with the same tool bindings and source selection.
+Use --producers --all-sources for schema 4. The plugin consumes one original
+link observation per image and persists its selected and unresolved section
+contributors. The graph alone cannot establish this producer membership.
 Use four separate, non-nested directories without path aliases.
 Supply separately recorded pins and capture IDs in input order. Only the
 capture ID and its dependent report and receipt pins may differ. Agreement
@@ -47,7 +50,7 @@ from inventory_native import _digest
 from inventory_ownership import generation
 from inventory_store import capture_history, digest, history, require, snapshot_hash, snapshot_view
 from inventory_subject import OBSERVER, Subject, _ordinary
-from ownership_delta import (AUTHOR, MESSAGE, additions, catalog_owners, projection,
+from ownership_delta import (AUTHOR, MESSAGE, additions, catalog_owners, producer_records, projection,
                              selected_providers, verify_delta)
 
 
@@ -124,7 +127,11 @@ def source_bundle(args, folder, repo, catalog, copy_to):
     request = dict(graph=regenerated.decode(), graphSha256=args.graph_pin, policySha256=args.policy_pin,
                    baseSnapshot=report["snapshot"], commit=policy["commit"], toolHashes=policy["toolHashes"],
                    images=image_pins)
-    return base, ids, request, value, answers, history_pin, captured, report
+    objects, records = {}, []
+    if getattr(args, "producers", False):
+        request["producers"], objects, records = producer_records(images, value)
+        value = [*value, [row[2] for row in records]]
+    return base, ids, request, value, answers, history_pin, captured, report, objects, records
 
 
 def invoke(subject, host, database, calls):
@@ -164,8 +171,9 @@ def source_batches(sources):
         yield batch
 
 
-def expected_queries(args, value, image_pins, answers, pins, *, schema):
-    require(type(schema) is int and (schema == 2 or schema == 3 and args.all_sources),
+def expected_queries(args, value, image_pins, answers, pins, *, schema, records=None):
+    require(type(schema) is int and (schema == 2 or schema in (3, 4) and args.all_sources)
+            and (schema == 4) == bool(records),
             "unsupported query receipt or source selection")
     targets = [image for _, image, _ in image_pins]
     by_source, by_image = defaultdict(list), defaultdict(list)
@@ -186,13 +194,14 @@ def expected_queries(args, value, image_pins, answers, pins, *, schema):
     def result(rows):
         require(rows, "empty direction")
         return dict(pins, generation=value[6], root=value[4], commit=value[3],
-                    scope="observed selected-provider inputs", complete=False, paths=rows)
+                    scope="observed selected-provider inputs", complete=False, paths=rows,
+                    **(dict(producerRecords=records) if records else {}))
 
     calls, expected = [], []
     for image in targets:
         calls.append(("ownership.sources", dict(pins, image=image)))
         expected.append(result(by_image[image]))
-    if schema == 3:
+    if schema in (3, 4):
         for batch in source_batches(sources):
             calls.append(("ownership.consumers", dict(pins, sources=batch)))
             expected.append(dict(results=[result(by_source[path]) for path in batch]))
@@ -216,6 +225,8 @@ def verify_receipts(out, receipt, receipt_pin):
 
 
 def run(args):
+    produced = getattr(args, "producers", False)
+    require(not produced or args.all_sources, "producer records require --all-sources")
     repo = args.repo.resolve(strict=True)
     if args.action == "compare":
         # Use the exact paths checked together by separate_stores.
@@ -230,17 +241,17 @@ def run(args):
     recording = args.action == "record"
     require(recording == (args.receipt_pin is None), "replay and compare require a separate receipt pin")
     if recording:
-        schema = 3 if args.all_sources else 2
+        schema = 4 if produced else 3 if args.all_sources else 2
         out.mkdir()
     else:
         raw = file(out, "receipt.json").read_bytes()
         require(digest(raw) == args.receipt_pin, "retained receipt pin mismatch")
         retained = parse(raw)
-        require(type(retained) is dict and type(retained.get("schema")) is int and retained["schema"] in (2, 3),
-                "expected a schema-2 or schema-3 ownership receipt")
+        require(type(retained) is dict and type(retained.get("schema")) is int and
+                retained["schema"] in ((4,) if produced else (2, 3)), "different ownership receipt schema")
         schema = retained["schema"]
     database = out / "store.db"
-    base, ids, params, value, answers, history_pin, captured, report = source_bundle(
+    base, ids, params, value, answers, history_pin, captured, report, producers, records = source_bundle(
         args, capture, repo, catalog, database if recording else None)
     if args.action == "compare":
         require(report["captureId"] == args.capture_id, "wrong retained capture ID")
@@ -253,13 +264,14 @@ def run(args):
     if args.host_sha256 or not args.subject:
         require(host == (args.host_sha256 or params["toolHashes"][0]),
                 "local plugin host differs from ingest, supply --host-sha256 or --subject")
-    extra = additions(value)
+    extra = additions(value, producers)
     require(ids.keys().isdisjoint(extra), "would replace existing store entries")
     sid = snapshot_hash(sorted((ids | extra).items()))
     key = "ownership.generation:" + args.graph_pin
     pins = dict(graphSha256=args.graph_pin, policySha256=args.policy_pin, baseSnapshot=params["baseSnapshot"],
                 generationContent=extra[key], snapshot=sid)
-    calls, expected, sources = expected_queries(args, value, params["images"], answers, pins, schema=schema)
+    calls, expected, sources = expected_queries(args, value, params["images"], answers, pins,
+                                               schema=schema, records=records)
     if recording:
         require(not base.samefile(database), "copy aliases retained store")
         result, = invoke(subject, host, database, [("ownership.record", params)])
@@ -269,13 +281,13 @@ def run(args):
     else:
         commit_bytes = file(out, "commit.json").read_bytes()
         result = parse(commit_bytes)
-    require(verify_delta(base, database, ids, value, history_pin) == sid, "wrong stored snapshot")
+    require(verify_delta(base, database, ids, value, history_pin, producers) == sid, "wrong stored snapshot")
     require(set(result) == {"generationObject", "generationContent", "complete", "baseSnapshot", "commit"}
             and result["generationObject"] == key and result["generationContent"] == extra[key]
             and result["complete"] is False and result["baseSnapshot"] == value[2], "wrong write response")
     commit = result["commit"]
     revision = dict(rev=3, parents=[2], snapshot=sid, author=AUTHOR, message=MESSAGE,
-                    time=3, verification=[], objects=len(ids) + 4)
+                    time=3, verification=[], objects=len(ids) + len(extra))
     require(type(commit) is dict and set(commit) == {"committed", "rev", "revision", "next"}
             and commit.get("committed") is True and encode(commit["rev"]) == b"3" and
             commit["next"] == ["rev.diff", "project.markdown", "query.rdeps"] and
@@ -283,7 +295,7 @@ def run(args):
     if recording:
         # Separate process. The plugin must resolve the just-committed rows from SQLite.
         observed = encode(invoke(subject, host, database, calls))
-        require(verify_delta(base, database, ids, value, history_pin) == sid, "query mutated the copy")
+        require(verify_delta(base, database, ids, value, history_pin, producers) == sid, "query mutated the copy")
     else:
         observed = file(out, "queries.json").read_bytes()
     require(observed == encode(expected), "wrong query answers")
@@ -298,6 +310,8 @@ def run(args):
                    additions=extra, commitReceipt=digest(commit_bytes),
                    queries=digest(observed), requests=digest(encode(calls)), sources=sources,
                    images=params["images"], paths=len(answers), reverseQueries=len(sources))
+    if produced:
+        receipt["producerRecords"] = records
     if recording:
         with (out / "receipt.json").open("xb") as stream:
             stream.write(encode(receipt))
@@ -309,7 +323,7 @@ def run(args):
         # The receipt commits to each regenerated query and answer. The regenerated
         # record request includes graph bytes already authenticated by graphSha256.
         return dict(reportContentSha256=report_content, historyScope=scope,
-                    recordInputs={k: v for k, v in params.items() if k != "graph"},
+                    recordInputs={k: v for k, v in params.items() if k not in ("graph", "producers")},
                     receipt={k: v for k, v in receipt.items() if k != "sourceReport"})
     return dict(receiptSha256=checked_pin, snapshot=sid, images=len(params["images"]), historyScope=scope,
                 paths=len(answers), reverseQueries=len(sources), complete=False)
@@ -372,6 +386,8 @@ def compare_stores(args):
                   **{k: receipt[k] for k in ("baseHistorySha256", "baseSnapshot", "snapshot", "generation",
                                              "policySha256", "graphSha256", "requests", "queries", "paths",
                                              "reverseQueries", "host", "installation")})
+    if getattr(args, "producers", False):
+        result["producerRecords"] = receipt["producerRecords"]
     return dict(result, pairSha256=digest(encode(result)))
 
 
@@ -392,6 +408,8 @@ def main():
     parser.add_argument("--role-pin")
     parser.add_argument("--catalog", type=Path)
     parser.add_argument("--host-sha256")
+    parser.add_argument("--producers", action="store_true",
+                        help="require per-image producer records and all-source queries (schema 4)")
     parser.add_argument("--subject", nargs=2, metavar=("BIN", "SHA256"))
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--source", action="append")

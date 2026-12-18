@@ -15,6 +15,9 @@ from inventory_store import KINDS, Reader, digest, fields_of, history, nat, requ
 PATH = "ownership.InputPath.v1"
 IMAGE = "ownership.Image.v1"
 GEN = "ownership.Generation.v1"
+PRODUCED = "ownership.Generation.v2"
+PRODUCER = "ownership.ImageProducer.v1"
+CONTRIBUTOR = "ownership.Contributor.v1"
 KINDS_INPUT = ("compiled-from", "include", "embedded", "build-recorder")
 AUTHOR = "noema-ingest"
 MESSAGE = "Record selected link inputs"
@@ -56,7 +59,7 @@ def catalog_owners(catalog, policy, sources, rpc, images, get):
     return expected
 
 
-def _types():
+def _types(produced=False):
     def seq(inner):
         return b"\x07" + string("source.model.Sequence") + b"\x01\x07" + string(inner) + b"\0"
 
@@ -65,9 +68,15 @@ def _types():
             string(k) + nat(len(fields)) + b"".join(fields) for k in ctors)
 
     i, s = b"\0", b"\x02"
-    return {PATH: decl(KINDS_INPUT, [i, s, s, i, s, s, i, s, s, s]),
-            IMAGE: decl(["Image"], [s, s, s, seq(PATH)]),
-            GEN: decl(["Generation"], [s] * 7 + [seq(IMAGE)])}
+    types = {PATH: decl(KINDS_INPUT, [i, s, s, i, s, s, i, s, s, s]),
+             IMAGE: decl(["Image"], [s, s, s, seq(PATH)]),
+             GEN: decl(["Generation"], [s] * 7 + [seq(IMAGE)])}
+    if produced:
+        strings = b"\x07" + string("source.model.Sequence") + b"\x01" + s
+        types.update({CONTRIBUTOR: decl(["Selected", "UnresolvedSection"], [s, s]),
+                      PRODUCER: decl(["ImageProducer"], [s] * 6 + [seq(CONTRIBUTOR)]),
+                      PRODUCED: decl(["Generation"], [s] * 7 + [seq(IMAGE), strings])})
+    return types
 
 
 def selected_providers(label, image):
@@ -201,11 +210,78 @@ def projection(doc, rpc, graph, images, catalog):
     return image_pins, value, answers
 
 
-def additions(value):
+def producer_records(images, value):
+    """Recreate each typed producer directly from the pinned LLD observation.
+
+    Check the exact projection without trusting its graph edges. A section
+    with no selected public symbol is an unresolved contributor, not a
+    discarded input and not a source path we can claim to have resolved.
+    """
+    origins = {digest(encode([label, image])): (label, image) for label, image in images.items()}
+    require(len(origins) == len(images) and origins, "missing or repeated producer images")
+    raw, objects, records = [], {}, []
+    for image_row in value[7]:
+        origin, exe, sha, paths = fields_of(image_row, IMAGE)
+        require(origin in origins, "unbound or repeated producer")
+        label, image = origins.pop(origin)
+        require(label.startswith("lake-image/") and image["exe"] == "bin/" + label.removeprefix("lake-image/")
+                and exe == "artifact:" + image["exe"] and sha == image["sha256"], "wrong producer identity")
+        raw.append(encode([label, image]).decode())
+        selection = image["selection"]
+        symbols = dict(selection["providers"])
+        loaded = set(selection["direct"]) | {r["object"] for r in selection["extracted"]}
+        contributing = loaded - set(selection["discarded"])
+        contributors, selected, gaps = [], {}, []
+        for row in image["objects"]:
+            name, content = row["object"], row["sha256"]
+            require(name in symbols and type(symbols[name]) is list and
+                    type(row["selectedDefinitions"]) is int and row["selectedDefinitions"] == len(symbols[name])
+                    and row["contributesSections"] is (name in contributing) and
+                    image["artifactHashes"][name]["sha256"] == content, "inconsistent producer object")
+            live = bool(symbols.pop(name))
+            require(not live or name in contributing, "selected provider without sections")
+            if name not in contributing:
+                continue
+            contributing.remove(name)
+            provider = "artifact:" + name
+            contributors.append((CONTRIBUTOR, 0 if live else 1, [provider, content]))
+            if live:
+                selected[provider] = content
+            else:
+                gaps.append([provider, content])
+        require(selected and not symbols and not contributing, "incomplete producer objects")
+        owners = []
+        ordinal = 0
+        for ty, tag, path in paths:
+            name, content = path[1:3]
+            require(ty == PATH and selected.get(name) == content, "unobserved provider")
+            if tag == 0:
+                require(path[0] > ordinal, "repeated or reordered producer owner")
+                owners.append(name)
+                ordinal = path[0]
+            else:
+                require(owners and owners[-1] == name and ordinal == path[0], "detached producer input")
+        require(owners == sorted(selected), "missing or reordered producer owner")
+        fields = [origin, exe, sha, value[4], value[1], value[2], contributors]
+        cid = _data_hash((PRODUCER, 0, fields), prefix=b"\x0e\x07" + string(PRODUCER) + b"\0")
+        objects["ownership.producer:" + origin] = (cid, fields)
+        records.append([origin, exe, cid, len(selected), gaps])
+    require(not origins, "missing producer image")
+    return raw, objects, records
+
+
+def additions(value, producers=None):
     """Derive the entire allowed object set before contacting the plugin."""
-    extra = {k: digest(v) for k, v in _types().items()}
+    extra = {k: digest(v) for k, v in _types(bool(producers)).items()}
+    ty = PRODUCED if producers else GEN
+    if producers:
+        require(len(value) == 9 and value[8] == [cid for cid, _ in producers.values()],
+                "wrong ordered producer pins")
+        extra.update({k: cid for k, (cid, _) in producers.items()})
+    else:
+        require(len(value) == 8, "missing producer records")
     extra["ownership.generation:" + value[0]] = _data_hash(
-        (GEN, 0, value), prefix=b"\x0e\x07" + string(GEN) + b"\0")
+        (ty, 0, value), prefix=b"\x0e\x07" + string(ty) + b"\0")
     return extra
 
 
@@ -236,8 +312,8 @@ def _additive_edits(expected, extra):
     return rows
 
 
-def verify_delta(before, after, ids, value, history_pin):
-    extra = additions(value)
+def verify_delta(before, after, ids, value, history_pin, producers=None):
+    extra = additions(value, producers)
     require(ids.keys().isdisjoint(extra), "ownership would replace existing objects")
     expected = sorted((ids | extra).items())
     pin = snapshot_hash(expected)
@@ -267,10 +343,14 @@ def verify_delta(before, after, ids, value, history_pin):
             if cid in parent_cids:
                 require(next(parent_rows, None) == (cid, kind, text), "changed parent object")
         require(seen == expected_cids and next(parent_rows, None) is None, "missing or extra stored objects")
-        for key, raw in _types().items():
+        for key, raw in _types(bool(producers)).items():
             require(new("SELECT bytes FROM objects WHERE content_id=?", (extra[key],)).fetchone() == (raw.hex(),),
                     "changed ownership schema")
+        for content, fields in (producers or {}).values():
+            raw, = new("SELECT bytes FROM objects WHERE content_id=?", (content,)).fetchone()
+            require(encode(Reader(bytes.fromhex(raw)).value(PRODUCER)) == encode(fields), "different stored producer")
         generation = extra["ownership.generation:" + value[0]]
         raw, = new("SELECT bytes FROM objects WHERE content_id=?", (generation,)).fetchone()
-        require(encode(Reader(bytes.fromhex(raw)).value(GEN)) == encode(value), "different stored projection")
+        require(encode(Reader(bytes.fromhex(raw)).value(PRODUCED if producers else GEN)) == encode(value),
+                "different stored projection")
     return pin
