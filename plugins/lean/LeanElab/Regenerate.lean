@@ -1,0 +1,300 @@
+import LeanElab.Intent
+
+/-! Replay a pending typed change from its parent, print through the syntax
+writer, then compare the result against a newly elaborated ingest. Neither
+operation writes to the store or confers approval. -/
+namespace LeanElab.Regenerate
+open Noema Noema.Ingest Noema.Layer1 NoemaShell
+open Noema.Json (J)
+
+private structure Edit where
+  parent : Revision
+  staged : Revision
+  intent : Api.Candidate.Intent
+  path : String
+  name : String
+  source : String
+  tree : ValueDecl
+  text : String
+
+private def field (j : J) (k : String) : Except String String := do
+  let some s := Repo.param? j k | throw s!"missing {k}"
+  return s
+
+private def recover (s : Store) (p : J) : Except String Edit := do
+  let some pid := (p.get? "proposal").bind J.getNat? | throw "proposal id required"
+  let some rev := (p.get? "rev").bind J.getNat? | throw "candidate revision required"
+  let [pr] := s.proposals.filter (·.id == pid) | throw "missing or ambiguous draft"
+  let t := pr.txn
+  let some staged := s.getRev rev | throw "missing candidate revision"
+  let some parent := s.getRev t.base | throw "missing candidate parent"
+  unless pr.state == .pending && pr.approvals.isEmpty && Api.candidatePair pr staged &&
+      s.head t.branch == some rev && t.base > 1 && t.role == "agent" && t.author == "agent" &&
+      staged.info.author == t.author && staged.info.time == t.time && staged.info.txnId == t.time &&
+      t.extraParents.isEmpty && t.protectedContracts.isEmpty && t.requiredProps.isEmpty &&
+      t.evidence.isEmpty do throw "stale or inactive draft"
+  let [.put target (.defn after)] := t.ops | throw "expected one definition edit"
+  unless t.authorizedChanges == [target] && staged.snapshot.get? target == some (.defn after) &&
+      diffIdx parent.snapshot staged.snapshot == ⟨[],[],[target]⟩ && pr.preview.diff == ⟨[],[],[target]⟩ &&
+      pr.preview.problems.isEmpty && diffIdx pr.preview.result staged.snapshot == ⟨[],[],[]⟩ do
+    throw "candidate differs from draft"
+  let record ← Json.parse (t.message.drop (Api.candidateMarker rev).length).toString
+  let root ← field record "root"
+  let some rule := record.get? "rule" | throw "missing typed rule"
+  let some r := parent.snapshot.get? root | throw "missing parent root"
+  let some (.defn before) := parent.snapshot.get? target | throw "missing original definition"
+  let i : Api.Candidate.Intent := ⟨t.base,parent.snapId.hex,root,Repo.contentHex r,target,
+    Repo.contentHex (.defn before),t.branch,← field record "intent",rule⟩
+  let (body,binding) ← Intent.rule.construct parent.snapshot i before
+  unless after == {before with body} && t.message == Api.candidateMarker rev ++
+      (Api.Candidate.record Intent.rule pid i (.defn after) binding).render do throw "draft replay differs"
+  let path ← field rule "path"
+  let name ← field rule "name"
+  let source ← field rule "sourceSha256"
+  let tree ← Proposal.regenerate parent.snapshot root path name source before after
+  let some text := String.fromUTF8? (← Grammar.render tree) | throw "invalid writer output"
+  return ⟨parent,staged,i,path,name,source,tree,text⟩
+
+private def normalized (text : String) := Hash.sha256HexBA text.crlfToLf.toUTF8
+
+def render (s : Store) (p : J) : Except String J := do
+  Api.Candidate.fields p ["proposal","rev"]
+  let e ← recover s p
+  unless s.head Store.mainBranch == some e.parent.id do throw "stale candidate parent"
+  return .obj [("root",.str e.intent.root),("path",.str e.path),("name",.str e.name),
+    ("sourceSha256",.str e.source),("candidateSha256",.str (Hash.sha256HexBA e.text.toUTF8)),
+    ("normalizedSha256",.str (normalized e.text)),("source",.str e.text),("verified",.bool false)]
+
+/-- Rebind only actual references. A string literal equal to a program id,
+for example, is still literal data. -/
+private abbrev Keys := Std.HashMap String String
+
+mutual
+private def ty (ids : Keys) : Ty → Ty
+  | .array t => .array (ty ids t)
+  | .arrow a eff b => .arrow (ty ids a) eff (ty ids b)
+  | .adt n ts => .adt (ids.getD n n) (tys ids ts)
+  | t => t
+private def tys (ids : Keys) : List Ty → List Ty
+  | [] => []
+  | t :: ts => ty ids t :: tys ids ts
+end
+
+mutual
+private def expr (ids : Keys) : Expr → Expr
+  | .fn a eff b x => .fn (ty ids a) eff (ty ids b) (expr ids x)
+  | .app f x => .app (expr ids f) (expr ids x)
+  | .letE x b => .letE (expr ids x) (expr ids b)
+  | .ref n ts => .ref (ids.getD n n) (tys ids ts)
+  | .con n ts k xs => .con (ids.getD n n) (tys ids ts) k (exprs ids xs)
+  | .case x xs => .case (expr ids x) (exprs ids xs)
+  | .prim op xs => .prim op (exprs ids xs)
+  | .ite c x y => .ite (expr ids c) (expr ids x) (expr ids y)
+  | .perform op x => .perform op (expr ids x)
+  | .fail t msg => .fail (ty ids t) msg
+  | x => x
+private def exprs (ids : Keys) : List Expr → List Expr
+  | [] => []
+  | x :: xs => expr ids x :: exprs ids xs
+end
+
+private def remap (ids : Keys) : SemObject → SemObject
+  | .defn d => .defn {d with ty := ty ids d.ty, body := expr ids d.body}
+  | .type t => .type {t with ctors := t.ctors.map fun c => {c with fields := tys ids c.fields}}
+  | o => o
+
+/-- A slot is scoped by the file's path. Names of executable entries and
+generated helpers are independent of the normalized source digest. -/
+private abbrev Slot := String × String × String
+
+private structure Inventory where
+  entries : Std.HashMap Slot String := {}
+  modules : Std.HashMap String String := {}
+  imports : Std.HashMap String (List String) := {}
+  declarations : Std.HashMap (String × String) DataVal := {}
+  members : Std.HashMap (String × String) (String × Nat × List String) := {}
+  calls : Keys := {}
+  digests : Std.HashMap String String := {}
+
+private def add (inv : Inventory) (path role name id : String) : Except String Inventory := do
+  let slot := (path,role,name)
+  if inv.entries.contains slot then throw s!"ambiguous {role} in {path}: {name}"
+  return {inv with entries := inv.entries.insert slot id}
+
+private def graph (inv : Inventory) (path changed target : String) (v : DataVal) :
+    Except String Inventory := do
+  let .con _ 0 [_,_,_,.con _ 0 [.lit (.str mn),deps,ds]] := v | throw "invalid compiler graph"
+  let some imps := SourceSeq.unpack deps | throw "invalid imports"
+  let names ← imps.mapM fun item => do
+    let .lit (.str name) := item | throw "invalid module name"
+    pure name
+  let some rows := SourceSeq.unpack ds | throw "invalid declarations"
+  let mut decls := inv.declarations
+  for row in rows do
+    let .con t k [.lit (.str n),safe,sig,body,_,ts,refs] := row | throw "invalid declaration"
+    if decls.contains (path,n) then throw "ambiguous declaration"
+    -- A new numeral can shift all following ranges. The writer has
+    -- already fixed the exact syntax and physical bytes.
+    let hash := if path == changed && n == target then [] else [body]
+    decls := decls.insert (path,n) (.con t k ([safe,sig,ts,refs] ++ hash))
+  return {inv with
+    modules := inv.modules.insert path mn
+    imports := inv.imports.insert mn names
+    declarations := decls}
+
+private def proof (inv : Inventory) (path : String) (v : DataVal) : Except String Inventory := do
+  let (base,_) ← Proof.unpackObservations v
+  let .con _ 0 [_,_,_,_,_,ds,_,_,_] := base | throw "invalid proof"
+  let some rows := SourceSeq.unpack ds | throw "invalid proof members"
+  let mut members := inv.members
+  for row in rows do
+    let .con t k [.lit (.str n),_,_,links] := row | throw "invalid member"
+    let some ls := SourceSeq.unpack links | throw "invalid links"
+    let keys ← ls.mapM fun link => do
+      let .con _ 0 [.lit (.str key),_] := link | throw "invalid link"
+      pure key
+    if members.contains (path,n) then throw "ambiguous proof member"
+    members := members.insert (path,n) (t,k,keys)
+  return {inv with members}
+
+private def inventory (snap : Snapshot) (root changed target : String) : Except String Inventory := do
+  let some r := (snap.get? root).bind RootRec.ofObject | throw "missing ingest root"
+  unless r.path.isEmpty && (snap.get? (headId r.repo r.path)).bind headRoot? == some root do
+    throw "expected current whole-tree ingest"
+  let some (.census c) := snap.get? r.census | throw "missing census"
+  let mut inv ← add {} "" "root" r.repo root
+  inv ← add inv "" "census" r.repo r.census
+  inv ← add inv "" "tool" r.repo r.tool
+  for file in c.entries do
+    inv ← add inv file.path "source" "" file.source
+    if file.path.endsWith ".lean" then
+      let some (.source src) := snap.get? file.source | throw "missing source"
+      let some text := String.fromUTF8? src.bytes.toByteArray | throw "invalid source encoding"
+      inv := {inv with digests := inv.digests.insert file.path (normalized text)}
+  for sid in r.steps do
+    let some step := (snap.get? sid).bind StepRec.ofObject | throw "missing compiler step"
+    unless step.name == "elaborator:lean-compiler-syntax" do continue
+    let path := step.path
+    let some digest := inv.digests[path]? | throw "source outside census"
+    let pre := "lean.eval." ++ digest ++ "."
+    inv ← add inv path "step" "" sid
+    for (id,_) in step.outputs do
+      let some obj := snap.get? id | throw "missing compiler member"
+      if id.startsWith "lean.eval." then
+        unless id.startsWith pre && (obj matches .defn _ | .type _) do throw "foreign program member"
+        inv ← add inv path "program" (id.drop pre.length).toString id
+      else if id.startsWith "lean.calls:" then
+        let .value ⟨_,.con t 0 [.lit (.str n),.lit (.str key),_,_]⟩ := obj | throw "invalid call table"
+        unless key.startsWith pre do throw "stale call entry"
+        inv ← add inv path "calls" (t ++ "/" ++ n) id
+        inv := {inv with calls := inv.calls.insert id key}
+      else if let some role := ["lean.resolved:","lean.proof.checked:","lean.proof.source:",
+          "lean.roles:","lean.diagnostics:","lean.grammar.source:"].find? (id.startsWith ·) then
+        inv ← add inv path role "" id
+        let .value ⟨_,v⟩ := obj | throw "invalid compiler artifact"
+        if role == "lean.resolved:" then inv ← graph inv path changed target v
+        if role == "lean.proof.checked:" then inv ← proof inv path v
+      else
+        -- Multiple compiler schemas include the same SourceSeq type.
+        unless obj matches .type _ do throw s!"unclassified compiler member {id}"
+        unless inv.entries.contains ("","schema",id) do inv ← add inv "" "schema" id id
+  return inv
+
+private def relate (e : Edit) (snap : Snapshot) (root newTarget : String) : Except String J := do
+  let old := e.parent.snapshot
+  let a ← inventory old e.intent.root e.path e.name
+  let b ← inventory snap root e.path e.name
+  unless a.entries.size == b.entries.size && a.modules.size == b.modules.size &&
+      a.declarations.size == b.declarations.size && a.members.size == b.members.size do
+    throw "changed compiler inventory"
+  let some owner := a.modules[e.path]? | throw "missing target module"
+  let mut copies : Std.HashSet String := {}
+  let mut refreshed : Std.HashSet String := {}
+  for (p,m) in a.modules do
+    unless b.modules[p]? == some m && a.imports[m]? == b.imports[m]? do throw "module binding changed"
+    if p == e.path then continue
+    let some copy := a.entries[(p,"program",e.name)]? | continue
+    let visible := Closure.visibleModules a.imports m
+    unless visible.contains owner do continue
+    let owners := a.modules.toList.filter fun (f,n) =>
+      visible.contains n && a.declarations.contains (f,e.name)
+    unless owners == [(e.path,owner)] && old.get? copy == old.get? e.intent.target &&
+        a.members.toList.any (fun ((f,_),(_,_,links)) => f == p && links.contains copy) do
+      throw s!"ambiguous imported target in {p}"
+    copies := copies.insert copy
+    refreshed := refreshed.insert p
+  for (key,d) in a.declarations do
+    unless b.declarations[key]? == some d do throw s!"missing or changed declaration {key.2}"
+  let mut ids : Keys := {}
+  let mut reverse : Keys := {}
+  let mut receipts : Std.HashSet String := {}
+  for (slot,x) in a.entries do
+    let some y := b.entries[slot]? | throw s!"missing regenerated {slot.2.1} in {slot.1}"
+    if ids.getD x y != y || reverse.getD y x != x then throw "ambiguous identity map"
+    let (path,role,_) := slot
+    if path != e.path && !path.isEmpty && role != "step" then
+      if refreshed.contains path && role == "lean.proof.source:" then receipts := receipts.insert x
+      unless x == y || (refreshed.contains path && ["calls","lean.proof.checked:"].contains role) do
+        throw s!"unrelated {role} changed in {path}"
+    ids := ids.insert x y
+    reverse := reverse.insert y x
+  unless ids[e.intent.target]? == some newTarget && newTarget != e.intent.target do
+    throw "stale target binding"
+  for (table,entry) in a.calls do
+    let some mapped := ids[table]? | throw "missing call table"
+    let some key := ids[entry]? | throw "missing call entry"
+    unless b.calls[mapped]? == some key do throw s!"stale or redirected call entry {entry}"
+  for (key,(t,k,links)) in a.members do
+    let some (u,j,outputs) := b.members[key]? | throw "missing proof member"
+    let some mapped := links.mapM (fun id => ids[id]?) | throw "unmapped proof link"
+    unless t == u && k == j && mapped == outputs do throw s!"changed proof links for {key.2}"
+  let mut rows := #[]
+  for (x,y) in ids.toList.mergeSort (fun a b => a.1 ≤ b.1) do
+    let some original := old.get? x | throw "missing original object"
+    let some fresh := snap.get? y | throw "missing regenerated object"
+    if let .source src := original then
+      let .source next := fresh | throw "missing regenerated source"
+      unless src.mode == next.mode do throw "source mode changed"
+    if x.startsWith "lean.eval." then
+      let expectedKey := if copies.contains x then e.intent.target else x
+      let some expected := e.staged.snapshot.get? expectedKey | throw "missing staged program"
+      unless Hash.sameContentBA (remap ids expected) fresh &&
+          fresh.deps == expected.deps.map (fun k => ids.getD k k) do throw s!"rebound program differs at {x}"
+    else if x == y && !receipts.contains x && !Hash.sameContentBA original fresh then
+      throw s!"identity changed in place: {x}"
+    rows := rows.push (J.obj [("old",.str x),("new",.str y),("oldContent",.str (Repo.contentHex original)),
+      ("newContent",.str (Repo.contentHex fresh))])
+  let some oldDigest := a.digests[e.path]? | throw "missing original source"
+  let coverage ← Catalog.compareSnapshots old snap e.intent.root root
+  return .obj [("before",.str e.intent.root),("after",.str root),("target",.str newTarget),
+    ("sourceSha256",.str e.source),("normalizedSha256",.str oldDigest),
+    ("candidateSha256",.str (Hash.sha256HexBA e.text.toUTF8)),
+    ("candidateNormalizedSha256",.str (normalized e.text)),("identities",.arr rows.toList),
+    ("coverage",coverage),("promotionAuthorized",.bool false)]
+
+/-- Repeating the compiler query with impact checks the whole root's
+traces, proof receipts and call tables before either inventory is used. -/
+def rebind (s : Store) (p : J) : Except String J := do
+  Api.Candidate.fields p ["proposal","rev","after"]
+  let e ← recover s p
+  let root ← field p "after"
+  let some head := s.head Store.mainBranch | throw "missing current ingest"
+  let some current := s.getRev head | throw "missing current revision"
+  unless current.parents == [e.parent.id] do throw "stale candidate parent"
+  let snap := current.snapshot
+  let sha := Hash.sha256HexBA e.text.toUTF8
+  unless snap.get? (Grammar.key sha) == some (.value e.tree) do throw "writer tree differs on re-ingest"
+  let (_,_,row,_) ← Proposal.checkedTarget snap root e.path e.name sha
+  let newTarget ← field row "id"
+  unless Repo.param? row "agreement" == some "kernelDefEq" && Repo.param? row "returns" == some "Nat" &&
+      (row.get? "domains" matches some (.arr [.str "Nat"])) do throw "re-elaborated signature differs"
+  relate e snap root newTarget
+
+private def method (name doc : String) (run : Store → J → Except String J) : ShellMethod :=
+  (name,doc,fun sv p => pure <| (run sv.api.store p).mapError fun msg => (Api.eRejected,msg,.null))
+
+def methods : List ShellMethod := [
+  method "lean.regenerateEdit" "Render a pending typed edit through the Lean writer. Params proposal, rev." render,
+  method "lean.rebindEdit" "Check a fresh ingest against a pending edit. Params proposal, rev, after (new ingest root)." rebind]
+
+end LeanElab.Regenerate

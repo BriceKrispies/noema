@@ -32,6 +32,33 @@ def render (v : ValueDecl) : Except String ByteArray := do
   unless bytes.size == tree.length do throw "invalid compiler tree extent"
   return bytes
 
+/-- Inverse of a direct argument-plus-numeral body. Change one token of
+the compiler tree. In particular, intervening comments and physical line
+endings remain writer facts. The caller authenticates the binding and the
+typed old and new bodies before requesting this inverse. -/
+def replaceNatAddend (v : ValueDecl) (lo hi : Nat) (ids : List String) (old new : Nat) :
+    Except String ValueDecl := do
+  let .con _ 0 [kinds,.lit (.bytes packed)] := v.val | throw "invalid compiler syntax"
+  let tree ← decode packed
+  let mut pos := 0
+  let mut tokens := #[]
+  for it in tree.items, i in [:tree.items.size] do
+    let stop := pos + it.text.size
+    if it.form == .token && pos < hi && lo < stop then
+      unless lo ≤ pos && stop ≤ hi do throw "partial token in definition"
+      let some text := String.fromUTF8? it.text | throw "invalid token encoding"
+      tokens := tokens.push (i,text)
+    pos := stop
+  let #[(_,arg),(_,"+"),(idx,num)] := tokens | throw "unsupported inverse for Nat addition"
+  unless ids.contains arg && num == toString old && old != new do
+    throw "Nat addition differs from the checked body"
+  let some it := tree.items[idx]? | throw "missing numeral"
+  let text := (toString new).toUTF8
+  let updated := {tree with
+    length := tree.length - it.text.size + text.size
+    items := tree.items.modify idx fun token => {token with text}}
+  return ⟨.adt modelId [],.con modelId 0 [kinds,bytesD (encode updated)]⟩
+
 private def writer : SourceWriter := fun snap path sha => do
   guard (path.endsWith ".lean")
   let obj ← snap.get? (key sha)

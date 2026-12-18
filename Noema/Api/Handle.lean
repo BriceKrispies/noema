@@ -236,8 +236,12 @@ def decOp : J → D Op
   | .obj [("remove", .str id)] => .ok (.remove id)
   | _ => .error "malformed op (expected {\"put\": [id, object]} or {\"remove\": id})"
 
+private def candidatePrefix := "noema.isolated.v1/"
+
 def decTxn (st : ApiState) (p : J) : R Txn := do
   let branch := match paramOpt p "branch" with | some (.str b) => b | _ => Store.mainBranch
+  let message := match paramOpt p "message" with | some (.str m) => m | _ => ""
+  if message.startsWith candidatePrefix then fail eRejected "reserved isolated edit marker"
   let base ← match paramOpt p "base" with
     | some j => match j.getNat? with | some n => .ok n | none => fail eParams "base must be a natural number"
     | none => match st.store.head branch with | some h => .ok h | none => fail eNotFound s!"no branch '{branch}'"
@@ -253,7 +257,7 @@ def decTxn (st : ApiState) (p : J) : R Txn := do
   .ok { branch, base, ops, evidence,
         author := (match paramOpt p "author" with | some (.str a) => a | _ => "agent"),
         role := (match paramOpt p "role" with | some (.str r) => r | _ => "agent"),
-        message := (match paramOpt p "message" with | some (.str m) => m | _ => ""),
+        message,
         time := st.store.clock,
         authorizedChanges := ← strList "authorizedChanges",
         protectedContracts := ← strList "protectedContracts",
@@ -479,12 +483,28 @@ def mPropose : Method :=
       | .ok (s', pid) => .ok ({ st with store := s' }, .obj [("proposal", .num pid), ("next", strs ["proposal.approve", "proposal.land"])])
       | .error r => fail eRejected "proposal rejected" (encRejection r) }
 
+/-- The marker links an isolated revision to its durable draft. Check the
+revision number and the draft as well as the prefix. Aliases, edits to the
+branch and rejection of the draft cannot erase the revision's ancestry. -/
+def candidateMarker (rev : RevId) : String := candidatePrefix ++ s!"{rev}/"
+
+def candidatePair (pr : Proposal) (r : Revision) : Bool :=
+  pr.txn.draft && pr.txn.branch.startsWith "candidate/" &&
+    r.info.message.startsWith (candidateMarker r.id) &&
+    r.info.message == pr.txn.message && r.parents == [pr.txn.base]
+
+def isolatedHistory (s : Store) (rev : RevId) : Bool :=
+  s.proposals.any (fun p => p.txn.draft && p.txn.branch.startsWith "candidate/") &&
+    (s.log rev).any fun r => s.proposals.any (candidatePair · r)
+
 def mApprove : Method :=
   { name := "proposal.approve", summary := "Approve a proposal (approver must differ from its author).",
     params := [("proposal", "id"), ("approver", "name")],
     run := fun st p => do
       let pid ← pNat p "proposal" 0
       let who ← pStr p "approver"
+      if (st.store.findProposal pid).any (fun pr => st.store.revs.any (candidatePair pr)) then
+        fail eRejected "isolated drafts cannot be approved for promotion"
       match Store.approve st.policy st.store pid who with
       | .ok s' => .ok ({ st with store := s' }, .obj [("approved", .bool true)])
       | .error r => fail eRejected "approval rejected" (encRejection r) }
@@ -551,6 +571,8 @@ def mRollback : Method :=
     run := fun st p => do
       let b := match paramOpt p "branch" with | some (.str b) => b | _ => Store.mainBranch
       let tgt ← pNat p "target" 0
+      if isolatedHistory st.store tgt then
+        fail eRejected "cannot restore an isolated candidate as a trusted revision"
       let author := match paramOpt p "author" with | some (.str a) => a | _ => "agent"
       let role := match paramOpt p "role" with | some (.str a) => a | _ => "agent"
       match Txn.rollbackTxn st.store b tgt author role st.store.clock with
@@ -568,6 +590,8 @@ def mMerge : Method :=
     run := fun st p => do
       let tgt ← pStr p "target"
       let src ← pStr p "source"
+      if (st.store.head src).any (isolatedHistory st.store) then
+        fail eRejected "cannot merge an isolated candidate"
       match Merge.mergeTxn verifier st.policy st.store tgt src "agent" "agent" st.store.clock with
       | .error (.missing m) => fail eNotFound m
       | .error (.conflicts rep) =>
