@@ -25,14 +25,15 @@ def terms(helper, extra=False, name="law"):
                    dict(thm=dict(name=i, levelParams=[], type=0, value=1, all=[i]))]
 
 
-def fixture(*, mixed=False, checked_z=None, checked_a=(), withhold_a=False):
+def fixture(*, mixed=False, checked_z=None, checked_a=(), withhold_a=False,
+            join_imports=("Z", "A"), external=None):
     pin = "leanprover/lean4:v4.36.0"
     sources = {"lean-toolchain": pin.encode(), "lakefile.lean": b""}
     catalog, headers, entries, records = [], [], [], []
     objects = {"root": b"root"}
     # Import order deliberately disagrees with both catalog and alphabetical order.
     # X realizes the same name in an unrelated executable.
-    for m, imports in (("A", []), ("X", []), ("Z", []), ("Join", ["Z", "A"])):
+    for m, imports in (("A", []), ("X", []), ("Z", []), ("Join", list(join_imports))):
         path, source = m + ".lean", m.encode()
         sources[path] = source
         sha = digest(source)
@@ -68,7 +69,8 @@ def fixture(*, mixed=False, checked_z=None, checked_a=(), withhold_a=False):
         entries.append(dict(path=path, sha256=sha, steps=[dict(plugin="elaborator:lean-compiler-syntax",
                             outputs=[dict(id=k, content=digest(v)) for k, v in outputs.items()])]))
         blob = pack(("Module", 1, [model, proofs, [], [("DependencyRoles", 0, [roles])]]))
-        catalog.append(("Entry", 0, [m, path, sha, imports, [], blob]))
+        deps = [n for n in imports if n in ("A", "X", "Z")]
+        catalog.append(("Entry", 0, [m, path, sha, deps, [], blob]))
         headers.append(dict(module=m, path=path, sourceSha256=sha, payloadSha256=digest(blob), isModule=False,
                             imports=[dict(module=n, importAll=False, isExported=True, isMeta=False)
                                      for n in imports]))
@@ -83,9 +85,11 @@ def fixture(*, mixed=False, checked_z=None, checked_a=(), withhold_a=False):
                      toolHashes=[digest(catalog)], leanVersion="4.36.0", entries=entries)
     law = dict(name="law", selectedOwner="Z", proofOwner="A",
                selectedRecordSha256=records[-1]["recordSha256"], realizations=records)
-    observation = dict(schema="lean.sharedTheorems.v1", compiler="4.36.0", toolchain=pin,
+    observation = dict(schema="lean.sharedTheorems.v2", compiler="4.36.0", toolchain=pin,
                        catalogSha256=digest(catalog), diagnosticOnly=True, modules=headers,
-                       consumers=[dict(module="Join", theorems=[] if mixed else [law])])
+                       externalImports=[dict(module=m, imports=xs) for m, xs in sorted((external or {}).items())],
+                       consumers=[dict(module="Join", privateProjectOrder=["Z", "A", "Join"],
+                                       theorems=[] if mixed else [law])])
     deps = [dict(name=n, type=n == "P", body=n == "Z", family=False, ownerCandidates=[]) for n in ("P", "Z")]
     edge = dict(name="law", type=True, body=True, family=False, ownerCandidates=["A", "Z"])
     rows = [dict(module=m, name=n, kind="theorem", unsafe=False, path=m + ".lean", dependencies=ds,
@@ -95,7 +99,10 @@ def fixture(*, mixed=False, checked_z=None, checked_a=(), withhold_a=False):
     diagnostic = dict(root="root", subtree="", target=dict(module="Z", name="law"),
                       scope="conservativeIndexedDependencies", possibleDeclarations=rows,
                       ambiguousOwners=[dict(scope="Join", name="law", ownerCandidates=["A", "Z"])],
-                      unindexedLean=["lakefile.lean"], unindexedImports=[])
+                       unindexedLean=["lakefile.lean"], unindexedImports=sorted(set(join_imports) - {"Z", "A"}))
+    if "Z" not in join_imports:
+        diagnostic["possibleDeclarations"] = rows[:1]
+        diagnostic["ambiguousOwners"] = []
     return dict(root="root", target=("Z", "law"), consumers=["Join"], inventory=inventory, sources=sources,
                 ids=ids, get=objects.__getitem__, catalog=catalog, catalog_sha256=digest(catalog),
                 observation=encode(observation), observation_sha256=digest(encode(observation)),
@@ -131,7 +138,7 @@ class Join(unittest.TestCase):
                 # No collision in this scope. Module A still needs its initial
                 # receipt check, but no second read for a theorem comparison.
                 observation = parse(args["observation"])
-                observation["consumers"] = [dict(module="A", theorems=[])]
+                observation["consumers"] = [dict(module="A", privateProjectOrder=["A"], theorems=[])]
                 raw = encode(observation)
                 args.update(consumers=["A"], observation=raw, observation_sha256=digest(raw))
             original = args["get"]
@@ -159,6 +166,51 @@ class Join(unittest.TestCase):
     def test_cannot_omit_a_visible_mixed_collision(self):
         with self.assertRaisesRegex(ValueError, "non-theorem collision"):
             join_shared_theorems(**fixture(mixed=True))
+
+    def test_private_scope_through_external_modules_preserves_indexed_unknowns(self):
+        # External -> Relay reaches Z before A, even when the first direct
+        # project import is A. A later direct import must not reorder Z.
+        for direct, relay, indexed in ((["External", "A"], ["Z"], ["A"]),
+                                       (["External", "A", "Z", "A"], ["Z"], ["A", "Z"]),
+                                       (["External"], ["Z", "A"], [])):
+            with self.subTest(direct=direct):
+                args = fixture(join_imports=direct, external={"External": ["Relay", "Relay"], "Relay": relay})
+                result = join_shared_theorems(**args)
+                self.assertEqual(result["diagnostic"], args["diagnostic"])
+                self.assertEqual(result["diagnostic"]["unindexedImports"], ["External"])
+                consumer, = result["consumers"]
+                self.assertEqual(consumer["privateProjectOrder"], ["Z", "A", "Join"])
+                law, = consumer["theorems"]
+                self.assertEqual((law["selectedOwner"], law["proofOwner"]), ("Z", "A"))
+                self.assertEqual(law["edges"][0]["ownerCandidates"], indexed)
+                self.assertEqual(law["assumptionAgreement"], "unknown")
+
+    def test_external_import_table_and_private_order_must_agree_after_repinning(self):
+        args = fixture(join_imports=["External"], external={"External": ["Relay"], "Relay": ["Z", "A"]})
+
+        def hide_owner(o):
+            o["externalImports"][1]["imports"].remove("Z")
+            o["consumers"][0]["theorems"].clear()
+
+        for change in (lambda o: o.update(schema="lean.sharedTheorems.v1"),
+                       lambda o: o.pop("externalImports"),
+                       lambda o: o["externalImports"].pop(),
+                       lambda o: o["externalImports"].reverse(),
+                       lambda o: o["externalImports"].append(dict(module="Unused", imports=[])),
+                       lambda o: o["externalImports"].insert(0, dict(module="A", imports=[])),
+                       lambda o: o["externalImports"].append(o["externalImports"][-1]),
+                       lambda o: o["externalImports"][1]["imports"].append("External"),
+                       lambda o: o["externalImports"][1]["imports"].append("Join"),
+                       lambda o: o["externalImports"][1]["imports"].reverse(),
+                       lambda o: o["externalImports"][1]["imports"].append("Missing"),
+                       lambda o: o["consumers"][0]["privateProjectOrder"].reverse(),
+                       lambda o: o["consumers"][0]["theorems"].clear(),
+                       hide_owner):
+            doc = parse(args["observation"])
+            change(doc)
+            raw = encode(doc)
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                join_shared_theorems(**dict(args, observation=raw, observation_sha256=digest(raw)))
 
     def test_preserves_different_proofs_and_overlapping_roles(self):
         result = join_shared_theorems(**fixture())
