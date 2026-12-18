@@ -1,0 +1,46 @@
+[
+  {
+    "id": "Noema.Lockstep.correspond",
+    "statement": "∀ {I S T X Y : Type} {A : Noema.Lockstep.System I S X} {B : Noema.Lockstep.System I T Y} {R : S → T → Prop} {V : X → Y → Prop} {s : S} {b : T}, Noema.Lockstep.Bisimulation A B R V → R s b → ∀ (u : Noema.Lockstep.History I), Noema.Lockstep.Matches A B R V u s b ∧ Noema.Lockstep.Matches B A (fun b s => R s b) (fun y x => V x y) u b s ∧ (∀ (t : Noema.Trace), Noema.Lockstep.Prefix A u s t ↔ Noema.Lockstep.Prefix B u b t) ∧ (∀ (ts : Nat → Noema.Trace), Noema.Lockstep.Infinite A u s ts ↔ Noema.Lockstep.Infinite B u b ts) ∧ (Noema.Lockstep.Diverges A u s ↔ Noema.Lockstep.Diverges B u b)",
+    "intent": "For each fixed history of environmental inputs and schedule choices, match every finite execution in both directions with the same tick count and ordered events, related results and related final states. Preserve every trace prefix and every infinite event stream, including silent divergence.",
+    "module": "Noema.Sim.Lockstep",
+    "depends_on": [],
+    "assumptions": [
+      "The supplied state and result relations form a lockstep bisimulation, and the initial states are related."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Lockstep.drive_iff",
+    "statement": "∀ {σ : Type} (P : Noema.Program) (h : Noema.Handler σ) (a : Noema.Config × σ) (fuel : Nat) (d : Noema.DriveResult σ), Noema.drive P h a.snd fuel a.fst = d ↔ ∃ n t o f, Noema.Lockstep.Run (Noema.Lockstep.machine P) (Noema.Lockstep.fixed h) a n t o f ∧ Noema.Lockstep.Fits fuel n o ∧ Noema.Lockstep.render n t o f = d",
+    "intent": "Characterize the complete reference drive result at any budget by a finite run of the step and handler relation. Only a paused run acquires the fuel diagnostic.",
+    "module": "Noema.Sim.Lockstep",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Lockstep.diverges_iff",
+    "statement": "∀ {σ : Type} (P : Noema.Program) (h : Noema.Handler σ) (a : Noema.Config × σ), Noema.Lockstep.Diverges (Noema.Lockstep.machine P) (Noema.Lockstep.fixed h) a ↔ ∀ (fuel : Nat), ∃ c, (Noema.drive P h a.snd fuel a.fst).outcome = Noema.DriveOutcome.exhausted c",
+    "intent": "For a fixed handler, construct an infinite state and event stream exactly when the reference drive exhausts every budget.",
+    "module": "Noema.Sim.Lockstep",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Lockstep.drive_correspond",
+    "statement": "∀ {S X : Type} {s : S} {σ : Type} {P : Noema.Program} {A : Noema.Lockstep.System (Noema.Handler σ) S X} {R : S → Noema.Config × σ → Prop} {V : X → Noema.Lockstep.Exit → Prop} {a : Noema.Config × σ}, Noema.Lockstep.Bisimulation A (Noema.Lockstep.machine P) R V → R s a → ∀ (h : Noema.Handler σ), (∀ {n : Nat} {t : Noema.Trace} {x : Option X} {f : S}, Noema.Lockstep.Run A (Noema.Lockstep.fixed h) s n t x f → ∃ y d, Noema.Lockstep.Related V x y ∧ R f d ∧ ∀ (fuel : Nat), Noema.Lockstep.Fits fuel n y → Noema.drive P h a.snd fuel a.fst = Noema.Lockstep.render n t y d) ∧ (∀ (fuel : Nat), ∃ n t x f y d, Noema.Lockstep.Run A (Noema.Lockstep.fixed h) s n t x f ∧ Noema.Lockstep.Related V x y ∧ R f d ∧ Noema.Lockstep.Fits fuel n y ∧ Noema.drive P h a.snd fuel a.fst = Noema.Lockstep.render n t y d) ∧ (Noema.Lockstep.Diverges A (Noema.Lockstep.fixed h) s ↔ ∀ (fuel : Nat), ∃ c, (Noema.drive P h a.snd fuel a.fst).outcome = Noema.DriveOutcome.exhausted c)",
+    "intent": "Transport source executions to actual reference drives at all applicable budgets, match every reference drive back to a source execution and preserve divergence.",
+    "module": "Noema.Sim.Lockstep",
+    "depends_on": [
+      "Noema.Lockstep.correspond",
+      "Noema.Lockstep.drive_iff",
+      "Noema.Lockstep.diverges_iff"
+    ],
+    "assumptions": [
+      "The source and the reference step with handler input satisfy a lockstep bisimulation, and their initial states are related."
+    ],
+    "status": "proven"
+  }
+]

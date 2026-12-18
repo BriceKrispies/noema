@@ -1,0 +1,14 @@
+[
+  {
+    "capability": "Prove two-way trace correspondence for nondeterministic lockstep systems under a shared environmental and scheduling history. Include silent ticks, exact ordered finite prefixes, related outcomes and final states, and coherent infinite executions. Link the relation to Noema.step and Noema.drive.",
+    "status": "implemented",
+    "modules": [
+      "Noema.Sim.Lockstep"
+    ],
+    "limitations": [
+      "Each translation must prove its own step and terminal matching obligations, initial state relation and faithful representation of results, errors, world state and observable events. The relation preserves tick boundaries and does not permit asymmetric stuttering.",
+      "A concrete application must supply and independently justify an inhabited environmental contract and its schedule assumptions. The theorem supplies no host implementation or fairness guarantee.",
+      "The equivalence of infinite execution with exhaustion of every budget is specific to the deterministic reference drive with a fixed handler. No finite timeout establishes divergence."
+    ]
+  }
+]
