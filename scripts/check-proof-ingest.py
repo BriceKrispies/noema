@@ -622,15 +622,15 @@ def check_fixture(tmp, sessions):
     def rpc(method, **params):
         return json.loads(run(*cli, "call", method, json.dumps(params)))["result"]
 
-    def ingest():
+    def ingest(*flags):
         receipt = json.loads(run(*cli, "ingest", project))
         report = json.loads(run(*cli, "ingest", project, "--verify", "--depth", "meaning",
-                                "--json", rc=1))["result"]
+                                "--json", *flags, rc=1))["result"]
         assert not report["problems"], report
         levels = {r["path"]: r["level"] for r in report["belowDepth"]}
-        return receipt["root"], levels
+        return receipt["root"], levels, report.get("entries")
 
-    initial, levels = ingest()
+    initial, levels, inventory = ingest("--inventory")
     assert levels["Embedded.lean"] == "semantics", levels
     for name in ["Evidence", "Header", "Sections", "Predicate", "ProofRecord", "MixedLogic",
                  "DataRecord", "ParamRecord", "Flags", "Indexed", "MutualIndexed",
@@ -1053,11 +1053,11 @@ def check_fixture(tmp, sessions):
     assert all(row["module"] == "Fixture.Right" for row in selected["checkedDefinitions"])
     sessions.close()
     assert reader.returncode == 0, reader.returncode
-    check_impact_recovery(declarations, rpc, initial, seed_impact)
+    check_impact_recovery(declarations, rpc, initial, seed_impact, inventory)
     # The Lean sources are unchanged. A binary input must preserve even CRLF.
     (project / "message.txt").write_bytes(b"original\r\n")
     run(*git, "commit", "-qam", "Change embedded bytes")
-    with_missing, levels = ingest()
+    with_missing, levels, _ = ingest()
     assert levels["Embedded.lean"] == levels["Fixture/WithEmbedded.lean"] == "syntax", levels
     assert "Fixture/Evidence.lean" not in levels, levels
     # A surviving target remains queryable, with missing compiler records
@@ -1069,7 +1069,7 @@ def check_fixture(tmp, sessions):
     assert partial_impact["impactSha256"] != seed_impact["impactSha256"]
     (package / "Seed.lean").write_bytes(fixture["Seed"].replace(":= 3", ":= 4").encode())
     run(*git, "commit", "-qam", "Change imported assumption")
-    changed, levels = ingest()
+    changed, levels, _ = ingest()
     assert "error" in declarations(dict(root=changed, path="Fixture/Seed.lean", impact="Fixture.n",
                                         expectedImpactSha256=seed_impact["impactSha256"]))
     invoke("Seed", "Fixture.n", [], snapshot=changed, fail=True)

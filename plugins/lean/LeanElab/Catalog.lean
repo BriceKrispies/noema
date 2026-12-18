@@ -164,6 +164,7 @@ private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
   if rootImpact then
     let tool := (r.tool.drop "ingest.tool:".length).toString
     unless snap.get? r.tool == some (toolValue tool Lean.versionString) do throw "stale ingest toolchain"
+    discard <| r.stepIndex
     for field in ["path","module","impact"] do
       if let some v := p.get? field then
         unless v.getStr?.any (!·.isEmpty) do throw s!"expected a nonempty {field}"
@@ -223,8 +224,12 @@ private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
   for sid in r.steps do
     let some s := (snap.get? sid).bind StepRec.ofObject | throw "missing ingest step"
     let selectedPath := path.all (· == s.path)
-    unless (rootImpact || selectedPath) && s.name == "elaborator:lean-compiler-syntax" do continue
-    unless s.id == sid && toolId s.tool == r.tool do throw "invalid compiler step identity"
+    let compiler := s.name == "elaborator:lean-compiler-syntax"
+    unless rootImpact || (selectedPath && compiler) do continue
+    -- An impact query has to authenticate the writer before filtering by
+    -- name. Relabelling a step must not hide an imported caller.
+    unless s.id == sid && toolId s.tool == r.tool do throw s!"invalid ingest step identity {sid}"
+    unless compiler do continue
     if rootImpact then
       pins := pins.push (strD (Repo.contentHex s.toValue))
       for read in s.reads do
