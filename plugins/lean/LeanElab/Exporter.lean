@@ -24,5 +24,5 @@ def main (args : List String) : IO UInt32 :=
   | ["--export-lean-module", mod] => LeanElab.exportModule mod none
   | ["--export-lean-module", mod, digest] => LeanElab.exportModule mod (some digest)
   | _ => do
-    IO.eprintln "usage: noema-lean-index (--build-catalog OUTPUT PACKAGE LIB SYSROOT MODULE... [--modules EXTRA... | --sources TABLE] | --check-definition REQUEST | --closure OUTPUT MODULE... | --lean-grammar-worker | --export-lean-module M [SHA] | --check-lean-source M FILE | --check-audit-fixture FILE | --audit-reconstructed-fixture)"
+    IO.eprintln "usage: noema-lean-index (--build-catalog OUTPUT PACKAGE LIB SYSROOT MODULE... [--modules EXTRA... | --sources TABLE] [--shared-theorems NEW-OUTPUT.json CONSUMERS.json] | --check-definition REQUEST | --closure OUTPUT MODULE... | --lean-grammar-worker | --export-lean-module M [SHA] | --check-lean-source M FILE | --check-audit-fixture FILE | --audit-reconstructed-fixture)"
     return 2

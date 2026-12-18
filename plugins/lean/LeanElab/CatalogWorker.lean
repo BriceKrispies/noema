@@ -1,4 +1,5 @@
 import LeanElab.ImportPool
+import LeanElab.SharedExport
 import LeanElab.ClosureWorker
 import LeanElab.FiniteWorker
 import LeanElab.ProofWorker
@@ -186,6 +187,7 @@ private def dependencyRoles (ci : ConstantInfo) (derived : NameSet) : DataVal :=
   .con "Roles" 0 [strD ci.name.toString,namesD body,namesD family,.lit (.bool (derived.contains ci.name))]
 
 def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 := do
+  let (args,observation) ← SharedExport.parse args
   let roots := args.takeWhile (fun s => s != "--modules" && s != "--sources")
   let mut owners : Std.HashMap String String := {}
   let mut extra := args.drop (roots.length + 1)
@@ -213,6 +215,7 @@ def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 :
     let file ← IO.FS.realPath (← findOLean mn)
     if project.isPrefixOf file.components then ordered := ordered.push (mn,md,file)
   let mut mods := #[]
+  let mut pins := #[]
   let mut proofs := 0
   let mut agreements := 0
   let mut localNames : NameSet := {}
@@ -281,6 +284,7 @@ def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 :
     proofs := proofs + count
     agreements := agreements + executed
     if verbose then IO.eprintln s!"{mn} export {payload.size}"
+    if observation.isSome then pins := pins.push (mn,SharedExport.modulePin mn md path sha payload)
     mods := mods.push (.con "Entry" 0 [strD mn.toString, strD path, strD sha,
       SourceSeq.pack deps, other, bytesD payload])
   for i in requested do
@@ -290,7 +294,13 @@ def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 :
   unless pin == "leanprover/lean4:v" ++ Lean.versionString do throw (IO.userError "toolchain pin mismatch")
   let config := Hash.sha256HexBA (← IO.FS.readFile (root / "lakefile.lean")).crlfToLf.toUTF8
   let data := DataVal.con "Catalog" 0 [strD pin,strD config,SourceSeq.pack mods]
-  IO.FS.writeBinFile dest (Fast.encodeDataBA data)
+  let catalog := Fast.encodeDataBA data
+  let report ← observation.mapM fun req => do
+    return (req.output,← SharedExport.encode pool req pin catalog pins)
+  IO.FS.writeBinFile dest catalog
+  if let some (output,bytes) := report then
+    -- Exclusive creation prevents aliasing the catalog or another input.
+    IO.FS.withFile output .writeNew fun h => h.write bytes
   IO.println s!"Verified {mods.size} compiled modules against their Lake traces, {proofs} modules with kernel or import evidence, {agreements} executable agreements"
   return 0
 
