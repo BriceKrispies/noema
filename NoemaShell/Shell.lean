@@ -113,7 +113,7 @@ def shellMethods (ps : List Plugin) (permitted : Authority.Policy) (repo : Syste
     (n, d, fun sv j => if n == "tool.run" then Exec.toolRun repo sv permitted j else if n == "compile.native" then Exec.compileNative repo sv permitted j else if n == "compile.wasm" then Exec.compileWasm repo sv permitted j else Exec.execNative repo sv permitted j)) ++
   Plugin.methodsOf ps repo ++ ProofCheck.methods repo ++ Bench.methods repo db? permitted (Plugin.benchExtension ps) ++
   Repo.methods (Plugin.claimersOf ps) (ps.flatMap (·.writers)) (ps.flatMap (·.formats)) (ps.flatMap (·.elaborators))
-    (ps.flatMap (·.ingestTools))
+    (ps.flatMap (·.ingestTools)) repo
 
 def runWith (ps : List Plugin) (db? : Option String) (k : Rpc.Hooks → Api.Server → IO UInt32) (permitted : Authority.Policy := [])
     (primPolicy : Primitive.Policy := {}) (lazy : Bool := false) : IO UInt32 := do
@@ -139,7 +139,11 @@ def runWith (ps : List Plugin) (db? : Option String) (k : Rpc.Hooks → Api.Serv
       let hooks : Rpc.Hooks := {
         shell := sm, editRules, prepare := prep
         readShell := fun method params =>
-          if method == "checkout.print" && Repo.hasSelection params then
+          if method == NoemaShell.Ownership.sources || method == NoemaShell.Ownership.consumers then
+            if (sm.filter (·.1 == method)).length != 1 then
+              some (pure (.error (Api.eRejected, "ambiguous ownership method", .null)))
+            else some (NoemaShell.Ownership.pinned p method params)
+          else if method == "checkout.print" && Repo.hasSelection params then
             if (sm.filter (·.1 == method)).length != 1 then
               some (pure (.error (Api.eRejected, "ambiguous checkout method", .null)))
             else some (Repo.checkoutH (ps.flatMap (·.ingestTools)) writers (.pinned p) params)

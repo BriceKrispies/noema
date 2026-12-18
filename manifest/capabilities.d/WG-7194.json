@@ -1,0 +1,17 @@
+[
+  {
+    "capability": "Record selected link-provider input paths in a typed ownership generation through a checked transaction. Query image inputs or source consumers under independently pinned snapshots and retain repeated occurrences. The store bridge independently predicts all four added content IDs and verifies the exact revision delta and retained query results.",
+    "status": "partial",
+    "modules": [
+      "Noema.Api.Ownership",
+      "NoemaShell.Ownership",
+      "NoemaShell.Repo",
+      "NoemaShell.Shell"
+    ],
+    "limitations": [
+      "The caller must independently replay the observers and supply trusted graph, policy, base snapshot, tool and image pins. The projection checks the store join and does not validate the external observation process, classify roles or certify completeness.",
+      "Only schema-1 link origins with direct or single generated-source paths are projected. Cargo supplements, runtime execution and declaration-level correspondence are outside these queries.",
+      "The bridge writes only to a new copy of a revision-2 ingest. Each fresh capture needs a separate run. Reverse queries sample one input per image by default. Use --all-sources to check every observed source."
+    ]
+  }
+]
