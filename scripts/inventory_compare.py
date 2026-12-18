@@ -10,20 +10,21 @@ from pathlib import Path
 import re
 
 from inventory_audit import LEVELS, authenticate, encode, git_sources, parse, verified_result
-from inventory_evidence import key_of, rank_blockers, root_key
+from inventory_evidence import key_of, native_members, rank_blockers, root_key
 from inventory_store import digest, require, snapshot
+from inventory_ownership import check_roles
 
 MEMBERS = ("sourceProofs", "agreements", "allInputProofs")
-REPORT = set("""policy policySha256 snapshot root toolHashes files levels exactWrites pluginMeaning
+REPORT = set("""policy policySha256 snapshot root toolHashes files levels exactWrites pluginMeaning ownership
                 reportSha256 graphSha256 paths importsSha256 evidence obligationsByKind obligations
                 openFiles formallyClosed replayedAllInputProofs blockers captureId""".split())
-POLICY = set("""repo repositoryPath commit tree exclusions files excludedCounts root toolHashes foundation
+POLICY = set("""repo repositoryPath commit tree exclusions files excludedCounts root toolHashes foundation sourceRoles runtimeTrace
                 assumptions target environment observers models checker tools""".split())
 PATH = {"blob", "mode", "level", "exactWrite", "open", *MEMBERS}
 ITEM = {"key", "owner", "kind", "statement", "objectId", "content", "deps", "openReason"}
 KINDS = {"source", "reconstruction", "semantics", "buildDependency", "effect",
          "foreignSymbol", "allInputs", "unsupported"}
-ARTIFACTS = ("report.json", "response.json", "obligations.jsonl", "store.db")
+ARTIFACTS = ("report.json", "response.json", "obligations.jsonl", "store.db", "ownership.json")
 
 
 def _hash(value):
@@ -165,6 +166,9 @@ def _linked_rows(folder, policy):
             statement = f"linked module {label} {member['module']}"
             require(statement not in rows, "duplicate linked module")
             rows[statement] = (pins[label], member)
+        for statement, source, member in native_members(label, image):
+            require(statement not in rows, "duplicate native input")
+            rows[statement] = (pins[label], source, member)
     require(rows, "empty link evidence")
     return rows
 
@@ -179,6 +183,7 @@ def _graph(path, doc, ids, rpc):
     readers = {key_of(row["path"], "buildDependency", "reader " + step["plugin"]): step
                for row in rpc["entries"] for step in row["steps"]}
     linked = _linked_rows(path.parent, doc["policy"])
+    entries = {row["path"]: row for row in rpc["entries"]}
     graphs = {row["path"]: [o["id"] for step in row["steps"] for o in step.get("outputs", [])
                             if o["id"].startswith("lean.resolved:")] for row in rpc["entries"]}
     last = ""
@@ -202,6 +207,14 @@ def _graph(path, doc, ids, rpc):
                 pin, member = linked.pop(statement)
                 require(item["details"]["observationSha256"] == pin and
                         encode(member) == encode(item["details"]["member"]), "mismatched linked module")
+            if kind == "buildDependency" and statement.startswith("native object input "):
+                require(statement in linked, "unexpected native input")
+                pin, source, member = linked.pop(statement)
+                require(owner == source["path"] and source["mode"] == entries[owner]["mode"] and
+                        item["objectId"] == entries[owner]["source"] and
+                        encode(item.get("details")) == encode(dict(observationSha256=pin,
+                                                                  source=source, member=member)),
+                        "mismatched native input")
             if key in readers:
                 step = readers.pop(key)
                 require(item["objectId"] == step["id"] and
@@ -238,7 +251,7 @@ def _graph(path, doc, ids, rpc):
                         agreements[owner].append(name)
     require(h.hexdigest() == doc["graphSha256"], "graph digest mismatch")
     require(not readers, "missing reader obligation")
-    require(not linked, "missing linked module obligation")
+    require(not linked, "missing linked module obligation or native input")
     require(len(items) == doc["obligations"] and encode(dict(kinds)) == encode(doc["obligationsByKind"]),
             "graph totals mismatch")
     for owner, row in doc["paths"].items():
@@ -277,6 +290,9 @@ def _verify(folder, doc):
     tree, files, sources, skipped = git_sources(repo, policy["commit"], policy["exclusions"])
     require(tree == policy["tree"] and len(files) == doc["files"] and
             encode(skipped) == encode(policy["excludedCounts"]), "Git cohort differs from policy")
+    check_roles(policy["sourceRoles"], files, sources)
+    require(digest((folder / "ownership.json").read_bytes()) == doc["ownership"]["sha256"],
+            "ownership graph digest mismatch")
     with snapshot(folder / "store.db", 2, doc["snapshot"], policy["foundation"]) as (ids, get):
         authenticate(rpc, repo=policy["repo"], commit=policy["commit"], tree=tree, files=files,
                      sources=sources, exclusions=policy["exclusions"], tool_hashes=policy["toolHashes"],
