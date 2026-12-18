@@ -131,10 +131,14 @@ class LeanLink(LakeFixture):
         ).encode()
         self.payload = b"".join(p.read_bytes() for p in members)
 
-    def module(self, path):
+    def module(self, path, *, job=None, lake_hash="0123456789abcdef", checkout="Z:/original"):
         name = path.name.split(".")[0]
-        path.write_bytes(("object " + name).encode())
-        self.trace(path, [f"App.{name}:c", f"Z:/original/.lake/build/ir/App/{name}.c"])
+        path.write_bytes(("object " + path.name).encode())
+        path.with_name(name + ".c").write_bytes(("generated " + name).encode())
+        source = f"{checkout}/.lake/build/ir/App/{name}.c"
+        Path(str(path) + ".trace").write_text(json.dumps({
+            "synthetic": False, "inputs": [[job or f"App.{name}:c", [[source, lake_hash]]]]
+        }), encoding="utf-8")
         self.symbols[path] = f"initialize_fixture_App_{name} T 0 0\n".encode()
 
     def observe(self, tool, path, *opts):
@@ -159,13 +163,15 @@ class LeanLink(LakeFixture):
         report = self.report()
         self.assertEqual(len(report["objects"]), 4)
         client, service = report["modules"]
-        self.assertEqual((client["module"], client["direct"]), ("App.Client", True))
-        self.assertEqual((service["module"], service["direct"]), ("App.Service", False))
+        direct, = client["objectCandidates"]
+        archived, = service["objectCandidates"]
+        self.assertEqual((client["module"], direct["direct"]), ("App.Client", True))
+        self.assertEqual((service["module"], archived["direct"]), ("App.Service", False))
         self.assertEqual(service["symbol"], "initialize_fixture_App_Service")
-        self.assertEqual(service["sha256"], sha256(self.service.read_bytes()).hexdigest())
-        self.assertEqual(service["object"], "ir/App/Service.c.o.export")
-        self.assertEqual(client["archives"], ["lib/fixture.a"])
-        self.assertEqual(service["archives"], client["archives"])
+        self.assertEqual(archived["sha256"], sha256(self.service.read_bytes()).hexdigest())
+        self.assertEqual(archived["object"], "ir/App/Service.c.o.export")
+        self.assertEqual(direct["archives"], ["lib/fixture.a"])
+        self.assertEqual(archived["archives"], direct["archives"])
         self.assertEqual([r["module"] for r in report["unselectedModules"]], ["App.Unused"])
         self.assertEqual(report["externalInitializers"], ["initialize_Runtime"])
         self.assertEqual(report["externalArguments"], ["-lforeign"])
@@ -199,7 +205,7 @@ class LeanLink(LakeFixture):
             self.report()
 
     def test_inconsistent_trace(self):
-        self.trace(self.service, ["App.Wrong:c", "Z:/original/.lake/build/ir/App/Service.c"])
+        self.module(self.service, job="App.Wrong:c")
         with self.assertRaisesRegex(ValueError, "module trace mismatch"):
             self.report()
         self.module(self.service)
@@ -215,6 +221,32 @@ class LeanLink(LakeFixture):
         self.module(other)
         self.link(self.exe, list(map(str, [self.client, other, self.archive])))
         with self.assertRaisesRegex(ValueError, "ambiguous module"):
+            self.report()
+
+    def test_export_variants_keep_both_candidates(self):
+        other = self.client.with_name("Client.c.o.export")
+        self.module(other)
+        self.link(self.exe, [str(other), str(self.archive)])
+        client, _ = self.report()["modules"]
+        self.assertEqual(client["module"], "App.Client")
+        self.assertEqual(client["symbol"], "initialize_fixture_App_Client")
+        self.assertEqual(client["generatedC"]["path"], "ir/App/Client.c")
+        self.assertEqual(client["generatedC"]["sha256"], sha256(b"generated Client").hexdigest())
+        self.assertNotIn("object", client)
+        self.assertEqual({(r["direct"], r["object"], r["sha256"]) for r in client["objectCandidates"]}, {
+            (True, "ir/App/Client.c.o.export", sha256(other.read_bytes()).hexdigest()),
+            (False, "ir/App/Client.c.o.noexport", sha256(self.client.read_bytes()).hexdigest())})
+        for change in (dict(lake_hash="fedcba9876543210"), dict(checkout="Z:/another")):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "ambiguous module"):
+                self.module(other, **change)
+                self.report()
+        self.module(other)
+        self.symbols[self.client] = b"initialize_different_App_Client T 0 0\n"
+        with self.assertRaisesRegex(ValueError, "ambiguous module"):
+            self.report()
+        self.module(self.client)
+        self.client.with_name("Client.c").unlink()
+        with self.assertRaisesRegex(ValueError, "missing generated C input"):
             self.report()
 
 
