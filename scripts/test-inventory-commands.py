@@ -10,7 +10,7 @@ from formal_scoring import _roles
 from inventory_audit import encode
 from inventory_compare import _graph
 from inventory_evidence import inventory, key_of, rank_blockers, root_key
-from inventory_lean import (_commands, catalog_roles_pin, command_bindings, command_owner,
+from inventory_lean import (_catalog_rows, _commands, catalog_roles_pin, command_bindings, command_owner,
                             command_spans, family_origins, graph_rows)
 from inventory_receipts import GRAPH, PROOF, SOURCE, _data_hash, _data_parts, checked_rows
 from inventory_store import digest, nat, string
@@ -467,8 +467,59 @@ class Commands(unittest.TestCase):
                    "Tokens.lean": b"prelude\r\n#check Nat\r\n",
                    "Grammar.lean": syntax, "Scoped.lean": b'local syntax "item" : term\ndef x := item\n',
                    "Duplicate.lean": decl + decl + use, path: (repo / path).read_bytes()}
+        # Provider order comes from the catalog, independent of Git path order.
+        # Put consumers first in the source map and use nonstandard source roots.
+        sources.update({
+            "Use.lean": b"import Project.Reexport\nimport Project.Direct\n" + use,
+            "Via.lean": b"import Project.Reexport\n" + use,
+            "Gather.lean": b"import Project.Gather\nexample : True := by gather [h, h']\n",
+            "Unrelated.lean": b"import Project.Other\n" + use,
+            "Missing.lean": b"import Project.Missing\n" + use,
+            "Stale.lean": b"import Project.Stale\n" + use,
+            "ScopedAll.lean": b"module\nimport all Project.Hidden\n" + use,
+            "Conflict.lean": b"import Project.First\nimport Project.Conflict\n" + use,
+            "Partial.lean": b"import Project.Partial\n" + use,
+            "Hidden.lean": b"import Project.Hidden\n" + use,
+            "Exposed.lean": b"import Project.Exposed\n" + use,
+            "src/Direct.lean": b"import Project.First\n" + use,
+            "src/Reexport.lean": b"import Project.Direct\n",
+            "src/Other.lean": b"def name := 7\n",
+            "src/Conflict.lean": decl,
+            "src/Stale.lean": decl,
+            "src/Partial.lean": decl + b'local syntax "obscure" : term\n',
+            "src/Hidden.lean": b"module\nimport Project.First\n" + use,
+            "src/Exposed.lean": b"module\npublic import Project.First\n" + use,
+            "src/Gather.lean": b'syntax "gather " "[" Lean.Parser.Tactic.simpLemma,* "]" : tactic\n',
+            "Unsupported.lean": b'syntax "unknown " Lean.Parser.Tactic.untrusted,* : tactic\n',
+            "src/Object.lean": b"def ordinary := 1\n",
+        })
+        owners = {"Noema.Graph.Object": "src/Object.lean", "Project.First": "First.lean"}
+        owners.update(("Project." + n, "src/" + n + ".lean") for n in
+                      ("Direct", "Reexport", "Other", "Conflict", "Partial", "Hidden", "Exposed", "Gather"))
+        pin = (repo / "lean-toolchain").read_text().strip()
+        entries = [("Entry", 0, [m, p, digest(sources[p].replace(b"\r\n", b"\n")), [], [], b""])
+                   for m, p in owners.items()]
+        entries.append(("Entry", 0, ["Project.Stale", "src/Stale.lean", digest(b"old"), [], [], b""]))
+        raw = b"".join(_data_parts(("Catalog", 0, [pin, digest(b""), entries])))
+        with TemporaryDirectory() as folder:
+            catalog = Path(folder) / "lean.catalog"
+            catalog.write_bytes(raw)
+            _, indexed, providers = _catalog_rows(sources | {"lakefile.lean": b""}, catalog, digest(raw), pin)
+        self.assertIn("Project.Stale", indexed)
+        self.assertEqual(list(providers.items()), list(owners.items()))
         result = {p: dict(commands=[], blockers=[]) for p in sources}
-        _commands(sources, lean, result, (repo / "lean-toolchain").read_text().strip())
+        _commands(sources, lean, result, pin, providers)
+        for p in ("src/Direct.lean", "src/Reexport.lean", "Use.lean", "Via.lean", "Gather.lean",
+                  "src/Hidden.lean", "src/Exposed.lean", "Exposed.lean"):
+            self.assertFalse(result[p]["blockers"], (p, result[p]))
+        for p, why in (("Unrelated.lean", "unparsed command"), ("Hidden.lean", "unparsed command"),
+                       ("Missing.lean", "missing or incomplete grammar provider"),
+                       ("Stale.lean", "missing or incomplete grammar provider"),
+                       ("ScopedAll.lean", "unsupported private grammar import"),
+                       ("Conflict.lean", "conflicting imported grammar"),
+                       ("Partial.lean", "missing or incomplete grammar provider"),
+                       ("Unsupported.lean", "unsupported grammar")):
+            self.assertTrue(any(why in problem for problem in result[p]["blockers"]), (p, result[p]))
         for p in ("First.lean", "Grammar.lean", "Mutual.lean", path):
             self.assertFalse(result[p]["blockers"], result[p])
         group, = result["Mutual.lean"]["commands"]

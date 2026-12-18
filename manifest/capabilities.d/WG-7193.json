@@ -9,5 +9,15 @@
       "A later command can force earlier work. First visibility alone does not establish the generating source expression or bind a compilation to a catalog, Git blob or stored module.",
       "This opt-in observation leaves the parser-only inventory, receipts, ownership decisions and proof status unchanged."
     ]
+  },
+  {
+    "capability": "Parse Lean command boundaries with declarative syntax inherited from the ordered imports of Git sources in a pinned compiler catalog.",
+    "status": "partial",
+    "modules": ["scripts/InventoryLean.lean", "scripts/inventory_lean.py"],
+    "limitations": [
+      "Only supported leading syntax, macro and elaborator declarations contribute grammar. The parser never runs their bodies or loads project modules.",
+      "The reader needs an unambiguous, source-matched provider before its consumers. Missing, conflicting, scoped or unsupported grammar leaves an explicit gap.",
+      "Command boundaries and tokens alone give no evidence of elaboration, command ownership or proof coverage."
+    ]
   }
 ]
