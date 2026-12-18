@@ -1,6 +1,7 @@
 """Canonical revision-3 delta controls. No external tools or retained stores."""
 from contextlib import closing
 from copy import deepcopy
+import os
 from pathlib import Path
 import runpy
 import shutil
@@ -149,6 +150,49 @@ def paired_fixture(root, api, *, legacy=False):
 
 
 class OwnershipStore(unittest.TestCase):
+    def test_paired_paths_match_replay_and_exclude_nested_trees(self):
+        api = runpy.run_path(str(Path(__file__).with_name("check-ownership-store.py")))
+        compare = api["compare_stores"]
+        with tempfile.TemporaryDirectory() as tmp:
+            args, stubs = paired_fixture(Path(tmp).resolve(), api)
+            replay = Mock(wraps=api["run"])
+            with patch.dict(compare.__globals__, **stubs, run=replay):
+                # Ordinary parent traversal still identifies the same directory.
+                spelling = args.out / ".." / args.other_capture.name
+                compare(SimpleNamespace(**(vars(args) | dict(other_capture=spelling))))
+                self.assertEqual([(call.args[0].capture, call.args[0].out) for call in replay.call_args_list],
+                                 [(args.capture, args.out), (args.other_capture, args.other_out)])
+                replay.reset_mock()
+                # Exercise both discovery orders with otherwise valid copies.
+                for key, parent in (("other_out", args.capture), ("out", args.other_capture)):
+                    nested = shutil.copytree(getattr(args, key), parent / key)
+                    if os.name == "nt" and nested.drive.endswith(":"):
+                        nested = Path("\\\\?\\" + str(nested))
+                    with self.subTest(key=key), self.assertRaisesRegex(ValueError, "nested retained directories"):
+                        compare(SimpleNamespace(**(vars(args) | {key: nested})))
+                replay.assert_not_called()
+
+    @unittest.skipUnless(os.name == "posix", "POSIX resolves links before parent traversal")
+    def test_paired_paths_reject_lexical_decoy(self):
+        api = runpy.run_path(str(Path(__file__).with_name("check-ownership-store.py")))
+        compare = api["compare_stores"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            args, stubs = paired_fixture(root, api)
+            target = root / "physical" / "child"
+            target.mkdir(parents=True)
+            link = root / "link"
+            link.symlink_to(target, target_is_directory=True)
+            actual = shutil.copytree(args.other_out, target.parent / args.other_out.name)
+            args.other_out = link / ".." / args.other_out.name
+            self.assertTrue(actual.samefile(args.other_out))
+            self.assertFalse(actual.samefile(os.path.abspath(args.other_out)))
+            replay = Mock(side_effect=AssertionError("replayed an unchecked path"))
+            with patch.dict(compare.__globals__, **stubs, run=replay):
+                with self.assertRaisesRegex(ValueError, "aliased retained directory"):
+                    compare(args)
+                replay.assert_not_called()
+
     def test_paired_replay_checks_both_stores_and_ordered_pins(self):
         api = runpy.run_path(str(Path(__file__).with_name("check-ownership-store.py")))
         compare = api["compare_stores"]
