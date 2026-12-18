@@ -1,5 +1,24 @@
 [
   {
+    "id": "Noema.Ingest.CallArguments.replay_sound",
+    "statement": "∀ {pre : String} {ds : List Noema.Ingest.IngestDecl} {compiler : Noema.Ingest.CallOccurrences.Compiler} {s live : Noema.Snapshot} {rows : List Noema.Ingest.CallOccurrences.Row} {reports : List (List Noema.Ingest.CallArguments.Application)}, (∀ (k : Noema.ObjId) (o : Noema.SemObject), s.get? k = some o → live.get? k = some o) → Noema.Ingest.CallArguments.replay pre ds compiler s rows reports = true → ds ≠ [] ∧ ds.length = rows.length ∧ Noema.Ingest.CallArguments.Paired (Noema.Ingest.CallArguments.Verified pre ds compiler live) (ds.zip rows) reports",
+    "intent": "Bind every extracted scalar call and operand in order to the live application spine, exact lowered expression and operand route, including repeated targets and generated temporary binders.",
+    "module": "Noema.Ingest.CallArguments",
+    "depends_on": [
+      "Noema.Ingest.CallOccurrences.reconcile_sound",
+      "Noema.forall2_length"
+    ],
+    "assumptions": [
+      "The verifier supplies the extracted declarations and compiler observations. The live snapshot preserves all checked object lookups. Argument provenance begins at the extracted IR."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  {
     "id": "Noema.Ingest.Application.returns",
     "statement": "∀ {P : Noema.Program} {c : Noema.Config} {v : Noema.Value}, (∃ n, (Noema.run P n c).fst = Noema.Outcome.value v) → Noema.Ingest.Application.Returns P c v",
     "intent": "Show that every fuel gives the specified value or a resumable exhausted state.",

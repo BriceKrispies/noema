@@ -1,5 +1,6 @@
 import Noema.Api.Json
 import Noema.Ingest.Steps
+import Noema.Ingest.CallArguments
 import NoemaShell.GitDir
 /-!
 # Incremental ingest equals full ingest, on a fixture repository (WG-7042)
@@ -22,6 +23,57 @@ moving the head back to `C0` and forward gives the same closure) and the kill an
 Runs from the project root after `lake build noemaingesttest noemacli`; git makes the fixture.
 -/
 namespace NoemaTests.IngestTest
+
+namespace ArgumentFixture
+open Noema Noema.Ingest CallArguments
+
+-- The callee ignores its second argument. Input/output agreement and
+-- matching routes cannot distinguish these substitutions. Nat.sub also
+-- inserts a temporary let, shifting x under the second call.
+private def decls : List IngestDecl :=
+  [.func "first" [] [("a", .nat), ("b", .nat)] .nat (.var "a"),
+   .func "caller" [] [("x", .nat)] .nat (.prim "Nat.sub"
+     [.call "first" [] [.var "x", .natLit 1], .call "first" [] [.var "x", .natLit 2]])]
+
+private def observed : CallOccurrences.Compiler :=
+  [("first", []), ("caller", [([0], "first"), ([1], "first")])]
+
+private def useAt (i : Nat) (path : CallOccurrences.Route) (index literal : Nat) :
+    CallArguments.Application :=
+  ⟨[8, i], path, [⟨[8, i, 1, 0], path ++ [0, 1], .var index⟩,
+                  ⟨[8, i, 1, 1], path ++ [1], .lit (.int literal)⟩]⟩
+
+private def inspect (second : CallArguments.Application) : Option Bool := do
+  let os ← (translate "scope" decls).toOption
+  let live := Snapshot.ofList os
+  let rows ← CallOccurrences.inventory "scope" decls observed live
+  return replay "scope" decls observed live rows [[], [useAt 0 [2, 3] 0 1, second]]
+
+example : inspect (useAt 1 [2, 4, 3] 1 2) = some true := by decide
+example : inspect (useAt 1 [2, 4, 3] 1 1) = some false := by decide
+example : inspect (useAt 1 [2, 4, 3] 0 2) = some false := by decide
+example : inspect (useAt 0 [2, 3] 0 1) = some false := by decide
+
+-- $a names the temporary holding 7. Resolving the source variable only
+-- after lowering would validate .var 0, even when that name was free.
+private def capture (param arg : String) (idx : Nat) : Option Bool := do
+  let ds : List IngestDecl :=
+    [.func "id" [] [("n", .nat)] .nat (.var "n"),
+     .func "caller" [] [(param, .nat)] .nat
+       (.prim "Nat.sub" [.natLit 7, .call "id" [] [.var arg]])]
+  let compiler : CallOccurrences.Compiler := [("id", []), ("caller", [([0], "id")])]
+  let os ← (translate "scope" ds).toOption
+  let live := Snapshot.ofList os
+  let rows ← CallOccurrences.inventory "scope" ds compiler live
+  return replay "scope" ds compiler live rows
+    [[], [⟨[8, 1], [2, 4, 3], [⟨[8, 1, 1, 0], [2, 4, 3, 1], .var idx⟩]⟩]]
+
+example : capture "x" "x" 1 = some true := by decide
+example : capture "$a" "$a" 0 = some false := by decide
+example : capture "x" "$a" 0 = some false := by decide
+example : hygienic (.func "bad" [] [] .nat (.letE "$a" (.natLit 0) (.var "$a"))) = false := by decide
+
+end ArgumentFixture
 
 /-- `noema`, built next to this test. -/
 def dist : IO String := do pure ((← IO.appDir) / "noema.exe").toString

@@ -16,6 +16,9 @@ result validation from the exact table and declaration for every natural.
 A bounded run may still refuse. Pinned Nat calls use domain "Nat" with scalar
 inputs. Proof search covers variables, literals, addition, multiplication and
 the supported maximum expression. Unpinned Nat proofs are diagnostic only.
+Scalar extraction checks each direct call operand from the extracted IR to
+the stored expression and route. The compiler observer supplies reference
+positions only. It does not establish operand provenance through normalization.
 Separately, the first pinned input for each linked declaration must succeed
 through the catalog and match the Lean source by kernel equality. The catalog
 table must retain the exact source carriers. List calls require a structural
@@ -729,6 +732,7 @@ def nat_step(e, env, calls):
 
 
 def extraction_task(t, records):
+    import linked_obligations
     prefix = base.eval_prefix(t)
     keys = nat_dependencies(prefix + t["name"], prefix, records)
     ns = "Certificate_" + t["id"]
@@ -790,6 +794,7 @@ def extraction_task(t, records):
               f"  have ok : CallOccurrences.reconcile {string(prefix[:-1])} extracted compilerUses "
               "(Snapshot.ofList objects) useRows = true := rfl",
               "  exact (CallOccurrences.reconcile_sound (fun _ _ h => h) ok).2.2.2",
+              linked_obligations.operand_evidence(prefix, keys, records),
               f"theorem agreement (P : Program) {hypotheses} {binders} :",
               f"    ∃ fuel, (Noema.run P fuel {cfg}).1 = .value {out} := by",
               *steps, f"  exact c{i}.run {xs}",
@@ -807,7 +812,7 @@ theorem bounded (P : Program) {hypotheses} {binders} (v : Value)
     v = {out} := by
   obtain ⟨_, hv⟩ := LeanElab.BoundedEval.run_sound accepted
   exact call_unique (agreement P {' '.join(instances)} {xs}) hv"""]
-    checks += ["lowered", "orderedUses", "agreement", "stored", "linked", "bounded"]
+    checks += ["lowered", "orderedUses", "orderedArguments", "agreement", "stored", "linked", "bounded"]
     lines.extend("#print axioms " + name for name in checks)
     lines.append("end " + ns)
     return "\n".join(lines), [ns + "." + name for name in checks]
@@ -1421,7 +1426,7 @@ def render_linked(batch, records, canonical):
     modules = {t["module"] for t in batch["tasks"]} | {
         "LeanElab.Application", "LeanElab.BoundedEval", "LeanElab.ExtractClosure", "LeanElab.ExtractNat",
         "Noema.Api.Codec", "Noema.Graph.Canon", "Noema.Ingest.CallComposition",
-        "Noema.Ingest.CallOccurrences", "LeanElab.CallOccurrences",
+        "Noema.Ingest.CallOccurrences", "Noema.Ingest.CallArguments", "LeanElab.CallOccurrences",
         "Noema.Ingest.Application", "Noema.Ingest.LiveBytes", "Noema.Ingest.LiveLink", "Noema.Ingest.MapSemantics",
         "Noema.Ingest.NatEvaluation", "Noema.Ingest.PrimitiveSemantics",
         "Noema.Ingest.RecursiveCalls", "Noema.Ingest.ScalarCoverage", "Noema.Ingest.Translation"}
@@ -1442,7 +1447,7 @@ def generate(batch, records, extraction=False, canonical=None):
         require(extraction, "expected linked extraction")
         return render_linked(batch, records, canonical)
     extra = {"Noema.Ingest.CallComposition", "Noema.Ingest.NatEvaluation",
-             "Noema.Ingest.CallOccurrences", "LeanElab.CallOccurrences",
+             "Noema.Ingest.CallOccurrences", "Noema.Ingest.CallArguments", "LeanElab.CallOccurrences",
              "LeanElab.ExtractNat"} if extraction else set()
     if extraction and any(map(linked_task, batch["tasks"])):
         extra.update({"Noema.Ingest.LiveLink", "Noema.Ingest.RecursiveCalls",
@@ -1579,7 +1584,8 @@ def check_source(batch, source, names, extraction=False, *, linked=False):
     if extraction:
         library.update({"NoemaShell.Ingest", "Noema.Core.Arr"})
         paths += ("Noema/Ingest/CallComposition.lean", "Noema/Ingest/NatEvaluation.lean",
-                  "Noema/Ingest/CallOccurrences.lean", "plugins/lean/LeanElab/CallOccurrences.lean",
+                  "Noema/Ingest/CallOccurrences.lean", "Noema/Ingest/CallArguments.lean",
+                  "plugins/lean/LeanElab/CallOccurrences.lean",
                   "plugins/lean/LeanElab/ExtractNat.lean")
     if extraction and (linked or any(map(linked_task, batch["tasks"]))):
         library.update({"LeanElab.Catalog", "Noema.Incr.Local", "Noema.Graph.SnapshotFacts", "Noema.Graph.Canon",
