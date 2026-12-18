@@ -148,10 +148,11 @@ private def source (root file : FilePath) (mn : Name) (isModule : Bool) (declare
 /-- A suggested constant is not a translated program. Try only small source
 literals and the two base cases, and keep a candidate only when the kernel
 accepts equality to the original safe definition. Never run target code. -/
-private def witness (env : Environment) (d : DefinitionVal) : Option DataVal := do
+private def witness (audit : Finite.Audit) (d : DefinitionVal) : Option DataVal := do
+  let env := audit.env
   guard (d.safety == .safe && d.levelParams.isEmpty &&
     (d.type.isConstOf ``Nat || d.type.isConstOf ``Bool))
-  let assumptions ← (Proof.axiomDependencies env d.name).toOption
+  let assumptions ← (audit.axioms d.name).toOption
   guard (assumptions.all Proof.allowed.contains)
   let mut candidates : Array Noema.Lit := #[]
   if d.type.isConstOf ``Bool then candidates := #[.bool false,.bool true]
@@ -232,6 +233,21 @@ def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 :
   let mut agreements := 0
   let mut localNames : NameSet := {}
   let mut isolated : NameSet := {}
+  let mut sharedRoots := #[]
+  -- Modules arrive in import postorder. A unique local definition can use
+  -- a replaced proof transitively. Propagate the mismatch once per edge,
+  -- including through empty modules. Of two visible owners, at least one
+  -- must disagree with the root environment's single module index.
+  for (mn,md,_) in ordered do
+    let shared := !md.imports.any (fun i => isolated.contains i.module) &&
+      (env.getModuleIdx? mn).any fun owner => md.constants.all fun ci =>
+        ci.isUnsafe || ci.isPartial || owns env owner ci
+    unless shared do isolated := isolated.insert mn
+    if shared || env.header.imports == #[{module := mn}] then
+      sharedRoots := sharedRoots ++ Finite.Audit.roots md.constants
+  -- Audit each environment once for finite candidates, their lowered
+  -- helpers and literal witnesses. Kernel replay has its own environment.
+  let sharedAudit := Finite.Audit.create env sharedRoots
   let verbose := (← IO.getEnv "NOEMA_CATALOG_TRACE") == some "1"
   for (mn,md,file) in ordered do
     let declared := owners[mn.toString]?
@@ -242,15 +258,9 @@ def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 :
     let imps := md.imports.map (fun i => strD i.module.toString)
     let deps := md.imports.filterMap fun i =>
       if localNames.contains i.module then some (strD i.module.toString) else none
-    -- Modules arrive in import postorder. A unique local definition can use
-    -- a replaced proof transitively. Propagate the mismatch once per edge,
-    -- including through empty modules. Of two visible owners, at least one
-    -- must disagree with the root environment's single module index.
-    let shared := !md.imports.any (fun i => isolated.contains i.module) &&
-      (env.getModuleIdx? mn).any fun owner => defs.all fun ci =>
-        ci.isUnsafe || ci.isPartial || owns env owner ci
-    unless shared do isolated := isolated.insert mn
-    let certify : Environment → IO (Nat × Nat × ByteArray) := fun scope => do
+    let shared := !isolated.contains mn
+    let certify : Finite.Audit → IO (Nat × Nat × ByteArray) := fun audit => do
+      let scope := audit.env
       let some owner := scope.getModuleIdx? mn | throw (IO.userError s!"missing module {mn}")
       let m := DataVal.con Closure.modTy 0 [strD mn.toString,SourceSeq.pack imps,
         SourceSeq.pack (defs.map fun ci => Closure.declaration scope ci
@@ -264,7 +274,7 @@ def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 :
       let derived ← if covered then generated.get else if why == "parser-exception" then pure {} else
         try Proof.derivedRecordDefinitions parser mn md txt.crlfToLf scope catch _ => pure {}
       if verbose then IO.eprintln s!"{mn} finite {defs.size}"
-      let (verified,failures) ← Finite.diagnose scope defs sha derived
+      let (verified,failures) ← Finite.diagnoseAudited audit defs sha derived
       if verbose then IO.eprintln s!"{mn} proof {verified.size}"
       let receipt ← try
           if why == "parser-exception" then pure none
@@ -285,7 +295,7 @@ def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 :
           let .con "Blocker" 0 [.lit (.str n),_,_,_,_] := failure | continue
           let some (.defnInfo d) := scope.find? n.toName | continue
           unless d.name.toString == n && scope.getModuleIdxFor? d.name == scope.getModuleIdx? mn do continue
-          if let some val := witness scope d then notes := notes.push val
+          if let some val := witness audit d then notes := notes.push val
       -- The optional extension belongs to the auxiliary table. Keep the
       -- base graph, kernel receipt and catalog envelope byte-schema stable.
       notes := notes.push (.con "DependencyRoles" 0 [SourceSeq.pack (defs.map (dependencyRoles · derived))])
@@ -294,8 +304,8 @@ def worker (dest root lib sysroot : FilePath) (args : List String) : IO UInt32 :
       return (receipt.toList.length, verified.size, Fast.encodeDataBA payload)
     -- Use the same private scope for every finite check, witness and proof.
     -- A single requested root already has that exact environment.
-    let (count,executed,payload) ← if shared || env.header.imports == #[{module := mn}] then certify env
-      else certify (← pool.environment #[{module := mn}])
+    let (count,executed,payload) ← if shared || env.header.imports == #[{module := mn}] then certify sharedAudit
+      else certify (Finite.Audit.create (← pool.environment #[{module := mn}]) (Finite.Audit.roots defs))
     proofs := proofs + count
     agreements := agreements + executed
     if verbose then IO.eprintln s!"{mn} export {payload.size}"
