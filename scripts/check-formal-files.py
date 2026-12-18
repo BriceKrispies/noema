@@ -79,6 +79,7 @@ def collect(args):
     # v1's own replay independently re-executes strict verification on a private
     # copy, checks Git, the toolchain and every live object and regenerates roles.
     opts = argparse.Namespace(mode=args.mode, repo=args.repo, lean=args.lean, out=folder,
+                              subject=args.subject, role_pin=args.role_pin,
                               pin=digest(encode(base)), report_pin=old["inventorySha256"] if replay else None)
     pin = CENSUS["collect"](opts, base)["sha256"]
     doc = _pinned(folder / "report.json", pin)
@@ -122,6 +123,8 @@ def main():
         for name in ("repo", "lean", "policy", "out"):
             sub.add_argument("--" + name, type=Path, required=True)
         sub.add_argument("--pin", required=True)
+        sub.add_argument("--subject", nargs=2, metavar=("BIN", "SHA256"))
+        sub.add_argument("--role-pin", help="independent role authority SHA-256 for a classified inventory")
         if op == "replay":
             sub.add_argument("--report-pin", required=True)
     args = parser.parse_args()

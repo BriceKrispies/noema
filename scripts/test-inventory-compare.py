@@ -9,6 +9,7 @@ from unittest.mock import patch
 import inventory_compare as comparison
 from inventory_audit import encode
 from inventory_evidence import inventory, key_of, rank_blockers, root_key
+from inventory_ownership import generation
 from inventory_store import digest, require
 
 
@@ -35,9 +36,11 @@ class Comparison(unittest.TestCase):
                  root_key("x"): dict(owner="x", kind="semantics", statement="complete file meaning",
                                      objectId="s", content=self.cid, deps=[k], openReason="file correspondence proof")}
         self.lines = b"".join(encode(dict(key=key, **items[key])) + b"\n" for key in sorted(items))
-        self.rpc = dict(snapshot=digest(b"snapshot"), root="root", revision=2,
+        self.rpc = dict(snapshot=digest(b"snapshot"), root="root", revision=2, tool="worker",
+                        toolContent=self.cid, rootContent=self.cid, toolHashes=hashes,
                         entries=[dict(path="x", gitBlob="b" * 40, mode="100644", level="meaning",
-                                      exactWrite=True, steps=[])])
+                                      source="s", sha256=self.cid, sourceContent=self.cid, exactWrite=True, steps=[])])
+        graph, ownership = generation(self.policy, self.rpc, {}, {})
         self.data = dict(policy=self.policy, policySha256=digest(encode(self.policy)), snapshot=self.rpc["snapshot"],
                          root="root", toolHashes=hashes, files=1, levels=dict(bytes=0, syntax=0, semantics=0, meaning=1),
                          exactWrites=1, pluginMeaning=True, reportSha256=digest(encode(self.rpc)),
@@ -45,7 +48,7 @@ class Comparison(unittest.TestCase):
                          paths={"x": dict(blob="b" * 40, mode="100644", level="meaning", exactWrite=True,
                                           open=2, sourceProofs=[], agreements=[], allInputProofs=[])},
                          obligations=2, obligationsByKind=dict(semantics=1, reconstruction=1), openFiles=1,
-                         ownership=dict(sha256=digest(b"fixture graph")),
+                         ownership=ownership,
                          evidence=dict(recordedSourceProofs=0, recordedAgreements=0, recordedAssumptions=[]),
                          formallyClosed=0, replayedAllInputProofs=0, blockers=rank_blockers(items, ["x"]))
         self.pins = []
@@ -55,14 +58,14 @@ class Comparison(unittest.TestCase):
             (report.parent / "response.json").write_bytes(encode(dict(id=1, jsonrpc="2.0", result=self.rpc)))
             (report.parent / "obligations.jsonl").write_bytes(self.lines)
             (report.parent / "store.db").write_bytes(b"fixture")
-            (report.parent / "ownership.json").write_bytes(b"fixture graph")
+            (report.parent / "ownership.json").write_bytes(graph)
 
     def write(self, path, data, nonce=None):
         raw = encode(dict(data, captureId=nonce or digest(path.parent.name.encode())))
         path.write_bytes(raw)
         return digest(raw)
 
-    def compare(self):
+    def compare(self, role_pins=(None, None)):
         @contextmanager
         def checked(store, revision, snapshot, foundation):
             require(revision == 2 and snapshot == self.rpc["snapshot"] and
@@ -73,7 +76,27 @@ class Comparison(unittest.TestCase):
         git = (self.policy["tree"], {"x": ("100644", "b" * 40)}, {"x": b"source"}, {})
         with patch.object(comparison, "snapshot", checked), patch.object(comparison, "authenticate"), \
                 patch.object(comparison, "git_sources", return_value=git):
-            return comparison.bundles(self.before, self.after, self.pins, True)
+            return comparison.bundles(self.before, self.after, self.pins, True, role_pins)
+
+    def test_role_authority_is_independent_of_both_report_pins(self):
+        record = dict(mode="100644", sha256=self.cid, roles=["authored"],
+                      basis=dict(authored=dict(path="x", sha256=self.cid)))
+        manifest = dict(schema=1, configurationSha256=self.data["policySha256"], products=[],
+                        release=["x"], sources=dict(x=record))
+        pin = digest(encode(manifest))
+        policy = dict(self.policy, sourceRoles=manifest)
+        raw, ownership = generation(policy, self.rpc, {}, {}, pin)
+        data = dict(self.data, policy=policy, policySha256=digest(encode(policy)), ownership=ownership)
+        for path in (self.before, self.after):
+            (path.parent / "ownership.json").write_bytes(raw)
+        self.pins[:] = [self.write(p, data) for p in (self.before, self.after)]
+        with self.assertRaisesRegex(ValueError, "independent role pin"):
+            self.compare()
+        self.assertTrue(self.compare((pin, pin))["identical"])
+        ownership["releaseComplete"] = True
+        self.pins[:] = [self.write(p, data) for p in (self.before, self.after)]
+        with self.assertRaisesRegex(ValueError, "wrong role summary"):
+            self.compare((pin, pin))
 
     def test_link_evidence_requires_complete_membership(self):
         images = {"lake-image/test": {"modules": [{"module": "App.Main"}]}}

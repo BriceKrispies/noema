@@ -1,0 +1,17 @@
+[
+  {
+    "capability": "Bind Git source roles and their citations to an independently supplied authority pin for one inventory configuration. Check declared generator inputs, explicit release paths and observed source use on capture, replay, comparison and Cargo product attachment.",
+    "status": "partial",
+    "modules": [
+      "scripts/inventory_roles.py",
+      "scripts/inventory_ownership.py",
+      "scripts/inventory_products.py",
+      "scripts/inventory_compare.py",
+      "scripts/check-formal-inventory.py"
+    ],
+    "limitations": [
+      "The caller supplies the independent authority and its trust decision. Checking the cited Git bytes and relationships does not prove the semantic classification or execution of a declared generator.",
+      "An omitted authority leaves sources unclassified. Neither a pinned role table nor agreement with the observed release inputs establishes complete dependency coverage. Catalog traversal and equal staging hashes alone do not establish release use."
+    ]
+  }
+]

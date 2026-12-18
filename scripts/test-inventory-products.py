@@ -2,9 +2,10 @@
 import unittest
 from copy import deepcopy
 
-from inventory_audit import encode
+from inventory_audit import encode, parse
 from inventory_ownership import Graph
 from inventory_products import supplement
+from inventory_roles import role_summary
 from inventory_store import digest
 
 
@@ -12,17 +13,19 @@ class Products(unittest.TestCase):
     def setUp(self):
         self.sha = digest(b"product")
         g = Graph()
-        subject = dict(snapshot="base", root="r", policy="p")
+        policy = dict(sourceRoles=None)
+        subject = dict(snapshot="base", root="r", policy=digest(encode(policy)))
         generation = digest(encode(subject))
         g.node("generation", "r", generation)
         g.node("tool", "registered/1", self.sha)
         g.node("object", "rust", self.sha)
         names = ["Cargo.toml", "Cargo.lock", "src/lib.rs"]
         for name in names:
-            g.node("source", name, self.sha, sha256=self.sha, source="src", mode="100644")
-        self.base = encode(dict(subject=subject, nodes=g.nodes))
-        self.doc = dict(snapshot="base", root="r", policySha256="p", toolHashes=["absent", self.sha],
-                        ownership=dict(sha256=digest(self.base), generation=generation))
+            g.node("source", name, self.sha, sha256=self.sha, source="src", mode="100644", classification=None)
+        self.base = encode(dict(subject=subject, nodes=g.nodes, observations=g.events))
+        self.doc = dict(snapshot="base", root="r", policy=policy, policySha256=subject["policy"],
+                        toolHashes=["absent", self.sha],
+                        ownership=dict(sha256=digest(self.base), generation=generation, **role_summary(None, None)))
         self.owner = dict(path=names[-1], tree="rust", content=self.sha, source="src", mode="100644")
         records = [dict(path=k, sha256=self.sha) for k in names]
         self.binary = dict(root="bin", manifest=names[0], lock=names[1], lockSha256=self.sha,
@@ -39,6 +42,33 @@ class Products(unittest.TestCase):
         self.assertEqual(sum(r[0] == "build-input" for r in records), 1)
         self.assertEqual(sum(r[0] == "built-by" for r in records), 2)
         self.assertNotIn("runs", {r[0] for r in records})
+
+    def test_product_requires_role_scope_and_configuration(self):
+        graph = parse(self.base)
+        records = {}
+        for item in self.binary["installed"]["inputs"]:
+            row = dict(mode="100644", sha256=self.sha, roles=["authored"], basis=dict(authored=item))
+            records[item["path"]] = graph["nodes"]["source:" + item["path"]]["classification"] = row
+
+        def join(release, products):
+            manifest = dict(schema=1, configurationSha256=self.doc["policySha256"], products=products,
+                            release=release, sources=records)
+            pin = digest(encode(manifest))
+            policy = dict(self.doc["policy"], sourceRoles=manifest)
+            key = graph["subject"]["policy"] = digest(encode(policy))
+            identity = graph["nodes"]["generation:r"]["content"] = digest(encode(graph["subject"]))
+            raw = encode(graph)
+            ownership = dict(sha256=digest(raw), generation=identity, **role_summary(manifest, pin))
+            doc = dict(self.doc, policy=policy, policySha256=key, ownership=ownership)
+            return supplement(raw, doc, [self.binary], [self.owner], pin)
+
+        products = [digest(encode(self.binary))]
+        self.assertTrue(join(sorted(records), products)["observations"])
+        with self.assertRaisesRegex(ValueError, "configuration"):
+            join(sorted(records), [digest(b"other cfg")])
+        for omitted in records:
+            with self.subTest(omitted=omitted), self.assertRaisesRegex(ValueError, "release scope"):
+                join(sorted(records.keys() - {omitted}), products)
 
     def test_reject(self):
         other = digest(b"other")

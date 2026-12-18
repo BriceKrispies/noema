@@ -12,7 +12,7 @@ import re
 from inventory_audit import LEVELS, authenticate, encode, git_sources, parse, verified_result
 from inventory_evidence import key_of, native_members, rank_blockers, reader_sources, root_key
 from inventory_store import digest, require, snapshot
-from inventory_ownership import check_roles
+from inventory_roles import check_projection, check_roles
 
 MEMBERS = ("sourceProofs", "agreements", "allInputProofs")
 REPORT = set("""policy policySha256 snapshot root toolHashes files levels exactWrites pluginMeaning ownership
@@ -52,6 +52,15 @@ def compare(a, b, identical):
                           lost=[p for p in shared if predicate(before[p]) and not predicate(after[p])])
     out["levelChanges"] = {p: [before[p]["level"], after[p]["level"]] for p in shared
                            if before[p]["level"] != after[p]["level"]}
+    roles = [doc.get("policy", {}).get("sourceRoles") for doc in (a, b)]
+    if any(roles):
+        out["roleAuthorities"] = [digest(encode(m)) if m else None for m in roles]
+        out["roleChanges"] = {p: [m["sources"][p]["roles"] if m else None for m in roles]
+                              for p in shared if not all(roles) or
+                              roles[0]["sources"][p]["roles"] != roles[1]["sources"][p]["roles"]}
+        if all(roles):
+            old, new = (set(m["release"]) for m in roles)
+            out["releaseChanges"] = dict(gained=sorted(new - old), lost=sorted(old - new))
     for key, field in (("policy", "assumptions"), ("evidence", "recordedAssumptions")):
         old, new = (set(report.get(key, {}).get(field, [])) for report in (a, b))
         out[field] = dict(gained=sorted(new - old), lost=sorted(old - new))
@@ -290,7 +299,7 @@ def _graph(path, doc, ids, rpc):
     require(encode(doc["blockers"]) == encode(rank_blockers(items, doc["paths"])), "blocker ranking mismatch")
 
 
-def _verify(folder, doc):
+def _verify(folder, doc, role_pin):
     response = parse((folder / "response.json").read_bytes())
     rpc = verified_result(response)
     require(digest(encode(rpc)) == doc["reportSha256"] and rpc["snapshot"] == doc["snapshot"]
@@ -307,9 +316,11 @@ def _verify(folder, doc):
     tree, files, sources, skipped = git_sources(repo, policy["commit"], policy["exclusions"])
     require(tree == policy["tree"] and len(files) == doc["files"] and
             encode(skipped) == encode(policy["excludedCounts"]), "Git cohort differs from policy")
-    check_roles(policy["sourceRoles"], files, sources)
-    require(digest((folder / "ownership.json").read_bytes()) == doc["ownership"]["sha256"],
-            "ownership graph digest mismatch")
+    check_roles(policy, files, sources, role_pin)
+    raw = (folder / "ownership.json").read_bytes()
+    require(digest(raw) == doc["ownership"]["sha256"], "ownership graph digest mismatch")
+    check_projection(policy, parse(raw), doc["ownership"], role_pin)
+    del raw
     with snapshot(folder / "store.db", 2, doc["snapshot"], policy["foundation"]) as (ids, get):
         authenticate(rpc, repo=policy["repo"], commit=policy["commit"], tree=tree, files=files,
                      sources=sources, exclusions=policy["exclusions"], tool_hashes=policy["toolHashes"],
@@ -317,11 +328,11 @@ def _verify(folder, doc):
         _graph(folder / "obligations.jsonl", doc, ids, rpc)
 
 
-def bundles(before, after, pins, identical):
+def bundles(before, after, pins, identical, role_pins=(None, None)):
     """Only this entry point accepts external reports. Pins are supplied separately."""
     require(len(pins) == 2 and all(_hash(pin) for pin in pins), "two external SHA-256 pins required")
     a, b = _separate(before, after, pins)
     require(a["captureId"] != b["captureId"], "capture ID reused")
-    for path, doc in ((before, a), (after, b)):
-        _verify(path.parent, doc)
+    for path, doc, role_pin in zip((before, after), (a, b), role_pins, strict=True):
+        _verify(path.parent, doc, role_pin)
     return compare(a, b, identical)

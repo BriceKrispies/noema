@@ -11,6 +11,9 @@ For a separate trusted installation pass --subject ABSOLUTE_BIN SHA256 at every
 stage. The pin is the digest returned by inventory_subject.installation. A
 delta accepts one selection per report, in order. This does not attest to OS
 access isolation, the actual loaded providers or process ancestry.
+Omit roles for diagnostic preparation. Its policy digest is the configuration
+pin for a separate authority (inventory_roles.py). Supply that authority's
+independently recorded SHA-256 on each operation that uses its roles.
 No command accepts a candidate-supplied proof count or formal verdict.
 """
 import argparse
@@ -35,7 +38,8 @@ from inventory_link import observe_link
 from inventory_native import enumerate_native, _digest, _llvm
 from inventory_compare import LINK_PREFIX, bundles, compare, link_pins
 from inventory_regions import enumerate_regions
-from inventory_ownership import check_roles, generation
+from inventory_ownership import generation
+from inventory_roles import check_roles
 from inventory_subject import Subject
 
 
@@ -119,11 +123,11 @@ def link_observations(names, lean, files, sources, subject=DEFAULT):
     return images
 
 
-def anchor(policy, lean, repo, files, sources, subject=DEFAULT):
+def anchor(policy, lean, repo, files, sources, subject=DEFAULT, role_pin=None):
     subject.check()
     require({k: v for k, v in policy["observers"].items() if k.startswith("subject")} == subject.binding(),
             "different subject selection")
-    check_roles(policy["sourceRoles"], files, sources)
+    check_roles(policy, files, sources, role_pin)
     require(re.fullmatch("[0-9a-f]{64}", policy["foundation"]), "unbound genesis")
     assumptions = policy["assumptions"]
     require(type(assumptions) is list and all(type(a) is str and a.strip() for a in assumptions)
@@ -151,9 +155,9 @@ def prepare(args):
     subject = Subject.select(args.subject, repo)
     excluded = sorted(args.exclude)
     tree, files, sources, skipped = git_sources(repo, args.rev, excluded)
-    roles = parse(args.source_roles.read_bytes()) if args.source_roles else None
-    require(not args.source_roles or roles is not None, "empty source role manifest")
-    check_roles(roles, files, sources)
+    roles = pinned(args.source_roles, args.role_pin) if args.source_roles else None
+    require((args.source_roles is None) == (args.role_pin is None) and
+            (args.source_roles is None or roles is not None), "supply a role authority and independent pin together")
     plan = preflight(repo, args.rev, subject)
     policy = dict(repo=repo.name, repositoryPath=str(repo), commit=args.rev, tree=tree,
                   exclusions=excluded, files=len(files), excludedCounts=skipped,
@@ -163,7 +167,7 @@ def prepare(args):
                   **bindings(args.lean, subject))
     require(not args.runtime_trace or policy["runtimeTrace"] is not None, "empty runtime trace")
     policy["observers"].update(link_pins(link_observations(args.link_image, args.lean, files, sources, subject)))
-    anchor(policy, args.lean, repo, files, sources, subject)
+    anchor(policy, args.lean, repo, files, sources, subject, args.role_pin)
     data = encode(policy)
     with args.policy.open("xb") as out:
         out.write(data)
@@ -212,7 +216,7 @@ def collect(args, policy):
     tree, files, sources, skipped = git_sources(repo, commit, policy["exclusions"])
     require(tree == policy["tree"] and len(files) == policy["files"] and
             skipped == policy["excludedCounts"], "different Git cohort")
-    images = anchor(policy, args.lean, repo, files, sources, subject)
+    images = anchor(policy, args.lean, repo, files, sources, subject, args.role_pin)
     if args.mode == "capture":
         head, report = capture(repo, commit, folder, subject)
         previous = None
@@ -251,7 +255,7 @@ def collect(args, policy):
         regions = enumerate_regions(sources, by_path, ids, get)
         items, summary = inventory(report, sources, expected, native, regions, ids, get,
                                    policy["assumptions"], images)
-    graph, ownership = generation(policy, report, images, expected)
+    graph, ownership = generation(policy, report, images, expected, args.role_pin)
     graph_path = folder / "ownership.json"
     if previous:
         require(not graph_path.is_symlink() and graph_path.read_bytes() == graph,
@@ -260,7 +264,7 @@ def collect(args, policy):
         with graph_path.open("xb") as out:
             out.write(graph)
     del graph
-    anchor(policy, args.lean, repo, files, sources, subject)
+    anchor(policy, args.lean, repo, files, sources, subject, args.role_pin)
     # Reference the full input and proof graph by content, independently of
     # the order in which a reader or a worker returned its entries.
     obligations = folder / "obligations.jsonl"
@@ -301,15 +305,16 @@ def collect(args, policy):
 def reproduce(args):
     # Hashes and the two reports may agree on a fabricated graph. Reconstruct
     # both graphs from the pinned readers before releasing a comparison.
-    result = bundles(args.before, args.after, args.pins, args.mode == "compare")
+    role_pins = [None if pin == "-" else pin for pin in (args.role_pins or ["-", "-"])]
+    result = bundles(args.before, args.after, args.pins, args.mode == "compare", role_pins)
     subjects = args.subject or [None, None]
     if len(subjects) == 1:
         subjects = subjects * 2
     require(len(subjects) == 2, "supply one subject per report")
-    for path, pin, pair in zip((args.before, args.after), args.pins, subjects, strict=True):
+    for path, pin, pair, role_pin in zip((args.before, args.after), args.pins, subjects, role_pins, strict=True):
         doc = pinned(path, pin)
         collect(argparse.Namespace(mode="replay", subject=pair, repo=args.repo, lean=args.lean, out=path.parent,
-                                   pin=doc["policySha256"], report_pin=pin), doc["policy"])
+                                   pin=doc["policySha256"], report_pin=pin, role_pin=role_pin), doc["policy"])
     return result
 
 
@@ -321,8 +326,8 @@ def main():
         setup.add_argument("--" + arg, type=Path, required=True)
     setup.add_argument("--subject", nargs=2, metavar=("BIN", "SHA256"))
     setup.add_argument("--rev", required=True, help="full Git commit ID")
-    setup.add_argument("--source-roles", type=Path,
-                       help="pin exhaustive path -> {mode, sha256, roles, basis} JSON. Omit for unclassified observations")
+    setup.add_argument("--source-roles", type=Path, help="canonical role authority JSON, see inventory_roles.py")
+    setup.add_argument("--role-pin", help="independently authorized SHA-256 of --source-roles")
     setup.add_argument("--runtime-trace", type=Path,
                        help="pin an independent observation of this root, with ordered process events and their SHA-256")
     setup.add_argument("--link-image", action="append", default=[], metavar="BASENAME",
@@ -336,6 +341,7 @@ def main():
             cmd.add_argument("--" + arg, type=Path, required=True)
         cmd.add_argument("--subject", nargs=2, metavar=("BIN", "SHA256"))
         cmd.add_argument("--pin", required=True, help="externally recorded SHA256 of policy JSON")
+        cmd.add_argument("--role-pin", help="independent role authority SHA-256, required for classified captures")
         if mode == "replay":
             cmd.add_argument("--report-pin", required=True)
     for mode in ("compare", "delta"):
@@ -344,6 +350,7 @@ def main():
         cmd.add_argument("after", type=Path)
         cmd.add_argument("--subject", action="append", nargs=2, metavar=("BIN", "SHA256"))
         cmd.add_argument("--pins", nargs=2, required=True)
+        cmd.add_argument("--role-pins", nargs=2, help="independent role pins in report order, '-' for diagnostic")
         cmd.add_argument("--lean", type=Path, required=True)
         cmd.add_argument("--repo", type=Path, required=True)
     args = parser.parse_args()
