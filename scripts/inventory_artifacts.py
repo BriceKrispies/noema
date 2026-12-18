@@ -13,6 +13,7 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 
 import inventory_cc
@@ -321,7 +322,57 @@ def _match_scan(obs, scan, owner):
                 and item["sha256"] == expected["sha256"], why + " (dependency)")
 
 
-def _verify_compilation(row, obj, owner, files, sources, lean, cache, stage):
+def _gcc_program(compiler, name, cwd, env):
+    """Mirror inventory_cc.program, resolving the path before reading any bytes."""
+    value = subprocess.check_output([compiler, "-print-prog-name=" + name],
+                                    cwd=cwd, env=env).decode().strip()
+    path = Path(value)
+    if not path.is_absolute():
+        # Do not let the observer process's cwd or PATHEXT select a wrapper
+        # that GCC would not find in the staged tree and restricted PATH.
+        require(value in (name, name + ".exe"), f"unexpected GCC helper {value}")
+        found = shutil.which(value, path=env["PATH"])
+        expected = compiler.parent / (name + ".exe" if os.name == "nt" else name)
+        require(found and Path(found).samefile(expected), f"ambiguous GCC helper {name}")
+        path = expected
+    return path.resolve(strict=True)
+
+
+def _native_observers(subject, compiler, lean, python, recorder, stage, cache):
+    """Preflight the stationary observer, independent of paths in the report.
+
+    Query the selected driver under the same cwd and environment as the scan.
+    Neither these probes nor the depfile attest to actual opens or DLL loads.
+    """
+    key = ("native observers", compiler, lean, python, recorder, stage)
+    if key in cache:
+        return cache[key]
+    gcc = compiler.parent.parent
+    subject.separate_observers([compiler, gcc, lean, python, sys.executable, recorder, stage,
+                                Path(__file__).with_name("InventoryArtifacts.lean")])
+    env = inventory_cc.environment(compiler)
+    helpers = {name: _gcc_program(compiler, name, stage, env) for name in ("cc1", "as")}
+    subject.separate_observers(helpers.values())
+    for name, path in helpers.items():
+        require(path.is_relative_to(gcc) and (path.stem == name or path.stem.endswith("-" + name)),
+                f"unexpected GCC program {name}")
+    target = subprocess.check_output([compiler, "-dumpmachine"], cwd=stage, env=env).decode().strip()
+    require(re.fullmatch(r"[a-zA-Z0-9_]+(?:-[a-zA-Z0-9_]+)+", target), "invalid observer GCC target")
+    for root in _header_roots(lean, gcc, target):
+        if os.path.lexists(root):
+            subject.separate_observers([root])
+            subject.check_libraries(root)
+    programs = {name: inventory_cc.identity(path) for name, path in helpers.items()}
+    cache[key] = target, programs
+    return cache[key]
+
+
+def _header_roots(lean, gcc, target):
+    return [Path(lean).resolve(strict=True).parent.parent / "include",
+            gcc / "include", gcc / "lib/gcc", gcc / target / "include"]
+
+
+def _verify_compilation(row, obj, owner, files, sources, lean, cache, stage, subject=None):
     obs = row.get("nativeCompilation")
     require(obs, f"missing native compiler evidence for {owner}")
     cwd = Path(obs["cwd"])
@@ -333,21 +384,29 @@ def _verify_compilation(row, obj, owner, files, sources, lean, cache, stage):
         return cache[path]
 
     recorder = Path(inventory_cc.__file__).resolve(strict=True)
+    compiler = _observer_gcc()
+    python = shutil.which("python" if os.name == "nt" else "python3")
+    explicit = subject is not None and subject.pin
+    if explicit:
+        require(python, "missing observer Python")
+        subject.separate_observers([compiler, recorder, python])
     script = recorder.relative_to(Path(__file__).resolve().parent.parent).as_posix()
     require(script in sources and files[script][0] in ("100644", "100755") and
             digest(sources[script]) == checked(recorder) == obs["recorderSha256"],
             f"changed build recorder {script}")
-    compiler = _observer_gcc()
     require(obs["compiler"] == dict(path=str(compiler), sha256=checked(compiler)),
             "changed native build tool gcc")
-    scan = _scan_native(obj, owner, stage, files, sources, lean, cache, compiler)
-    _match_scan(obs, scan, owner)
-    python = shutil.which("python" if os.name == "nt" else "python3")
     require(python and Path(python).resolve(strict=True) == Path(obs["python"]["path"])
             and checked(Path(python).resolve(strict=True)) == obs["python"]["sha256"],
             "changed native build tool python")
     gcc = compiler.parent.parent
     require(set(obs["programs"]) == {"cc1", "as"}, "incomplete GCC program inventory")
+    if explicit:
+        target, programs = _native_observers(subject, compiler, lean, python, recorder, stage, cache)
+        require(target == obs["target"] and programs == obs["programs"],
+                "native compiler replay disagrees with observer programs or target")
+    scan = _scan_native(obj, owner, stage, files, sources, lean, cache, compiler)
+    _match_scan(obs, scan, owner)
     for name, item in obs["programs"].items():
         path = Path(item["path"])
         require(path.is_relative_to(gcc) and ".." not in path.parts and
@@ -355,8 +414,7 @@ def _verify_compilation(row, obj, owner, files, sources, lean, cache, stage):
                 (path.stem == name or path.stem.endswith("-" + name)) and
                 path.resolve(strict=True) == path and checked(path) == item["sha256"],
                 f"changed GCC program {name}")
-    roots = [Path(lean).resolve(strict=True).parent.parent / "include",
-             gcc / "include", gcc / "lib/gcc", gcc / obs["target"] / "include"]
+    roots = _header_roots(lean, gcc, obs["target"])
     git, system = {}, {}
     for item in obs["inputs"]:
         path, sha = Path(item["path"]), item["sha256"]
@@ -409,14 +467,14 @@ def _native_owner(label, checkout, files, folded):
     return matches.pop()
 
 
-def verify_native_sources(images, files, sources, lean):
+def verify_native_sources(images, files, sources, lean, *, subject=None):
     """Check source and transitive compiler inputs. Compiler correctness,
     unreported reads and archive selection remain outside this witness."""
     with tempfile.TemporaryDirectory() as directory:
-        _verify_native_sources(images, files, sources, lean, Path(directory).resolve(strict=True))
+        _verify_native_sources(images, files, sources, lean, Path(directory).resolve(strict=True), subject)
 
 
-def _verify_native_sources(images, files, sources, lean, stage):
+def _verify_native_sources(images, files, sources, lean, stage, subject=None):
     folded = {}
     for path in files:
         folded.setdefault(path.casefold(), []).append(path)
@@ -435,7 +493,7 @@ def _verify_native_sources(images, files, sources, lean, stage):
             mode = files[owner][0]
             require(mode in ("100644", "100755") and owner in sources,
                     f"missing or irregular native source {owner}")
-            compilation = _verify_compilation(row, path, owner, files, sources, lean, cache, stage)
+            compilation = _verify_compilation(row, path, owner, files, sources, lean, cache, stage, subject)
             flags = compilation["argv"][5:-5]
             stamp = compilation["lakeInputs"][2][0].removeprefix("native: ")
             if owner not in requests:

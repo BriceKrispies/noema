@@ -190,7 +190,7 @@ def link_observations(names, lean, files, sources, subject=DEFAULT):
     if images:
         from inventory_artifacts import bind_artifacts, verify_native_sources
         bind_artifacts(subject.binary.parent.resolve(strict=True), images, lean)
-        verify_native_sources(images, files, sources, lean)
+        verify_native_sources(images, files, sources, lean, subject=subject)
     return images
 
 
