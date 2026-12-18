@@ -1,0 +1,106 @@
+[
+  {
+    "id": "Noema.IRLockstep.base_boundary",
+    "statement": "∀ {P : Noema.Program} {E : List Noema.EffId} {R : Noema.Ty}, R.isBase = true → (∀ (op : Noema.EffId), op ∈ E → ∀ (sig : Noema.EffDecl), P.eff? op = some sig → sig.arg.isBase = true) → Noema.IRLockstep.Boundary P E R",
+    "intent": "Derive the observation boundary for every literal type, including byte buffers.",
+    "module": "Noema.Sim.IRLockstep",
+    "depends_on": [
+      "Noema.ValTy.base"
+    ],
+    "assumptions": [
+      "All permitted effect argument types and the entry result type are base types."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.IRLockstep.lower_agreement",
+    "statement": "∀ {g : Noema.Compile.IRProgram} {E : List Noema.EffId} {R : Noema.Ty} {σ : Type} {Inv : σ → Prop} {s : Noema.Snapshot} {e : Noema.Expr}, s.toProgram.WellTyped → Noema.HasType s.toProgram [] E e R → Noema.Compile.lower s e = Except.ok g → Noema.IRLockstep.Boundary s.toProgram E R → ∀ (u : Noema.Lockstep.History (Noema.IRLockstep.Host s.toProgram g E Inv)) {z : σ}, Inv z → Noema.IRLockstep.Agreement s.toProgram g E R Inv (Noema.IRLockstep.handlers u) u (Noema.Config.start e, z) (g.start, z)",
+    "intent": "Prove the step correspondence for the actual kernel and lowered IR machines. Match ordered events, terminal values and errors, pauses, full host state and related continuations in both directions at every tick under the same host history. Preserve every prefix and infinite trace, including silent divergence.",
+    "module": "Noema.Sim.IRLockstep",
+    "depends_on": [
+      "Noema.Compile.lower_sound",
+      "Noema.Compile.start_sim",
+      "Noema.Compile.irStep_sim",
+      "Noema.Compile.irResume_sim",
+      "Noema.step_safe",
+      "Noema.resume_safe",
+      "Noema.start_safe",
+      "Noema.Lockstep.correspond"
+    ],
+    "assumptions": [
+      "The snapshot is well typed, the closed entry has the stated effect row and result type, and Compile.lower returns the stated IR program.",
+      "Every typed outgoing argument and final value is closure-free. The initial state satisfies the host invariant.",
+      "Every chosen reference handler preserves the invariant. The host supplies the same state transition and reply on permitted typed requests. Each response has a proved Compile.ValRel representation for this program, which excludes arbitrary new callback code."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.IRLockstep.lower_drive",
+    "statement": "∀ {g : Noema.Compile.IRProgram} {E : List Noema.EffId} {R : Noema.Ty} {σ : Type} {Inv : σ → Prop} {s : Noema.Snapshot} {e : Noema.Expr}, s.toProgram.WellTyped → Noema.HasType s.toProgram [] E e R → Noema.Compile.lower s e = Except.ok g → Noema.IRLockstep.Boundary s.toProgram E R → ∀ (h : Noema.IRLockstep.Host s.toProgram g E Inv) {z : σ}, Inv z → (∀ (fuel : Nat), ∃ n t x f b, Noema.Lockstep.Run (Noema.IRLockstep.target s.toProgram g E Inv) (fun x => h) (g.start, z) n t x b ∧ Noema.IRLockstep.StateRel s.toProgram g E R Inv f b ∧ Noema.Lockstep.Fits fuel n x ∧ Noema.drive s.toProgram h.reference z fuel (Noema.Config.start e) = Noema.Lockstep.render n t x f) ∧ (∀ {n : Nat} {t : Noema.Trace} {x : Option Noema.Lockstep.Exit} {b : Noema.IRLockstep.State σ}, Noema.Lockstep.Run (Noema.IRLockstep.target s.toProgram g E Inv) (fun x => h) (g.start, z) n t x b → ∃ f, Noema.IRLockstep.StateRel s.toProgram g E R Inv f b ∧ ∀ (fuel : Nat), Noema.Lockstep.Fits fuel n x → Noema.drive s.toProgram h.reference z fuel (Noema.Config.start e) = Noema.Lockstep.render n t x f) ∧ (Noema.Lockstep.Diverges (Noema.IRLockstep.target s.toProgram g E Inv) (fun x => h) (g.start, z) ↔ ∀ (fuel : Nat), ∃ c, (Noema.drive s.toProgram h.reference z fuel (Noema.Config.start e)).outcome = Noema.DriveOutcome.exhausted c)",
+    "intent": "Relate every bounded reference drive to a matching IR run and every IR run to reference drives at all fitting budgets. With one fixed host, IR divergence is equivalent to reference exhaustion at all budgets.",
+    "module": "Noema.Sim.IRLockstep",
+    "depends_on": [
+      "Noema.IRLockstep.lower_agreement",
+      "Noema.Lockstep.drive_iff",
+      "Noema.Lockstep.diverges_iff"
+    ],
+    "assumptions": [
+      "The snapshot is well typed, the closed entry has the stated effect row and result type, and Compile.lower returns the stated IR program.",
+      "Every typed outgoing argument and final value is closure-free. The initial state satisfies the host invariant.",
+      "Every chosen reference handler preserves the invariant. The host supplies the same state transition and reply on permitted typed requests. Each response has a proved Compile.ValRel representation for this program, which excludes arbitrary new callback code.",
+      "The host function is fixed throughout execution."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.IRLockstep.Pulse.trace",
+    "statement": "∀ (n z : Nat), ∃ c, Noema.Lockstep.Run (Noema.IRLockstep.target Noema.IRLockstep.Pulse.store.toProgram Noema.IRLockstep.Pulse.compiled [\"pulse\"] fun x => True) (fun x => Noema.IRLockstep.Pulse.count) (Noema.IRLockstep.Pulse.compiled.start, z) (n * 7 + 5) (Noema.IRLockstep.Pulse.events n) none (c, z + n)",
+    "intent": "After any number of request and response pairs, the lowered recursive function reaches a resumable cut with exactly the expected trace and incremented host counter.",
+    "module": "Noema.Sim.IRLockstep",
+    "depends_on": [
+      "Noema.IRLockstep.lower_base_history",
+      "Noema.IRLockstep.base_boundary"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.IRLockstep.Pulse.diverges",
+    "statement": "∀ (z : Nat), Noema.Compile.lower Noema.IRLockstep.Pulse.store Noema.IRLockstep.Pulse.entry = Except.ok Noema.IRLockstep.Pulse.compiled ∧ Noema.Lockstep.Diverges (Noema.IRLockstep.target Noema.IRLockstep.Pulse.store.toProgram Noema.IRLockstep.Pulse.compiled [\"pulse\"] fun x => True) (fun x => Noema.IRLockstep.Pulse.count) (Noema.IRLockstep.Pulse.compiled.start, z)",
+    "intent": "Exhibit the successful lowering of an effectful recursive function and prove that the lowered IR execution with a responding counter host diverges for every initial counter.",
+    "module": "Noema.Sim.IRLockstep",
+    "depends_on": [
+      "Noema.IRLockstep.lower_drive",
+      "Noema.IRLockstep.base_boundary"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.IRLockstep.no_callback",
+    "statement": "∀ {g : Noema.Compile.IRProgram}, g.funs = [] → ∀ (env : List Noema.Value) (body : Noema.Expr) (w : Noema.Compile.IRValue), ¬Noema.Compile.ValRel g (Noema.Value.clo env body) w",
+    "intent": "An IR program with an empty function table cannot represent a host callback, even an identity closure with an empty environment.",
+    "module": "Noema.Sim.IRLockstep",
+    "depends_on": [],
+    "assumptions": [
+      "The program has an empty lifted function table."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.IRLockstep.lower_base_history",
+    "statement": "∀ {g : Noema.Compile.IRProgram} {E : List Noema.EffId} {R : Noema.Ty} {σ : Type} {Inv : σ → Prop} {s : Noema.Snapshot} {e : Noema.Expr}, s.toProgram.WellTyped → Noema.HasType s.toProgram [] E e R → Noema.Compile.lower s e = Except.ok g → Noema.IRLockstep.Boundary s.toProgram E R → ∀ (base : ∀ (op : Noema.EffId), op ∈ E → ∀ (sig : Noema.EffDecl), s.toProgram.eff? op = some sig → sig.res.isBase = true) (u : Noema.Lockstep.History (Noema.Handler σ)) (wt : ∀ (n : Nat), Noema.HandlerWT s.toProgram E (u n) Inv) {z : σ}, Inv z → Noema.IRLockstep.Agreement s.toProgram g E R Inv u (fun n => Noema.IRLockstep.liftBase base (u n) ⋯) (Noema.Config.start e, z) (g.start, z)",
+    "intent": "Lift any independently specified history of well-typed source handlers when responses have base types. Construct the corresponding IR responses and prove two-way agreement on all cuts, exits, states, event prefixes and infinite traces.",
+    "module": "Noema.Sim.IRLockstep",
+    "depends_on": [
+      "Noema.IRLockstep.lower_agreement",
+      "Noema.ValTy.base"
+    ],
+    "assumptions": [
+      "The snapshot is well typed, the closed entry has the stated effect row and result type, and Compile.lower returns the stated IR program.",
+      "Every typed outgoing argument and final value is closure-free. The initial state satisfies the host invariant.",
+      "All permitted response types are base types. Every source handler in the history is well typed and preserves the invariant."
+    ],
+    "status": "proven"
+  }
+]
