@@ -52,8 +52,8 @@ def change_outputs(obj, outputs):
     return changed
 
 
-def omit_import_read(puts, root, sid, path):
-    """Rekey the shortened trace and select it in the candidate root."""
+def rekey_step(puts, root, sid, *, omit_read=None, mode=None, blob=None):
+    """Select a changed compiler step under its correct identity and trace digest."""
     def decode(key, schema):
         reader = Reader(bytes.fromhex(puts[key]["value"]["hex"]))
         node = reader.node_value()
@@ -64,15 +64,21 @@ def omit_import_read(puts, root, sid, path):
     def encode(key, node):
         return {"value": puts[key]["value"] | {"hex": b"".join(_data_parts(node)).hex()}}
 
-    def step_id(reads):
-        trace = "".join(("w" if k else "b") + "\0" + "\0".join(fields) + "\n" for _, k, fields in reads)
-        return sid.rsplit(":", 1)[0] + ":" + hashlib.sha256(trace.encode()).hexdigest()
+    def step_id(fields):
+        identity = hashlib.sha256("\0".join(fields[:5]).encode()).hexdigest()
+        trace = "".join(("w" if k else "b") + "\0" + "\0".join(row) + "\n" for _, k, row in fields[5])
+        return "ingest.step:" + identity + ":" + hashlib.sha256(trace.encode()).hexdigest()
 
     step, fields = decode(sid, "ingest.Step")
-    reads = fields[5]
-    assert step_id(reads) == sid
-    fields[5] = [r for r in reads if r[:2] != ("ingest.Read", 0) or r[2][0] != path]
-    replacement = step_id(fields[5])
+    assert step_id(fields) == sid
+    assert sum(x is not None for x in (omit_read, mode, blob)) == 1
+    if omit_read is not None:
+        fields[5] = [r for r in fields[5] if r[:2] != ("ingest.Read", 0) or r[2][0] != omit_read]
+    elif mode is not None:
+        fields[3] = mode
+    else:
+        fields[4] = blob
+    replacement = step_id(fields)
     assert replacement != sid and replacement not in puts
     candidate, fields = decode(root, "ingest.Root")
     steps = fields[5]
@@ -538,11 +544,23 @@ def check(tmp):
             ("foreign", outputs + [(sibling["old"], sibling["oldContent"])], "foreign program member")):
         challenge(label, puts | {sid: change_outputs(puts[sid], changed)}, error)
 
+    # A syntax-only step has no resolved graph to cross-check its subject.
+    # Keep all reads and outputs and independently change each Git field.
+    config = "lakefile.lean"
+    sid, config_outputs = compiler_step(config)
+    config_file, = [e for e in inventory["entries"] if e["path"] == config]
+    changed_mode = "100755" if config_file["mode"] == "100644" else "100644"
+    assert config in relation["invalidation"]["after"]["unindexedLean"]
+    assert not any(k.startswith("lean.resolved:") for k, _ in config_outputs)
+    for field, value in (("mode", changed_mode), ("blob", fixture["gitBlob"])):
+        challenge("stale-subject-" + field, rekey_step(puts, relation["after"], sid, **{field: value}),
+                  "stale compiler subject " + config)
+
     sid, old_outputs = compiler_step("Consumer.lean")
     consumer_outputs = step_outputs(puts[sid])
     # All compiler outputs, imports, graph edges and receipts remain fresh.
     # Checking the reads that happen to remain cannot detect this omission.
-    challenge("omitted-import-read", omit_import_read(puts, relation["after"], sid, path),
+    challenge("omitted-import-read", rekey_step(puts, relation["after"], sid, omit_read=path),
               "changed compiler read trace in Consumer.lean")
     # The old provider object still resolves in the new snapshot. It cannot
     # stand in for the consumer-local copy named by the fresh proof.

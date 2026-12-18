@@ -13,5 +13,14 @@
       "Old catalogs lack separate body and family roles. Only checked stored definitions expose their entry type and latent effects. This gives no evidence of native linking or runtime equivalence.",
       "The impact fingerprint conservatively pins all Lean compiler steps, the ingest root and census. A subtree cannot validate reads outside its census. A proposal remains unverified."
     ]
+  },
+  {
+    "capability": "Inspect possible Lean callers through lean.inspectDependencies using the indexed declarations of an ingest root. Report each visible owner candidate, conflicting scopes, unknown edge roles and missing inputs.",
+    "status": "partial",
+    "modules": ["LeanElab.Catalog", "LeanElab.Closure"],
+    "limitations": [
+      "The result is conservative within the indexed graph. Missing imports and unindexed sources may hide further callers. Multiple visible owners do not identify which proof Lean retained.",
+      "This read-only diagnostic supplies no proof, program replay, impact fingerprint or authority to edit. Strict impact and edit queries still reject ambiguous owners."
+    ]
   }
 ]

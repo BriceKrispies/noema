@@ -124,6 +124,28 @@ def check_impact(project, declarations, root):
     seed = dict(target, impact="impactSeed", name="impactSeed")
     filtered = declarations(seed)["result"]
     compare(rows, filtered, "impactSeed")
+    method = "lean.inspectDependencies"
+    request = dict(root=root, path=seed["path"], name=seed["name"])
+    diagnostic = declarations(request, method)["result"]
+    assert set(diagnostic) == {"root", "subtree", "scope", "target", "possibleDeclarations",
+                               "ambiguousOwners", "unindexedLean", "unindexedImports"}
+    assert diagnostic["scope"] == "conservativeIndexedDependencies"
+    assert diagnostic["target"] == {"module": "Fixture.ImpactBase", "name": seed["name"]}
+    assert diagnostic["root"] == root and diagnostic["subtree"] == "" and not diagnostic["ambiguousOwners"]
+    for key in ("unindexedLean", "unindexedImports"):
+        assert diagnostic[key] == filtered[key]
+    # All bindings here are unique. Compare against the compiler-checked
+    # diamond, including generated proofs, without exporting any receipts.
+    for row, expected in zip(diagnostic["possibleDeclarations"], filtered["affectedDeclarations"], strict=True):
+        assert set(row) == {"module", "name", "kind", "unsafe", "path", "dependencies", "unknown"}
+        assert all(row[k] == expected[k] for k in ("module", "name", "kind", "unsafe", "path"))
+        assert row["unknown"] == [k for k in expected["unknown"] if k in ("dependencyOwner", "dependencyRoles")]
+        for edge, ref in zip(row["dependencies"], expected["dependencies"], strict=True):
+            assert edge == {k: ref[k] for k in ("name", "type", "body", "family")} | {
+                "ownerCandidates": [ref["module"]] if ref["module"] else []}
+    for extra in (dict(arguments=[]), dict(expectedImpactSha256=filtered["impactSha256"]),
+                  dict(impact="impactSeed"), dict(module="Fixture.ImpactJoin")):
+        assert "error" in declarations(request | extra, method)
     unfiltered = declarations(dict(root=root, impact="impactSeed"))["result"]
     for field in ("affectedDeclarations", "affectedTheorems", "affectedProofs"):
         assert filtered[field] == unfiltered[field], field
@@ -229,6 +251,18 @@ def check_impact_recovery(declarations, rpc, root, original, inventory):
     # Query a different module without a prior digest. Refusal must come
     # from the damaged record itself, even on the first impact request.
     target = dict(root=root, path="Fixture/ImpactBase.lean", impact="impactSeed")
+    diagnostic = dict(root=root, path=target["path"], name=target["impact"])
+    # Keep the root ID, tree, census and every compiler step intact. Changing
+    # just the prefix must fail before it can narrow the set of checked reads.
+    record = rpc("object.get", id=root)["object"]
+    value = decode(record)
+    fields = fields_of(value, "ingest.Root")
+    assert fields[1] == "" and len(fields[2]) == 40
+    fields[1] = "Fixture"
+    with substitute(root, record, encode(record, value)):
+        for refused in (declarations(target), declarations(diagnostic, "lean.inspectDependencies")):
+            assert refused["error"]["message"] == "wrong ingest subtree", refused
+
     step, = (s for s in entries["Fixture/ImpactJoin.lean"]["steps"]
              if s["plugin"] == "elaborator:lean-compiler-syntax")
     sid = step["id"]
@@ -253,4 +287,6 @@ def check_impact_recovery(declarations, rpc, root, original, inventory):
     rows.remove(equation)
     with substitute(graph, obj, encode(obj, value)):
         refused = declarations(target)
+        assert "stale compiler output " + graph in refused["error"]["message"], refused
+        refused = declarations(diagnostic, "lean.inspectDependencies")
         assert "stale compiler output " + graph in refused["error"]["message"], refused

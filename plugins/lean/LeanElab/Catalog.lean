@@ -145,8 +145,13 @@ private def checkInputBytes (file : String) (src : SourceDecl) : Except String U
   unless blobIdOf bytes == src.gitBlob && Hash.sha256HexBA bytes == src.sha256 do
     throw s!"stale compiler input bytes {file}"
 
-private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
+private inductive Inspection where
+  | declarations | coverage | dependencies
+
+private def inspect (snap : Snapshot) (p : J) (mode : Inspection) :
     Except String (J × Array Coverage.File × Array (String × String)) := do
+  let collect := mode matches .coverage
+  let diagnostic := mode matches .dependencies
   let some id := Repo.param? p "root" | throw "ingest root id is required"
   let some r := (snap.get? id).bind RootRec.ofObject | throw "unknown ingest root"
   unless r.tool.startsWith "ingest.tool:" &&
@@ -160,8 +165,13 @@ private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
   -- An input can occur in many transitive import traces. Hash it once,
   -- even when it has no declaration graph of its own.
   let mut unchecked : Std.HashMap String SourceDecl := {}
-  let mut missing : Std.HashMap String ObjId := {}
+  let mut missing : Std.HashMap String SourceDecl := {}
   if rootImpact then
+    -- The path controls which reads the census can check. Bind it to the
+    -- Git tree key before trusting the prefix or claiming whole-tree scope.
+    unless Git.isId (r.tree.take 40).toString &&
+        (r.tree.drop 40).toString == (if r.path.isEmpty then "" else ":" ++ r.path) do
+      throw "wrong ingest subtree"
     let tool := (r.tool.drop "ingest.tool:".length).toString
     unless snap.get? r.tool == some (toolValue tool Lean.versionString) do throw "stale ingest toolchain"
     discard <| r.stepIndex
@@ -179,7 +189,7 @@ private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
       if unchecked.contains file then throw s!"duplicate census input {file}"
       unchecked := unchecked.insert file src
       if src.mode == "100644" || src.mode == "100755" then inputs := inputs.insert file (src.mode,src.gitBlob)
-      if e.path.endsWith ".lean" then missing := missing.insert file e.source
+      if e.path.endsWith ".lean" then missing := missing.insert file src
   let observe ← match p.get? "observation" with
     | none => pure none
     | some (.str op) => do
@@ -231,7 +241,15 @@ private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
     unless s.id == sid && toolId s.tool == r.tool do throw s!"invalid ingest step identity {sid}"
     unless compiler do continue
     if rootImpact then
-      pins := pins.push (strD (Repo.contentHex s.toValue))
+      -- The subject is part of the step identity, separate from its reads.
+      -- Bind it even when parsing failed or the file has no compiled graph.
+      let some subject := missing[s.path]? | throw s!"duplicate or stale compiler source {s.path}"
+      unless subject.mode == s.mode && subject.gitBlob == s.blob do
+        throw s!"stale compiler subject {s.path}"
+      if unchecked.contains s.path then
+        checkInputBytes s.path subject
+        unchecked := unchecked.erase s.path
+      unless diagnostic do pins := pins.push (strD (Repo.contentHex s.toValue))
       for read in s.reads do
         match read with
         | .blob file mode blob =>
@@ -253,7 +271,6 @@ private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
     let mut owner := none
     let mut proof := none
     let mut receipt := none
-    let stepSnap := Snapshot.ofList (s.outputs.filterMap fun (id,_) => (snap.get? id).map (id,·))
     for (k,h) in s.outputs do
       let some obj := snap.get? k | throw s!"missing compiler output {k}"
       unless Repo.contentHex obj == h do throw s!"stale compiler output {k}"
@@ -287,26 +304,18 @@ private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
       let srcId := sourceId r.repo s.mode s.blob rel
       let some (.source src) := snap.get? srcId | throw "missing compiler source"
       unless src.sha256 == sha do throw "compiler source digest mismatch"
-      if rootImpact then
-        unless missing[file]? == some srcId && src.repo == r.repo && src.path == rel &&
-            src.mode == s.mode && src.gitBlob == s.blob do
-          throw s!"duplicate or stale compiler source {file}"
-        if unchecked.contains file then
-          checkInputBytes file src
-          unchecked := unchecked.erase file
-        missing := missing.erase file
+      if rootImpact then missing := missing.erase file
       owner := some (mn,k,sha,src,m)
       if selectedPath then
         targetModule := some mn
-        sources := sources.push (J.obj [("path",.str file),("sha256",.str sha),("module",.str mn)])
+        unless diagnostic do
+          sources := sources.push (J.obj [("path",.str file),("sha256",.str sha),("module",.str mn)])
       modules := modules.push m
     let some (mn,link,sha,src,m) := owner | do
       unless checks.isEmpty && proof.isNone && receipt.isNone && notes.isNone && roles.isNone do
         throw "missing compiler link for checked outputs"
       unindexed := unindexed.push (s.path,s.reason)
       continue
-    let info ← notes.mapM (Coverage.decode link)
-    let selectedModule := selectedPath && (Repo.param? p "module").all (· == mn)
     let mut source : Closure.SourceInfo := {path := s.path,link}
     if rootImpact then
       if let some bs := roles then
@@ -315,6 +324,12 @@ private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
         unless k == link do throw "dependency roles belong to another compiler graph"
         source := {source with roles := some rows}
       evidence := evidence.insert mn source
+    -- The diagnostic authenticates the graph, roles, trace and output hashes.
+    -- It neither replays programs nor returns any proof or executable claims.
+    if diagnostic then continue
+    let stepSnap := Snapshot.ofList (s.outputs.filterMap fun (id,_) => (snap.get? id).map (id,·))
+    let info ← notes.mapM (Coverage.decode link)
+    let selectedModule := selectedPath && (Repo.param? p "module").all (· == mn)
     let mut selected : Option Proof.Observation := none
     if selectedModule then
       for (n,l) in (info.getD {}).literals do
@@ -411,6 +426,10 @@ private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
     unless (Repo.param? p "module").all (· == mn) do throw "impact target path and module disagree"
     let .obj ps := p | throw "invalid impact parameters"
     if (Repo.param? p "module").isNone then params := .obj (("module",.str mn) :: ps)
+  if diagnostic then
+    let .obj fields ← Closure.inspectDependencies graph params evidence | throw "invalid dependency inspection"
+    return (.obj ([("root",.str id),("subtree",.str r.path),
+      ("unindexedLean",.arr ((missing.keys.mergeSort (· ≤ ·)).map J.str))] ++ fields),files,unindexed)
   let .obj fields ← Closure.describe graph params evidence | throw "invalid compiler graph"
   let extra := if observe.isSome then [("checkedObservations",J.arr observations.toList)] else []
   let mut extra := extra
@@ -425,11 +444,19 @@ private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
     ("kernelBodies",.arr bodies.toList), ("checkedDefinitions",.arr definitions.toList)] ++ fields),files,unindexed)
 
 def query (snap : Snapshot) (p : J) : Except String J := do
-  return (← inspect snap p false).1
+  return (← inspect snap p .declarations).1
+
+private def dependencies (snap : Snapshot) (p : J) : Except String J := do
+  let .obj fields := p | throw "expected dependency inspection parameters"
+  let keys := fields.map Prod.fst
+  unless keys.eraseDups.length == keys.length && keys.all (["root","path","module","name"].contains ·) do
+    throw "duplicate or unknown dependency inspection field"
+  let some n := Repo.param? p "name" | throw "name is required"
+  return (← inspect snap (.obj (("impact",.str n) :: fields)) .dependencies).1
 
 private def readIndex (snap : Snapshot) (root : String) (edges : Bool) :
     Except String (Coverage.Index × Array (String × String)) := do
-  let (_,files,missing) ← inspect snap (.obj [("root",.str root)]) true
+  let (_,files,missing) ← inspect snap (.obj [("root",.str root)]) .coverage
   if files.isEmpty && missing.isEmpty then throw "no Lean sources on this ingest root"
   return (← Coverage.index files edges,missing)
 
@@ -460,6 +487,8 @@ private def method (name doc : String) (f : Snapshot → J → Except String J) 
 
 def methods : List ShellMethod := [method "lean.sourceDeclarations"
   "Query compiler evidence by ingest root id. Optional path, module, name, uses, typeUses, impact, inventory. Impact resolves the target by path and module, then follows all indexed callers. Check unindexedLean, null dependencies and unknown executable effects. Optional expectedImpactSha256 pins the source and compiler steps. Supply path, name and arguments to run one verified definition on first-order data. Set applicationBinding to true for the source step, proof, table and ordered canonical inputs of a monomorphic call. Generic projections also require typeArguments in declaration order (Nat, Int, String, Bool or UInt8). Supply path, dictionary name and observation BEq.beq or Decidable.decide, with optional arguments, to inspect or run the linked Boolean observation in checkedObservations." query,
+  method "lean.inspectDependencies"
+    "Read possible callers by root and name, optionally selecting a path or module. Includes the target and all indexed consumers across ambiguous imports. Check ownerCandidates, ambiguousOwners, unknown and unindexed paths and imports. No proof, program or edit evidence." dependencies,
   method "lean.blockers"
     "Rank recorded refusals by direct count with transitive caller and proof impact. Params root, optional path, module, name, dependency, code, proposalsOnly, includeGenerated, offset and limit (up to 500)." blockers,
   method "lean.compareCoverage"
