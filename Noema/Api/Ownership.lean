@@ -320,6 +320,7 @@ private def otherSorts : String → Option (String × String)
   | "declared-generator" | "declared-input" => some ("source:", "source:")
   | "launch" => some ("process:", "process:")
   | "load" | "runs" => some ("process:", "artifact:")
+  | "selected-image" => some ("artifact:runtime/", "artifact:bin/")
   | "stages" => some ("process:", "source:")
   | "present-at-start" | "mapped" | "named-in-argv" => some ("process:", "staged:")
   | "same-sha256" => some ("staged:", "source:")
@@ -428,6 +429,7 @@ private def imageRows (nodes : Nodes) (root : String) (r : RootRec) (rev : Revis
       registered := true
     let mut es := #[]
     let link := wanted.contains origin
+    let mut mapped := ""
     for row in entries do
       let .arr [.str rel, .str src, .str dst] := row | throw "invalid ownership edge"
       unless nodes.contains src && nodes.contains dst do throw "dangling ownership edge"
@@ -436,6 +438,12 @@ private def imageRows (nodes : Nodes) (root : String) (r : RootRec) (rev : Revis
       else
         let some (a,b) := otherSorts rel | throw "unknown relation or unselected link origin"
         unless src.startsWith a && dst.startsWith b do throw "wrong observation endpoint"
+        -- The independent replay checks the installation and link preimages.
+        -- A mapping here can only annotate the preceding loader occurrence.
+        if rel == "selected-image" then
+          unless mapped == src && ids.contains dst &&
+              (← bound nodes src).content == (← bound nodes dst).content do throw "detached runtime image"
+        mapped := if rel == "runs" || rel == "load" then dst else ""
         if a == "reader:" && !readers.contains origin then throw "foreign reader"
         if rel == "registration" && origin != generation then throw "foreign registration"
     if let some sid := readers[origin]? then
