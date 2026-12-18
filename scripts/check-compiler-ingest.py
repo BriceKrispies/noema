@@ -57,6 +57,10 @@ def check_tree(tmp):
         "tables/list.tsv": b"column\nentry\n",
         "values.json": b'{"a": 1, "a": 2}\n',
     }
+    templates = {"example.py.in": "python", "templates/twin.PY.IN": "python",
+                 "templates/module.ts.in": "typescript"}
+    good["example.py.in"] = good["templates/twin.PY.IN"] = good["example.py"]
+    good["templates/module.ts.in"] = 'export const label: string = "π";\r\n'.encode()
     for name, content in good.items():
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_bytes(content)
@@ -64,7 +68,8 @@ def check_tree(tmp):
     run(*git, "commit", "-qm", "Sources")
     base = [EXE, "--db", tmp / "syntax.db"]
     run(*base, "ingest", root)
-    strict = json.loads(run(*base, "ingest", root, "--verify", "--depth", "meaning", "--json", rc=1))["result"]
+    strict = json.loads(run(*base, "ingest", root, "--verify", "--inventory", "--depth", "meaning",
+                            "--json", rc=1))["result"]
     assert strict["exactWrites"] == len(good) and not strict["problems"], strict
     digest = hashlib.sha256(good["multi.nl"]).hexdigest()
     objects = json.loads(run(*base, "call", "nl.program", json.dumps({"sha256": digest})))["result"]
@@ -94,8 +99,53 @@ def check_tree(tmp):
     assert {p.relative_to(dest).as_posix(): p.read_bytes() for p in dest.rglob("*") if p.is_file()} == good
     assert json.loads(run(*base, "ingest", root))["written"] == 0
 
+    # Identical bytes share the grammar tree, never the source binding.
+    # Re-ingest just the printed templates into an independent repository.
+    def template_outputs(report):
+        rows = {row["path"]: row for row in report["entries"]}
+        outputs = {}
+        for path, tag in templates.items():
+            row = rows[path]
+            assert row["level"] == "syntax" and row["exactWrite"] and row["writer"] == "elaborator:syntax", row
+            step, = row["steps"]
+            assert step["plugin"] == row["writer"] and not step["reads"], step
+            sha = hashlib.sha256(good[path]).hexdigest()
+            assert [o["id"] for o in step["outputs"]] == [
+                "syn.EncodedTree", f"syn.tree:{tag}:{sha}", "syn.TemplateInput", f"syn.template:{sha}:{path}"]
+            outputs[path] = step["outputs"]
+        return outputs
+
+    expected = template_outputs(strict)
+    direct = next(row for row in strict["entries"] if row["path"] == "example.py")
+    assert all(not o["id"].startswith("syn.template:") for s in direct["steps"] for o in s["outputs"])
+    printed = [*git[:2], dest, *git[3:]]
+    run(*printed, "init", "-q")
+    run(*printed, "add", "--", *templates)
+    run(*printed, "commit", "-qm", "Printed inputs")
+    fresh = [EXE, "--db", tmp / "printed.db"]
+    run(*fresh, "ingest", dest)
+    again = json.loads(run(*fresh, "ingest", dest, "--verify", "--inventory", "--depth", "syntax"))
+    assert again["files"] == len(templates) and template_outputs(again) == expected
+    run(*fresh, "ingest", dest, "--path", "templates")
+    sub = json.loads(run(*fresh, "ingest", dest, "--path", "templates", "--verify", "--depth", "syntax"))
+    assert sub["exactWrites"] == 2 and not sub["problems"], sub
+
+    # Exchange the bindings on two byte-identical inputs while retaining
+    # their common tree. The diagnostic writer must refuse the wrong path.
+    key = expected["example.py.in"][-1]["id"]
+    other = expected["templates/twin.PY.IN"][-1]["id"]
+    twin = json.loads(run(*fresh, "call", "object.get", json.dumps({"id": other})))["result"]["object"]
+    change = {"authorizedChanges": [key], "ops": [{"put": [key, twin]}]}
+    assert json.loads(run(*fresh, "call", "txn.commit", json.dumps(change)))["result"]["committed"]
+    stale = json.loads(run(*fresh, "ingest", dest, "--verify", "--json", rc=1))["result"]
+    assert any("example.py.in" in e and "stale template binding" in e for e in stale["problems"]), stale
+
     bad = {"foreign.md": b"```unknownlang\nhello\n```\n", "bad.jsonl": b'1\nwrong\n', "bad.nl": b"def x ::", "broken.lean": b"def bad : Nat := )", "bad.py": b"def f(:\n",
-           "invalid.txt": b"\xff", "child.md": b"```python\ndef f(:\n```\n"}
+           "invalid.txt": b"\xff", "child.md": b"```python\ndef f(:\n```\n",
+           "missing.ts.in": b"export const value = ;", "unexpanded.json.in": b'{"n": @VALUE@}',
+           "empty.ts.in": b" \t\r\n", "invalid.py.in": b"# \xff\n", "embedded.md.in": good["readme.md"],
+           "foreign.unknown.in": good["example.py"], "nested.py.in.in": good["example.py"],
+           "bare.in": good["example.py"], ".py.in": good["example.py"]}
     for name, content in bad.items():
         (root / name).write_bytes(content)
     run(*git, "add", ".")
@@ -103,6 +153,7 @@ def check_tree(tmp):
     run(*base, "ingest", root)
     result = json.loads(run(*base, "ingest", root, "--verify", "--depth", "syntax", "--json", rc=1))["result"]
     assert {f["path"] for f in result["belowDepth"]} == set(bad), result
+    assert all(not f["exactWrite"] and f["level"] == "bytes" for f in result["belowDepth"]), result
     foreign = next(x for x in result["belowDepth"] if x["path"] == "foreign.md")
     assert 'UNKNOWN markdown' in foreign["reason"] and 'unknownlang' in foreign["reason"]
     assert result["exactWrites"] == len(good) and not result["problems"], result
