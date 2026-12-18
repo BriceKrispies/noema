@@ -152,6 +152,31 @@ private theorem rekeyed : Rewrite.XObsEq old.live.toProgram fresh.live.toProgram
       args args .nat 1 := .cons (x := 1) rfl rfl (.cons (x := 2) rfl rfl .nil)
   exact literal accepted (firstHead old (by decide)) (firstHead fresh (by decide)) pair
 
+private def operands : List Lit := [.int 1, .int 2]
+
+-- Execute the translated caller references, including the literal operands
+-- in their stored bodies, rather than supplying an external argument frame.
+example :
+    Application.Returns old.live.toProgram (LiveLink.config "old.caller" [] []) (natValue 1) ∧
+    Application.Returns fresh.live.toProgram (LiveLink.config "new.caller" [] []) (natValue 1) ∧
+    Rewrite.XObsEq old.live.toProgram fresh.live.toProgram
+      (LiveLink.config "old.caller" [] []) (LiveLink.config "new.caller" [] []) := by
+  have ok : checkCallers (group "a") compiler "caller" "first" old fresh operands .int = true :=
+    Bool.and_eq_true_iff.mpr ⟨by decide, accepted⟩
+  have pair : SpinePair old.live.toProgram fresh.live.toProgram firstCode (fun a _ => a)
+      args args .nat 1 := .cons (x := 1) rfl rfl (.cons (x := 2) rfl rfl .nil)
+  have verified := directCallers ok (firstHead old (by decide)) (firstHead fresh (by decide)) pair
+  exact verified
+
+-- Both submissions match the reversed request. The caller still applies
+-- first to (1,2), so a standalone call to first(2,1) cannot stand in for it.
+example : checkCallers (group "a") compiler "caller" "first"
+    {old with arguments := args.reverse} {fresh with arguments := args.reverse}
+    operands.reverse .int = false := by
+  have reject : ({old with arguments := args.reverse} : Side).direct
+      "caller" "first" operands.reverse .int = false := by decide
+  simp [checkCallers, reject]
+
 example : ¬ Head fresh "first" firstCode (fun _ b => b) := by
   intro other
   have same := (firstHead fresh (by decide)).unique other
