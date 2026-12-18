@@ -8,7 +8,8 @@ from formal_scoring import _roles
 from inventory_audit import encode
 from inventory_compare import _graph
 from inventory_evidence import inventory, key_of, rank_blockers, root_key
-from inventory_lean import _commands, command_bindings, command_owner, command_spans, graph_rows
+from inventory_lean import (_commands, catalog_roles_pin, command_bindings, command_owner,
+                            command_spans, family_origins, graph_rows)
 from inventory_receipts import GRAPH, PROOF, SOURCE, _data_hash, _data_parts
 from inventory_store import digest, nat, string
 
@@ -16,6 +17,11 @@ from inventory_store import digest, nat, string
 def value(node):
     header, body = _data_parts(node)
     return b"\x0e\x07" + string(node[0]) + nat(0) + header + body
+
+
+def role_table(graph, rows):
+    payload = b"".join(_data_parts(("DependencyRoles", 0, [graph, rows])))
+    return "lean.roles:" + digest(payload), b"\x0e\x0f" + b"".join(_data_parts(payload))
 
 
 class Commands(unittest.TestCase):
@@ -41,9 +47,9 @@ class Commands(unittest.TestCase):
     def test_stored_command_ownership(self):
         # A header and a command separated by trivia. Only their token
         # extents own the corresponding parser roots.
-        src = b"prelude\r\n#check Nat\r\n"
+        src = b"prelude\r\ninductive A | up\r\n"
         kinds = ["Lean.Parser.Module.module", "Lean.Parser.Module.header", "null",
-                 "Lean.Parser.Module.prelude", "atom", "Lean.Parser.Command.check",
+                 "Lean.Parser.Module.prelude", "atom", "Lean.Parser.Command.declaration",
                  "leading trivia", "ident", "Lean.Parser.Command.eoi"]
 
         def branch(k, *children):
@@ -55,13 +61,15 @@ class Commands(unittest.TestCase):
         def token(gap, text, k=4):
             return branch(6, leaf(0, gap, 2), leaf(k, text))
 
+        original = branch(5, token(b"\r\n", b"inductive"), token(b" ", b"A", 7),
+                          token(b" ", b"|"), token(b" ", b"up", 7))
         tree = (b"NSYN\x01" + string("lean") + string("leanprover/lean4:vtest") +
                 nat(1) + nat(len(kinds)) + nat(0) + nat(len(src)) +
                 branch(0, branch(1, branch(2), branch(2, branch(3, leaf(4, b"prelude"))), branch(2)),
-                       branch(2, branch(5, token(b"\r\n", b"#check"), token(b" ", b"Nat", 7)),
-                              branch(8, token(b"\r\n", b"")))))
+                       branch(2, original, branch(8, token(b"\r\n", b"")))))
         commands = command_spans(src, [("prelude", 0, 7, [(False, 0, 7)]),
-                                       (kinds[5], 8, 18, [(False, 8, 14), (True, 15, 18)])])
+                                       (kinds[5], 8, 24, [(False, 8, 17), (True, 18, 19),
+                                                          (False, 20, 21), (True, 22, 24)])])
         key = "lean.grammar.source:" + digest(src)
         step = dict(plugin="elaborator:lean-compiler-syntax", outputs=[dict(id=key, content="cid")])
 
@@ -71,12 +79,11 @@ class Commands(unittest.TestCase):
             return command_owner(src, file, steps, {key: "cid"}, lambda _: data, "test")
 
         self.assertEqual(owner(), (key, None))
-        original = branch(5, token(b"\r\n", b"#check"), token(b" ", b"Nat", 7))
-        opaque = branch(5, token(b"\r\n", b"#check Nat"))
-        hidden = branch(5, token(b"\r\n", b""), token(b"#check Nat", b""))
-        for obj, problem in (owner(tree + b"\0"), owner(tree.replace(b"Nat", b"Int")),
+        opaque = branch(5, token(b"\r\n", b"inductive A | up"))
+        hidden = branch(5, token(b"\r\n", b""), token(b"inductive A | up", b""))
+        for obj, problem in (owner(tree + b"\0"), owner(tree.replace(b"up", b"dn")),
                              owner(tree.replace(original, opaque)), owner(tree.replace(original, hidden)),
-                             owner(tree.replace(leaf(7, b"Nat"), leaf(4, b"Nat"))),
+                             owner(tree.replace(leaf(7, b"up"), leaf(4, b"up"))),
                              owner(rows=commands[:1]), owner(rows=[commands[0], dict(commands[1], kind="x")]),
                              owner(rows=command_spans(src, [("prelude", 0, 7), (kinds[5], 8, 17)])),
                              owner(steps=[]), owner(steps=[step, step]),
@@ -92,15 +99,24 @@ class Commands(unittest.TestCase):
         source_row = dict(owner=path, kind="source", statement=f"Git source [0,{len(src)}) {digest(src)}",
                           reason="source proof")
         helper = ("lean.graph.Declaration", 1, ["helper", False, 0, 0, [], [], []])
+        family = [("lean.graph.Declaration", 5, ["A", False, 1, -1, [2, 0, 2, 16], [], ["A.up"]]),
+                  ("lean.graph.Declaration", 6, ["A.up", False, 2, -1, [], ["A"], ["A", "A.up"]]),
+                  ("lean.graph.Declaration", 7, ["A.rec", False, 3, -1, [], ["A"], ["A"]])]
+        roles = [("Roles", 0, ["A", [], ["A.up"], False]),
+                 ("Roles", 0, ["A.up", [], ["A.up"], False]),
+                 ("Roles", 0, ["A.rec", [], ["A"], False])]
         sha = digest(src)
         for raw, declarations, target, flag, covered in (
                 (tree, [], key, True, 1), (tree, [helper], key, True, 0),
                 (tree + b"\0", [], None, True, 0), (tree, [], key, False, 0),
-                (tree, [], key, None, 0)):
+                (tree, [], key, None, 0), (tree, family, key, None, 0)):
             model = ("lean.graph.Module", 0, ["Test", [], declarations])
             module = ("lean.graph.SourceModule", 0, [path, sha, "test", model])
             graph_id = GRAPH + _data_hash(module)
             objects = {key: value(("lean.grammar.Syntax", 0, [kinds, raw])), graph_id: value(module)}
+            if declarations is family:
+                roles_key, table = role_table(graph_id, roles)
+                objects[roles_key] = table
             proof_id = None
             if flag is not None:
                 proof = ("lean.proof.ReplayedModule", 0, [
@@ -116,6 +132,8 @@ class Commands(unittest.TestCase):
             get = objects.__getitem__
             file = dict(graph_rows(model), path=path, sha256=sha, receiptId=proof_id,
                         commands=commands, blockers=[])
+            if declarations is family:
+                file["catalogRolesSha256"] = catalog_roles_pin([("DependencyRoles", 0, [roles])])
             with TemporaryDirectory() as folder:
                 items, summary = inventory(report, {path: src}, {path: file}, [], [source_row], ids, get)
                 self.assertEqual(summary["evidence"]["reportedCommandCoverage"], int(bool(flag)))
@@ -142,7 +160,25 @@ class Commands(unittest.TestCase):
                         del summary["obligationsByKind"][kind]
 
                 verify()
-                if not flag:
+                if declarations is family:
+                    self.assertEqual(summary["evidence"]["familyCommandOrigins"], 2)
+                    self.assertEqual(summary["evidence"]["unresolvedCommandOrigins"], 2)
+                    self.assertEqual(summary["evidence"]["declarationsInCommands"], 1)
+                    parent = items[key_of(path, "source", "declaration A")]["details"]
+                    self.assertEqual(parent["commandOrigin"], {"kind": "range"})
+                    for name in ("A.up", "A.rec"):
+                        member = items[key_of(path, "source", "declaration " + name)]
+                        self.assertNotIn("containingCommand", member["details"])
+                        self.assertIsNone(member["details"]["receipt"])
+                        self.assertIn(key_of(path, "source", "command origin " + name), member["deps"])
+                        origin = member["details"]["commandOrigin"]
+                        self.assertEqual(origin, dict(kind="family", parent="A", roles=roles_key,
+                                                      command=parent["containingCommand"],
+                                                      catalogRolesSha256=file["catalogRolesSha256"]))
+                    origin["parent"] = "B"
+                    with self.assertRaisesRegex(ValueError, "wrong Lean command origin"):
+                        verify()
+                elif not flag:
                     remove("source", "complete command ownership")
                     summary["evidence"].update(reportedCommandCoverage=1, reconciledCommandCoverage=1)
                     with self.assertRaisesRegex(ValueError, "missing Lean command blocker"):
@@ -157,10 +193,43 @@ class Commands(unittest.TestCase):
                     remove("allInputs", "behavior helper")
                     remove("source", "complete command ownership")
                     summary["evidence"]["reconciledCommandCoverage"] = 1
-                    for counter in ("declarations", "withoutSourceRange", "unresolvedCommandOrigins"):
+                    for counter in ("declarations", "withoutSourceRange", "unresolvedCommandOrigins",
+                                    "unknownCommandOrigins"):
                         del summary["evidence"][counter]
                     with self.assertRaisesRegex(ValueError, "stored Lean member"):
                         verify()
+
+    def test_family_requires_exact_compiler_edges_and_a_direct_anchor(self):
+        root = dict(name="A", kind=5, range=[1, 0, 1, 11], typeUses=[], uses=[],
+                    bodyHash=-1, unsafe=False)
+        child = dict(root, name="UnrelatedSpelling", kind=7, range=[], typeUses=["A"], uses=["A"])
+        roles = [("Roles", 0, ["A", [], [], False]),
+                 ("Roles", 0, ["UnrelatedSpelling", [], ["A"], False])]
+
+        def origins(rows=roles, declarations=(root, child), link="graph", anchors=None,
+                    plugin="elaborator:lean-compiler-syntax", pin=None):
+            k, blob = role_table(link, rows)
+            cid = digest(blob)
+            step = dict(plugin=plugin, outputs=[dict(id=k, content=cid)])
+            return family_origins(pin or _data_hash(rows), "graph", declarations,
+                                  [dict(kind="Lean.Parser.Command.declaration")], ["command"],
+                                  {"A": 0} if anchors is None else anchors, [step], {k: cid}, {k: blob}.get)
+
+        self.assertEqual(origins()["UnrelatedSpelling"]["parent"], "A")
+        self.assertFalse(origins(pin="stale"))
+        self.assertFalse(origins(link="other"))
+        self.assertFalse(origins(plugin="other"))
+        self.assertFalse(origins(anchors={}))
+        self.assertFalse(origins(rows=roles[:1]))
+        self.assertFalse(origins(rows=roles + roles))
+        for change in (dict(typeUses=[]), dict(range=[1, 10, 1, 999]), dict(unsafe=True), dict(kind=1)):
+            self.assertFalse(origins(declarations=[root, dict(child, **change)]))
+        mutual = [roles[0], ("Roles", 0, ["UnrelatedSpelling", [], ["A", "B"], False]),
+                  ("Roles", 0, ["B", [], [], False])]
+        self.assertFalse(origins(rows=mutual, declarations=[root, dict(child, uses=["A", "B"]),
+                                                          dict(root, name="B")]))
+        lookalike = [roles[0], ("Roles", 0, ["A.rec", ["A"], [], False])]
+        self.assertFalse(origins(rows=lookalike, declarations=[root, dict(child, name="A.rec")]))
 
     def test_parser_state_is_file_local(self):
         repo = Path(__file__).resolve().parents[1]
