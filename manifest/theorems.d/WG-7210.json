@@ -1,0 +1,33 @@
+[
+  {
+    "id": "Noema.Ingest.PairedLedger.check_sound",
+    "statement": "∀ {a : Noema.Ingest.PairedLedger.Approval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.check a old new ledger before after = true → ledger = Noema.Ingest.PairedLedger.derive a old new ∧ Noema.Ingest.PairedLedger.Replayed old before a.fuel ledger.original ∧ Noema.Ingest.PairedLedger.Replayed new after a.fuel ledger.candidate",
+    "intent": "Both sides contain every live object, prove each proposition in its own program, establish runtime-enforced invariants for reachable states at the given fuel and replay all required external roles.",
+    "depends_on": [
+      "Noema.checkDecide_sound",
+      "Noema.reachable_from_init",
+      "Noema.Ingest.FormalCoverage.Graph.score_sound"
+    ],
+    "module": "Noema.Ingest.PairedLedger",
+    "assumptions": [
+      "The verifier supplies authenticated snapshots, source roles, import and checker identities, trust policy, exact approved changes and key relations independently of the submitted ledger."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.PairedLedger.check_impact",
+    "statement": "∀ {a : Noema.Ingest.PairedLedger.Approval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.check a old new ledger before after = true → ∀ {caller key helper : Noema.ObjId}, old.snapshot.get? key ≠ new.snapshot.get? key → (caller ∈ old.snapshot.keys → Noema.Reach old.snapshot caller key → Noema.Reach old.snapshot caller helper → caller ∈ ledger.original.callers ∧ helper ∈ ledger.original.closure) ∧ (caller ∈ new.snapshot.keys → Noema.Reach new.snapshot caller key → Noema.Reach new.snapshot caller helper → caller ∈ ledger.candidate.callers ∧ helper ∈ ledger.candidate.closure)",
+    "intent": "Every caller reaching an actual change and all its dependencies are included independently on both sides.",
+    "depends_on": [
+      "Noema.Ingest.PairedLedger.check_sound",
+      "Noema.Snapshot.affected_complete",
+      "Noema.Snapshot.closure_complete",
+      "Noema.mem_changedIds"
+    ],
+    "module": "Noema.Ingest.PairedLedger",
+    "assumptions": [
+      "The verifier supplies authenticated snapshots, source roles, import and checker identities, trust policy, exact approved changes and key relations independently of the submitted ledger."
+    ],
+    "status": "proven"
+  }
+]
