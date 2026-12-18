@@ -96,6 +96,15 @@ run_meta do
     let b ← record `Fixture.AxiomWrapperGood n
     unless a == b && a.value.equal b.value && a.type.equal b.type do
       throwError "nested fixture must have identical shared terms {n}"
+    -- Duplicate slots in an earlier owner can sort differently in the
+    -- index and reference scans. Even identical terms must be refused.
+    let first := (1, ConstantInfo.thmInfo a)
+    let last := (2, ConstantInfo.thmInfo b)
+    unless LeanElab.Proof.validTheoremOwners [last,first] &&
+        !LeanElab.Proof.validTheoremOwners [last,first,first] &&
+        !LeanElab.Proof.validTheoremOwners [last,last,first] &&
+        !LeanElab.Proof.validTheoremOwners [first,last] do
+      throwError "accepted ambiguous theorem owner order {n}"
   check mixed #[`nestedU,`nestedV,`nestedVia,`nestedViaDeep]
     #[`nestedQ,`nestedR,`nestedDirect,`nestedDirectDeep]
   let ambiguous ← pool.scopedEnvironment #[{module := collision}]

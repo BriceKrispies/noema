@@ -64,6 +64,18 @@ private def theoremRecords (scope : ImportPool.Scope) (theorems : NameHashSet) :
       records := records.insert n ((i,ci) :: records.getD n [])
   return records
 
+/-- Both record readers return reverse import order. Require a strict
+decrease throughout, including owners that did not supply the final proof.
+Two slots in one module have no unambiguous owner-local selection. -/
+public def validTheoremOwners (copies : List (Nat × ConstantInfo)) : Bool := Id.run do
+  let (first,ci) :: rest := copies | return false
+  unless ci.isTheorem do return false
+  let mut previous := first
+  for (i,c) in rest do
+    unless i < previous && c.isTheorem do return false
+    previous := i
+  return true
+
 /-- A unique imported declaration can refer to a shared theorem whose
 selected body has changed since that declaration was checked. Verify each
 such edge in its original owner's scope. If identical bodies come from
@@ -77,13 +89,13 @@ private def changedProofs (scope : ImportPool.Scope) (theorems : NameHashSet)
   let mut targets : Std.HashMap Name (List Name) := {}
   for n in theorems.toList do
     let copies := records.getD n []
-    let (last,t) :: rest := copies | do
+    let (_,t) :: rest := copies | do
       if (env.getModuleIdxFor? n).isSome then bad := bad.insert n
       continue
     let some actual := env.toKernelEnv.find? n | throw s!"missing theorem: {n}"
     unless sameProof t actual do bad := bad.insert n
     if rest.isEmpty then continue
-    if rest.any (fun (i,c) => i == last || !c.isTheorem) then bad := bad.insert n
+    unless validTheoremOwners copies do bad := bad.insert n
     for user in users.getD n [] do
       targets := targets.insert user (n :: targets.getD user [])
   let mut work : List (Name × Nat) := []
