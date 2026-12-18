@@ -413,6 +413,99 @@ class Comparison(unittest.TestCase):
         self.assertEqual(replacement["pair"]["reportPins"], self.pins)
         self.assertNotEqual(replacement["pair"]["sha256"], reversed_pair["pair"]["sha256"])
 
+    @contextmanager
+    def paired_commands(self, fault=None):
+        coordinator = runpy.run_path(str(Path(__file__).with_name("check-formal-inventory.py")))["capture_pair"]
+        root = self.before.parent.parent
+        policy = root / "policy.json"
+        policy.write_bytes(encode(self.policy))
+        args = Namespace(repo=Path(self.policy["repositoryPath"]), out=root / (fault or "pair"),
+                         policy=policy, pin=self.data["policySha256"], lean=Path("lean"), subject=None, role_pin=None)
+        history = digest(b"history")
+
+        def launch(cmd, *, stdout, stderr):
+            self.assertEqual(cmd[3], "capture")
+            self.assertEqual(cmd[cmd.index("--pin") + 1], args.pin)
+            self.assertEqual(Path(cmd[cmd.index("--policy") + 1]).read_bytes(), policy.read_bytes())
+            folder = Path(cmd[cmd.index("--out") + 1])
+            folder.mkdir()
+            if fault == "partial" and folder.name == "second":
+                stderr.write(b"partial capture")
+                (folder / "store.db").write_bytes(b"unfinished")
+                return Namespace(returncode=1)
+            for artifact in comparison.ARTIFACTS:
+                if artifact != "report.json":
+                    (folder / artifact).write_bytes((self.before.parent / artifact).read_bytes())
+            if fault == "reuse" and folder.name == "first":
+                (args.out / "second").mkdir()
+            if fault == "replace" and folder.name == "second":
+                (args.out / "first.argv.json").write_bytes(b"[]")
+            doc = dict(self.data, captureHistorySha256=history)
+            if fault == "comparison" and folder.name == "second":
+                doc["importsSha256"] = digest(b"other")
+            pin = self.write(folder / "report.json", doc, digest(b"shared") if fault == "id" else None)
+            stdout.write(encode(dict(sha256=digest(b"wrong") if fault == "report" else pin,
+                                     captureHistorySha256=None if fault == "history" else history,
+                                     historyScope="capture")))
+            return Namespace(returncode=0)
+
+        process = Mock(run=Mock(side_effect=launch))
+        replay = Mock(return_value={})
+        # Keep the real ordered comparison and report authentication. Isolate native and compiler work.
+        with patch.dict(coordinator.__globals__, subprocess=process, collect=replay), patch.object(comparison, "_verify"):
+            yield coordinator, args, process.run, replay
+
+    def test_coordinator_requires_two_fresh_launches_and_full_replay(self):
+        with self.paired_commands() as (coordinate, args, run, replay):
+            result = coordinate(args)
+            self.assertEqual(run.call_count, 2)
+            self.assertEqual(replay.call_count, 2)
+            pins = [row["reportSha256"] for row in result["launches"]]
+            self.assertEqual([row["directory"] for row in result["launches"]], ["first", "second"])
+            for row, call in zip(result["launches"], run.call_args_list, strict=True):
+                self.assertEqual(row["exitCode"], 0)
+                self.assertEqual(row["commandSha256"], digest(encode(call.args[0])))
+            self.assertEqual([c.args[0].report_pin for c in replay.call_args_list], pins)
+            self.assertTrue(all(c.args[0].mode == "replay" and c.kwargs["return_inventory"]
+                                for c in replay.call_args_list))
+            self.assertEqual(result["comparison"]["pair"]["reportPins"], pins)
+            self.assertEqual(result["comparison"]["captureHistorySha256"], [digest(b"history")] * 2)
+            self.assertIs(result["independentObservationVerified"], False)
+            self.assertIs(result["complete"], False)
+            receipt = (args.out / "pair.json").read_bytes()
+            self.assertEqual(result.pop("receiptSha256"), digest(receipt))
+            self.assertEqual(encode(result), receipt)
+            with self.assertRaisesRegex(ValueError, "new, unaliased"):
+                coordinate(args)
+            self.assertEqual(run.call_count, 2)
+            self.assertEqual((args.out / "pair.json").read_bytes(), receipt)
+
+    def test_coordinator_retains_failures_without_agreement(self):
+        for fault, stage, count, reason in (
+            ("policy", "policy", 0, "pin mismatch"),
+            ("report", "first", 1, "external report pin mismatch"),
+            ("history", "first", 1, "different capture policy or history"),
+            ("reuse", "second", 1, "capture directory already exists"),
+            ("partial", "second", 2, "second capture exited 1"),
+            ("id", "compare", 2, "capture ID reused"),
+            ("comparison", "compare", 2, "clean inventory reports disagree"),
+            ("replace", "compare", 2, "changed paired capture evidence"),
+        ):
+            with self.subTest(fault=fault), self.paired_commands(fault) as (coordinate, args, run, _):
+                if fault == "policy":
+                    args.pin = digest(b"wrong")
+                with self.assertRaisesRegex(ValueError, reason):
+                    coordinate(args)
+                self.assertEqual(run.call_count, count)
+                self.assertFalse((args.out / "pair.json").exists())
+                failure = parse((args.out / "failure.json").read_bytes())
+                self.assertEqual(failure["stage"], stage)
+                if fault == "partial":
+                    self.assertEqual(len(failure["launches"]), 1)
+                    self.assertTrue((args.out / "first/report.json").is_file())
+                    self.assertEqual((args.out / "second.stderr").read_bytes(), b"partial capture")
+                    self.assertEqual((args.out / "second/store.db").read_bytes(), b"unfinished")
+
     def test_independent_captures_and_tampering(self):
         self.assertTrue(self.compare()["identical"])
         original = self.pins[1]
