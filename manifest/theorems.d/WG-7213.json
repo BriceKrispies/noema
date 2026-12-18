@@ -1,0 +1,63 @@
+[
+  {
+    "id": "Noema.Compile.LoweringReplay.decode_encode",
+    "statement": "∀ (p : Noema.Compile.IRProgram), Noema.Compile.LoweringReplay.decode p.encode = some p",
+    "intent": "Recover every emitted IR program, including all lifted functions and globals.",
+    "depends_on": [
+      "Noema.Canon.decodeAll_enc",
+      "Noema.Canon.decList_enc_mem",
+      "Noema.Canon.decPrim_enc",
+      "Noema.Canon.decLit_enc"
+    ],
+    "module": "Noema.Compile.LoweringReplay",
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Compile.LoweringReplay.decode_iff",
+    "statement": "∀ (bs : Noema.Canon.Bytes) (p : Noema.Compile.IRProgram), Noema.Compile.LoweringReplay.decode bs = some p ↔ p.encode = bs",
+    "intent": "Accept only complete canonical IR byte strings.",
+    "depends_on": [
+      "Noema.Compile.LoweringReplay.decode_encode"
+    ],
+    "module": "Noema.Compile.LoweringReplay",
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Compile.LoweringReplay.check_sound",
+    "statement": "∀ {i : Noema.Compile.LoweringReplay.Inputs} {a : Noema.Compile.LoweringReplay.Emission}, Noema.Compile.LoweringReplay.check i a = Except.ok () → i.snapshot.toProgram.WellTyped ∧ Noema.HasType i.snapshot.toProgram [] i.effects i.entry i.result ∧ ∃ p, Noema.Compile.lower i.snapshot i.entry = Except.ok p ∧ p.wf = true ∧ Noema.Compile.LoweringReplay.decode a.raw = some p ∧ Noema.Compile.LoweringReplay.decode a.folded = some p.cfold ∧ Noema.Compile.LoweringReplay.decode a.optimized = some p.cfold.dle ∧ Noema.Compile.LoweringReplay.Simulates i p ∧ Noema.Backend.foreignCalls p = [] ∧ Noema.Backend.genLeanChecked p i.manifest (Noema.Backend.snapshotTypes i.snapshot p) = Except.ok a.nativeSource",
+    "intent": "Bind the three observed images to typed lowering and both optimizer simulations, exclude foreign calls and reproduce native source exactly.",
+    "depends_on": [
+      "Noema.Compile.LoweringReplay.decode_iff",
+      "Noema.Check.checkSnapshot_ok",
+      "Noema.Check.infer_sound",
+      "Noema.Compile.lower_wf",
+      "Noema.Compile.lower_correct",
+      "Noema.Compile.lower_not_stuck",
+      "Noema.Compile.cfold_forward",
+      "Noema.Compile.cfold_backward",
+      "Noema.Compile.dle_forward",
+      "Noema.Compile.dle_backward"
+    ],
+    "module": "Noema.Compile.LoweringReplay",
+    "assumptions": [
+      "The verifier independently fixes the post-specialization snapshot, closed entry, result type, allowed effects and authority manifest. Native source regeneration carries no execution or host guarantee."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Compile.LoweringReplay.check_unique",
+    "statement": "∀ {i : Noema.Compile.LoweringReplay.Inputs} {a b : Noema.Compile.LoweringReplay.Emission}, Noema.Compile.LoweringReplay.check i a = Except.ok () → Noema.Compile.LoweringReplay.check i b = Except.ok () → a = b",
+    "intent": "For fixed verifier inputs, changing any stage bytes or native source prevents a second successful replay.",
+    "depends_on": [
+      "Noema.Compile.LoweringReplay.check_sound",
+      "Noema.Compile.LoweringReplay.decode_iff"
+    ],
+    "module": "Noema.Compile.LoweringReplay",
+    "assumptions": [
+      "The verifier independently fixes the post-specialization snapshot, closed entry, result type, allowed effects and authority manifest. Native source regeneration carries no execution or host guarantee."
+    ],
+    "status": "proven"
+  }
+]
