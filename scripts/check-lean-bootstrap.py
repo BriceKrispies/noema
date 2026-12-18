@@ -1,4 +1,5 @@
 """Exercise the whole proposal loop on a disposable trusted Lean package (WG-7117)."""
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -119,6 +120,20 @@ def check(tmp):
         assert "result" in r, str(r)[:500]
         return r["result"]
 
+    @contextmanager
+    def live_rpc():
+        with subprocess.Popen([cli, "--db", db, "rpc"], cwd=project, env=env,
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf8") as process:
+            def request(name, params):
+                process.stdin.write(json.dumps(dict(jsonrpc="2.0", id=1, method=name, params=params)) + "\n")
+                process.stdin.flush()
+                return json.loads(process.stdout.readline())
+
+            try:
+                yield request
+            finally:
+                process.stdin.close()
+
     inventory = rpc("ingest.verify", root=str(project), inventory=True)
     fixture, = [e for e in inventory["entries"] if e["path"] == path]
     assert fixture["writer"] == "elaborator:lean-compiler-syntax", fixture
@@ -221,17 +236,11 @@ def check(tmp):
 
     # A writer with an old proposal table must not erase a new review, even
     # when the main revision, its snapshot and all branch heads still match.
-    with subprocess.Popen([cli, "--db", db, "rpc"], cwd=project, env=env,
-                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as stale:
-        def request(name, params):
-            stale.stdin.write(json.dumps(dict(jsonrpc="2.0", id=1, method=name, params=params)) + "\n")
-            stale.stdin.flush()
-            return json.loads(stale.stdout.readline())
-
+    with live_rpc() as request:
         assert request("proposal.list", {})["result"] == proposals
         other = rpc("txn.propose", ops=[], draft=True)["proposal"]
         assert request(method, stage)["error"]["code"] == 4
-        stale.stdin.close()
+        assert request("proposal.list", {})["result"][-1]["proposal"] == other
     assert rpc("branch.list") == branches and rpc("proposal.list")[-1]["proposal"] == other
     staged = rpc(method, **stage)
     assert staged["state"] == "pending" and not staged["verified"]
@@ -316,7 +325,13 @@ def check(tmp):
     rpc("branch.create", name="alias", rev=staged["rev"])
     rpc("merge", source="alias", target="main", fail=True)
     child = rpc("txn.commit", branch="alias", ops=[])["rev"]
-    rpc("proposal.reject", proposal=staged["proposal"])
+    # A review changes neither branch heads nor the number of proposals.
+    # An already materialized session must stop rendering a rejected draft.
+    with live_rpc() as request:
+        assert request("lean.regenerateEdit", pins)["result"] == generated
+        rpc("proposal.reject", proposal=staged["proposal"])
+        assert request("lean.regenerateEdit", pins)["error"]["code"] == 4
+        assert "inactive draft" in request("lean.regenerateEdit", pins)["error"]["message"]
     rpc("lean.regenerateEdit", **pins, fail=True)
     # A rejected edit cannot be revived by proposing the same transaction
     # against its old base, or by issuing its marker on a generic commit.
@@ -339,8 +354,18 @@ def check(tmp):
     # and snapshot pins cannot turn an inactive root back into the ingest head.
     head_key = "ingest.head:" + receipt["repo"]
     old_head = rpc("object.get", id=head_key)["object"]
-    assert rpc("txn.commit", authorizedChanges=[head_key], ops=[{"remove": head_key}])["committed"]
-    moved = rpc("rev.get")
+    # Both demand reads and previews must notice a changed parent before
+    # returning results, even though neither call attempts a database write.
+    trial = stage | {"mode": "preview", "branch": "candidate/preview"}
+    with live_rpc() as preview_session, live_rpc() as reader:
+        assert preview_session(method, trial)["result"]["state"] == "preview"
+        assert reader("rev.get", {})["result"] == parent
+        assert rpc("txn.commit", authorizedChanges=[head_key], ops=[{"remove": head_key}])["committed"]
+        moved = rpc("rev.get")
+        assert preview_session(method, trial)["error"]["code"] == 4
+        assert "stale" in preview_session(method, trial)["error"]["message"]
+        assert reader("rev.get", {})["error"]["code"] == 4
+        assert reader("rev.get", {})["result"] == moved
     stale_root = stage | {"branch": "candidate/historical", "base": moved["rev"], "snapshot": moved["snapshot"]}
     assert "stale ingest root" in rpc(method, **stale_root, fail=True)["message"]
     assert rpc("txn.commit", authorizedChanges=[head_key], ops=[{"put": [head_key, old_head]}])["committed"]

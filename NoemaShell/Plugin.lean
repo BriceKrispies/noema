@@ -87,6 +87,8 @@ structure Plugin where
   methods : System.FilePath → List ShellMethod := fun _ => []
   /-- Typed candidate constructors, registered separately from arbitrary JSON responses. -/
   editRules : List Noema.Api.Candidate.Rule := []
+  /-- Pure store queries whose responses require a fresh session. -/
+  storeReads : List Rpc.StoreRead := []
   /-- The plugin's benchmark backends, suite entries and CLI flags. -/
   bench : Bench.Extension := {}
   /-- The plugin's claims on repository files for `noema ingest` (WG-6539; the files it owns). -/

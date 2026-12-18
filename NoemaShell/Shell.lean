@@ -64,9 +64,12 @@ read now (`Store.openLazy`).  Read requests that `Noema.Api.demandJ` plans are a
 headers and one read (an object is checked when it is read; a row that fails the check is answered as an error),
 which is the server's answer (`Noema.Api.demandJ_rows`).  The pure store is built by the returned `ready` hook
 when the first other request arrives (WG-6473).  A fresh database is opened as `openServer` does. -/
-def openServerLazy (path : String) :
-    IO (Sqlite.Db × Api.Server × (Api.Server → IO Api.Server) × (Api.Server → Json.J → IO (Option String))) := do
+private def openVersionedSession (path : String) :
+    IO (Nat × Sqlite.Db × Api.Server × (Api.Server → IO Api.Server) × (Api.Server → Json.J → IO (Option String))) := do
   let db ← Telemetry.span "store.open" (orFail (Store.openStore path))
+  -- Sample before loading any headers. An intervening commit must invalidate
+  -- this session too, even if it races the very first request.
+  let version ← orFail (Store.sessionVersion db)
   let lz ← Telemetry.span "store.lazy" (orFail (Store.openLazy db))
   let fresh := lz.heads.size == 1
   if fresh then
@@ -94,7 +97,11 @@ def openServerLazy (path : String) :
       | .error e =>
         return some (Api.err ((req.get? "id").getD .null) 4 "the store failed a check on read" (.str e.describe)).render
   let store := if fresh then Api.genesisStore else Store.initial
-  pure (db, { api := { store, policy := Api.defaultPolicy } }, ready, answer)
+  pure (version, db, { api := { store, policy := Api.defaultPolicy } }, ready, answer)
+
+def openServerLazy (path : String) :
+    IO (Sqlite.Db × Api.Server × (Api.Server → IO Api.Server) × (Api.Server → Json.J → IO (Option String))) := do
+  return (← openVersionedSession path).2
 
 def dbHooks (db : Sqlite.Db) : Rpc.Hooks where
   persist a b := do
@@ -120,24 +127,36 @@ def runWith (ps : List Plugin) (db? : Option String) (k : Rpc.Hooks → Api.Serv
   let repo ← IO.currentDir
   let sm := shellMethods ps permitted repo db?
   let editRules := ps.flatMap (·.editRules)
+  let storeReads := ps.flatMap (·.storeReads)
   let prep := fun sv j => ProofCheck.attestPrimitives repo sv j
   match db? with
-  | none => k { shell := sm, editRules, prepare := prep } { Api.Server.init with api := { Api.Server.init.api with permitted, primPolicy } }
+  | none => k { shell := sm, editRules, storeReads, prepare := prep } { Api.Server.init with api := { Api.Server.init.api with permitted, primPolicy } }
   | some p =>
     if lazy then
       -- A projection must not open a writable connection, create a new
       -- database or migrate a store. Defer ordinary session initialization
       -- until a request needs it, then keep its state for subsequent calls.
       let session ← IO.mkRef (none : Option (Sqlite.Db × Rpc.Hooks))
+      let invalidate : IO Unit := do
+        if let some (db, _) ← session.get then
+          session.set none
+          Sqlite.close db
       let ordinary : IO Rpc.Hooks := do
         if let some (_, hooks) ← session.get then return hooks
-        let (db, _, ready, answer) ← openServerLazy p
-        let hooks := { dbHooks db with ready, answer }
+        let (version, db, _, ready, answer) ← openVersionedSession p
+        -- Keep the version immutable for the lifetime of this cache. A retry
+        -- must reopen the headers and replace the store before using it.
+        let checkSession : IO (Option String) := do
+          let current ← orFail (Store.sessionVersion db)
+          if current == version then return none
+          invalidate
+          return some "another connection changed the database"
+        let hooks := { dbHooks db with ready, answer, checkSession }
         session.set (some (db, hooks))
         return hooks
       let writers := Repo.registeredWriters (ps.flatMap (·.writers)) (ps.flatMap (·.formats)) (ps.flatMap (·.elaborators))
       let hooks : Rpc.Hooks := {
-        shell := sm, editRules, prepare := prep
+        shell := sm, editRules, storeReads, prepare := prep, invalidate
         readShell := fun method params =>
           if method == NoemaShell.Ownership.sources || method == NoemaShell.Ownership.consumers then
             if (sm.filter (·.1 == method)).length != 1 then
@@ -148,17 +167,25 @@ def runWith (ps : List Plugin) (db? : Option String) (k : Rpc.Hooks → Api.Serv
               some (pure (.error (Api.eRejected, "ambiguous checkout method", .null)))
             else some (Repo.checkoutH (ps.flatMap (·.ingestTools)) writers (.pinned p) params)
           else none
+        checkSession := do (← ordinary).checkSession
         ready := fun sv => do (← ordinary).ready sv
         answer := fun sv req => do (← ordinary).answer sv req
         persist := fun a b => do (← ordinary).persist a b
-        reload := fun sv => do (← ordinary).reload sv }
+        reload := fun sv => do
+          invalidate
+          try
+            let hooks ← ordinary
+            hooks.ready sv
+          catch _ =>
+            invalidate
+            pure sv }
       try
         k hooks { api := { store := Store.initial, policy := Api.defaultPolicy, permitted, primPolicy } }
       finally
-        if let some (db, _) ← session.get then Sqlite.close db
+        invalidate
     else
       let (db, sv) ← openServer p
-      let r ← k { dbHooks db with shell := sm, editRules, prepare := prep } { sv with api := { sv.api with permitted, primPolicy } }
+      let r ← k { dbHooks db with shell := sm, editRules, storeReads, prepare := prep } { sv with api := { sv.api with permitted, primPolicy } }
       Sqlite.close db
       pure r
 
