@@ -46,6 +46,31 @@ def linked_modules(images, modules, expected):
     return by_path
 
 
+def native_members(label, image):
+    """Archive membership gives a candidate input, not a selected definition."""
+    for member in image.get("objects", []):
+        obj = member["object"]
+        if obj.startswith("ir/"):
+            continue
+        row = image["artifactHashes"][obj]
+        source = row.get("nativeSource")
+        require(source and source["lakeHash"] == row["sourceLakeHash"] and
+                row["sha256"] == member["sha256"], f"unbound native input {obj}")
+        yield f"native object input {label} {obj}", source, member
+
+
+def native_rows(images, entries, sources, emit):
+    for label, image in sorted(images.items()):
+        pin = digest(encode(image))
+        for statement, source, member in native_members(label, image):
+            owner = source["path"]
+            require(owner in entries and source["mode"] == entries[owner]["mode"] and
+                    source["sha256"] == digest(sources[owner]), f"stale native owner {owner}")
+            emit(owner, "buildDependency", statement,
+                 "headers, compilation and native provider selection unchecked",
+                 details=dict(observationSha256=pin, source=source, member=member))
+
+
 def lean_rows(sources, expected, entries, ids, get, compiler, emit, assumptions, images=()):
     from inventory_receipts import read_receipts
     from inventory_lean import compare_graph
@@ -214,6 +239,8 @@ def inventory(report, sources, expected, native, regions, ids, get, assumptions=
                  deps=deps, objectId=step["id"], details=dict(reads=reads, outputs=step["outputs"]))
 
     evidence, members = lean_rows(sources, expected, entries, ids, get, report["leanVersion"], emit, assumptions, images)
+    if images:
+        native_rows(images, entries, sources, emit)
     for group in (native, regions):
         for row in group:
             emit(**row)

@@ -24,6 +24,7 @@ class Comparison(unittest.TestCase):
         hashes = [digest(b"exe"), digest(b"catalog")]
         self.policy = dict(repo=repo.name, repositoryPath=str(repo), files=1, tree="f" * 40,
                            commit="a" * 40, foundation=digest(b"foundation"), assumptions=[], exclusions=[],
+                           sourceRoles=None, runtimeTrace=None,
                            excludedCounts={}, checker={"check.py": digest(b"checker")}, root="root",
                            target={"system": "fixture"}, observers={"git": digest(b"git")},
                            environment={"LANG": digest(b"C")}, models={"test": "open"}, toolHashes=hashes,
@@ -44,6 +45,7 @@ class Comparison(unittest.TestCase):
                          paths={"x": dict(blob="b" * 40, mode="100644", level="meaning", exactWrite=True,
                                           open=2, sourceProofs=[], agreements=[], allInputProofs=[])},
                          obligations=2, obligationsByKind=dict(semantics=1, reconstruction=1), openFiles=1,
+                         ownership=dict(sha256=digest(b"fixture graph")),
                          evidence=dict(recordedSourceProofs=0, recordedAgreements=0, recordedAssumptions=[]),
                          formallyClosed=0, replayedAllInputProofs=0, blockers=rank_blockers(items, ["x"]))
         self.pins = []
@@ -53,6 +55,7 @@ class Comparison(unittest.TestCase):
             (report.parent / "response.json").write_bytes(encode(dict(id=1, jsonrpc="2.0", result=self.rpc)))
             (report.parent / "obligations.jsonl").write_bytes(self.lines)
             (report.parent / "store.db").write_bytes(b"fixture")
+            (report.parent / "ownership.json").write_bytes(b"fixture graph")
 
     def write(self, path, data, nonce=None):
         raw = encode(dict(data, captureId=nonce or digest(path.parent.name.encode())))
