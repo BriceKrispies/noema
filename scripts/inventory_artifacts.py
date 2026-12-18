@@ -16,6 +16,7 @@ import subprocess
 import inventory_cc
 from inventory_audit import encode, parse
 from inventory_native import NATIVE, _digest
+from inventory_selection import validate_selection
 from inventory_store import digest, require
 
 
@@ -372,6 +373,7 @@ def _image(root, image, report):
         row = record(path, data["outputs"], ext, trace, sha)
         require(row["sha256"] == job["sha256"], f"changed link output {path}")
     require(entry is not None and records[exe]["sha256"] == report["sha256"], "missing or changed image")
+    validate_selection(report, entry)
 
     candidates = {}
     selected = {m["module"] for m in report["modules"]}
