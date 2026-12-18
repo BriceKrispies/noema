@@ -22,7 +22,7 @@ import subprocess
 import sys
 
 from inventory_audit import encode, parse
-from inventory_runtime import argument, invocation, recipes
+from inventory_runtime import _absolute, _components, _staged_paths, argument, invocation, recipes
 from inventory_store import digest, require
 
 
@@ -101,6 +101,7 @@ def _image(k, handle):
         n = k.GetFinalPathNameByHandleW(handle, buf, len(buf), 0)
         require(0 < n < len(buf), "image path query failed")
         path = buf.value.removeprefix("\\\\?\\")
+        _absolute(path)
         fd = msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY)
     except BaseException:
         k.CloseHandle(handle)
@@ -149,7 +150,9 @@ class _Temp:
                 step, action, size = struct.unpack_from("<III", data, offset)
                 end = offset + 12 + size
                 require(end <= len(data) and size and action in (1, 2, 4, 5), "bad file notification")
-                path = self.root / data[offset + 12:end].decode("utf-16le")
+                name = data[offset + 12:end].decode("utf-16le")
+                _components(name.split("\\"))
+                path = self.root / name
                 if action in (1, 5):
                     require(path not in self.files, "duplicate file creation")
                     self.files[path] = True
@@ -163,14 +166,18 @@ class _Temp:
         marker.unlink()
 
     def snapshot(self, cwd):
+        # Check before classifying the cwd. A junction outside TEMP may
+        # otherwise bypass a required private walk.
+        require(cwd.resolve(strict=True) == cwd, "ambiguous runtime cwd")
         if not cwd.is_relative_to(self.root):
             return None
-        require(cwd != self.root and cwd.resolve(strict=True) == cwd, "ambiguous private cwd")
+        require(cwd != self.root, "ambiguous private cwd")
         self._drain()
         created = [p.relative_to(cwd).as_posix() for p in self.files if p.is_relative_to(cwd)]
         files, todo = {}, [cwd]
         while todo:
             for p in todo.pop().iterdir():
+                _components([p.name])
                 s = p.lstat()
                 require(not (s.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT), "staging reparse point")
                 if stat.S_ISDIR(s.st_mode):
@@ -179,6 +186,7 @@ class _Temp:
                     require(stat.S_ISREG(s.st_mode) and s.st_nlink == 1, "nonregular or aliased staged file")
                     files[p.relative_to(cwd).as_posix()] = _hash(p)
         require(sorted(created) == sorted(files), "incomplete staging walk")
+        _staged_paths(created)
         return dict(created=created, files=files)
 
 
@@ -188,6 +196,8 @@ def observe(argv, temporary, log):
     import psutil
     from psutil import _psutil_windows
 
+    _absolute(str(temporary))
+    require(temporary.resolve(strict=True) == temporary, "ambiguous temporary root")
     k = _api()
     observer = dict(module=_hash(__file__), python=_hash(sys.executable), psutil=_hash(_psutil_windows.__file__))
     job = k.CreateJobObjectW(None, None)
@@ -216,7 +226,7 @@ def observe(argv, temporary, log):
                 else:
                     require(parent in live, "unobserved process parent")
                 proc = psutil.Process(pid)
-                args, cwd = proc.cmdline(), Path(proc.cwd())
+                args, cwd = proc.cmdline(), Path(_absolute(proc.cwd()))
                 require(args and (events or args == argv), "wrong root arguments")
                 events.append(dict(base, operation="start", parent=live.get(parent, -1),
                                    argv=list(map(argument, args)), cwd=str(cwd),
@@ -265,8 +275,9 @@ def main():
     require(args.root and re.fullmatch("[0-9a-f]{40}", args.rev) and
             not out.is_relative_to(home) and not out.is_relative_to(repo), "invalid run inputs")
     plans = recipes(parse(args.recipes.read_bytes())) if args.recipes else {}
-    out.mkdir()
     temporary, db = out / "temp", out / "store.db"
+    _absolute(str(db))
+    out.mkdir()
     temporary.mkdir()
     with (out / "ingest.json").open("xb") as log:
         observed = observe(invocation(exe, db, repo, args.rev), temporary, log)
