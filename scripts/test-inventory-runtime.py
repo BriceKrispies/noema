@@ -123,12 +123,38 @@ class Runtime(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "stale staging"):
             replay(Graph(), _seal(body), self.policy)
 
+    def test_ambiguous_staging_paths(self):
+        # Each second walk would otherwise appear unrelated, preserving
+        # the first walk's binding despite a potentially identical cwd.
+        for cwd in (r"C:\out\temp\stage.", "C:\\out\\temp\\stage ", r"C:\out\temp\stage.\nested",
+                    r"C:\out\temp\STAGE~1", r"C:\out\temp\stage:stream", r"C:\out\temp\NUL.txt",
+                    r"C:\out\temp\.\stage", r"C:\out\temp\..\temp\stage", r"C:\out\temp\\stage",
+                    r"\\?\C:\out\temp\stage", r"\\.\C:\out\temp\stage", r"\\host\share\stage"):
+            body = self._overlap({}, pid=20)
+            body["events"][2]["cwd"] = cwd
+            with self.subTest(cwd=cwd), self.assertRaisesRegex(ValueError, "ambiguous observed path"):
+                replay(Graph(), _seal(body), self.policy)
+
+        # A malformed image basename must not evade the shadow check.
+        # Exercise the same rule on walk entries and independent recipes.
+        for name in ("lib.dll.", "lib.dll ", "LIB~1.DLL", "lib.dll::$DATA", "con .dll", "a?b", "a\tb"):
+            body = deepcopy(self.body)
+            body["events"][2]["path"] = "C:\\other\\" + name
+            with self.subTest(image=name), self.assertRaisesRegex(ValueError, "ambiguous observed path"):
+                replay(Graph(), _seal(body), self.policy)
+            with self.subTest(walk=name), self.assertRaisesRegex(ValueError, "ambiguous observed path"):
+                replay(Graph(), _seal(self._overlap({name: self.lib})), self.policy)
+            body = deepcopy(self.body)
+            body["recipes"][self.data] = [["nested/" + name, self.lib]]
+            with self.subTest(recipe=name), self.assertRaisesRegex(ValueError, "ambiguous observed path"):
+                replay(Graph(), _seal(body), self.policy)
+
     def test_staging_scope_and_occurrences(self):
         # A walk of another subtree says nothing about the inherited DLL.
         # A matching recheck retains the parent's binding. A changed image
         # in a child's own walk belongs to that new occurrence alone.
         for body, sha, occurrence in (
-                (self._overlap({}, subdir=r"\lib.dll-other\nested"), self.lib, "1/1"),
+                (self._overlap({}, subdir=r"\lib.dll-other\valid name.v1"), self.lib, "1/1"),
                 (self._overlap({"lib.dll": self.lib}, pid=20), self.lib, "1/1"),
                 (self._overlap({"lib.dll": self.data}), self.data, "2/1")):
             with self.subTest(occurrence=occurrence, sha=sha):
@@ -143,7 +169,16 @@ class Runtime(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "win32" and sys.maxsize > 2**32, "requires 64-bit Windows")
     def test_owned_processes(self):
-        from inventory_runtime_win import observe
+        from unittest.mock import patch
+        from inventory_runtime_win import _Temp, observe
+
+        # An external junction resolving into TEMP cannot skip the walk.
+        watcher = _Temp.__new__(_Temp)
+        watcher.root = Path(self.body["temporary"])
+        with patch.object(Path, "resolve", return_value=watcher.root / "stage"):
+            with self.assertRaisesRegex(ValueError, "ambiguous runtime cwd"):
+                watcher.snapshot(Path(r"C:\other\junction"))
+
         leader = """
 import os, pathlib, subprocess, sys
 d = pathlib.Path(os.environ['TEMP']) / 'stage'
