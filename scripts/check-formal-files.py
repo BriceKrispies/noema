@@ -58,9 +58,15 @@ def write_new(path, value):
     return digest(data)
 
 
+def path_hash(paths):
+    require(paths and all(p and "\n" not in p for p in paths), "invalid path cohort")
+    return digest(b"".join(p.encode() + b"\n" for p in sorted(paths)))
+
+
 def collect(args):
     config = CENSUS["pinned"](args.policy, args.pin)
-    require(set(config) == {"version", "inventory", "claims", "checker"} and config["version"] == 2 and
+    require(set(config) == {"version", "inventory", "claims", "checker", "requiredSha256"} and
+            config["version"] == 2 and path_hash(config["claims"]) == config["requiredSha256"] and
             encode(checker()) == encode(config["checker"]), "different formal verifier")
     base = config["inventory"]
     require(sorted(base["assumptions"]) == ["Classical.choice", "Quot.sound", "propext"],
@@ -90,6 +96,9 @@ def collect(args):
         result = score(rpc, sources, graph(folder / "obligations.jsonl", doc), ids, get,
                        folder / "formal.jsonl", replay=replay, claims=config["claims"])
     require(encode(checker()) == encode(config["checker"]), "proof checker changed during replay")
+    missing = sorted(config["claims"].keys() - set(result["closedPaths"]))
+    result.update(requiredSha256=config["requiredSha256"], missingClaims=missing,
+                  pathsSha256=path_hash(files), leanFiles=sum(p.endswith(".lean") for p in files))
     result.update(inventorySha256=pin, policySha256=args.pin, root=rpc["root"], commit=base["commit"],
                   assumptions=base["assumptions"], exactWrites=doc["exactWrites"], levels=doc["levels"])
     if replay:
@@ -107,6 +116,7 @@ def main():
     for arg in ("inventory", "claims", "policy"):
         prep.add_argument("--" + arg, type=Path, required=True)
     prep.add_argument("--inventory-pin", required=True)
+    prep.add_argument("--required-sha256", required=True, help="independent UTF-8 sorted LF path digest")
     for op in ("capture", "replay"):
         sub = modes.add_parser(op)
         for name in ("repo", "lean", "policy", "out"):
@@ -119,11 +129,15 @@ def main():
         base = CENSUS["pinned"](args.inventory, args.inventory_pin)
         claims = parse(args.claims.read_bytes())
         require(type(claims) is dict and claims, "empty proof request")
-        policy = dict(version=2, inventory=base, claims=claims, checker=checker())
+        require(path_hash(claims) == args.required_sha256, "different requested path set")
+        policy = dict(version=2, inventory=base, claims=claims, checker=checker(),
+                      requiredSha256=args.required_sha256)
         result = dict(pin=write_new(args.policy, policy), root=base["root"], requested=sorted(claims))
     else:
         result = collect(args)
     print(encode(result).decode())
+    if result.get("missingClaims"):
+        sys.exit("formal replay refused: required files remain open")
 
 
 if __name__ == "__main__":

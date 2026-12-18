@@ -73,5 +73,5 @@ def main : IO Unit := do
   repeat
     let line ← input.getLine
     if line.isEmpty then break
-    let r : Request ← IO.ofExcept (Json.parse line >>= fromJson?)
+    let r : Request ← IO.ofExcept (Lean.Json.parse line >>= fromJson?)
     IO.println (Json.arr #[.str r.path, (replay r).getD .null]).compress
