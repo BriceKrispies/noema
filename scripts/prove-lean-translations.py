@@ -14,8 +14,9 @@ replayed source receipt and table and a successful decoding of the exact
 encoded source argument. Unary symbolic Nat calls derive preparation and
 result validation from the exact table and declaration for every natural.
 A bounded run may still refuse. Pinned Nat calls use domain "Nat" with scalar
-inputs. Proof search covers variables, literals, addition, multiplication and
-the supported maximum expression. Unpinned Nat proofs are diagnostic only.
+inputs. Proof search covers variables, literals, addition, multiplication,
+the supported maximum expression and acyclic calls to same-module unary Nat
+helpers with their own checked programs. Unpinned Nat proofs are diagnostic only.
 Scalar extraction checks direct call operands from the extracted IR to the
 stored expression and route. By default compiler observations cover references
 only. Add --compiler-operands to require a separate check of direct Nat literals
@@ -144,6 +145,13 @@ def linked_batch(batch, pinned):
     return True
 
 
+def check_scalar_table(name, entry, domain, result, content, table):
+    # ScalarBody stores the return carrier first. A nonnegative example
+    # cannot distinguish the two possible argument carriers.
+    expected = ("lean.checked.ScalarBody", 0, [name, entry, [result, domain], content])
+    require(result == "Nat" and table == expected, "expected an exact unary scalar table")
+
+
 def check_application_table(task, entry, content, table):
     """Check the source carriers in the authenticated table, before integer erasure."""
     from inventory_store import fields_of
@@ -151,10 +159,7 @@ def check_application_table(task, entry, content, table):
     domain, result = task["domain"], task["result"]
     require(entry == prefix + task["name"], "wrong application entry")
     if domain in ("Nat", "Int"):
-        # ScalarBody stores the return carrier first. A nonnegative example
-        # cannot distinguish the two possible argument carriers.
-        expected = ("lean.checked.ScalarBody", 0, [task["name"], entry, [result, domain], content])
-        require(result == "Nat" and table == expected, "expected an exact unary scalar table")
+        check_scalar_table(task["name"], entry, domain, result, content, table)
         return
 
     # Structural.replay reports erased machine types. Check both roots and
@@ -218,6 +223,43 @@ def catalog_call(task, report, row, args):
     return dict(binding=binding, result=result)
 
 
+def nat_programs(task, entry, root_table, declarations, rows, schema, members, ids, read, records):
+    """Each reachable Nat declaration owns its own complete program in this step.
+
+    Unrelated declarations may share the step. They cannot pad the selected
+    program, supply a missing helper, or substitute a differently typed table.
+    """
+    from inventory_receipts import CALL, SCHEMAS, _hashed, _program
+    from inventory_store import fields_of
+    prefix = base.eval_prefix(task)
+    require(entry == prefix + task["name"], "wrong application entry")
+    graph = {d["name"]: d for d in declarations}
+    row_type, roles = SCHEMAS[schema]
+    closures, tables = {}, set()
+    for key in nat_dependencies(entry, prefix, records):
+        name = key[len(prefix):]
+        d = graph.get(name)
+        require(d and d["kind"] == 1 and not d["unsafe"] and d["bodyHash"] >= 0,
+                "missing safe application declaration")
+        direct = set(references(records[key]))
+        require(not any(type_references(records[key])) and
+                {prefix + n for n in d["uses"] if n in graph} == direct,
+                "different local natural dependencies")
+        closures[key] = {key}.union(*(closures[child] for child in direct))
+        (ty, tag, (_, _, _, links)), = (row for row in rows if row[2][0] == name)
+        require(ty == "lean.proof." + row_type and tag in roles and tag == 1 and links,
+                "wrong executable declaration role")
+        table_key, _ = fields_of(links[0], "lean.proof.ProgramMember")
+        require(table_key not in tables and (key != entry or table_key == root_table),
+                "different or reused natural agreement table")
+        _program(name, links, {table_key}, prefix, members, read)
+        check_scalar_table(name, key, "Nat", "Nat", ids[key], _hashed(table_key, CALL, read))
+        linked = {fields_of(item, "lean.proof.ProgramMember")[0] for item in links[1:]}
+        require(linked == closures[key], "inexact natural program closure")
+        tables.add(table_key)
+    return closures[entry] | tables
+
+
 def authenticate_call(task, binding, steps, ids, read, records):
     """Check the RPC's selected table and every reached member in the pinned step."""
     from inventory_lean import graph_rows
@@ -253,6 +295,11 @@ def authenticate_call(task, binding, steps, ids, read, records):
     schema, fields, _ = _unwrap(_hashed(proof, PROOF, read))
     require(fields[:3] == [task["module"], version, base.source_lf(task)] and fields[7] == _data_hash(model),
             "different application module or graph")
+    if task["domain"] == "Nat":
+        require(task["result"] == "Nat", "wrong natural result")
+        programs = nat_programs(task, binding["entry"], binding["table"], actual["declarations"],
+                                fields[5], schema, members, ids, read, records)
+        return {key: ids[key] for key in sorted(programs | {binding["step"], proof, graph, receipt})}
     row_type, roles = SCHEMAS[schema]
     (ty, tag, (_, _, _, links)), = (row for row in fields[5] if row[2][0] == task["name"])
     require(ty == "lean.proof." + row_type and tag in roles and tag in (1, 10, 11, 14) and links,
@@ -375,27 +422,71 @@ def ir_term(e):
     return f"(.{rule} {ir_term(args[0])} {ir_term(args[1])})"
 
 
-def check_linked_nat_body(e):
-    """Refuse unsupported shapes before the proof templates destructure them."""
+def linked_nat_step(e, calls):
+    """Suggest both derivations. Each call instantiates the callee at its own operand."""
     if type(e) is dict and len(e) == 1:
         if "var" in e:
-            return
+            require(type(e["var"]) is int and e["var"] == 0, "wrong unary natural parameter")
+            return "x", "(.var rfl)", "(ev_var rfl)"
         if "lit" in e and type(e["lit"]) is dict and "int" in e["lit"]:
-            int_constant(e)
-            return
+            return str(int_constant(e)), ".nat", "ev_lit"
+        if "app" in e:
+            fn, arg = e["app"]
+            require(type(fn) is dict and set(fn) == {"ref"}, "expected a direct unary natural helper")
+            target, params = fn["ref"]
+            require(params == [] and target in calls, "unknown or polymorphic natural helper")
+            i, src = calls[target]
+            x, hx, ev = linked_nat_step(arg, calls)
+            return (f"({src} {x})", f"(.call (.cons {hx} .nil) (helperSource{i} {x}))",
+                    f"(c{i}.app {x} {ev})")
         if "prim" in e and type(e["prim"]) is list and len(e["prim"]) == 2:
             op, args = e["prim"]
             if op in ("int.add", "int.mul") and type(args) is list and len(args) == 2:
-                for child in args:
-                    check_linked_nat_body(child)
-                return
+                x, a, ha = linked_nat_step(args[0], calls)
+                y, b, hb = linked_nat_step(args[1], calls)
+                sym = "+" if op == "int.add" else "*"
+                return (f"({x} {sym} {y})", f"(.{op[4:]} {a} {b})",
+                        f"(ev_nat_{op[4:]} (x := {x}) (y := {y}) {ha} {hb})")
         if "if" in e and type(e["if"]) is list and len(e["if"]) == 3:
             cond, b, a = e["if"]
             if cond == {"prim": ["int.le", [a, b]]}:
-                check_linked_nat_body(a)
-                check_linked_nat_body(b)
-                return
-    raise ValueError("unsupported pinned natural expression (expected variable, literal, add, mul or max)")
+                x, hx, ex = linked_nat_step(a, calls)
+                y, hy, ey = linked_nat_step(b, calls)
+                return f"(max {x} {y})", f"(Eval.max {hx} {hy})", f"(ev_nat_max {ex} {ey})"
+    raise ValueError("unsupported pinned natural expression (expected variable, literal, call, add, mul or max)")
+
+
+def linked_nat_program(entry, prefix, records):
+    """Keep root slot zero, prove callees before callers, and share a lemma per helper."""
+    order = nat_dependencies(entry, prefix, records)
+    ids = [entry, *sorted(order[:-1])]
+    indices = {key: i for i, key in enumerate(ids)}
+    calls, steps, helpers = {}, [], []
+    for key in order:
+        name = key[len(prefix):]
+        src = "_root_." + name
+        i = indices[key]
+        decl = records[key]["defn"]
+        require(decl["params"] == 0 and decl["ty"] == {"arrow": ["int", [], "int"]}
+                and "fn" in decl["body"], "expected a unary natural declaration")
+        _, ir, ev = linked_nat_step(decl["body"]["fn"]["body"], calls)
+        proof = f"""by
+  unfold {src}
+  refine .func rfl rfl rfl ?_
+  exact {ir}"""
+        if key == entry:
+            root_proof = proof
+        else:
+            helpers.append((i, f"""theorem helperSource{i} (x : Nat) :
+    Call extracted {string(name)} [.nat x] (.nat ({src} x)) := {proof}"""))
+        steps.append(f"""  have c{i} : UnaryCall P key{i} natValue natValue {src} := by
+    refine UnaryCall.of_body h{i} rfl ?_
+    intro x
+    unfold {src}
+    exact {ev}""")
+        calls[key] = i, src
+    steps.append("  exact c0.run x")
+    return ids, "\n".join(steps), helpers, root_proof
 
 
 def int_constant(e):
@@ -414,7 +505,7 @@ def callback_term(e):
     return f"({callback_term(x)} {sym} {callback_term(y)})"
 
 
-def linked_evidence(t, records, ids, args, out, variable, binders, body, canonical):
+def linked_evidence(t, records, ids, args, out, variable, binders, body, canonical, nat_proofs=None):
     """Reconstruct the expected propositions. No theorem or domain comes from a producer."""
     prefix = base.eval_prefix(t)
     src, name = "_root_." + t["name"], string(t["name"])
@@ -429,10 +520,10 @@ def linked_evidence(t, records, ids, args, out, variable, binders, body, canonic
         roots = "by simp [LiveLink.argRoots, LiveLink.valueRoots, natValue]"
         inp = "natValue"
         source = f"Call extracted {name} [.nat x] (.nat ({src} x))"
-        code = f"""by
-  unfold {src}
-  refine .func rfl rfl rfl ?_
-  exact {ir_term(body)}"""
+        helpers, code = nat_proofs
+        for i, helper in helpers:
+            lines.append(helper)
+            checks.append(f"helperSource{i}")
     elif dom == "Int":
         extra = "[]"
         roots = "by simp [LiveLink.argRoots, LiveLink.valueRoots]"
@@ -510,7 +601,11 @@ theorem mapCaptured (P : Program) (hl : P.type? tid = some (listDefinition tid))
         lines.append(f"theorem {side}Faithful : Function.Injective {enc} := by\n  "
                      f"{lift}intro x y h\n  cases h\n  rfl")
         checks.append(side + "Faithful")
-    rows = ", ".join(v for _, v in objects)
+    rows = "[" + ", ".join(v for _, v in objects) + "]"
+    if dom == "Nat" and len(ids) > 1:
+        # The frontend worklist can visit shared helpers in a different
+        # order than the proof DAG. Check its real order and sorted output.
+        rows = f"(LiveLink.lowerRows {ty} (Sig.ofDecls extracted) extracted).getD []"
     prove = "rfl"
     if dom == "List UInt8":
         # Split the fixed-width primitive once. Kernel reduction alone cannot
@@ -534,7 +629,7 @@ theorem mapCaptured (P : Program) (hl : P.type? tid = some (listDefinition tid))
 def objects : List (ObjId × SemObject) := [{entries}]
 def slice := Snapshot.ofList objects
 theorem linked : LiveLink.checkLowering {ty} extracted slice slice key0 = true := by
-  refine LiveLink.check_of_rows (rows := [{rows}]) ?_ ?_ (by decide) (by decide) rfl
+  refine LiveLink.check_of_rows (rows := {rows}) ?_ ?_ (by decide) (by decide) rfl
   · {ordered}
   · {translated}
 theorem lowered : translate {ty} extracted = .ok objects := (LiveLink.lowering linked).1
@@ -573,8 +668,7 @@ def proof_task(t, records, linked=False, canonical=None):
     body = fn["body"]
     ids = [key]
     domain = t["domain"]
-    if linked and domain == "Nat":
-        check_linked_nat_body(body)
+    nat_proofs = None
     if domain in ("List Nat", "List UInt8"):
         element = domain.split()[1]
         enc = "natValue" if element == "Nat" else "(fun x : UInt8 => Value.lit (.u8 x))"
@@ -620,7 +714,11 @@ def proof_task(t, records, linked=False, canonical=None):
     elif domain == "Nat" and t["result"] == "Nat":
         binders, variables = "(x : Nat)", "x"
         args, out = "[natValue x]", f"natValue ({src} x)"
-        code = f"""  refine unary_run h0 rfl ?_
+        if linked:
+            ids, code, helpers, source = linked_nat_program(key, prefix, records)
+            nat_proofs = helpers, source
+        else:
+            code = f"""  refine unary_run h0 rfl ?_
   unfold {src}
   exact {term(body)}"""
     else:
@@ -661,7 +759,7 @@ theorem bounded (P : Program) {hypotheses} {binders} (v : Value)
   exact call_unique (agreement P {proofs} {variables}) hv"""]
     checks += ["agreement", "stored", "bounded"]
     if linked:
-        lemmas, names = linked_evidence(t, records, ids, args, out, variables, binders, body, canonical)
+        lemmas, names = linked_evidence(t, records, ids, args, out, variables, binders, body, canonical, nat_proofs)
         lines.extend(lemmas)
         checks.extend(names)
     lines.extend("#print axioms " + name for name in checks)
