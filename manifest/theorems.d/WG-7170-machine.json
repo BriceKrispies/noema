@@ -1,0 +1,54 @@
+[
+  {
+    "id": "Noema.GuardedInt.call_eq",
+    "statement": "∀ (P : Noema.Program) (id : Noema.DefId) (lo hi : Int) (below above : String), P.def? id = some (Noema.GuardedInt.decl lo hi below above) → ∀ (n : Int) (fuel : Nat), 23 ≤ fuel → (Noema.run P fuel (Noema.Ingest.callConfig id [Noema.Value.lit (Noema.Lit.int n)])).fst = if n < lo then Noema.Outcome.failed below else if hi < n then Noema.Outcome.failed above else Noema.Outcome.value (Noema.Value.lit (Noema.Lit.str (toString n)))",
+    "intent": "Evaluate the guarded conversion through runtime argument frames in any program with this declaration.",
+    "module": "Noema.Proof.GuardedInt",
+    "depends_on": [
+      "Noema.run_eq_runFast"
+    ],
+    "assumptions": [
+      "The selected program contains the exact guarded declaration at the given key. Fuel is at least 23."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.GuardedInt.run_eq",
+    "statement": "∀ (P : Noema.Program) (id : Noema.DefId) (lo hi : Int) (below above : String), P.def? id = some (Noema.GuardedInt.decl lo hi below above) → ∀ (n : Int) (fuel : Nat), 24 ≤ fuel → (Noema.run P fuel (Noema.Config.start ((Noema.Expr.ref id []).app (Noema.Expr.lit (Noema.Lit.int n))))).fst = if n < lo then Noema.Outcome.failed below else if hi < n then Noema.Outcome.failed above else Noema.Outcome.value (Noema.Value.lit (Noema.Lit.str (toString n)))",
+    "intent": "Evaluate a closed application of the guarded conversion in any program with this declaration.",
+    "module": "Noema.Proof.GuardedInt",
+    "depends_on": [
+      "Noema.run_eq_runFast"
+    ],
+    "assumptions": [
+      "The selected program contains the exact guarded declaration at the given key. Fuel is at least 24."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.GuardedInt.stored_call_eq",
+    "statement": "∀ (s : Noema.Snapshot) (id : Noema.DefId) (lo hi : Int) (below above : String), s.get? id = some (Noema.SemObject.defn (Noema.GuardedInt.decl lo hi below above)) → ∀ (n : Int) (fuel : Nat), 23 ≤ fuel → (Noema.run s.toProgram fuel (Noema.Ingest.callConfig id [Noema.Value.lit (Noema.Lit.int n)])).fst = if n < lo then Noema.Outcome.failed below else if hi < n then Noema.Outcome.failed above else Noema.Outcome.value (Noema.Value.lit (Noema.Lit.str (toString n)))",
+    "intent": "Tie all-input runtime calls to structural lookup of the live definition.",
+    "module": "Noema.Proof.GuardedInt",
+    "depends_on": [
+      "Noema.GuardedInt.call_eq"
+    ],
+    "assumptions": [
+      "The selected snapshot contains the exact guarded declaration at the given key. Fuel is at least 23."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.GuardedInt.stored_eq",
+    "statement": "∀ (s : Noema.Snapshot) (id : Noema.DefId) (lo hi : Int) (below above : String), s.get? id = some (Noema.SemObject.defn (Noema.GuardedInt.decl lo hi below above)) → ∀ (n : Int) (fuel : Nat), 24 ≤ fuel → (Noema.run s.toProgram fuel (Noema.Config.start ((Noema.Expr.ref id []).app (Noema.Expr.lit (Noema.Lit.int n))))).fst = if n < lo then Noema.Outcome.failed below else if hi < n then Noema.Outcome.failed above else Noema.Outcome.value (Noema.Value.lit (Noema.Lit.str (toString n)))",
+    "intent": "Tie all-input closed applications to structural lookup of the live definition.",
+    "module": "Noema.Proof.GuardedInt",
+    "depends_on": [
+      "Noema.GuardedInt.run_eq"
+    ],
+    "assumptions": [
+      "The selected snapshot contains the exact guarded declaration at the given key. Fuel is at least 24."
+    ],
+    "status": "proven"
+  }
+]
