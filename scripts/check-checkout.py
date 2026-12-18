@@ -99,6 +99,26 @@ def check(tmp):
     params = json.dumps(dict(commit=key, dir=str(bad)))[:-1] + ',"writersOnly":false,"writersOnly":true}'
     reply = json.loads(run(*cmd, "call", "checkout.print", params))
     assert "duplicate" in reply["error"]["message"] and not bad.exists()
+
+    # Use raw stdio envelopes. A JSON dictionary would discard duplicate keys.
+    request = dict(jsonrpc="2.0", id=1, method="checkout.print", params=dict(commit=key, dir=str(bad)))
+    prefix = json.dumps(request)[:-1]
+    duplicates = ['"params":{}', r'"p\u0061rams":{}', '"method":"noema.describe"', '"id":2',
+                  '"jsonrpc":"2.0"', '"extra":0,"extra":1']
+    lines = [prefix + "," + field + "}" for field in duplicates]
+    # The next valid request must still publish the intended tree.
+    via_rpc = tmp / "via-rpc"
+    lines.append(json.dumps(dict(request, id=3, params=dict(commit=key, dir=str(via_rpc)))))
+    replies = run(*cmd, "rpc", data=("\n".join(lines) + "\n").encode()).splitlines()
+    assert len(replies) == len(lines)
+    for raw in replies[:-1]:
+        response = json.loads(raw)
+        assert response["id"] is None and response["error"]["code"] == -32600
+        assert "duplicate" in response["error"]["message"]
+    success = json.loads(replies[-1])
+    assert success["id"] == 3 and success["result"]["tree"] == key and not bad.exists()
+    assert_tree(via_rpc, expected)
+
     outside = tmp / "outside"
     outside.mkdir()
     link = tmp / "redirect"
