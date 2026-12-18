@@ -193,11 +193,43 @@ def compare(rows, result, target="ImpactTree"):
                 assert edge["graph"] is None
 
 
-def check_impact(project, declarations, root):
-    # Observing Lean's compatible imports confers no authority on a stored
-    # graph. It still has to reject duplicate names in a common scope.
-    refused = declarations(dict(root=root, path="Fixture/SharedLeft.lean", impact="sharedFlip.eq_1"))
+def check_shared_impact(declarations, root):
+    # Starting at the definition reaches both compiled realizations. A
+    # query pinned to either equation alone would only reach that sibling.
+    request = dict(root=root, path="Fixture/SharedBase.lean", name="sharedFlip")
+    report = declarations(request, "lean.inspectDependencies")["result"]
+    assert report["scope"] == "conservativeIndexedDependencies"
+    assert report["target"] == {"module": "Fixture.SharedBase", "name": "sharedFlip"}
+    assert set(report) == {"root", "subtree", "scope", "target", "possibleDeclarations",
+                           "ambiguousOwners", "unindexedLean", "unindexedImports"}
+    rows = {(r["module"], r["name"]): r for r in report["possibleDeclarations"]}
+    assert len(rows) == len(report["possibleDeclarations"])
+    for row in rows.values():
+        # A possible theorem has no receipt, executable agreement or edit pin.
+        assert set(row) == {"module", "name", "kind", "unsafe", "path", "dependencies", "unknown"}
+    equation = "sharedFlip.eq_1"
+    owners = ["Fixture.SharedLeft", "Fixture.SharedRight"]
+    join = "Fixture.SharedJoin"
+    for owner, law in zip(owners, ["sharedLeftLaw", "sharedRightLaw"], strict=True):
+        proof = rows[owner, equation]
+        assert proof["kind"] == "theorem" and proof["path"] == owner.replace(".", "/") + ".lean"
+        local, = (e for e in rows[owner, law]["dependencies"] if e["name"] == equation)
+        assert local["ownerCandidates"] == [owner] and local["body"] is True
+    caller = rows[join, "sharedJoinLaw"]
+    edge, = (e for e in caller["dependencies"] if e["name"] == equation)
+    assert edge == dict(name=equation, ownerCandidates=owners, type=False, body=True, family=False)
+    assert "dependencyOwner" in caller["unknown"]
+    # The other shared proof is visible but unused by this particular law.
+    for name in (equation, "sharedWitness"):
+        conflict, = (c for c in report["ambiguousOwners"] if c["scope"] == join and c["name"] == name)
+        assert conflict == dict(scope=join, name=name, ownerCandidates=owners)
+    # Observing a real compiler selection must never authorize strict impact.
+    refused = declarations(dict(root=root, path="Fixture/SharedLeft.lean", impact=equation))
     assert "multiple visible definitions of sharedFlip.eq_1" in refused["error"]["message"], refused
+
+
+def check_impact(project, declarations, root):
+    check_shared_impact(declarations, root)
     rows = json.loads((project.parent / "impact-compiler.json").read_bytes())
     target = dict(root=root, path="Fixture/ImpactBase.lean", impact="ImpactTree", name="ImpactTree")
     result = declarations(target)["result"]
