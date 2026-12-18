@@ -31,6 +31,45 @@ private def mustRefuse (sv : Server) (method : String) (params : J) : IO Unit :=
   if Rpc.storeChanged sv after || (j.get? "error").isNone then
     throw (IO.userError s!"unexpected success in {method}: {j.render}")
 
+private def checkBatch (sv : Server) (params : J) : IO Unit := do
+  let (next, reply) ← runRpc sv "ownership.record" params
+  let some result := reply.get? "result" | throw (IO.userError reply.render)
+  let some rev := next.api.store.getRev 3 | throw (IO.userError reply.render)
+  let some content := result.get? "generationContent" | throw (IO.userError "no generation pin")
+  let pins := [("snapshot", J.str rev.snapId.hex), ("generationContent", content)] ++
+    ["graphSha256", "policySha256", "baseSnapshot"].map (fun k => (k, (params.get? k).getD .null))
+  let consumers := "ownership.consumers"
+  let batch := fun v => J.obj (("sources", v) :: pins)
+  let ask : J → IO J := fun p => do
+    let (after, j) ← runRpc next consumers p
+    let some r := j.get? "result" | throw (IO.userError j.render)
+    if Rpc.storeChanged next after then throw (IO.userError "read changed store")
+    pure r
+  let a ← ask (.obj (("source", .str "a.h") :: pins))
+  let b ← ask (.obj (("source", .str "unit") :: pins))
+  let some (.arr inputs) := a.get? "paths" | throw (IO.userError "missing repeated includes")
+  unless inputs.map (fun v => ((v.get? "ordinals").getD .null).render) == ["[0,2,4]", "[0,2,6]"] do
+    throw (IO.userError "changed include occurrences")
+  for (names, expected) in [(["a.h","unit"], [a,b]), (["unit","a.h"], [b,a]), (["unit"], [b])] do
+    let q := batch (.arr (names.map J.str))
+    let actual ← ask q
+    unless actual.render == (J.obj [("results", .arr expected)]).render do
+      throw (IO.userError "batched and scalar consumers disagree")
+    for (k,_) in pins do mustRefuse next consumers (replaceField q k (.str (h "wrong")))
+  for bad in [J.null, .str "unit", .arr [], .arr [.str "unit", .str ""], .arr [.str "a.h", .null],
+              .arr [.str "unit", .str "unit"], .arr [.str "unit", .str "absent"]] do
+    mustRefuse next consumers (batch bad)
+  let one := J.arr [.str "unit"]
+  mustRefuse next consumers (.obj (("source", .str "unit") :: ("sources", one) :: pins))
+  mustRefuse next "ownership.sources" (batch one)
+  -- Check limits before any object lookup, independently of whether the paths exist.
+  let many := (List.range (maxConsumerSources + 1)).map fun i => J.str (toString i)
+  let large := J.str (String.ofList (List.replicate (maxConsumerSourceBytes / 2) 'π'))
+  for (items, why) in [(many, "invalid source count"), ([large, .str "x"], "source paths too large")] do
+    let .error reason := (query (m := Id) (fun _ => none) (batch (.arr items)) true).run
+      | throw (IO.userError "accepted oversized request")
+    unless reason == why do throw (IO.userError s!"unexpected batch refusal: {reason}")
+
 def main : IO Unit := do
   let tool := h "tool"
   let tree := (h "tree" |>.take 40).toString
@@ -38,16 +77,19 @@ def main : IO Unit := do
   let rid := rootId "sample" tree tool
   let source := sourceOf "sample" ⟨"unit", "100644", Git.objectName .blob "x".toUTF8, [120]⟩
   let sid := sourceId "sample" source.mode source.gitBlob source.path
+  let inc := { source with path := "a.h" }
+  let iid := sourceId "sample" inc.mode inc.gitBlob inc.path
   -- A reader can own the Git symlink blob and still observe a miss when
   -- probing the same name through the regular-file lookup interface.
   let link := sourceOf "sample" ⟨"link", "120000", Git.objectName .blob "unit".toUTF8, "unit".toUTF8.toList⟩
   let lid := sourceId "sample" link.mode link.gitBlob link.path
   let step : StepRec := ⟨"fixture", tool, link.path, link.mode, link.gitBlob,
     [.blob link.path "" ""], [], "bytes", "fixture"⟩
-  let c : CensusDecl := ⟨"sample", tree, [⟨"link", lid, "bytes", "fixture"⟩, ⟨"unit", sid, "bytes", "fixture"⟩]⟩
+  let c : CensusDecl := ⟨"sample", tree, [⟨"a.h", iid, "bytes", "fixture"⟩,
+    ⟨"link", lid, "bytes", "fixture"⟩, ⟨"unit", sid, "bytes", "fixture"⟩]⟩
   let r : RootRec := ⟨"sample", "", tree, censusIdOf c, toolId tool, [step.id]⟩
   let worker := toolValue tool Lean.versionString
-  let snap := (recordTypes ++ [(sid, .source source), (lid, .source link), (step.id, step.toValue),
+  let snap := (recordTypes ++ [(sid, .source source), (iid, .source inc), (lid, .source link), (step.id, step.toValue),
     (r.census, .census c), (r.tool, worker),
     (rid, r.toValue), (headId "sample" "", headValue rid)]).foldl
       (fun s (id,o) => s.insert id o) genesisSnapshot
@@ -70,6 +112,9 @@ def main : IO Unit := do
     (image, node "artifact" (h "image")), (provider, node "artifact" (h "provider")),
     (reader, node "reader" (cid step.toValue)),
     ("absent:link", node "absent" (h (J.arr [.str "blob", .str "link", .str "", .str ""]).render)),
+    ("source:a.h", .obj [("kind", .str "source"), ("content", .str (cid (.source inc))),
+      ("mode", .str inc.mode), ("gitBlob", .str inc.gitBlob), ("source", .str iid),
+      ("sha256", .str inc.sha256)]),
     ("source:link", .obj [("kind", .str "source"), ("content", .str (cid (.source link))),
       ("mode", .str link.mode), ("gitBlob", .str link.gitBlob), ("source", .str lid),
       ("sha256", .str link.sha256)]),
@@ -94,6 +139,8 @@ def main : IO Unit := do
       ("baseSnapshot", .str base), ("commit", .str commit), ("toolHashes", .arr [.str tool]),
       ("images", .arr [.arr [.str (h "origin"), .str image, .str (h "image")]])]
   let p := params [selected, owner, header, header]
+  let repeated := edge "include" provider "source:a.h"
+  checkBatch sv (params [selected, owner, repeated, header, repeated])
   let generatedRecord ← IO.ofExcept (project rev (params [selected, via, generatedOwner, embedded]))
   unless attached generatedRecord.1 generatedRecord.2 == some rid do throw (IO.userError "orphan generation")
   mustRefuse sv "ownership.record" (replaceField p "images" (.arr []))

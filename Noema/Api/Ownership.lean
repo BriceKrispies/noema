@@ -339,16 +339,38 @@ def project (rev : Revision) (params : J) : Except String (ObjId × SemObject) :
   return (key graphPin, .value ⟨.adt genTy [], .con genTy 0 [strD graphPin, strD policy, strD base,
     strD commit, strD root, strD (cid obj), strD generation, images]⟩)
 
+def maxConsumerSources := 256
+def maxConsumerSourceBytes := 1048576
+
+/-- A batch names every requested Git path explicitly. Reject the whole
+request on any miss, and preserve the order of names and occurrences. -/
+private def queryTargets (p : J) (reverse : Bool) : Except String (Bool × List String) := do
+  let batch := reverse && (p.get? "sources").isSome
+  let target := if batch then "sources" else if reverse then "source" else "image"
+  exact p ["graphSha256", "policySha256", "baseSnapshot", "snapshot", "generationContent", target]
+  if !batch then return (false, [← string p target])
+  let some (.arr items) := p.get? "sources" | throw "expected source paths"
+  if items.isEmpty || items.length > maxConsumerSources then throw "invalid source count"
+  let mut seen : Std.HashSet String := {}
+  let mut names := #[]
+  let mut bytes := 0
+  for item in items do
+    let .str name := item | throw "expected source path"
+    bytes := bytes + name.utf8ByteSize
+    if bytes > maxConsumerSourceBytes then throw "source paths too large"
+    if name.isEmpty || seen.contains name then throw "empty or repeated source path"
+    seen := seen.insert name
+    names := names.push name
+  return (true, names.toList)
+
 /-- Both directions use the very same typed path rows. A missing path is a
 refusal, never evidence of absence or of a catalog-only role. -/
 def query {m : Type → Type} [Monad m] (get : ObjId → m (Option SemObject))
     (p : J) (reverse : Bool) : ExceptT String m J := do
-  let target := if reverse then "source" else "image"
-  exact p ["graphSha256", "policySha256", "baseSnapshot", "snapshot", "generationContent", target]
+  let (batch, names) ← queryTargets p reverse
   let graph ← pin p "graphSha256"
   let snapshot ← pin p "snapshot"
   let content ← pin p "generationContent"
-  let wanted ← string p target
   let some obj ← get (key graph) | throw "missing ownership generation"
   unless cid obj == content do throw "wrong generation content"
   for (id, ty) in types ++ [SourceSeq.object] do
@@ -363,7 +385,8 @@ def query {m : Type → Type} [Monad m] (get : ObjId → m (Option SemObject))
   unless cid rootObj == rootCid && r.toValue == rootObj &&
       (← get (headId r.repo "")) == some (headValue root) do throw "stale source root"
   let some rows := SourceSeq.unpack images | throw "invalid image sequence"
-  let mut out := #[]
+  let mut out : Std.HashMap String (List J) := {}
+  for name in names do out := out.insert name []
   for row in rows do
     let .con it 0 [.lit (.str origin), .lit (.str image), .lit (.str imageCid), paths] := row
       | throw "invalid image"
@@ -377,20 +400,28 @@ def query {m : Type → Type} [Monad m] (get : ObjId → m (Option SemObject))
       let some rel := kinds[tag]? | throw "unsupported input relation"
       unless pt == pathTy && pi > 0 && i > 0 && sha pc && sha uc && sha sc &&
           (via > 0 || (via == -1 && provider == unit && pc == uc)) do throw "invalid path binding"
-      if (if reverse then path else image) != wanted then continue
+      let name := if reverse then path else image
+      let some found := out[name]? | continue
       let some (.source s) ← get sid | throw "missing source endpoint"
       unless ["100644", "100755"].contains s.mode && s.path == path && s.repo == r.repo &&
           sourceId s.repo s.mode s.gitBlob path == sid &&
           cid (.source s) == sc do throw "stale source endpoint"
-      out := out.push (J.obj [("origin", .str origin), ("image", .str image), ("imageSha256", .str imageCid),
+      let answer := J.obj [("origin", .str origin), ("image", .str image), ("imageSha256", .str imageCid),
         ("provider", .str provider), ("providerSha256", .str pc), ("unit", .str unit), ("unitSha256", .str uc),
         ("ordinals", .arr ([.num 0, .num pi] ++ (if via < 0 then [] else [.num via]) ++ [.num i])),
         ("relation", .str rel), ("path", .str path), ("source", .str sid), ("sourceContent", .str sc),
-        ("mode", .str s.mode), ("gitBlob", .str s.gitBlob), ("sha256", .str s.sha256)])
-  if out.isEmpty then throw "no observed selected-provider path"
-  return .obj [("generation", .str generation), ("generationContent", .str content), ("snapshot", .str snapshot),
-    ("baseSnapshot", .str base), ("root", .str root), ("commit", .str commit), ("graphSha256", .str graph),
-    ("policySha256", .str policy), ("scope", .str "observed selected-provider inputs"),
-    ("complete", .bool false), ("paths", .arr out.toList)]
+        ("mode", .str s.mode), ("gitBlob", .str s.gitBlob), ("sha256", .str s.sha256)]
+      out := out.insert name (answer :: found)
+  let mut results := #[]
+  for name in names do
+    let paths := out.getD name []
+    if paths.isEmpty then throw "no observed selected-provider path"
+    let result := J.obj [("generation", .str generation), ("generationContent", .str content), ("snapshot", .str snapshot),
+      ("baseSnapshot", .str base), ("root", .str root), ("commit", .str commit), ("graphSha256", .str graph),
+      ("policySha256", .str policy), ("scope", .str "observed selected-provider inputs"),
+      ("complete", .bool false), ("paths", .arr paths.reverse)]
+    if !batch then return result
+    results := results.push result
+  return .obj [("results", .arr results.toList)]
 
 end Noema.Api.Ownership
