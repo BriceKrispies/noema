@@ -157,6 +157,7 @@ def _catalog(sources, catalog, catalog_sha256, result, pin):
             if name not in live:
                 problems.append("lean/unverified-compiler-import/" + name)
         _check_extras(extras, sources, problems)
+        file["compilerInputs"] = extras
         try:
             ty, tag, fields = _decode(payload)
             require(ty == "Module" and tag in (0, 1) and len(fields) == tag + 3,

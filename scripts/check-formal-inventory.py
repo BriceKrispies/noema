@@ -217,6 +217,9 @@ def collect(args, policy):
             with observed.open("xb") as out:
                 out.write(encode(images))
     expected = read_inventory(sources, CATALOG, policy["tools"]["catalog"], args.lean)
+    if images:
+        from inventory_artifacts import verify_embedded_inputs
+        verify_embedded_inputs(images, expected, files, sources, args.lean)
     with snapshot(folder / "store.db", 2, head, policy["foundation"]) as (ids, get):
         by_path = authenticate(report, repo=repo.name, commit=commit, tree=tree, files=files,
                                sources=sources, exclusions=policy["exclusions"],

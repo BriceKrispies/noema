@@ -27,23 +27,95 @@ def _file(root, label):
     return real
 
 
-def _lake_hashes(root, labels, lean):
+def _hash_batch(lean, mode, requests):
     worker = Path(__file__).resolve().with_name("InventoryArtifacts.lean")
     lean = Path(lean).resolve(strict=True)
     env = dict(os.environ, LEAN_SYSROOT=str(lean.parent.parent),
                PATH=str(lean.parent) + os.pathsep + os.environ["PATH"])
     for key in ("LEAN_PATH", "LEAN_SRC_PATH", "LEAN_PLUGIN_PATH"):
         env.pop(key, None)
-    requests = b"".join(json.dumps(s, ensure_ascii=False).encode() + b"\n" for s in labels)
-    raw = subprocess.run([lean, "--run", worker, root], cwd=worker.parent, env=env,
-                         input=requests, check=True, stdout=subprocess.PIPE).stdout
+    batch = b"".join(json.dumps(s, ensure_ascii=False).encode() + b"\n" for s in requests.values())
+    raw = subprocess.run([lean, "--run", worker, mode], cwd=worker.parent, env=env,
+                         input=batch, check=True, stdout=subprocess.PIPE).stdout
     result = {}
-    for label, line in zip(labels, raw.splitlines(), strict=True):
+    for label, line in zip(requests, raw.splitlines(), strict=True):
         pair = parse(line)
         require(isinstance(pair, list) and len(pair) == 2 and pair[0] == label,
                 f"unexpected Lake hash response for {label}")
         result[label] = pair[1]
     return result
+
+
+def _lake_hashes(root, labels, lean):
+    return _hash_batch(lean, root, {label: label for label in labels})
+
+
+def _blob(data):
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return list(data)
+
+
+def _extra_leaves(inputs, name):
+    """Recognize Lake's library or executable needs under the module's deps."""
+    groups = [value for key, value in inputs if key == "deps"]
+    reason = f"missing or opaque extra dependencies for {name}"
+    require(len(groups) == 1 and isinstance(groups[0], list), reason)
+    roots = [(k, v) for k, v in groups[0] if k.endswith(":extraDep")]
+    require(len(roots) == 1, reason)
+    label, leaves = roots[0]
+    require(isinstance(leaves, list) and leaves and all(isinstance(v, str) for _, v in leaves), reason)
+    package, sep, _ = label.partition("/")
+    require(sep and package and leaves[0][0] == f"@{package}:extraDep", reason)
+    return leaves
+
+
+def verify_embedded_inputs(images, expected, files, sources, lean):
+    """Reconstruct each linked owner's exact catalog rows from the build's
+    extra dependencies and pinned Git blobs, including order and multiplicity.
+    Only trace labels relative to the module's original checkout are allowed.
+    """
+    owners = {f["module"]: path for path, f in expected.items() if f["module"]}
+    # Lake's empty package dependency has the same hash as an empty walk.
+    requests = {"/": ["/", []]}
+    observations = []
+    for image in images.values():
+        for member in image["modules"]:
+            name = member["module"]
+            owner = owners.get(name)
+            artifact = image["artifactHashes"][member["generatedC"]["path"]]
+            source = artifact["sourcePath"].replace("\\", "/")
+            require(owner and (source == owner or source.endswith("/" + owner)),
+                    f"unbound source for {name}")
+            origin = source[:-len(owner)]
+            package, *leaves = artifact["extraDeps"]
+            observations.append((owner, "/", package[1]))
+            rows = []
+            for raw, lake_hash in leaves:
+                raw = raw.replace("\\", "/")
+                path = raw.removeprefix(origin)
+                require(raw.startswith(origin) and ":" not in path and
+                        all(p not in ("", ".", "..") for p in path.split("/")),
+                        f"external or unsafe compiler input for {owner}")
+                label = path if path in sources else path + "/"
+                paths = [path] if path in sources else sorted(p for p in sources if p.startswith(label))
+                require(paths and all(files[p][0] in ("100644", "100755") for p in paths),
+                        f"missing or irregular compiler input {label}")
+                # The exporter folds native path order but records Walk in Git order.
+                ordered = sorted(paths, key=lambda p: p.replace("/", os.sep))
+                rows.extend(("Input", 0, [p, digest(sources[p])]) for p in ordered)
+                if label.endswith("/"):
+                    rows.append(("Walk", 0, [label, paths]))
+                if label not in requests:
+                    requests[label] = [label, [_blob(sources[p]) for p in ordered]]
+                observations.append((owner, label, lake_hash))
+            require(rows == expected[owner].get("compilerInputs"),
+                    f"catalog and traced compiler inputs disagree for {owner}")
+    hashes = _hash_batch(lean, "--inputs", requests)
+    for owner, label, value in observations:
+        require(isinstance(hashes[label], list) and value in hashes[label],
+                f"stale compiler input hash for {owner}: {label}")
 
 
 def _entries(inputs):
@@ -126,15 +198,17 @@ def _image(root, image, report):
     require(entry is not None and records[exe]["sha256"] == report["sha256"], "missing or changed image")
 
     candidates = {}
+    selected = {m["module"] for m in report["modules"]}
     for module in report["modules"] + report["unselectedModules"]:
         name, source = module["module"], module["generatedC"]
         stem = "lib/lean/" + name.replace(".", "/")
         trace, olean = stem + ".trace", stem + ".olean"
         data, entries, sha = _trace(root, trace)
         names = [k for k, _ in entries if k.startswith("Module.name: ")]
-        sources = [(k, v) for k, v in entries if k.endswith(".lean")]
-        require(names == ["Module.name: " + name] and len(sources) == 1 and
-                list(sources[0]) in data["inputs"] and isinstance(sources[0][1], str),
+        # Nested input_file dependencies can also end in .lean. Only the
+        # direct source determines the checkout prefix for their labels.
+        sources = [(k, v) for k, v in data["inputs"] if k.endswith(".lean")]
+        require(names == ["Module.name: " + name] and len(sources) == 1 and isinstance(sources[0][1], str),
                 f"ambiguous compiler inputs for {name}")
         outputs = data["outputs"]
         require(isinstance(outputs, dict) and isinstance(outputs.get("o"), list) and
@@ -145,6 +219,8 @@ def _image(root, image, report):
         require(c == "ir/" + name.replace(".", "/") + ".c", f"wrong generated input for {name}")
         row = record(c, outputs.get("c"), ".c", trace, sha, module=name, olean=olean,
                      sourcePath=sources[0][0], sourceLakeHash=sources[0][1])
+        if name in selected:
+            row["extraDeps"] = _extra_leaves(data["inputs"], name)
         require(row["sha256"] == source["sha256"] and row["lakeHash"] == source["lakeHash"],
                 f"changed generated input {c}")
         for candidate in module["objectCandidates"]:
