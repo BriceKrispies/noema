@@ -1,0 +1,201 @@
+"""Independent canonical expectation for ownership.record, and a read-only
+check of its exact delta. Never relax the revision-2 inventory reader.
+"""
+from collections import defaultdict
+from contextlib import closing, contextmanager
+from pathlib import Path
+import sqlite3
+
+from inventory_audit import REGULAR_MODES, encode
+from inventory_lean import _check_extras, _decode, _text_hash
+from inventory_receipts import GRAPH, _data_hash, _hashed
+from inventory_store import KINDS, Reader, apply, digest, fields_of, nat, require, snapshot_hash, string
+
+
+PATH = "ownership.InputPath.v1"
+IMAGE = "ownership.Image.v1"
+GEN = "ownership.Generation.v1"
+KINDS_INPUT = ("compiled-from", "include", "embedded", "build-recorder")
+AUTHOR = "noema-ingest"
+MESSAGE = "Record selected link inputs"
+
+
+def catalog_owners(catalog, policy, sources, rpc, images, get):
+    """Recover compiler ownership without running the candidate or a Lean worker."""
+    raw = Path(catalog).read_bytes()
+    require(digest(raw) == policy["tools"]["catalog"], "wrong source catalog")
+    compiler, config, rows = fields_of(_decode(raw), "Catalog")
+    require(compiler == sources["lean-toolchain"].decode().strip() and
+            config == _text_hash(sources["lakefile.lean"]), "foreign catalog configuration")
+    needed = {m["module"] for image in images.values() for m in image["modules"]}
+    entries = {r["path"]: r for r in rpc["entries"]}
+    expected, modules, paths = {}, set(), set()
+    for item in rows:
+        module, path, sha, _, extras, payload = fields_of(item, "Entry")
+        require(module and path and module not in modules and path not in paths, "ambiguous catalog")
+        modules.add(module)
+        paths.add(path)
+        if module not in needed:
+            continue
+        require(sha == _text_hash(sources[path]), "stale compiler source " + path)
+        problems = []
+        _check_extras(extras, sources, problems)
+        require(not problems, "stale compiler dependencies " + path)
+        records = [(s["plugin"], o["id"]) for s in entries[path]["steps"]
+                   for o in s["outputs"] if o["id"].startswith(GRAPH)]
+        require(len(records) == 1 and records[0][0] == "elaborator:lean-compiler-syntax",
+                "missing or ambiguous stored compiler owner " + path)
+        p, content, version, graph = fields_of(_hashed(records[0][1], GRAPH, get), "lean.graph.SourceModule")
+        ty, tag, fields = _decode(payload)
+        require((p, content, version) == (path, digest(sources[path]), rpc["leanVersion"]) and
+                ty == "Module" and tag in (0, 1) and len(fields) == 3 + tag and
+                fields_of(graph, "lean.graph.Module")[0] == module and
+                _data_hash(graph) == _data_hash(fields[0]), "stored compiler graph mismatch " + path)
+        expected[path] = dict(module=module, compilerInputs=extras)
+    require(needed <= modules, "linked module outside catalog")
+    return expected
+
+
+def _types():
+    def seq(inner):
+        return b"\x07" + string("source.model.Sequence") + b"\x01\x07" + string(inner) + b"\0"
+
+    def decl(ctors, fields):
+        return b"\0\0" + nat(len(ctors)) + b"".join(
+            string(k) + nat(len(fields)) + b"".join(fields) for k in ctors)
+
+    i, s = b"\0", b"\x02"
+    return {PATH: decl(KINDS_INPUT, [i, s, s, i, s, s, i, s, s, s]),
+            IMAGE: decl(["Image"], [s, s, s, seq(PATH)]),
+            GEN: decl(["Generation"], [s] * 7 + [seq(IMAGE)])}
+
+
+def projection(doc, rpc, graph, images):
+    """Join per-image selections to ordered occurrences, independently of
+    the candidate's stored value, proposed CIDs and responses.
+    """
+    entries = {r["path"]: r for r in rpc["entries"]}
+    subject = dict(policy=doc["policySha256"], commit=doc["policy"]["commit"], tree=rpc["tree"],
+                   revision=2, snapshot=doc["snapshot"], root=rpc["root"],
+                   rootContent=rpc["rootContent"], toolContent=rpc["toolContent"])
+    generation = digest(encode(subject))
+    require(encode(subject) == encode(graph["subject"]) and generation == doc["ownership"]["generation"],
+            "foreign graph subject")
+    pinned = {digest(encode([label, image])): image for label, image in images.items()}
+    require(pinned and len(pinned) == len(images) and
+            {k for k, es in graph["observations"].items() if any(e[0] == "image" for e in es)} == pinned.keys(),
+            "missing or extra image")
+    image_pins, image_rows, answers = [], [], []
+    for origin, image in sorted(pinned.items()):
+        exe = "artifact:" + image["exe"]
+        artifacts = {"artifact:" + path: n["sha256"] for path, n in image["artifactHashes"].items()}
+        require(artifacts[exe] == image["sha256"], "wrong image digest")
+        image_pins.append([origin, exe, artifacts[exe]])
+        edges = graph["observations"][origin]
+        require(edges[0] == ["image", "generation:" + rpc["root"], exe], "wrong image origin")
+        live = sorted("artifact:" + k for k, symbols in image["selection"]["providers"].items() if symbols)
+        selected = [(i, b) for i, (r, a, b) in enumerate(edges) if r == "selected-provider" and a == exe]
+        require(live and [b for _, b in selected] == live, "different selected provider list")
+        by_unit = defaultdict(list)
+        for i, (rel, a, b) in enumerate(edges):
+            if rel in KINDS_INPUT or rel == "generated-from":
+                by_unit[a].append((i, rel, b))
+        rows = []
+        for position, provider in selected:
+            generated = [(i, b) for i, rel, b in by_unit[provider] if rel == "generated-from"]
+            require(not generated or len(by_unit[provider]) == 1, "ambiguous generated source")
+            via, unit = generated[0] if generated else (-1, provider)
+            inputs = by_unit[unit]
+            require(sum(rel == "compiled-from" for _, rel, _ in inputs) == 1,
+                    "unresolved selected provider " + provider)
+            for index, relation, key in inputs:
+                require(relation in KINDS_INPUT and key.startswith("source:"), "unsupported selected input")
+                path = key.removeprefix("source:")
+                e = entries[path]
+                require(e["mode"] in REGULAR_MODES, "nonregular selected input")
+                values = [position, provider, artifacts[provider], via, unit, artifacts[unit], index,
+                          path, e["source"], e["sourceContent"]]
+                rows.append((PATH, KINDS_INPUT.index(relation), values))
+                answers.append(dict(origin=origin, image=exe, imageSha256=artifacts[exe],
+                                    provider=provider, providerSha256=artifacts[provider],
+                                    unit=unit, unitSha256=artifacts[unit], relation=relation,
+                                    ordinals=[0, position] + ([] if via == -1 else [via]) + [index],
+                                    **{k: e[k] for k in ("path", "source", "sourceContent", "gitBlob", "mode", "sha256")}))
+        image_rows.append((IMAGE, 0, [origin, exe, artifacts[exe], rows]))
+    pin = doc["ownership"]["sha256"]
+    value = [pin, subject["policy"], subject["snapshot"], subject["commit"], subject["root"],
+             subject["rootContent"], generation, image_rows]
+    return image_pins, value, answers
+
+
+def additions(value):
+    """Derive the entire allowed object set before contacting the plugin."""
+    extra = {k: digest(v) for k, v in _types().items()}
+    extra["ownership.generation:" + value[0]] = _data_hash(
+        (GEN, 0, value), prefix=b"\x0e\x07" + string(GEN) + b"\0")
+    return extra
+
+
+@contextmanager
+def readonly(path):
+    require(not path.is_symlink() and path.is_file() and path.stat().st_nlink == 1, "aliased database")
+    with closing(sqlite3.connect(path.resolve(strict=True).as_uri() + "?mode=ro", uri=True)) as db:
+        db.execute("PRAGMA trusted_schema=OFF")
+        db.execute("PRAGMA query_only=ON")
+        db.execute("BEGIN")
+        yield db.execute
+
+
+def history(sql, revision):
+    expected_tables = {"objects", "meta", "revisions", "revision_edits", "branches", "proposals",
+                       "deployments", "provenance", "traces", "verification_results", "artifacts"}
+    schema = sql("SELECT type,name,sql FROM sqlite_schema ORDER BY type,name").fetchall()
+    require({name for ty, name, _ in schema if ty == "table"} == expected_tables and
+            all(ty == "table" or ty == "index" and ddl is None for ty, _, ddl in schema),
+            "unexpected store schema")
+    for table in expected_tables - {"objects", "meta", "revisions", "revision_edits", "branches"}:
+        require(sql("SELECT 1 FROM " + table + " LIMIT 1").fetchone() is None, "unexpected " + table)
+    require(sql("SELECT name,rev,pos FROM branches").fetchall() == [("main", revision, 0)] and
+            dict(sql("SELECT key,value FROM meta")) == dict(schema_version="3", clock=str(revision + 1),
+                                                               next_proposal="0"), "wrong store state")
+    rows = sql("SELECT id,parents,snapshot_id,meta FROM revisions ORDER BY id").fetchall()
+    require(len(rows) == revision + 1 and not sql(
+        "SELECT 1 FROM revision_edits WHERE rev NOT IN (SELECT id FROM revisions)").fetchone(),
+        "extra or missing revisions")
+    base = sql("SELECT rev,seq,op,n,obj_id,content_id FROM revision_edits WHERE rev<=2 ORDER BY rev,seq").fetchall()
+    return schema, rows[:3], base
+
+
+def verify_delta(before, after, ids, value):
+    extra = additions(value)
+    require(ids.keys().isdisjoint(extra), "ownership would replace existing objects")
+    expected = sorted((ids | extra).items())
+    pin = snapshot_hash(expected)
+    require(not before.samefile(after), "alias of original store")
+    with readonly(before) as old, readonly(after) as new:
+        original = history(old, 2)
+        require(original == history(new, 3) and original[1][2][2] == value[2] and
+                snapshot_hash(sorted(ids.items())) == value[2], "changed parent or schema")
+        metadata = (string(AUTHOR) + string(MESSAGE) + nat(3) + nat(3) + nat(0)).hex()
+        require(new("SELECT id,parents,snapshot_id,meta FROM revisions WHERE id=3").fetchall() ==
+                [(3, "0102", pin, metadata)], "foreign revision or verification summary")
+        edits = new("SELECT seq,op,n,obj_id,content_id FROM revision_edits WHERE rev=3 ORDER BY seq").fetchall()
+        require(all(op in ("i", "k") for _, op, *_ in edits) and
+                apply(sorted(ids.items()), edits) == expected, "not the exact additive revision")
+        expected_cids = set(ids.values()) | set(extra.values())
+        seen = set()
+        for cid, kind, text in new("SELECT content_id,kind,bytes FROM objects"):
+            b = bytes.fromhex(text)
+            require(cid in expected_cids and cid not in seen and b and b[0] < len(KINDS)
+                    and kind == KINDS[b[0]] and text == b.hex() and digest(b) == cid,
+                    "foreign or corrupt object")
+            seen.add(cid)
+        require(seen == expected_cids and set(old("SELECT content_id FROM objects")) ==
+                {(c,) for c in ids.values()}, "missing or extra stored objects")
+        for key, raw in _types().items():
+            require(new("SELECT bytes FROM objects WHERE content_id=?", (extra[key],)).fetchone() == (raw.hex(),),
+                    "changed ownership schema")
+        generation = extra["ownership.generation:" + value[0]]
+        raw, = new("SELECT bytes FROM objects WHERE content_id=?", (generation,)).fetchone()
+        require(encode(Reader(bytes.fromhex(raw)).value(GEN)) == encode(value), "different stored projection")
+    return pin

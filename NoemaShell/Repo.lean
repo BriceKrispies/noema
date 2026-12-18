@@ -1,6 +1,7 @@
 import NoemaShell.Rpc
 import NoemaShell.Store
 import NoemaShell.Plugin
+import NoemaShell.Ownership
 import NoemaShell.Ignore
 import Noema.Ingest.Repo
 import Noema.Ingest.Steps
@@ -773,7 +774,13 @@ def idListing (snap : Snapshot) (what : String) : Except String (List (String ×
   let beyond := fun (id : ObjId) (o : SemObject) => g.get? id != some o
   let fuel := snap.map.size + 1
   let pick (from_ : List ObjId) : List (String × ObjId) :=
-    let reach := closure (fun i => snap.get? i) fuel from_
+    let base := closure (fun i => snap.get? i) fuel from_
+    let observations := snap.entries.filterMap fun (id, o) => do
+      let root ← Noema.Api.Ownership.attached id o
+      guard (base.contains root)
+      return id
+    let reach := if observations.isEmpty then base else
+      closure (fun i => snap.get? i) fuel (observations ++ from_)
     (snap.entries.filter fun (id, o) => reach.contains id && beyond id o).map fun (id, o) => (contentHex o, id)
   match what with
   | "all" => pure ((snap.entries.filter fun (id, o) => beyond id o).map fun (id, o) => (contentHex o, id))
@@ -1042,9 +1049,11 @@ def registeredWriters (extraWriters : List IndependentWriter) (formats : List So
     extraWriters.map WriterSpec.independent ++ formats.map (fun f => WriterSpec.step ("format:" ++ f.name) f.writer)
 
 def methods (cs : List Claimer) (extraWriters : List IndependentWriter := []) (formats : List SourceFormat := [])
-    (es : List SourceElaborator := []) (tools : List IngestTool := []) : List ShellMethod :=
+    (es : List SourceElaborator := []) (tools : List IngestTool := [])
+    (repo : System.FilePath := ".") : List ShellMethod :=
   let writers := registeredWriters extraWriters formats es
   let es := Ignore.elaborator :: es
+  NoemaShell.Ownership.plugin.methods repo ++
   [
   ("ingest.plan", "Plan a repository ingest without writing. Report files, new sources, stored census and exclusions from the revision's root .noemaignore. Params: root, rev (default HEAD), path (subtree).",
     fun sv p => planH tools sv p),

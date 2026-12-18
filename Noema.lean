@@ -44,6 +44,7 @@ import Noema.Ingest.ObligationGraph
 import Noema.Ingest.UnitCensus
 import Noema.Ingest.CallOccurrences
 import Noema.Ingest.Steps
+import Noema.Api.Ownership
 import Noema.Ingest.CallSemantics
 import Noema.Ingest.ConstructorSemantics
 import Noema.Ingest.MapSemantics
