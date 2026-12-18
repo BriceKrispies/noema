@@ -9,7 +9,7 @@
       "LeanElab.Application"
     ],
     "limitations": [
-      "Linked replay handles pure list traversals, arithmetic map callers, signed arithmetic shapes and unary natural arithmetic without helper calls. The nested witness uses every captured natural addend and every related implementation, with no machine-word bound.",
+      "Linked replay handles pure list traversals, arithmetic map callers, signed arithmetic shapes and unary natural expressions built from variables, literals, addition, multiplication and the supported maximum shape. Natural replay checks the extracted Nat parameter and result before lowering and refuses helper calls. The nested witness uses every captured natural addend and every related implementation, with no machine-word bound.",
       "Function arguments and escaped closures are internal machine observations. The monomorphic wire API accepts only first-order data, may refuse for resource limits, and must decode the exact represented input. No claim covers unrestricted raw integers as naturals.",
       "Given the pinned executable bytes, unary natural replay derives preparation on every encoded natural for the exact symbolic carrier table. Invocation returns the encoded source result or the bounded evaluator's refusal. A separate theorem binds all these calls to a verified module step with that table. Unpinned natural arithmetic replay is diagnostic only.",
       "For signed and list calls, the wire theorem requires the checked source receipt, owned table, successful replay and exact decoding of the canonical input tuple. After preparation a call can refuse at bounded execution or result validation.",

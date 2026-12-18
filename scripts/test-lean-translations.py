@@ -667,6 +667,17 @@ class Agreement(unittest.TestCase):
         self.records = {self.prefix + "Probe.polynomial": function("int", poly),
                         self.key: function({"adt": [self.prefix + "List", ["int"]]}, fold)}
 
+    def test_natural_replay_scope(self):
+        t = self.batch["tasks"][0]
+        for domain in ("Nat", ["Nat"], ["Nat", "Nat"]):
+            batch = dict(tasks=[dict(t, domain=domain)])
+            self.assertFalse(tr.linked_batch(batch, False))
+            self.assertTrue(tr.replay_scope(batch, False)["diagnosticOnly"])
+        with self.assertRaisesRegex(ValueError, "scalar inputs"):
+            tr.linked_batch(dict(tasks=[dict(t, domain=["Nat"])]), True)
+        self.assertNotIn("diagnosticOnly", tr.replay_scope(dict(tasks=[t]), True))
+        self.assertTrue(tr.replay_scope(self.batch, False)["diagnosticOnly"])
+
     def test_pinned_natural_application(self):
         t = dict(self.batch["tasks"][0], path="Init.lean")
         batch = dict(tasks=[t])
@@ -695,7 +706,13 @@ class Agreement(unittest.TestCase):
         foreign[key]["defn"]["body"]["fn"]["body"] = {"ref": [key + "x", []]}
         with self.assertRaisesRegex(ValueError, "natural helper"):
             tr.render_linked(batch, foreign, canonical)
+        for body in [{"let": [{"var": 0}, {"var": 0}]},
+                     {"prim": ["int.sub", [{"var": 0}, self.zero]]}]:
+            foreign[key]["defn"]["body"]["fn"]["body"] = body
+            with self.assertRaisesRegex(ValueError, "unsupported pinned natural expression"):
+                tr.render_linked(batch, foreign, canonical)
         proof, names = tr.render_linked(batch, records, canonical)
+        self.assertIn("Expected_x.irSignature", names)
         self.assertIn("Expected_x.boundForAll", names)
         self.assertIn("Expected_x.prepared", names)
         self.assertNotIn("Expected_x.coverage", names)  # typed integers include negative values
@@ -704,16 +721,34 @@ class Agreement(unittest.TestCase):
                               b"def Probe.polynomial (x : Nat) := x * x + 1\nopen Noema Noema.Ingest Noema.Parallel")
         proof += """
 open Expected_x
+def stale : Snapshot := Snapshot.ofList
+  [(key0, .defn ⟨0, .arrow .int [] .int, .fn .int [] .int (.lit (.int 1))⟩)]
+#guard (LeanElab.Finite.replay slice table).toOption.isSome
+#guard (LeanElab.Finite.replay stale table).toOption.isNone
+#guard (stale.get? key0).map Canon.encObject != some raw0
+def largeArgs := [Api.encValue (input (2^4096))]
+#guard (LeanElab.Finite.prepare slice table largeArgs).toOption.join.isSome
+#guard match LeanElab.Finite.invoke slice table largeArgs with
+  | .error "checked call exceeded the execution bound" => true
+  | _ => false
 example : True := by
   have pin : (slice.get? key0).map Canon.encObject = some raw0 := by
     rw [show slice.get? key0 = some (.defn decl0) from rfl]
     exact congrArg some bytes0
   have preparedAll := Expected_x.prepared slice pin
   have invokedAll := Expected_x.invocation slice pin
+  fail_if_success have := Expected_x.invocation stale pin
+  fail_if_success have : ∃ arg body, extracted =
+    [.func "Probe.polynomial" [] [(arg, .int)] .int body] := Expected_x.irSignature
   fail_if_success have : (n : Nat) → LeanElab.Finite.prepare slice table [Api.encValue (input n)] =
     .ok (some ⟨key0, [input (n+1)], .int, none⟩) := preparedAll
   fail_if_success have : (n : Nat) → LeanElab.Finite.invoke slice table [Api.encValue (input n)] =
     .error "checked call exceeded the execution bound" := invokedAll
+  fail_if_success have : (n : Nat) → LeanElab.Finite.invoke slice table [Api.encValue (input n)] =
+    (match LeanElab.BoundedEval.run slice.toProgram (intended n) with
+    | none => .error "checked call exceeded the execution bound"
+    | some _ => .ok (.obj [("args", .arr [Api.encValue (input n)]),
+        ("result", Api.encValue (output (Probe.polynomial n + 1)))])) := invokedAll
   fail_if_success have : (n : Int) → Application.Returns slice.toProgram (intended n.toNat)
     (output (Probe.polynomial n.toNat)) := Expected_x.allFuel slice pin
   exact True.intro
