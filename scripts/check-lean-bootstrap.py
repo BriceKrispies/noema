@@ -618,7 +618,7 @@ def check(tmp):
             pin = request("object.get", dict(id=root))["result"]["contentId"]
             weak_impact = request("lean.sourceDeclarations", inc | {"impact": inc["name"]})["result"]
             assert pin != root_before["contentId"] and weak_impact["impactSha256"] != rule["impactSha256"]
-            if label == "unindexed-bridge":
+            if label in ("unindexed-bridge", "unindexed-bridge-and-read"):
                 assert "Bridge.lean" in weak_impact["unindexedLean"] and "Bridge" in weak_impact["unindexedImports"]
                 assert not any(r["name"] == "relayBound" for r in weak_impact["affectedDeclarations"])
             weak_stage = stage | dict(base=current["rev"], snapshot=current["snapshot"], rootContent=pin,
@@ -648,6 +648,14 @@ def check(tmp):
     old_bridge, = [k for k, row in identities.items() if row["new"] == bridge]
     matched_omission("unindexed-bridge", unindex_step({root: root_before["object"]}, root, old_bridge),
                      unindex_step(puts, relation["after"], bridge),
+                     "unresolved indexed caller of Example.inc from Fixture")
+
+    # Erase the provider read too, on both sides. The remaining reference
+    # still needs a unique owner even though the trace no longer names it.
+    matched_omission("unindexed-bridge-and-read",
+                     unindex_step(rekey_step(original, root, old_relay, omit_read=path), root, old_bridge),
+                     unindex_step(rekey_step(puts, relation["after"], relay_step, omit_read=path),
+                                  relation["after"], bridge),
                      "unresolved indexed caller of Example.inc from Fixture")
 
     # The old key still belongs to the original snapshot. Even a candidate
