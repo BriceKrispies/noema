@@ -153,6 +153,39 @@ the grant are all denied; a write inside a read-write grant succeeds; limits tri
 - Dependency DLLs of the executable (not copied) and executables that need a user
   environment.
 
+## Isolated replay of self-contained tools (WG-7197)
+
+`Sandbox.Stages.run` takes a supervisor's frozen pins and an independent host
+observer. It gives each process its own fresh profile and staging directory,
+no directory grants, persistent capabilities, child processes, command-line
+arguments or private writable temp. The environment consists of the two
+launcher variables and `NOEMA_JOURNAL=off`. The shell passes the pinned image
+bytes directly to the launcher. The launcher creates `replay.exe`, reopens it
+without sharing write or delete, checks link count, attributes and every byte,
+and holds the handle through job teardown.
+
+| Process | Standard input, in order | Standard output |
+|---|---|---|
+| Renderer with linked reader and writers | Pinned generation projection | Rendered source bundle |
+| Builder with linked toolchain | Renderer output | Executable bytes |
+| Freshly built executable, checked against the product pin | Pinned verification input | Observed result |
+| Comparator | Source bundle, executable, observed result, pinned reference bundle | UTF-8 bytes of `equal` on agreement |
+
+The transport encodes each input as one lower-case hex line and the single
+output as lower-case hex without a newline. The supervisor must authenticate
+the pins and input roles, including the exact ordered runtime file reads for
+each image. It must supply a host observer that arms by AppContainer SID
+before launch, covers the entire process lifetime, archives refusals and
+reports incomplete coverage on event loss. The history checker compares
+image, stream digests, exit code and ordered file identities. It rejects
+attempted child creation, network use, aliases, writes and access denials,
+even when the executable exits successfully.
+
+The ordinary journal and AppContainer do not supply this observation.
+No host observer is bundled. Without one the entry point refuses before
+launch. Synthetic history checks exercise only the checker. This protocol
+does not run a directory-based compiler or certify the repository build.
+
 ## Native programs built by Noema (WG-6225)
 
 `NoemaShell.NativeBuild` compiles a generated Lean module (`Noema.Backend.genLean`) into

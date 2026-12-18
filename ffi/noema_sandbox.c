@@ -27,8 +27,8 @@ static lean_obj_res io_err(const char *msg) {
 LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg args, b_lean_obj_arg in,
     uint64_t mem, uint64_t cpu, uint64_t wall, b_lean_obj_arg gp, b_lean_obj_arg gm, b_lean_obj_arg st, b_lean_obj_arg ev,
     uint64_t maxprocs, b_lean_obj_arg trel, b_lean_obj_arg tsrc, b_lean_obj_arg exerel, b_lean_obj_arg stagecap,
-    b_lean_obj_arg pname, uint8_t want_temp, b_lean_obj_arg treeroot, lean_obj_arg w) {
-  (void)treeroot; (void)exe; (void)args; (void)in; (void)mem; (void)cpu; (void)wall; (void)gp; (void)gm; (void)st; (void)ev;
+    b_lean_obj_arg pname, uint8_t want_temp, b_lean_obj_arg treeroot, b_lean_obj_arg image, lean_obj_arg w) {
+  (void)image; (void)treeroot; (void)exe; (void)args; (void)in; (void)mem; (void)cpu; (void)wall; (void)gp; (void)gm; (void)st; (void)ev;
   (void)maxprocs; (void)trel; (void)tsrc; (void)exerel; (void)stagecap; (void)pname; (void)want_temp; (void)w;
   return io_err("sandbox not implemented on this platform; refusing to run");
 }
@@ -150,6 +150,44 @@ static int stage_put(const WCHAR *stage, const char *rel, const WCHAR *src, WCHA
   files[(*nf)++] = dst;
   if (dst_out) *dst_out = dst;
   return 1;
+}
+
+/* A replay image is a byte value, never a candidate pathname. Reopen without
+   sharing write/delete and check the bytes on that handle before launching.
+   Keep it pinned through job teardown. The directory is private and fresh. */
+static HANDLE stage_image(const WCHAR *root, b_lean_obj_arg image, WCHAR **dest) {
+  size_t cap = wcslen(root) + 20, size = lean_sarray_size(image);
+  const uint8_t *bytes = lean_sarray_cptr(image);
+  WCHAR *path = calloc(cap, sizeof(WCHAR));
+  if (!path) { failc("replay image path", ERROR_OUTOFMEMORY); return NULL; }
+  swprintf(path, cap, L"%ls\\replay.exe", root);
+  HANDLE h = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+  if (h == INVALID_HANDLE_VALUE) { fail("create replay image"); free(path); return NULL; }
+  *dest = path;
+  DWORD used;
+  for (size_t i = 0; i < size; i += used) {
+    DWORD n = size - i > 65536 ? 65536 : (DWORD)(size - i);
+    if (!WriteFile(h, bytes + i, n, &used, NULL) || used != n) {
+      fail("write replay image"); CloseHandle(h); return NULL;
+    }
+  }
+  if (!CloseHandle(h)) { fail("close replay image"); return NULL; }
+  h = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+  if (h == INVALID_HANDLE_VALUE) { fail("pin replay image"); return NULL; }
+  BY_HANDLE_FILE_INFORMATION info;
+  if (!GetFileInformationByHandle(h, &info) || info.nNumberOfLinks != 1 ||
+      (info.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY)) ||
+      (((uint64_t)info.nFileSizeHigh << 32) | info.nFileSizeLow) != size) {
+    failc("replay image identity mismatch", 0); CloseHandle(h); return NULL;
+  }
+  uint8_t buf[16384];
+  for (size_t i = 0; i < size; i += used) {
+    DWORD n = size - i > sizeof buf ? sizeof buf : (DWORD)(size - i);
+    if (!ReadFile(h, buf, n, &used, NULL) || used != n || memcmp(buf, bytes + i, n)) {
+      failc("replay image bytes changed", 0); CloseHandle(h); return NULL;
+    }
+  }
+  return h;
 }
 
 /* Read only: does the object's own DACL carry an ACE (allow or deny, explicit or inherited) for `sid`?  Nothing
@@ -556,6 +594,7 @@ out:
  *   maxProcs: Job Object ActiveProcessLimit (1 = the executable alone); memory and CPU limits cover the whole job
  *   treeRel/treeSrc: files copied into the staging directory at the given relative paths (pinned children)
  *   exeRel: relative path of the staged executable ("" = its own file name, beside `staged`)
+ *   image: nonempty only for a grant-free replay step. Use these exact bytes for replay.exe.
  *   profile: "" = a fresh profile named noema.sbx.<pid>.<birth>.<sequence>; else a name "noema.run.<unique>" whose SID
  *             is reported by noema_sandbox_profile_sid before the launch (the profile must not exist yet)
  *   want_temp: create the AppContainer's temp directory (GetTempPath ignores TMP/TEMP there) inside the staging
@@ -578,7 +617,7 @@ out:
 LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg args, b_lean_obj_arg in,
     uint64_t mem, uint64_t cpu, uint64_t wall, b_lean_obj_arg gp, b_lean_obj_arg gm, b_lean_obj_arg st, b_lean_obj_arg ev,
     uint64_t maxprocs, b_lean_obj_arg trel, b_lean_obj_arg tsrc, b_lean_obj_arg exerel, b_lean_obj_arg stagecap,
-    b_lean_obj_arg pname, uint8_t want_temp, b_lean_obj_arg treeroot, lean_obj_arg w) {
+    b_lean_obj_arg pname, uint8_t want_temp, b_lean_obj_arg treeroot, b_lean_obj_arg image, lean_obj_arg w) {
   (void)w;
   lean_obj_res result = NULL;
   PSID acsid = NULL, capsid = NULL; WCHAR profile[96]; int profile_made = 0; WCHAR jpath[MAX_PATH + 160]; int journaled = 0;
@@ -590,6 +629,8 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
   WCHAR *gpaths[MAX_GRANTS]; DWORD gmask[MAX_GRANTS]; int gdone[MAX_GRANTS], gtrav[MAX_GRANTS]; char gtree[MAX_GRANTS]; size_t ng = 0;
   PSID tcaps[MAX_TREECAPS]; size_t ntc = 0, ntcs = 0; SID_AND_ATTRIBUTES capattrs[1 + MAX_TREECAPS];
   int stage_made = 0, staged_made = 0, resumed = 0, in_place = 0;
+  HANDLE pinned_image = NULL;
+  int replay = lean_sarray_size(image) != 0;
   WCHAR *sfiles[MAX_TREE + MAX_GRANTS + 1]; size_t nsf = 0;
   WCHAR *sdirs[MAX_TREE]; size_t nsd = 0;
   Reader ro = {0}, re = {0}; Writer wr = {0};
@@ -600,6 +641,11 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
   g_err[0] = 0;
 
   size_t nargs = lean_array_size(args);
+  if (replay && (nargs || lean_array_size(gp) || lean_array_size(st) || lean_array_size(trel) ||
+      lean_string_size(stagecap) > 1 || lean_string_size(treeroot) > 1 || lean_string_size(exerel) > 1 ||
+      maxprocs != 1 || want_temp || lean_string_size(pname) <= 1 || lean_array_size(ev) != 1 ||
+      strcmp(lean_string_cstr(lean_array_get_core(ev, 0)), "NOEMA_JOURNAL=off")))
+    return io_err("sandbox: replay requires a single isolated process; refusing to run");
   if (lean_array_size(gp) != lean_array_size(gm)) return io_err("sandbox: grant arrays differ in length; refusing to run");
   if (lean_array_size(gp) > MAX_GRANTS) return io_err("sandbox: too many directory grants; refusing to run");
   if (lean_array_size(st) > MAX_GRANTS) return io_err("sandbox: too many staged files; refusing to run");
@@ -619,7 +665,7 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
   /* --- executable --- */
   wexe = to_wide(lean_string_cstr(exe));
   if (!wexe) { fail("executable path is not valid UTF-8"); goto done; }
-  { DWORD at = GetFileAttributesW(wexe);
+  if (!replay) { DWORD at = GetFileAttributesW(wexe);
     if (at == INVALID_FILE_ATTRIBUTES || (at & FILE_ATTRIBUTE_DIRECTORY)) { fail("executable not found"); goto done; } }
   in_place = lean_string_size(treeroot) > 1;
   if (in_place) { /* the executable lies inside the persistent staged tree, which the capability can read */
@@ -719,7 +765,11 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
       if (bn <= 0 || !WideCharToMultiByte(CP_UTF8, 0, base, -1, exe_rel, bn, NULL, NULL)) { free(exe_rel); fail("executable name"); goto done; }
     }
     int okx = 1;
-    if (in_place) wstaged = _wcsdup(wexe); /* run where it is: nothing copied, nothing to delete */
+    if (replay) {
+      pinned_image = stage_image(wstage, image, &wstaged);
+      if (wstaged) sfiles[nsf++] = wstaged;
+      okx = pinned_image != NULL;
+    } else if (in_place) wstaged = _wcsdup(wexe); /* run where it is: nothing copied, nothing to delete */
     else okx = stage_put(wstage, exe_rel, wexe, sfiles, &nsf, sdirs, &nsd, &wstaged);
     if (!okx) { free(exe_rel); goto done; }
     staged_made = 1;
@@ -974,6 +1024,7 @@ done:
   if (proc) CloseHandle(proc);
   if (thr) CloseHandle(thr);
   if (job) CloseHandle(job); /* KILL_ON_JOB_CLOSE */
+  if (pinned_image) CloseHandle(pinned_image);
   if (port) CloseHandle(port);
   if (inR) CloseHandle(inR);
   if (inW) CloseHandle(inW);
@@ -990,9 +1041,12 @@ done:
       if (gdone[i] && !acl_edit(gpaths[i], acsid, gmask[i], 0)) cleanup_err = "failed to revoke a directory grant";
       free(gpaths[i]);
     }
-    for (size_t i = 0; i < nsf; i++) { DeleteFileW(sfiles[i]); free(sfiles[i]); } /* includes the executable (wstaged) */
+    for (size_t i = 0; i < nsf; i++) {
+      if (!DeleteFileW(sfiles[i]) && replay) cleanup_err = "failed to remove replay image";
+      free(sfiles[i]);
+    }
     for (size_t i = nsd; i > 0; i--) { if (want_temp) rm_contents(sdirs[i - 1], 0); RemoveDirectoryW(sdirs[i - 1]); free(sdirs[i - 1]); }
-    if (stage_made) RemoveDirectoryW(wstage);
+    if (stage_made && !RemoveDirectoryW(wstage) && replay) cleanup_err = "failed to remove replay directory";
     if (cleanup_err && result) { lean_dec(result); result = NULL; snprintf(g_err, sizeof g_err, "sandbox: %s", cleanup_err); }
     if (!cleanup_err) { /* nothing left to finish: the profile and the journal go */
       if (profile_made) DeleteAppContainerProfile(profile);
