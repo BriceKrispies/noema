@@ -1,6 +1,6 @@
 [
   {
-    "capability": "Project structured writer inputs from a selected ingest root for writers-only checkout and inventory. Validate step outputs, provenance, the active toolchain and both hashes of rendered bytes.",
+    "capability": "Project structured writer inputs from a selected ingest root for writers-only checkout and inventory. Validate every step output, withhold opaque diagnostics, and check both hashes of rendered bytes. Independent writers need a receipt binding their exact dependencies to the root, writer, path, mode and source digests.",
     "status": "implemented",
     "modules": [
       "Noema.Ingest.Repo",
