@@ -1,8 +1,10 @@
 """Audit one independently selected Git tree against a fresh full-root ingest.
 
 Use "capture" twice in separate new directories with the same externally
-pinned policy, then "compare" the reports. Only an exact replay establishes
-reproducibility. Use "replay" with an externally recorded report digest to
+pinned policy, then "compare" the reports. The pair summary for "compare"
+and "delta" binds the original report pins in before/after order. It covers
+separately retained reports. Establishing independent production requires
+observing both ingests. Use "replay" with an externally recorded report digest to
 reauthenticate a retained database. "delta" compares different cohorts.
 Its ownership section binds both graph and report pins. It aligns readers
 by path and plugin, images by artifact path, and repeated edges in occurrence

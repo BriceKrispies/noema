@@ -93,6 +93,7 @@ class Comparison(unittest.TestCase):
         self.assertEqual(result["changed"], [])
         graph = result["ownership"]
         self.assertEqual([graph[k]["reportPin"] for k in ("before", "after")], self.pins)
+        self.assertEqual(result["pair"]["reportPins"], self.pins)
         self.assertEqual(graph["after"]["graphSha256"], digest(raw))
         self.assertEqual(graph["occurrences"], [])
         self.assertEqual(graph["sourceEdits"], [])
@@ -390,6 +391,27 @@ class Comparison(unittest.TestCase):
             self.assertEqual(result["historyScope"], "snapshot-only")
             self.assertEqual(result["sha256"], pin)
             self.assertEqual(report.read_bytes(), encode(doc))
+
+    def test_pair_identifies_the_ordered_reports_even_when_content_matches(self):
+        first = self.compare()
+        witness = dict(scope="separately retained reports", reportPins=self.pins.copy())
+        self.assertEqual(first["pair"], dict(witness, sha256=digest(encode(witness))))
+        self.assertEqual(self.compare(identical=False)["pair"], first["pair"])
+
+        self.before, self.after = self.after, self.before
+        self.pins.reverse()
+        reversed_pair = self.compare()
+        self.assertEqual(reversed_pair["sha256"], first["sha256"])
+        self.assertEqual(reversed_pair["pair"]["reportPins"], list(reversed(witness["reportPins"])))
+        self.assertNotEqual(reversed_pair["pair"]["sha256"], first["pair"]["sha256"])
+
+        # A replacement nonce distinguishes reports without witnessing another ingest.
+        self.pins[1] = self.write(self.after, self.data, digest(b"replacement"))
+        replacement = self.compare()
+        self.assertEqual(replacement["sha256"], first["sha256"])
+        self.assertEqual(replacement["pair"]["scope"], witness["scope"])
+        self.assertEqual(replacement["pair"]["reportPins"], self.pins)
+        self.assertNotEqual(replacement["pair"]["sha256"], reversed_pair["pair"]["sha256"])
 
     def test_independent_captures_and_tampering(self):
         self.assertTrue(self.compare()["identical"])

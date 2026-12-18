@@ -1,8 +1,9 @@
-"""Compare independently captured formal inventories (WG-7156).
+"""Compare separately retained formal inventories (WG-7156).
 
 The external pins bind the reports. Independently reopen their evidence before
 computing any delta. Replaying all readers and proof producers is a separate
-operation. A capture nonce distinguishes runs, without proving their origin.
+operation. The pair digest covers the scope and the original report pins in
+before/after order. Distinct files and capture IDs do not prove separate ingests.
 """
 from collections import Counter, defaultdict
 from hashlib import sha256
@@ -476,6 +477,7 @@ def _verify(folder, doc, role_pin, expected, *, delta_pin=None):
 
 def bundles(before, after, pins, identical, role_pins=(None, None), *, replay=None):
     """The caller supplies separate pins and, for Lean, an independent replay of each capture."""
+    pins = tuple(pins)
     require(len(pins) == 2 and all(_hash(pin) for pin in pins), "two external SHA-256 pins required")
     a, b = _separate(before, after, pins)
     require(a["captureId"] != b["captureId"], "capture ID reused")
@@ -485,6 +487,9 @@ def bundles(before, after, pins, identical, role_pins=(None, None), *, replay=No
         projections.append(_verify(path.parent, doc, role_pin, replay(i, path, doc, role_pin) if replay else None,
                                    delta_pin=None if identical else pins[i]))
     result = compare(a, b, identical)
+    # The equality digest omits each capture ID. Preserve which reports were checked.
+    pair = dict(scope="separately retained reports", reportPins=list(pins))
+    result["pair"] = dict(pair, sha256=digest(encode(pair)))
     result["captureHistorySha256"] = [capture_history(a), capture_history(b)]
     if not identical:
         result["ownership"] = inventory_graph_delta.delta(*projections)
