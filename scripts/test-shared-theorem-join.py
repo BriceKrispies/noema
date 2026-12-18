@@ -351,6 +351,9 @@ class Join(unittest.TestCase):
         self.assertEqual(private["ambiguousOwners"], [])
         source, follower, caller = private["possibleDeclarations"]
         self.assertEqual(private["missingImportHeaders"], ["Unseen"])
+        self.assertEqual(private["incompleteScopes"], ["Follower"])
+        self.assertEqual(follower["unknown"], ["privateImportScope"])
+        self.assertEqual(caller["unknown"], [])
         self.assertIn("Follower", private["unobservedConsumers"])
         self.assertEqual((follower["module"], follower["name"]), ("Follower", "relayUse"))
         self.assertEqual(follower["dependencies"][0]["ownerCandidates"], ["Join"])

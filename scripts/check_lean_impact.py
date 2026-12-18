@@ -67,8 +67,10 @@ def check_observation(project, db, inventory, diagnostic, observation, pin, cata
         assert result["schema"] == "lean.sharedTheoremJoin.v4"
         private = result["privateImpact"]
         assert private["observedConsumers"] == SHARED_CONSUMERS and not private["externalBodiesChecked"]
-        for key in ("possibleDeclarations", "ambiguousOwners"):
-            assert private[key] == diagnostic[key], key
+        assert private["ambiguousOwners"] == diagnostic["ambiguousOwners"]
+        for project, indexed in zip(private["possibleDeclarations"], diagnostic["possibleDeclarations"], strict=True):
+            extra = ["privateImportScope"] if indexed["module"] in private["incompleteScopes"] else []
+            assert project == dict(indexed, unknown=indexed["unknown"] + extra)
         join, isolated, reverse = result["consumers"]
         # Check an actual reference to the imported foundation. Its compiler
         # owner has no local receipt and must not change the indexed result.
