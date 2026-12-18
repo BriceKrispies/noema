@@ -53,6 +53,41 @@ DIRECT_ARGS=(write "$(w "$GRANTED")");                 check "write into read-on
 DIRECT_ARGS=(read "$(w "$GRANTED")\\probe-write.txt"); check "read file in read-only grant" ALLOWED ALLOWED --grant-r "$(w "$GRANTED")"
 DIRECT_ARGS=(read "$(w "$GRANTED")\\probe-write.txt"); check "read file after grant revoked" ALLOWED DENIED
 
+# WG-7197. Independent launchers request the same cold grant. A later launch must
+# refuse a root ACE whose SID and rights still match but whose inheritance changed.
+TREE="$(w "$GRANTED")"
+tree_pids=()
+for i in 1 2 3 4; do
+  "$DEMO" "$PROBE" --grant-tree-r "$TREE" -- "${DIRECT_ARGS[@]}" >"$WORK/tree-$i" 2>&1 &
+  tree_pids+=("$!")
+done
+ok=OK
+for pid in "${tree_pids[@]}"; do wait "$pid" || ok=FAIL; done
+for i in 1 2 3 4; do grep -q '^ALLOWED' "$WORK/tree-$i" || ok=FAIL; done
+[[ $ok == OK ]] || FAILS=$((FAILS+1))
+printf '%-36s %-24s %-40s %s\n' "concurrent cold tree grant" "-" "four readers" "$ok"
+check "reuse tree grant" ALLOWED ALLOWED --grant-tree-r "$TREE"
+ok=FAIL
+if NOEMA_TEST_TREE="$TREE" pwsh -NoProfile -Command '
+  $ErrorActionPreference = "Stop"
+  $acl = Get-Acl -LiteralPath $env:NOEMA_TEST_TREE
+  $rules = @($acl.GetAccessRules($true, $false, [System.Security.Principal.SecurityIdentifier]) |
+    Where-Object { $_.IdentityReference.Value.StartsWith("S-1-15-3-") })
+  if ($rules.Count -ne 1) { throw "expected one explicit capability ACE" }
+  $r = $rules[0]
+  $acl.SetAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new(
+    $r.IdentityReference, $r.FileSystemRights, $r.AccessControlType))
+  Set-Acl -LiteralPath $env:NOEMA_TEST_TREE -AclObject $acl
+'; then
+  out=$("$DEMO" "$PROBE" --grant-tree-r "$TREE" -- "${DIRECT_ARGS[@]}" 2>&1)
+  [[ $? == 3 && "$out" == LAUNCH-ERROR*"unexpected tree grant ACE"* ]] && ok=OK
+fi
+[[ $ok == OK ]] || FAILS=$((FAILS+1))
+printf '%-36s %-24s %-40s %s\n' "reject non-inheritable tree grant" "-" "before launch" "$ok"
+out=$("$DEMO" --tree-revoke "$TREE" 2>&1 | tr -d '\r')
+ok=FAIL; [[ "$out" == "REVOKED 1" ]] && ok=OK; [[ $ok == OK ]] || FAILS=$((FAILS+1))
+printf '%-36s %-24s %-40s %s\n' "revoke altered tree grant" "-" "$out" "$ok"
+
 # resource limits (sandboxed only)
 lim() { local name="$1" want="$2"; shift 2; local out ok=FAIL
   out=$("$DEMO" "$PROBE" "$@" 2>&1 | tail -1)

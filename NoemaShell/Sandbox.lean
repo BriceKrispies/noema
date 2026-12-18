@@ -1,4 +1,5 @@
 import NoemaShell.Telemetry
+import Noema.Persist.HexFast
 /-!
 # Native-executable sandbox (imperative shell)
 
@@ -87,7 +88,7 @@ structure SandboxResult where
 private opaque launchRaw (exe : @& String) (args : @& Array String) (stdin : @& String)
     (mem cpu wall : UInt64) (grantPaths : @& Array String) (grantModes : @& Array String) (stage : @& Array String) (env : @& Array String)
     (maxProcs : UInt64) (treeRel : @& Array String) (treeSrc : @& Array String) (exeRel : @& String) (stageCap : @& String)
-    (profile : @& String) (temp : Bool) (treeRoot : @& String) : IO (Array String)
+    (profile : @& String) (temp : Bool) (treeRoot : @& String) (image : @& ByteArray) : IO (Array String)
 -- the result array: [exitCode, timedOut, memoryHit, cpuHit, stdout, stderr, userMs, kernelMs, peakMemBytes, wallMs,
 -- output]; the four figures are "?" when the job could not be queried, and `output` is "" when stdout and stderr are
 -- whole, else what went wrong (then both are empty)
@@ -95,10 +96,7 @@ private opaque launchRaw (exe : @& String) (args : @& Array String) (stdin : @& 
 /-- The name of the refusal of a run whose output could not be kept whole (WG-6742). -/
 def outputLimitName : String := "sandbox.output-limit"
 
-/-- Run `exe` in the sandbox.  A run whose stdout or stderr cannot be kept whole (more than 256 MiB, or not drained
-after the job ended) is refused by name (`sandbox.output-limit`, an error): its output is never returned cut short
-(WG-6742). -/
-def launch (exe : String) (args : List String) (stdin : String) (cfg : SandboxConfig) :
+private def launchImpl (exe : String) (args : List String) (stdin : String) (cfg : SandboxConfig) (image : ByteArray) :
     IO SandboxResult := do
   unless System.Platform.isWindows do
     throw (IO.userError "sandbox not implemented on this platform; refusing to run")
@@ -111,7 +109,7 @@ def launch (exe : String) (args : List String) (stdin : String) (cfg : SandboxCo
   let r ← Telemetry.span "sandbox.launch" (launchRaw exe args.toArray stdin cfg.memoryLimitBytes.toUInt64 cfg.cpuLimitMs.toUInt64
     cfg.wallTimeoutMs.toUInt64 paths modes cfg.stage.toArray
     ((if cfg.env.any (·.1 == "NOEMA_JOURNAL") then cfg.env else ("NOEMA_JOURNAL", "off") :: cfg.env).toArray.map fun (k, v) => k ++ "=" ++ v) cfg.maxProcs.toUInt64
-    (cfg.tree.toArray.map (·.1)) (cfg.tree.toArray.map (·.2)) cfg.exeRel cfg.stageCap cfg.profile cfg.temp cfg.treeRoot)
+    (cfg.tree.toArray.map (·.1)) (cfg.tree.toArray.map (·.2)) cfg.exeRel cfg.stageCap cfg.profile cfg.temp cfg.treeRoot image)
   if h : r.size = 11 then
     let problem := r[10]'(by omega)
     unless problem.isEmpty do
@@ -121,6 +119,12 @@ def launch (exe : String) (args : List String) (stdin : String) (cfg : SandboxCo
            userMs := (r[6]'(by omega)).toNat?, kernelMs := (r[7]'(by omega)).toNat?,
            peakMemBytes := (r[8]'(by omega)).toNat?, wallMs := (r[9]'(by omega)).toNat? }
   else throw (IO.userError "sandbox: malformed launcher result; refusing")
+
+/-- Run `exe` in the sandbox.  A run whose stdout or stderr cannot be kept whole (more than 256 MiB, or not drained
+after the job ended) is refused by name (`sandbox.output-limit`, an error): its output is never returned cut short
+(WG-6742). -/
+def launch (exe : String) (args : List String) (stdin : String) (cfg : SandboxConfig) :
+    IO SandboxResult := launchImpl exe args stdin cfg ByteArray.empty
 
 /-- Give the capability `capName` a permanent read+execute ACE on the persistent staged tree `dir`
 (inherited by everything below).  Used once, when the tree is created. -/
@@ -148,5 +152,130 @@ opaque treeRevoke (dir : @& String) : IO Nat
 `interrupted` when a grant stopped while propagating: the next launch that asks for it redoes it). -/
 @[extern "noema_sandbox_tree_list"]
 opaque treeList : IO (Array String)
+
+namespace Stages
+
+open Noema.Hash (sha256HexBA)
+open Noema.Persist (hexStrBA unhexCandidate)
+
+/-- A frozen observer identity for an ordinary, unlinked runtime file. The
+observer resolves the final path and reports an alias separately. -/
+structure Read where
+  path : String
+  sha256 : String
+  deriving BEq, Repr
+
+structure Tool where
+  sha256 : String
+  reads : List Read
+
+/-- Pins come from the supervisor, independently of the images and their
+output. The reader and writers must be linked into the renderer. -/
+structure Policy where
+  renderer : Tool
+  builder : Tool
+  product : Tool
+  comparator : Tool
+  generation : String
+  verification : String
+  reference : String
+
+inductive Access where
+  | start (image : String)
+  | read (file : Read)
+  | stdin (digest : String)
+  | stdout (digest : String)
+  | exit (code : UInt32)
+  | refused (reason : String)
+  | child (image : String)
+  | network (address : String)
+  | alias (path : String)
+  | write (path : String)
+  deriving BEq, Repr
+
+structure History where
+  sid : String
+  events : List Access
+  complete : Bool := false
+
+/-- Trusted host observer. Arm before creating the child, then drain and
+archive its history (including denials) after teardown. The child has no
+channel for supplying a history. AppContainer alone is insufficient. -/
+abbrev Observer := String → IO (IO History)
+
+private def validDigest (s : String) : Bool :=
+  s.utf8ByteSize == 64 && (unhexCandidate s).isSome
+
+private def validTool (t : Tool) : Bool :=
+  validDigest t.sha256 && t.reads.all fun r =>
+    !r.path.isEmpty && !r.path.contains '\x00' && validDigest r.sha256
+
+/-- Require a complete history tied to the fresh SID. Each pipe is reported
+as a whole-stream digest. Reads are compared in order, preserving repetitions. -/
+def check (tool : Tool) (sid input : String) (r : SandboxResult) (h : History) : Except String Unit := do
+  unless validTool tool do throw "sandbox.replay.invalid-tool"
+  unless h.complete && !sid.isEmpty && h.sid == sid do throw "sandbox.replay.incomplete-history"
+  for a in h.events do
+    match a with
+    | .refused _ | .child _ | .network _ | .alias _ | .write _ =>
+      throw s!"sandbox.replay.forbidden-access {reprStr a}"
+    | _ => pure ()
+  let reads := h.events.filterMap fun | .read f => some f | _ => none
+  unless reads == tool.reads do throw "sandbox.replay.read-history"
+  let events := h.events.filter fun | .read _ => false | _ => true
+  unless h.events.head? == some (.start tool.sha256) && h.events.getLast? == some (.exit r.exitCode) &&
+      events == [.start tool.sha256, .stdin (sha256HexBA input.toUTF8),
+        .stdout (sha256HexBA r.stdout.toUTF8), .exit r.exitCode] do throw "sandbox.replay.process-history"
+  unless r.exitCode == 0 && !r.timedOut && !r.memoryLimitHit && !r.cpuLimitHit && r.stderr.isEmpty do
+    throw "sandbox.replay.abnormal-exit"
+
+private def pinned (name pin : String) (data : ByteArray) : IO Unit := do
+  unless data.size > 0 && sha256HexBA data == pin do throw (IO.userError s!"sandbox.replay.pin {name}")
+
+private def step (arm : Observer) (tool : Tool) (image : ByteArray) (inputs : List ByteArray) :
+    IO (ByteArray × History) := do
+  let profile := "noema.run." ++ hexStrBA (← IO.getRandomBytes 16)
+  let sid ← profileSid profile
+  let input := String.join (inputs.map fun b => hexStrBA b ++ "\n")
+  let finish ← arm sid
+  let result ← try
+      launchImpl "replay.exe" [] input { profile } image
+    catch e =>
+      let _ ← finish
+      throw e
+  let history ← finish
+  IO.ofExcept (check tool sid input result history)
+  let some bytes := unhexCandidate result.stdout
+    | throw (IO.userError "sandbox.replay.invalid-output")
+  return (bytes, history)
+
+/-- A narrow four-process protocol for self-contained tools, with no host
+paths, arguments, inherited environment, temp, persistent capabilities or
+children. Stdin has one lower-case hex line per input. Stdout is a single
+hex value without a newline. Only the comparator receives the reference.
+The executable is always the current builder's output. -/
+def run (observer : Option Observer) (p : Policy)
+    (renderer builder comparator generation verification reference : ByteArray) :
+    IO (List History) := do
+  let some arm := observer | throw (IO.userError "sandbox.replay.observer-required")
+  let tools := [p.renderer, p.builder, p.product, p.comparator]
+  unless tools.all validTool do throw (IO.userError "sandbox.replay.invalid-tool")
+  let keys := tools.map (·.sha256)
+  unless keys.eraseDups == keys do throw (IO.userError "sandbox.replay.shared-image")
+  pinned "renderer" p.renderer.sha256 renderer
+  pinned "builder" p.builder.sha256 builder
+  pinned "comparator" p.comparator.sha256 comparator
+  pinned "generation" p.generation generation
+  pinned "verification" p.verification verification
+  pinned "reference" p.reference reference
+  let (source, renderHistory) ← step arm p.renderer renderer [generation]
+  let (product, buildHistory) ← step arm p.builder builder [source]
+  pinned "product" p.product.sha256 product
+  let (observed, runHistory) ← step arm p.product product [verification]
+  let (answer, compareHistory) ← step arm p.comparator comparator [source, product, observed, reference]
+  unless answer == "equal".toUTF8 do throw (IO.userError "sandbox.replay.comparison")
+  return [renderHistory, buildHistory, runHistory, compareHistory]
+
+end Stages
 
 end NoemaShell.Sandbox

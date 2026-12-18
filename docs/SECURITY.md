@@ -26,7 +26,7 @@ policy type has the single constructor `none`.
 ## What each layer guarantees on Windows
 
 - **AppContainer, one profile per launch** (`CreateAppContainerProfile`, profile
-  `noema.sbx.<pid>.<counter>` or, when the caller names it, `noema.run.<unique>` whose SID is reported
+  `noema.sbx.<pid>.<process-creation-time>.<atomic-sequence>` or, when the caller names it, `noema.run.<unique>` whose SID is reported
   by `Sandbox.profileSid` before the launch; deleted after the run; launched with
   `PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES`; WG-6268, WG-6275). Because the SID is unique to the launch, the
   ACEs it receives on grant directories are never shared: revoking them (`REVOKE_ACCESS` removes every
@@ -77,11 +77,15 @@ policy type has the single constructor `none`.
   capability SID derived from the mode and a hash of the directory's full path (`noema.tree.<mode>.<hash>`) instead
   of the launch's AppContainer SID. The ACE is written once and recorded in
   `%LOCALAPPDATA%\Noema\sandbox\trees\<capability>.txt`; every later launch that asks for the same tree carries
-  the capability in its token and changes no ACL (it reads the root's DACL once to check the ACE is still there,
-  and grants again if it is not). The record is written before the ACE and marked done after it, so a grant
-  interrupted while Windows propagates it is redone in full by the next launch that asks for it.
-  - What a child can reach is unchanged: the same directory, with the same rights, and only while it runs a
-    launch that asked for that tree. The capability is in no token that did not ask for it, and an AppContainer
+  the capability in its token and changes no ACL. A named mutex serializes the record and root ACL checks,
+  grant and explicit revoke for both modes of that tree across processes and sessions. Reuse requires
+  exactly one explicit allow ACE for the capability with the requested rights and inheritance to files
+  and directories. A missing ACE is restored. An unexpected ACE for the capability or an unsupported
+  ACE type on the root refuses the launch. The record is written before the ACE and marked done only
+  after checking the root again. The next launch repeats an interrupted grant in full.
+  - Tree grants identify a mutable directory by path. Moving a directory or file can preserve its ACL,
+    so revoke before moving or repurposing a granted tree. The root check does not validate descendant
+    ACLs or pin a build generation. Only launches requesting a tree receive its capability, and an AppContainer
     process cannot add a capability to its own token (the same property the staged trees rely on). Tree grants
     are read-only: `Sandbox.launch` refuses a tree grant with write access, and writes stay per-launch grants
     with their journal and revoke.
@@ -152,6 +156,39 @@ the grant are all denied; a write inside a read-write grant succeeds; limits tri
 - Network other than `none`: not supported; there is no way to request it.
 - Dependency DLLs of the executable (not copied) and executables that need a user
   environment.
+
+## Isolated replay of self-contained tools (WG-7197)
+
+`Sandbox.Stages.run` takes a supervisor's frozen pins and an independent host
+observer. It gives each process its own fresh profile and staging directory,
+no directory grants, persistent capabilities, child processes, command-line
+arguments or private writable temp. The environment consists of the two
+launcher variables and `NOEMA_JOURNAL=off`. The shell passes the pinned image
+bytes directly to the launcher. The launcher creates `replay.exe`, reopens it
+without sharing write or delete, checks link count, attributes and every byte,
+and holds the handle through job teardown.
+
+| Process | Standard input, in order | Standard output |
+|---|---|---|
+| Renderer with linked reader and writers | Pinned generation projection | Rendered source bundle |
+| Builder with linked toolchain | Renderer output | Executable bytes |
+| Freshly built executable, checked against the product pin | Pinned verification input | Observed result |
+| Comparator | Source bundle, executable, observed result, pinned reference bundle | UTF-8 bytes of `equal` on agreement |
+
+The transport encodes each input as one lower-case hex line and the single
+output as lower-case hex without a newline. The supervisor must authenticate
+the pins and input roles, including the exact ordered runtime file reads for
+each image. It must supply a host observer that arms by AppContainer SID
+before launch, covers the entire process lifetime, archives refusals and
+reports incomplete coverage on event loss. The history checker compares
+image, stream digests, exit code and ordered file identities. It rejects
+attempted child creation, network use, aliases, writes and access denials,
+even when the executable exits successfully.
+
+The ordinary journal and AppContainer do not supply this observation.
+No host observer is bundled. Without one the entry point refuses before
+launch. Synthetic history checks exercise only the checker. This protocol
+does not run a directory-based compiler or certify the repository build.
 
 ## Native programs built by Noema (WG-6225)
 
@@ -259,13 +296,20 @@ denied). The result is about the recorded stream only; it says nothing about the
 `Noema/Evidence/Obligation.lean`). The proof text is untrusted input to the pinned Lean elaborator
 and kernel; the result is `proven` only if all of the following hold.
 
-**Isolation.** `lean.exe` of the toolchain pinned by `lean-toolchain` (path, SHA-256 and `--version`
-recorded in the result) runs through `Sandbox.launch`: AppContainer without capabilities, no
-network, Job Object with memory/CPU/wall limits, an environment of `LOCALAPPDATA`, `SystemRoot` and
-`LEAN_PATH` only. Read grants: the toolchain's `lib/lean` and Noema's `.lake/build/lib/lean`.
-Write grant: only the fresh directory `out/evidence/<nonce>` holding the input file. The four
-runtime DLLs are staged, never granted. (This added an `env` list to `SandboxConfig`; the names
-`LOCALAPPDATA` and `SystemRoot` stay reserved.)
+**Isolation.** `Sandbox.launch` runs the pinned Lean checker in an AppContainer with no network
+and a Job Object with memory, CPU and wall limits. The result records the path, SHA-256 and
+`--version` of the `lean.exe` selected by `lean-toolchain`. The four runtime DLLs are staged.
+The sandbox reserves `LOCALAPPDATA` and `SystemRoot` and sets `NOEMA_JOURNAL=off`. The checker
+adds only `LEAN_PATH` to this environment.
+Only the fresh `out/evidence/<nonce>` directory receives a per-launch write grant.
+
+**Library access (WG-7197).** Single and batch checks carry the staged toolchain capability.
+The resolved `.lake/build/lib/lean` gets a read and execute grant for the launch's own SID.
+Cleanup revokes that grant. The checker reads the live build through `LEAN_PATH`, so the
+operator must keep the build and toolchain stable during checks. A path-based tree capability
+could also cover files moved out of an earlier build. Proof checks never request that capability.
+To remove an earlier persistent grant, stop checks and run `noema-sandbox-demo --tree-revoke DIR`
+with the resolved directory shown by `--tree-list` before moving the tree.
 
 **Batches (WG-6266).** `ProofCheck.checkMany` checks several obligations in one sandboxed process, the
 driver `noema-lean-batch` (`NoemaShell/LeanBatch.lean`): it imports `Lean` and `Noema` once and
