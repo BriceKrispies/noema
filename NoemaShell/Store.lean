@@ -523,6 +523,62 @@ def readBranchRows (db : Db) : M (List BranchRow) := do
     pure ({ pos := ← cellNat row 0, name := ← cellStr row 1, rev := ← cellNat row 2 } : BranchRow)
   pure rs.toList
 
+/-- Check the caller's base inside the write transaction before computing its delta. -/
+def checkAppendBase (db : Db) (s : Store) : M Unit := do
+  let n := s.revs.length
+  let cnt ← cellNat ((← sql db "SELECT COUNT(*) FROM revisions")[0]?.getD #[]) 0
+  if cnt != n then
+    throw (.conflict s!"database holds {cnt} revisions, the commit was prepared on {n}")
+  let clock ← readMeta db "clock"
+  if clock != s.clock then
+    throw (.conflict s!"database clock is {clock}, the commit was prepared at {s.clock}")
+  if (← readBranchRows db) != branchRowsFrom 0 s.branches then
+    throw (.conflict "branch heads moved since the commit was prepared")
+
+/-- The parent-relative input and output of the revision edit script. -/
+def editPairs (s : Store) (r : Revision) : List Pair × List Pair :=
+  let base := match r.parents.head? with
+    | some p => if p < r.id then (s.getRev p).map pairsOfRev |>.getD [] else []
+    | none => []
+  (base, pairsOfRev r)
+
+/-- Stage a computed delta inside the checked transaction. Entry edits cover
+the suffix starting at the old revision count. -/
+def stageDelta (db : Db) (n : Nat) (s' : Store) (d : Delta) : M Unit := do
+  let tspan {α : Type} (name : String) (x : M α) : M α := ExceptT.mk (Telemetry.span name x.run)
+  liftIO (Telemetry.attrNat "objects" (fun _ => d.objects.length))
+  tspan "store.persist.objects" do
+    liftIO (Telemetry.attrNat "objects" (fun _ => d.objects.length))
+    liftIO (Telemetry.attrNat "bytes" (fun _ => d.objects.foldl (fun a o => a + o.bytes.utf8ByteSize) 0))
+    for o in d.objects do
+      let ex ← sql db "SELECT bytes FROM objects WHERE content_id = ?" #[some o.contentId]
+      match ex[0]? with
+      | none => insertObj db o
+      | some row =>
+        if (← cellStr row 0) != o.bytes then
+          throw (.persist (.hashCollision o.contentId))
+  for r in d.revisions do insertRev db r
+  for r in s'.revs.drop n do
+    tspan "store.persist.edits" do
+      let (base, now) ← liftIO (Telemetry.spanPure (fun _ => "store.persist.pairs") fun _ => editPairs s' r)
+      liftIO (Telemetry.attrNat "base_pairs" (fun _ => base.length))
+      liftIO (Telemetry.attrNat "new_pairs" (fun _ => now.length))
+      insertEdits db r.id base now
+  if let some bs := d.branches then
+    let _ ← sql db "DELETE FROM branches"
+    for b in bs do insertBranch db b
+  if let some ps := d.proposals then
+    let _ ← sql db "DELETE FROM proposals"
+    for p in ps do insertProposal db p
+  setMeta db "clock" d.clock
+  setMeta db "next_proposal" d.nextProposal
+
+/-- The body run after acquiring the immediate write transaction. -/
+def appendBody (db : Db) (s s' : Store) : M Unit := do
+  checkAppendBase db s
+  let d ← liftIO (Telemetry.spanPure (fun _ => "store.persist.delta") (fun _ => rowsForCommit s s'))
+  stageDelta db s.revs.length s' d
+
 /-- Persist the step from `s` to `s'` (new revisions appended, branches moved).  Refuses
 with `conflict` when the database is no longer at `s`. -/
 def appendCommit (db : Db) (s s' : Store) : M Unit := do
@@ -532,48 +588,7 @@ def appendCommit (db : Db) (s s' : Store) : M Unit := do
   let hdr := fun (r : Revision) => (r.id, r.parents, hexStr (encRevInfo r.info))
   if s'.revs.length < n || (s'.revs.take n).map hdr != s.revs.map hdr then
     throw (.notAppend "the new store does not extend the base store")
-  -- spans (WG-6711): the canonical encoding and hashing of the delta, the object writes, the entry edits, the transaction
-  let tspan {α : Type} (name : String) (x : M α) : M α := ExceptT.mk (Telemetry.span name x.run)
-  tspan "store.persist.tx" <| withTx db "BEGIN IMMEDIATE" do
-    let cnt ← cellNat ((← sql db "SELECT COUNT(*) FROM revisions")[0]?.getD #[]) 0
-    if cnt != n then
-      throw (.conflict s!"database holds {cnt} revisions, the commit was prepared on {n}")
-    let clock ← readMeta db "clock"
-    if clock != s.clock then
-      throw (.conflict s!"database clock is {clock}, the commit was prepared at {s.clock}")
-    if (← readBranchRows db) != branchRowsFrom 0 s.branches then
-      throw (.conflict "branch heads moved since the commit was prepared")
-    let d ← liftIO (Telemetry.spanPure (fun _ => "store.persist.delta") (fun _ => rowsForCommit s s'))
-    liftIO (Telemetry.attrNat "objects" (fun _ => d.objects.length))
-    tspan "store.persist.objects" do
-      liftIO (Telemetry.attrNat "objects" (fun _ => d.objects.length))
-      liftIO (Telemetry.attrNat "bytes" (fun _ => d.objects.foldl (fun a o => a + o.bytes.utf8ByteSize) 0))
-      for o in d.objects do
-        let ex ← sql db "SELECT bytes FROM objects WHERE content_id = ?" #[some o.contentId]
-        match ex[0]? with
-        | none => insertObj db o
-        | some row =>
-          if (← cellStr row 0) != o.bytes then
-            throw (.persist (.hashCollision o.contentId))
-    for r in d.revisions do insertRev db r
-    for r in s'.revs.drop n do
-      tspan "store.persist.edits" do
-        let (base, now) ← liftIO (Telemetry.spanPure (fun _ => "store.persist.pairs") fun _ =>
-          let base := match r.parents.head? with
-            | some p => if p < r.id then (s'.getRev p).map pairsOfRev |>.getD [] else []
-            | none => []
-          (base, pairsOfRev r))
-        liftIO (Telemetry.attrNat "base_pairs" (fun _ => base.length))
-        liftIO (Telemetry.attrNat "new_pairs" (fun _ => now.length))
-        insertEdits db r.id base now
-    if let some bs := d.branches then
-      let _ ← sql db "DELETE FROM branches"
-      for b in bs do insertBranch db b
-    if let some ps := d.proposals then
-      let _ ← sql db "DELETE FROM proposals"
-      for p in ps do insertProposal db p
-    setMeta db "clock" d.clock
-    setMeta db "next_proposal" d.nextProposal
+  ExceptT.mk (Telemetry.span "store.persist.tx" (withTx db "BEGIN IMMEDIATE" (appendBody db s s')).run)
 
 /-! ## Integrity, GC, backup, export -/
 
