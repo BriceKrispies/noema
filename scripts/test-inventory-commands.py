@@ -1,5 +1,7 @@
 """Position reconciliation and parser state controls for the combined stack."""
 import os
+from collections import Counter
+from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -146,9 +148,10 @@ class Commands(unittest.TestCase):
                     data = b"".join(encode(dict(key=k, **items[k])) + b"\n" for k in sorted(items))
                     graph.write_bytes(data)
                     doc = dict(summary, graphSha256=digest(data), policy=dict(observers={}),
+                               importsSha256=digest(encode({path: file["imports"]})),
                                blockers=rank_blockers(items, [path]),
                                paths={path: dict(open=len(items), sourceProofs=[], agreements=[])})
-                    _graph(graph, doc, ids, report, {path: src}, get)
+                    _graph(graph, doc, ids, report, {path: src}, get, {path: file})
 
                 def remove(kind, statement):
                     k = key_of(path, kind, statement)
@@ -175,7 +178,17 @@ class Commands(unittest.TestCase):
                         self.assertEqual(origin, dict(kind="family", parent="A", roles=roles_key,
                                                       command=parent["containingCommand"],
                                                       catalogRolesSha256=file["catalogRolesSha256"]))
+                    member["deps"].remove(key_of(path, "source", "declaration A"))
+                    with self.assertRaisesRegex(ValueError, "Lean declaration dependencies"):
+                        verify()
+                    member["deps"] = sorted(member["deps"] + [key_of(path, "source", "declaration A")])
                     origin["parent"] = "B"
+                    with self.assertRaisesRegex(ValueError, "wrong Lean command origin"):
+                        verify()
+                    for name in ("A.up", "A.rec"):
+                        items[key_of(path, "source", "declaration " + name)]["details"]["commandOrigin"] = {
+                            "kind": "unknown"}
+                    summary["evidence"]["unknownCommandOrigins"] = summary["evidence"].pop("familyCommandOrigins")
                     with self.assertRaisesRegex(ValueError, "wrong Lean command origin"):
                         verify()
                 elif not flag:
@@ -198,6 +211,78 @@ class Commands(unittest.TestCase):
                         del summary["evidence"][counter]
                     with self.assertRaisesRegex(ValueError, "stored Lean member"):
                         verify()
+
+    def test_replay_requires_complete_lean_dependencies(self):
+        # A sibling defines the same name but is invisible to Main. Each
+        # mutation re-pins the graph, roots, counts and blocker ranking.
+        expected, sources, objects, entries = {}, {}, {}, []
+        for module in ("Main", "Dep", "Sibling"):
+            path = module + ".lean"
+            caller = module == "Main"
+            imports = ["Dep"] if caller else []
+            src = b"import Dep\ndef f := g" if caller else b"def g := 0"
+            sources[path] = src
+            ranges = ([("import", 0, 10)] if caller else []) + [
+                ("Lean.Parser.Command.declaration", 11 if caller else 0, len(src))]
+            row = ("lean.graph.Declaration", 1, [
+                "f" if caller else "g", False, 0, 0, [], ["Nat"], ["Nat", "g"] if caller else ["Nat"]])
+            model = ("lean.graph.Module", 0, [module, imports, [row]])
+            graph = ("lean.graph.SourceModule", 0, [path, digest(src), "test", model])
+            key = GRAPH + _data_hash(graph)
+            objects[key] = value(graph)
+            step = dict(id="reader:" + path, plugin="elaborator:lean-compiler-syntax", reads=[],
+                        outputs=[dict(id=key, content=digest(objects[key]))])
+            objects[step["id"]] = b"step"
+            objects[path] = src
+            entries.append(dict(path=path, source=path, steps=[step], level="semantics", exactWrite=True))
+            expected[path] = dict(graph_rows(model), path=path, sha256=digest(src), receiptId=None,
+                                  commands=command_spans(src, ranges), blockers=[])
+        ids = {k: digest(v) for k, v in objects.items()}
+        report = dict(entries=entries, leanVersion="test")
+        items, summary = inventory(report, sources, expected, [], [], ids, objects.__getitem__)
+        with TemporaryDirectory() as folder:
+            graph = Path(folder) / "obligations.jsonl"
+
+            def verify(rows, independent=expected):
+                raw = b"".join(encode(dict(key=k, **rows[k])) + b"\n" for k in sorted(rows))
+                graph.write_bytes(raw)
+                paths = {p: dict(open=sum(row["owner"] == p for row in rows.values()),
+                                 sourceProofs=[], agreements=[]) for p in sources}
+                doc = dict(summary, paths=paths, obligations=len(rows), graphSha256=digest(raw),
+                           policy=dict(observers={}), blockers=rank_blockers(rows, paths),
+                           obligationsByKind=dict(Counter(r["kind"] for r in rows.values())),
+                           importsSha256=digest(encode({p: f["imports"] for p, f in expected.items()})))
+                _graph(graph, doc, ids, report, sources, objects.__getitem__, independent)
+
+            verify(items)
+            with self.assertRaisesRegex(ValueError, "missing independent Lean inventory"):
+                verify(items, None)
+            main = "Main.lean"
+            caller = key_of(main, "source", "declaration f")
+            behavior = key_of(main, "allInputs", "behavior f")
+            command = next(k for k, r in items.items() if r["owner"] == main and
+                           r["statement"].startswith("source command "))
+            external = key_of(main, "buildDependency", "resolve references f")
+            for key, drop, replacement, message in (
+                    (command, root_key("Dep.lean"), None, "command imports"),
+                    (caller, key_of("Dep.lean", "source", "declaration g"),
+                     key_of("Sibling.lean", "source", "declaration g"), "declaration dependencies"),
+                    (behavior, key_of("Dep.lean", "allInputs", "behavior g"), None, "behavior dependencies"),
+                    (behavior, caller, None, "behavior dependencies")):
+                changed = deepcopy(items)
+                changed[key]["deps"].remove(drop)
+                if replacement:
+                    changed[key]["deps"] = sorted(changed[key]["deps"] + [replacement])
+                with self.subTest(key=key, drop=drop), self.assertRaisesRegex(ValueError, message):
+                    verify(changed)
+            for key, reason in ((behavior, "behavior dependencies"), (external, "Lean resolution")):
+                changed = deepcopy(items)
+                del changed[key]
+                for row in changed.values():
+                    if key in row["deps"]:
+                        row["deps"].remove(key)
+                with self.subTest(key=key), self.assertRaisesRegex(ValueError, reason):
+                    verify(changed)
 
     def test_family_requires_exact_compiler_edges_and_a_direct_anchor(self):
         root = dict(name="A", kind=5, range=[1, 0, 1, 11], typeUses=[], uses=[],

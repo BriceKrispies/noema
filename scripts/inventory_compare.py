@@ -10,8 +10,9 @@ from pathlib import Path
 import re
 
 from inventory_audit import LEVELS, authenticate, encode, git_sources, parse, verified_result
-from inventory_evidence import key_of, native_members, rank_blockers, reader_sources, root_key
-from inventory_lean import command_bindings, command_owner, family_origins
+from inventory_evidence import (declaration_id, key_of, native_members, needs_behavior, rank_blockers,
+                                reader_sources, root_key, visible_paths)
+from inventory_lean import command_bindings, command_owner, compare_graph, family_origins
 from inventory_receipts import stored_receipts
 from inventory_store import digest, require, snapshot
 from inventory_roles import check_projection, check_roles
@@ -184,7 +185,53 @@ def _linked_rows(folder, policy):
     return rows
 
 
-def _graph(path, doc, ids, rpc, sources=None, get=None):
+def _lean_edges(expected, items, roots, members, behaviors, resolutions):
+    """Reconstruct dependency sets from the pinned compiler and parser replay.
+
+    An existing edge target and a complete file root do not imply that a
+    declaration names every dependency or that its behavior row even exists.
+    """
+    modules, owners, executable = {}, defaultdict(set), set()
+    for path, file in expected.items():
+        if file["module"]:
+            require(file["module"] not in modules, "duplicate compiler module")
+            modules[file["module"]] = path
+        for d in file["declarations"]:
+            owners[d["name"]].add(path)
+            if needs_behavior(d):
+                executable.add((path, d["name"]))
+
+    for path, file in expected.items():
+        imported = {root_key(modules[m]) for m in file["imports"] if m in modules and modules[m] != path}
+        require(all(set(items[k]["deps"]) == imported for k, _, _ in roots[path]),
+                "different Lean command imports")
+        visible = visible_paths(path, modules, expected)
+        claims = {d["name"]: d for d in members[path]}
+        for d in file["declarations"]:
+            name = d["name"]
+            claim = claims[name]
+            key = declaration_id(path, name)
+            dependencies = {claim["link"] or key_of(path, "source", "command origin " + name)}
+            refs = {ref: owners.get(ref, set()) & visible for ref in set(d["typeUses"]) | set(d["uses"])}
+            dependencies.update(declaration_id(p, ref) for ref, paths in refs.items() for p in paths)
+            external = sorted(ref for ref, paths in refs.items() if len(paths) != 1)
+            require(claim["external"] == external, "different unresolved Lean references")
+            if external:
+                resolution = key_of(path, "buildDependency", "resolve references " + name)
+                require(resolutions.pop(resolution, None) == external, "missing or wrong Lean resolution")
+                dependencies.add(resolution)
+            require(set(items[key]["deps"]) == dependencies, "different Lean declaration dependencies")
+            if (path, name) in executable:
+                behavior = key_of(path, "allInputs", "behavior " + name)
+                calls = {key_of(p, "allInputs", "behavior " + ref)
+                         for ref in d["uses"] for p in refs[ref] if (p, ref) in executable}
+                require(behavior in behaviors and set(items[behavior]["deps"]) == calls | {key},
+                        "missing or wrong Lean behavior dependencies")
+                behaviors.remove(behavior)
+    require(not behaviors and not resolutions, "unexpected Lean behavior or resolution")
+
+
+def _graph(path, doc, ids, rpc, sources=None, get=None, expected=None):
     """Stream the graph, retaining only the data needed for closure and evidence counts."""
     by_owner, items, kinds = defaultdict(set), {}, Counter()
     proofs, agreements, axioms = defaultdict(list), defaultdict(list), set()
@@ -192,6 +239,7 @@ def _graph(path, doc, ids, rpc, sources=None, get=None):
     unmatched, uncovered = set(), {}
     syntax, roots, members = defaultdict(list), defaultdict(list), defaultdict(list)
     stored_only = defaultdict(set)
+    behaviors, resolutions = set(), {}
     commands, containing, missing, unresolved = set(), set(), set(), set()
     counts = Counter(recordedSourceProofs=0, recordedAgreements=0)
     readers = {key_of(row["path"], "buildDependency", "reader " + step["plugin"]): step
@@ -242,6 +290,7 @@ def _graph(path, doc, ids, rpc, sources=None, get=None):
             items[key] = dict(owner=owner, openReason=reason, deps=deps)
             if owner not in lean:
                 continue
+            source = entries[owner]["source"]
             if kind == "unsupported" and reason == "compiler inventory mismatch":
                 unmatched.add(owner)
                 syntax[owner].append(statement)
@@ -249,21 +298,37 @@ def _graph(path, doc, ids, rpc, sources=None, get=None):
                 require(statement.startswith("unmatched declaration "), "invalid unmatched declaration")
                 stored_only[owner].add(statement.removeprefix("unmatched declaration "))
             elif kind == "source" and statement == "complete command ownership":
+                require(not deps and item["objectId"] == source and reason == "uncovered commands",
+                        "invalid Lean command blocker")
                 uncovered[owner] = item["details"]
             elif kind == "source" and statement.startswith("source command "):
-                require(statement == "source command " + digest(encode(item["details"])), "wrong command identity")
+                require(statement == "source command " + digest(encode(item["details"])) and
+                        reason == "source command verification", "wrong command identity")
                 roots[owner].append((key, item["objectId"], item["details"]))
                 commands.add((owner, key))
                 counts["commands"] += 1
             elif kind == "source" and statement.startswith("command origin "):
+                require(not deps and item["objectId"] == source and reason == "unresolved command origin"
+                        and "details" not in item, "invalid Lean command origin obligation")
                 unresolved.add((owner, key))
+            elif kind == "allInputs":
+                require(statement.startswith("behavior ") and reason == "universal execution proof" and
+                        item["objectId"] == (graphs[owner] or [source])[0] and "details" not in item,
+                        "invalid Lean behavior")
+                behaviors.add(key)
+            elif kind == "buildDependency" and statement.startswith("resolve references "):
+                require(not deps and item["objectId"] == source and reason == "external or ambiguous binding",
+                        "invalid Lean resolution")
+                resolutions[key] = item["details"]
             elif kind == "source" and statement.startswith("declaration "):
                 compiler, receipt = item["details"]["compiler"], item["details"]["receipt"]
                 name = compiler["name"]
-                require(type(item["details"].get("commandOrigin")) is dict, "missing Lean command origin")
+                require(type(item["details"].get("commandOrigin")) is dict and
+                        reason == "declaration correspondence", "missing Lean command origin")
                 members[owner].append(dict(name=name, range=compiler["range"],
                                            compilerHash=digest(encode(compiler)), receipt=receipt,
                                            graph=item["objectId"],
+                                           external=item["details"].get("unresolvedOrExternal"),
                                            origin=item["details"]["commandOrigin"],
                                            link=item["details"].get("containingCommand")))
                 require(statement == "declaration " + name, "wrong declaration identity")
@@ -306,24 +371,35 @@ def _graph(path, doc, ids, rpc, sources=None, get=None):
     if lean:
         require(containing <= commands and missing == unresolved, "invalid command ownership")
         require(sources is not None and get is not None, "missing Lean ownership inputs")
+        require(type(expected) is dict and expected.keys() == lean, "missing independent Lean inventory")
+        require(doc["importsSha256"] == digest(encode({p: f["imports"] for p, f in expected.items()})),
+                "different Lean import inventory")
         reported = 0
         for owner in lean:
             rows = sorted(roots[owner], key=lambda row: row[2]["normalizedStart"])
-            file = dict(commands=[r[2] for r in rows], blockers=syntax[owner])
+            file = expected[owner]
             source = sources[owner]
+            require(file["path"] == owner and file["sha256"] == digest(source), "wrong Lean inventory source")
+            require(encode(file["commands"]) == encode([r[2] for r in rows]), "different Lean parser roots")
             # A report pin fixes the submitted rows, including any omissions.
             # Reopen the compiler outputs independently before counting them.
-            recorded, actual, flag, _, _, _ = stored_receipts(
+            recorded, actual, flag, _, _, proof = stored_receipts(
                 owner, entries[owner]["steps"], ids, get, rpc["leanVersion"], sources)
             stored = {d["name"]: d for d in actual["declarations"]} if actual else {}
             names = {d["name"] for d in members[owner]}
             require(stored_only[owner] == stored.keys() - names, "missing or extra stored Lean member")
+            catalog = {d["name"]: d for d in file["declarations"]}
+            require(names == catalog.keys() and
+                    all(d["compilerHash"] == digest(encode(catalog[d["name"]])) for d in members[owner]),
+                    "Lean declarations differ from compiler graph")
+            blockers = set(file["blockers"] + compare_graph(file, actual))
+            if proof:
+                require(proof == file.get("receiptId"), "different Lean catalog receipt")
+            elif actual and file.get("receiptId"):
+                blockers.add("lean/stored-mismatch/receiptId")
+            require(blockers == set(syntax[owner]), "different Lean compiler blockers")
             if owner in unmatched:
                 recorded, flag = {}, False
-            else:
-                require(actual and names == stored.keys() and
-                        all(d["compilerHash"] == digest(encode(stored[d["name"]])) for d in members[owner]),
-                        "Lean declarations differ from compiler graph")
             binding = graphs[owner][0] if actual else entries[owner]["source"]
             require(all(d["graph"] == binding and encode(d["receipt"]) == encode(recorded.get(d["name"]))
                         for d in members[owner]), "unbound Lean declaration or receipt")
@@ -331,16 +407,10 @@ def _graph(path, doc, ids, rpc, sources=None, get=None):
             tree, gap = command_owner(source, file, entries[owner]["steps"], ids, get, rpc["leanVersion"])
             require(all(obj == (tree or entries[owner]["source"]) for _, obj, _ in rows),
                     "unbound Lean command tree")
-            # The comparison reopens stored metadata for each family claim.
-            # Only capture has the independent catalog to supply its pin.
-            pins = [d["origin"].get("catalogRolesSha256") for d in members[owner]
-                    if d["origin"].get("kind") == "family"]
             families = {}
-            if pins:
-                require(all(_hash(pin) for pin in pins) and len(set(pins)) == 1 and actual and
-                        owner not in unmatched and tree,
-                        "unbound Lean family origin")
-                families = family_origins(pins[0], binding, actual["declarations"], file["commands"],
+            if actual and not blockers and tree:
+                families = family_origins(file.get("catalogRolesSha256"), binding,
+                                          actual["declarations"], file["commands"],
                                           [r[0] for r in rows], positions, entries[owner]["steps"], ids, get)
             for d in members[owner]:
                 i = positions.get(d["name"])
@@ -359,6 +429,7 @@ def _graph(path, doc, ids, rpc, sources=None, get=None):
             else:
                 require(owner not in uncovered, "spurious Lean command blocker")
             reported += int(flag)
+        _lean_edges(expected, items, roots, members, behaviors, resolutions)
         counts["commandsWithoutRangedMembers"] = len(commands - containing)
         counts["matchingModules"] = len(lean - unmatched)
         counts["reportedCommandCoverage"] = reported
@@ -369,7 +440,7 @@ def _graph(path, doc, ids, rpc, sources=None, get=None):
     require(encode(doc["blockers"]) == encode(rank_blockers(items, doc["paths"])), "blocker ranking mismatch")
 
 
-def _verify(folder, doc, role_pin):
+def _verify(folder, doc, role_pin, expected):
     response = parse((folder / "response.json").read_bytes())
     rpc = verified_result(response)
     require(digest(encode(rpc)) == doc["reportSha256"] and rpc["snapshot"] == doc["snapshot"]
@@ -395,14 +466,15 @@ def _verify(folder, doc, role_pin):
         authenticate(rpc, repo=policy["repo"], commit=policy["commit"], tree=tree, files=files,
                      sources=sources, exclusions=policy["exclusions"], tool_hashes=policy["toolHashes"],
                      ids=ids, get=get)
-        _graph(folder / "obligations.jsonl", doc, ids, rpc, sources, get)
+        _graph(folder / "obligations.jsonl", doc, ids, rpc, sources, get, expected)
 
 
-def bundles(before, after, pins, identical, role_pins=(None, None)):
-    """Only this entry point accepts external reports. Pins are supplied separately."""
+def bundles(before, after, pins, identical, role_pins=(None, None), *, replay=None):
+    """The caller supplies separate pins and, for Lean, an independent replay of each capture."""
     require(len(pins) == 2 and all(_hash(pin) for pin in pins), "two external SHA-256 pins required")
     a, b = _separate(before, after, pins)
     require(a["captureId"] != b["captureId"], "capture ID reused")
-    for path, doc, role_pin in zip((before, after), (a, b), role_pins, strict=True):
-        _verify(path.parent, doc, role_pin)
+    for i, (path, doc, role_pin) in enumerate(zip((before, after), (a, b), role_pins, strict=True)):
+        # Keep just one replay in memory. Never derive a compiler path from a submitted report.
+        _verify(path.parent, doc, role_pin, replay(i, path, doc, role_pin) if replay else None)
     return compare(a, b, identical)
