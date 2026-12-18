@@ -21,6 +21,7 @@ RELATIONS = {
     "parsed-as": ("source", "object"), "registered-image": ("tool", "artifact"),
     "built-by": ("artifact", "build-unit"), "build-input": ("build-unit", "build-unit"),
     "subject": ("reader", "source"), "read": ("reader", "source"),
+    "miss": ("reader", "absent"),
     "walk": ("reader", "directory"), "output": ("reader", "object"),
     "registration": ("generation", "tool"), "uses": ("reader", "tool"),
     "image": ("generation", "artifact"), "link-input": ("artifact", "artifact"),
@@ -132,6 +133,9 @@ class Graph:
 
 
 def _readers(g, rpc, tool, excluded):
+    # Lookups are against the filtered Git tree. A miss is an observation
+    # about that view, never a claim that the host or full tree lacks a file.
+    missing = set()
     for row in rpc["entries"]:
         for step in row["steps"]:
             origin = step["content"]
@@ -140,7 +144,25 @@ def _readers(g, rpc, tool, excluded):
             g.append(origin, "subject", reader, "source:" + row["path"])
             for read in step["reads"]:
                 if read["kind"] == "blob":
-                    g.append(origin, "read", reader, "source:" + read["path"])
+                    require(set(read) == {"kind", "path", "mode", "gitBlob"},
+                            "incomplete blob lookup evidence")
+                    path = read["path"]
+                    _path(path)
+                    source = "source:" + path
+                    observed = (read["mode"], read["gitBlob"])
+                    if source in g.nodes:
+                        node = g.nodes[source]
+                        require(observed == (node["mode"], node["gitBlob"]) and all(observed),
+                                "stale or missing blob lookup for present source")
+                        g.append(origin, "read", reader, source)
+                    else:
+                        require(observed == ("", ""), "missing endpoint for positive blob lookup")
+                        missing.add(path)
+                        target = g.node("absent", path, digest(encode(["blob", path, "", ""])))
+                        g.append(origin, "miss", reader, target)
+                        for rule in excluded:
+                            if path == rule or (rule.endswith("/") and path.startswith(rule)):
+                                g.crossings.append([origin, len(g.events[origin]) - 1, rule])
                 else:
                     require(read["kind"] == "walk" and read["filter"] == "**", "unknown read")
                     prefix = read["prefix"]
@@ -154,6 +176,7 @@ def _readers(g, rpc, tool, excluded):
             for output in step["outputs"]:
                 target = g.node("object", output["id"], output["content"])
                 g.append(origin, "output", reader, target)
+    _paths([row["path"] for row in rpc["entries"]] + sorted(missing))
 
 
 def _build(g, root, images, files, expected):
