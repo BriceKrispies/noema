@@ -936,7 +936,8 @@ class Agreement(unittest.TestCase):
 
         def authenticate(*, step_path=path, receipt_path=path, graph_path=path, graph_name=name,
                          module=t["module"], proof_hash=None, role=1, attached=True,
-                         receipt_sha=sha, graph_sha=sha, proof_lf=lf, entry=key):
+                         receipt_sha=sha, graph_sha=sha, proof_lf=lf, entry=key,
+                         family=False, domain="Nat"):
             # Rehash every enclosing record after each change. A refusal
             # based only on stale bytes would miss a coherent foreign graph.
             objects = {entry: raw}
@@ -946,13 +947,15 @@ class Agreement(unittest.TestCase):
                 objects[oid] = value(node)
                 return oid
 
-            table = put(CALL, ("lean.checked.ScalarBody", 0, [name, entry, ["Nat", "Nat"], tr.digest(raw)]))
+            table = put(CALL, ("lean.checked.ScalarBody", 0, [name, entry, ["Nat", domain], tr.digest(raw)]))
             links = [("lean.proof.ProgramMember", 0, [k, tr.digest(objects[k])]) for k in (table, entry)]
             decl = ("lean.graph.Declaration", 1, [graph_name, False, 1, 2, [], [], []])
             model = ("lean.graph.Module", 0, [module, [], [decl]])
             graph = put(GRAPH, ("lean.graph.SourceModule", 0, [graph_path, graph_sha, "test", model]))
-            row = ("lean.proof.CheckedDeclaration", role, [name, "Nat → Nat", [], links])
-            proof = put(PROOF, ("lean.proof.ReplayedModule", 0, [
+            row_type = "lean.proof.FamilyDeclaration" if family else "lean.proof.CheckedDeclaration"
+            schema = "lean.proof.CheckedFamilyModule" if family else "lean.proof.ReplayedModule"
+            row = (row_type, role, [name, domain + " → Nat", [], links])
+            proof = put(PROOF, (schema, 0, [
                 t["module"], "test", proof_lf, False, [], [row], ("lean.proof.KernelTerms", 0, [1, b"term"]),
                 proof_hash or _data_hash(model), True]))
             objects[receipt] = value(("lean.proof.Source", 0, [
@@ -964,13 +967,22 @@ class Agreement(unittest.TestCase):
             objects[step] = value(("ingest.Step", 0, [*identity, [], outputs, "semantic", ""]))
             ids = {k: tr.digest(v) for k, v in objects.items()}
             binding = dict(step=step, proof=proof, entry=entry, table=table, inputs=[{"int": 0}])
-            return tr.authenticate_call(t, binding, {step} if attached else set(), ids, objects.__getitem__,
+            task = deepcopy(t)
+            task["domain"] = domain
+            return tr.authenticate_call(task, binding, {step} if attached else set(), ids, objects.__getitem__,
                                         {entry: records[key]})
 
         bound = authenticate()
         self.assertEqual(len(bound), 6)
         self.assertEqual(bound[key], tr.digest(raw))
         self.assertIn(receipt, bound)
+        # Exercise both routes through authenticate_call with all enclosing
+        # hashes repaired. A family predicate cannot own an executable table.
+        for domain in ("Nat", "Int"):
+            with self.subTest(domain=domain):
+                self.assertIn(key, authenticate(family=True, role=11, domain=domain))
+                with self.assertRaisesRegex(ValueError, "incorrect executable role"):
+                    authenticate(family=True, role=1, domain=domain)
         source, _ = tr.render_linked(batch, records, {key: raw})
         self.assertIn(key.encode(), source)
         self.assertIn(f'Proof.verifyStep step "{path}" "{sha}"'.encode(), source)
@@ -1048,7 +1060,8 @@ def Probe.repeated (_x : Nat) := Probe.forward 1 + Probe.forward 2
             return b"\x0e\x07" + string(node[0]) + b"\0" + b"".join(_data_parts(node))
 
         def authenticate(*, missing=False, extra=False, stale=False, foreign=False,
-                         omitted=False, changed_type=False, changed_edge=False, detached=False):
+                         omitted=False, changed_type=False, changed_edge=False, detached=False,
+                         family=False, predicate=False, no_statement=False, assumption=False):
             objects = dict(canonical)
 
             def put(prefix, node):
@@ -1077,10 +1090,15 @@ def Probe.repeated (_x : Nat) := Probe.forward 1 + Probe.forward 2
                 links = [("lean.proof.ProgramMember", 0, [k, tr.digest(objects[k])]) for k in [table, *owned]]
                 if stale and key == middle:
                     links[-1][2][1] = "0" * 64
-                rows.append(("lean.proof.CheckedDeclaration", 1, [name, "Nat → Nat", [], links]))
+                ty = "lean.proof.FamilyDeclaration" if family else "lean.proof.CheckedDeclaration"
+                tag = 11 if family and not (predicate and key == leaf) else 1
+                statement = "" if no_statement and key == leaf else "Nat → Nat"
+                axioms = ["Unapproved"] if assumption and key == leaf else []
+                rows.append((ty, tag, [name, statement, axioms, links]))
             model = ("lean.graph.Module", 0, [t["module"], [], declarations])
             graph = put(GRAPH, ("lean.graph.SourceModule", 0, [path, sha, "test", model]))
-            proof = put(PROOF, ("lean.proof.ReplayedModule", 0, [
+            schema = "lean.proof.CheckedFamilyModule" if family else "lean.proof.ReplayedModule"
+            proof = put(PROOF, (schema, 0, [
                 t["module"], "test", sha, False, [], rows, ("lean.proof.KernelTerms", 0, [3, b"a\nb\nc"]),
                 _data_hash(model), True]))
             receipt = SOURCE + sha + ":" + path
@@ -1096,7 +1114,12 @@ def Probe.repeated (_x : Nat) := Probe.forward 1 + Probe.forward 2
 
         actual, expected = authenticate()
         self.assertEqual(actual, expected)
-        for change in ("missing", "extra", "stale", "foreign", "omitted", "changed_type", "changed_edge", "detached"):
+        actual, expected = authenticate(family=True)
+        self.assertEqual(actual, expected)
+        with self.assertRaisesRegex(ValueError, "incorrect executable role"):
+            authenticate(family=True, predicate=True)
+        for change in ("missing", "extra", "stale", "foreign", "omitted", "changed_type", "changed_edge",
+                       "detached", "no_statement", "assumption"):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 authenticate(**{change: True})
 
