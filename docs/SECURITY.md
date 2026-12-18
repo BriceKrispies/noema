@@ -77,11 +77,15 @@ policy type has the single constructor `none`.
   capability SID derived from the mode and a hash of the directory's full path (`noema.tree.<mode>.<hash>`) instead
   of the launch's AppContainer SID. The ACE is written once and recorded in
   `%LOCALAPPDATA%\Noema\sandbox\trees\<capability>.txt`; every later launch that asks for the same tree carries
-  the capability in its token and changes no ACL (it reads the root's DACL once to check the ACE is still there,
-  and grants again if it is not). The record is written before the ACE and marked done after it, so a grant
-  interrupted while Windows propagates it is redone in full by the next launch that asks for it.
-  - What a child can reach is unchanged: the same directory, with the same rights, and only while it runs a
-    launch that asked for that tree. The capability is in no token that did not ask for it, and an AppContainer
+  the capability in its token and changes no ACL. A named mutex serializes the record and root ACL checks,
+  grant and explicit revoke for both modes of that tree across processes and sessions. Reuse requires
+  exactly one explicit allow ACE for the capability with the requested rights and inheritance to files
+  and directories. A missing ACE is restored. An unexpected ACE for the capability or an unsupported
+  ACE type on the root refuses the launch. The record is written before the ACE and marked done only
+  after checking the root again. The next launch repeats an interrupted grant in full.
+  - Tree grants identify a mutable directory by path. Moving a directory or file can preserve its ACL,
+    so revoke before moving or repurposing a granted tree. The root check does not validate descendant
+    ACLs or pin a build generation. Only launches requesting a tree receive its capability, and an AppContainer
     process cannot add a capability to its own token (the same property the staged trees rely on). Tree grants
     are read-only: `Sandbox.launch` refuses a tree grant with write access, and writes stay per-launch grants
     with their journal and revoke.
@@ -299,15 +303,13 @@ The sandbox reserves `LOCALAPPDATA` and `SystemRoot` and sets `NOEMA_JOURNAL=off
 adds only `LEAN_PATH` to this environment.
 Only the fresh `out/evidence/<nonce>` directory receives a per-launch write grant.
 
-**Library access (WG-7197).** Single and batch checks carry the staged toolchain capability and
-a mode `R` tree capability for the resolved `.lake/build/lib/lean` directory. Both grant read and
-execute access without write access. The checker reads the current build through `LEAN_PATH`.
-Reusing the tree grant avoids propagating permissions through the build on every launch.
-The launcher checks the completed grant record and root ACL on reuse and reapplies a missing
-grant. The grant persists between checks. Before moving or repurposing the build tree, stop
-checks and run `noema-sandbox-demo --tree-revoke DIR` with the resolved directory shown by
-`--tree-list`. A move can preserve ACLs associated with the old path. A later check requests
-the grant again.
+**Library access (WG-7197).** Single and batch checks carry the staged toolchain capability.
+The resolved `.lake/build/lib/lean` gets a read and execute grant for the launch's own SID.
+Cleanup revokes that grant. The checker reads the live build through `LEAN_PATH`, so the
+operator must keep the build and toolchain stable during checks. A path-based tree capability
+could also cover files moved out of an earlier build. Proof checks never request that capability.
+To remove an earlier persistent grant, stop checks and run `noema-sandbox-demo --tree-revoke DIR`
+with the resolved directory shown by `--tree-list` before moving the tree.
 
 **Batches (WG-6266).** `ProofCheck.checkMany` checks several obligations in one sandboxed process, the
 driver `noema-lean-batch` (`NoemaShell/LeanBatch.lean`): it imports `Lean` and `Noema` once and
