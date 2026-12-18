@@ -2,7 +2,7 @@
 
 The scan runs before Lake checks its cache. On a miss, compare the production
 depfile with a fresh scan and check that the input fingerprint did not change.
-The checker imports only the data decoders, never the compiler entry point.
+The checker replays only the scan, with its own trusted sources and recipe.
 """
 import hashlib
 import json
@@ -49,9 +49,23 @@ def identity(path):
     return dict(path=str(path), sha256=sha(path.read_bytes()))
 
 
-def program(compiler, name):
-    value = subprocess.check_output([compiler, "-print-prog-name=" + name]).decode().strip()
-    path = Path(value) if Path(value).is_absolute() else Path(shutil.which(value))
+def environment(compiler):
+    """Use the same explicit environment for GCC, its probes and replay.
+
+    In particular, never inherit search overrides or output redirections
+    from Lake, a developer shell or the inventory process.
+    """
+    env = {"PATH": str(compiler.parent), "LC_ALL": "C"}
+    if os.name == "nt":
+        env.update(SYSTEMROOT=os.environ["SYSTEMROOT"], WINDIR=os.environ["SYSTEMROOT"],
+                   TEMP=tempfile.gettempdir(), TMP=tempfile.gettempdir())
+    return env
+
+
+def program(compiler, name, cwd, env):
+    value = subprocess.check_output([compiler, "-print-prog-name=" + name],
+                                    cwd=cwd, env=env).decode().strip()
+    path = Path(value) if Path(value).is_absolute() else Path(shutil.which(value, path=env["PATH"]))
     return identity(path.resolve(strict=True))
 
 
@@ -60,11 +74,13 @@ def invocation(compiler, output, source, flags):
             "-MD", "-MF", str(output) + ".d", "-MT", "native"]
 
 
-def observe(compiler, output, source, flags):
+def observe(compiler, output, source, flags, *, cwd=None):
+    cwd = Path.cwd() if cwd is None else cwd
+    env = environment(compiler)
     with tempfile.TemporaryDirectory() as tmp:
         dep = Path(tmp) / "inputs.d"
         macros = subprocess.check_output([compiler, "-E", "-dM", source, *flags,
-                                          "-MD", "-MF", dep, "-MT", "native"])
+                                          "-MD", "-MF", dep, "-MT", "native"], cwd=cwd, env=env)
         depfile = dep.read_bytes()
     inputs = []
     for label in dependencies(depfile):
@@ -77,13 +93,11 @@ def observe(compiler, output, source, flags):
     paths = [Path(i["path"]) for i in inputs]
     if paths[0] != source or paths.count(source) != 1:
         raise ValueError("missing or duplicate primary GCC source")
-    env = {key: sha(encode(os.environ.get(key))) for key in
-           ("PATH", "GCC_EXEC_PREFIX", "COMPILER_PATH", "CPATH", "C_INCLUDE_PATH",
-            "SOURCE_DATE_EPOCH", "DEPENDENCIES_OUTPUT", "SUNPRO_DEPENDENCIES")}
-    record = dict(compiler=identity(compiler), cwd=str(Path.cwd()), inputs=inputs,
-                  programs={name: program(compiler, name) for name in ("cc1", "as")},
-                  argv=invocation(compiler, output, source, flags), environment=env,
-                  target=subprocess.check_output([compiler, "-dumpmachine"]).decode().strip(),
+    record = dict(compiler=identity(compiler), cwd=str(cwd), inputs=inputs,
+                  programs={name: program(compiler, name, cwd, env) for name in ("cc1", "as")},
+                  argv=invocation(compiler, output, source, flags),
+                  environment={key: sha(encode(value)) for key, value in env.items()},
+                  target=subprocess.check_output([compiler, "-dumpmachine"], cwd=cwd, env=env).decode().strip(),
                   recorderSha256=sha(Path(__file__).read_bytes()), python=identity(Path(sys.executable).resolve()),
                   depfileSha256=sha(depfile), macroSha256=sha(macros))
     return record, macros
@@ -100,7 +114,7 @@ def main():
     if not re.fullmatch("[a-f0-9]{64}", mode):
         raise ValueError("expected the scan fingerprint")
     output.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(invocation(compiler, output, source, flags), check=True)
+    subprocess.run(invocation(compiler, output, source, flags), check=True, env=environment(compiler))
     record, macros = observe(compiler, output, source, flags)
     if sha(encode(record)) != mode or sha(Path(obj + ".d").read_bytes()) != record["depfileSha256"]:
         raise ValueError(f"native inputs changed during compilation of {src}")
