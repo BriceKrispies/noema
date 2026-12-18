@@ -1,6 +1,8 @@
 """Compare stored impact to a fresh compiler export on a diamond and an inductive cycle."""
 
 import copy
+from contextlib import contextmanager
+from hashlib import sha256
 import json
 import re
 
@@ -17,6 +19,7 @@ FIXTURES = {
         "def impactJoin (b : Bool) := if b then impactLeft else impactRight\n"
         "theorem impactLaw (b : Bool) : impactJoin b = (if b then impactLeft else impactRight) :=\n"
         "  impactJoin.eq_1 b\n"
+        "unsafe def impactUnsafe (b : Bool) : IO ImpactTree := pure (impactJoin b)\n"
     ),
 }
 
@@ -73,7 +76,8 @@ def compare(rows, result, target="ImpactTree"):
             break
         reached.update(more)
     if target in ("ImpactTree", "impactSeed"):
-        assert {"impactLeft", "impactRight", "impactJoin", "impactJoin.eq_1", "impactLaw"} <= reached
+        assert {"impactLeft", "impactRight", "impactJoin", "impactJoin.eq_1", "impactLaw", "impactUnsafe"} <= reached
+        assert by_name["impactUnsafe"]["unsafe"] is True
     assert "ImpactTree.leaf" in deps["ImpactTree"] and "ImpactTree" in deps["ImpactTree.leaf"]
     assert {"impactLeft", "impactRight"} <= deps["impactJoin"]
     assert "impactSeed" in by_name["impactLeft"]["body"] and "impactSeed" in by_name["impactRight"]["body"]
@@ -92,6 +96,9 @@ def compare(rows, result, target="ImpactTree"):
         assert ("checkedMember" in row["unknown"]) == (row["checkedMember"] is None)
         if row["checkedMember"] is not None:
             assert re.fullmatch(r"lean\.proof\.checked:[0-9a-f]{64}", row["checkedMember"])
+        if ref["unsafe"]:
+            assert row["checkedMember"] is None and row["storedProgram"] is None
+            assert "storedProgramAndEffects" in row["unknown"]
         edges = {d["name"]: d for d in row["dependencies"]}
         assert len(edges) == len(row["dependencies"]) and set(edges) == deps[name]
         assert ("dependencyOwner" in row["unknown"]) == any(n not in by_name for n in edges)
@@ -128,7 +135,7 @@ def check_impact(project, declarations, root):
     assert "error" in declarations(dict(target, expectedImpactSha256="0" * 64))
     replay = declarations(dict(target, expectedImpactSha256=result["impactSha256"]))["result"]
     assert replay == result
-    for case in ("omitted", "changed", "kind", "proof-edge", "edge"):
+    for case in ("omitted", "changed", "kind", "proof-edge", "unsafe", "effects", "edge"):
         altered = copy.deepcopy(result)
         if case == "omitted":
             for field in ("affectedDeclarations", "affectedProofs"):
@@ -141,6 +148,12 @@ def check_impact(project, declarations, root):
         elif case == "proof-edge":
             law = next(r for r in altered["affectedDeclarations"] if r["name"] == "impactLaw")
             next(d for d in law["dependencies"] if d["name"] == "impactJoin.eq_1")["body"] = False
+        elif case == "unsafe":
+            next(r for r in altered["affectedDeclarations"] if r["name"] == "impactUnsafe")["unsafe"] = False
+        elif case == "effects":
+            unsafe = next(r for r in altered["affectedDeclarations"] if r["name"] == "impactUnsafe")
+            unsafe["storedProgram"] = {"entryEffects": []}
+            unsafe["unknown"].remove("storedProgramAndEffects")
         else:
             law = next(r for r in altered["affectedDeclarations"] if r["name"] == "impactLaw")
             next(d for d in law["dependencies"] if d["name"] == "impactJoin")["type"] = False
@@ -149,3 +162,53 @@ def check_impact(project, declarations, root):
         except AssertionError:
             continue
         raise AssertionError(f"accepted {case} compiler impact")
+
+
+def check_impact_recovery(declarations, rpc, root, original):
+    """Challenge the same pinned reverse query before and after restoring each object."""
+    params = dict(root=root, path="Fixture/Seed.lean", impact="Fixture.n", name="Fixture.n",
+                  arguments=[], expectedImpactSha256=original["impactSha256"])
+
+    @contextmanager
+    def substitute(key, current, replacement):
+        def put(obj):
+            result = rpc("txn.commit", authorizedChanges=[key], ops=[{"put": [key, obj]}])
+            assert result["committed"], result
+
+        put(replacement)
+        try:
+            yield
+        finally:
+            put(current)
+        assert declarations(params)["result"] == original
+
+    entries = rpc("object.list", prefix="source:", limit=1000)["objects"]
+    key, = (row["id"] for row in entries if row["id"].endswith(":message.txt"))
+    source = rpc("object.get", id=key)["object"]
+    assert bytes.fromhex(source["source"]["hex"]) == b"original\n"
+    changed = copy.deepcopy(source)
+    # Keep the source key, mode and Git blob label. Even a consistent new
+    # SHA-256 cannot make these bytes the input seen by the compiler.
+    data = b"modified\n"
+    changed["source"].update(hex=data.hex(), sha256=sha256(data).hexdigest())
+
+    with substitute(key, source, changed):
+        refused = declarations(params)
+        assert "stale compiler input bytes message.txt" in refused["error"]["message"], refused
+
+    # Use the exact proof identity supplied by the filtered reverse query.
+    # A damaged term cannot borrow the intact syntax and source fingerprint.
+    imported, = (d for d in original["affectedDeclarations"]
+                 if (d["module"], d["name"]) == ("Fixture.Evidence", "Fixture.equal"))
+    assert imported["kind"] == "theorem" and "checkedMember" not in imported["unknown"]
+    key = imported["checkedMember"]
+    proof = rpc("object.get", id=key)["object"]
+    payload = bytes.fromhex(proof["value"]["hex"])
+    assert b'"thm"' in payload and b"Fixture.Evidence" in payload and b"Fixture.equal" in payload
+    changed = copy.deepcopy(proof)
+    changed["value"]["hex"] = payload.replace(b'"thm"', b'"bad"', 1).hex()
+    with substitute(key, proof, changed):
+        refused = declarations(params)
+        assert "stale compiler output " + key in refused["error"]["message"], refused
+        assert "error" in declarations(dict(root=root, path=imported["path"], name=imported["name"],
+                                            module=imported["module"], termsFrom=0))

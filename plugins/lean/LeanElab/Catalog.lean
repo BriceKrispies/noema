@@ -138,6 +138,13 @@ def enrich (inputs : SourceInputs) (load : Loader) (path sha : String)
     | .error msg => return fallback msg
   | _ => return fallback "invalid proof table"
 
+/-- A compiler trace records the Git name, not the stored input bytes.
+Verify both names of the bytes before using a positive read as evidence. -/
+private def checkInputBytes (file : String) (src : SourceDecl) : Except String Unit := do
+  let bytes := src.bytes.toByteArray
+  unless blobIdOf bytes == src.gitBlob && Hash.sha256HexBA bytes == src.sha256 do
+    throw s!"stale compiler input bytes {file}"
+
 private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
     Except String (J × Array Coverage.File × Array (String × String)) := do
   let some id := Repo.param? p "root" | throw "ingest root id is required"
@@ -150,6 +157,9 @@ private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
   if (p.get? "impact").isSome && !rootImpact then throw "impact must be a declaration name"
   if (p.get? "expectedImpactSha256").isSome && !rootImpact then throw "expectedImpactSha256 requires impact"
   let mut inputs : Std.HashMap String (String × String) := {}
+  -- An input can occur in many transitive import traces. Hash it once,
+  -- even when it has no declaration graph of its own.
+  let mut unchecked : Std.HashMap String SourceDecl := {}
   let mut missing : Std.HashMap String ObjId := {}
   if rootImpact then
     let tool := (r.tool.drop "ingest.tool:".length).toString
@@ -165,7 +175,8 @@ private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
       let some (.source src) := snap.get? e.source | throw s!"missing census input {file}"
       unless src.repo == r.repo && src.path == e.path && e.source == sourceId r.repo src.mode src.gitBlob e.path do
         throw s!"stale census input {file}"
-      if inputs.contains file then throw s!"duplicate census input {file}"
+      if unchecked.contains file then throw s!"duplicate census input {file}"
+      unchecked := unchecked.insert file src
       if src.mode == "100644" || src.mode == "100755" then inputs := inputs.insert file (src.mode,src.gitBlob)
       if e.path.endsWith ".lean" then missing := missing.insert file e.source
   let observe ← match p.get? "observation" with
@@ -221,6 +232,10 @@ private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
         | .blob file mode blob =>
           if r.path.isEmpty || file.startsWith (r.path ++ "/") then
             unless inputs.getD file ("","") == (mode,blob) do throw s!"stale compiler input {file} in {s.path}"
+            if !blob.isEmpty then
+              if let some src := unchecked[file]? then
+                checkInputBytes file src
+                unchecked := unchecked.erase file
         | .walk pre filter digest =>
           if r.path.isEmpty || pre.startsWith (r.path ++ "/") then
             unless filter == "**" do throw s!"unknown compiler walk filter {filter}"
@@ -269,8 +284,11 @@ private def inspect (snap : Snapshot) (p : J) (collect : Bool) :
       unless src.sha256 == sha do throw "compiler source digest mismatch"
       if rootImpact then
         unless missing[file]? == some srcId && src.repo == r.repo && src.path == rel &&
-            src.mode == s.mode && src.gitBlob == s.blob && Hash.sha256HexBA src.bytes.toByteArray == sha do
+            src.mode == s.mode && src.gitBlob == s.blob do
           throw s!"duplicate or stale compiler source {file}"
+        if unchecked.contains file then
+          checkInputBytes file src
+          unchecked := unchecked.erase file
         missing := missing.erase file
       owner := some (mn,k,sha,src,m)
       if selectedPath then

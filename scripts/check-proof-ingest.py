@@ -14,7 +14,7 @@ import tempfile
 
 from check_beq_observations import CUSTOM, check_beq_invalidation, check_beq_observations
 from check_decision_observations import DECISIONS, check_decision_invalidation, check_decision_observations
-from check_lean_impact import EXPORT, FIXTURES, check_impact
+from check_lean_impact import EXPORT, FIXTURES, check_impact, check_impact_recovery
 
 
 def check_equation_families(root):
@@ -619,6 +619,9 @@ def check_fixture(tmp, sessions):
     run(*git, "commit", "-qm", "Fixture")
     cli = [binaries / ("noema" + exe), "--db", tmp / "proofs.db"]
 
+    def rpc(method, **params):
+        return json.loads(run(*cli, "call", method, json.dumps(params)))["result"]
+
     def ingest():
         receipt = json.loads(run(*cli, "ingest", project))
         report = json.loads(run(*cli, "ingest", project, "--verify", "--depth", "meaning",
@@ -1050,12 +1053,20 @@ def check_fixture(tmp, sessions):
     assert all(row["module"] == "Fixture.Right" for row in selected["checkedDefinitions"])
     sessions.close()
     assert reader.returncode == 0, reader.returncode
+    check_impact_recovery(declarations, rpc, initial, seed_impact)
     # The Lean sources are unchanged. A binary input must preserve even CRLF.
     (project / "message.txt").write_bytes(b"original\r\n")
     run(*git, "commit", "-qam", "Change embedded bytes")
-    _, levels = ingest()
+    with_missing, levels = ingest()
     assert levels["Embedded.lean"] == levels["Fixture/WithEmbedded.lean"] == "syntax", levels
     assert "Fixture/Evidence.lean" not in levels, levels
+    # A surviving target remains queryable, with missing compiler records
+    # reported even outside the selected path. Its old impact pin is stale.
+    target = dict(root=with_missing, path="Fixture/Seed.lean", impact="Fixture.n")
+    assert "error" in declarations(dict(target, expectedImpactSha256=seed_impact["impactSha256"]))
+    partial_impact = declarations(target)["result"]
+    assert {"Embedded.lean", "Fixture/WithEmbedded.lean"} <= set(partial_impact["unindexedLean"])
+    assert partial_impact["impactSha256"] != seed_impact["impactSha256"]
     (package / "Seed.lean").write_bytes(fixture["Seed"].replace(":= 3", ":= 4").encode())
     run(*git, "commit", "-qam", "Change imported assumption")
     changed, levels = ingest()
@@ -1067,11 +1078,6 @@ def check_fixture(tmp, sessions):
         assert levels[f"Fixture/{name}.lean"] == "syntax", levels
     assert "error" in query(changed)
     assert query(initial)["result"]["proofs"] == [proof]
-
-    # A damaged term record must not become evidence just because the old
-    # snapshot still carries a correct syntax model and source fingerprint.
-    def rpc(method, **params):
-        return json.loads(run(*cli, "call", method, json.dumps(params)))["result"]
 
     check_beq_invalidation(declarations, initial, rpc)
     check_decision_invalidation(declarations, initial, rpc)
@@ -1119,19 +1125,6 @@ def check_fixture(tmp, sessions):
     original["defn"]["body"]["fn"]["body"]["fn"]["body"] = {"lit": {"int": 0}}
     assert rpc("txn.commit", authorizedChanges=[selected], ops=[{"put": [selected, original]}])["committed"]
     invoke("Higher", "localCapture", [con(opt, 1, {"int": 11})], fail=True)
-
-    for item in rpc("object.list", prefix="lean.proof.checked:")["objects"]:
-        key = item["id"]
-        obj = rpc("object.get", id=key)["object"]
-        payload = bytes.fromhex(obj["value"]["hex"])
-        if b'"thm"' not in payload or b"Fixture.Evidence" not in payload:
-            continue
-        obj["value"]["hex"] = payload.replace(b'"thm"', b'"bad"', 1).hex()
-        assert rpc("txn.commit", authorizedChanges=[key], ops=[{"put": [key, obj]}])["committed"]
-        assert "error" in query(initial)
-        break
-    else:
-        raise AssertionError("no stored theorem record")
 
 
 if __name__ == "__main__":
