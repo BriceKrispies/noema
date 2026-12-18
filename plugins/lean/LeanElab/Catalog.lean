@@ -415,15 +415,20 @@ def blockers (snap : Snapshot) (p : J) : Except String J := do
   let (idx,missing) ← readIndex snap root true
   Coverage.blockers root idx missing p
 
+/-- An unchanged importing file may hold a new copy of a helper under
+the old local key. Read each step against its own immutable revision. -/
+def compareSnapshots (parent candidate : Snapshot) (before after : String) : Except String J := do
+  let some a := (parent.get? before).bind RootRec.ofObject | throw "unknown baseline"
+  let some b := (candidate.get? after).bind RootRec.ofObject | throw "unknown candidate"
+  unless a.repo == b.repo && a.path == b.path do throw "different repository or subtree"
+  let (old,_) ← readIndex parent before false
+  let (next,_) ← readIndex candidate after false
+  return Coverage.compare before after old next
+
 def compareCoverage (snap : Snapshot) (p : J) : Except String J := do
   let some before := Repo.param? p "before" | throw "expected before"
   let some after := Repo.param? p "after" | throw "expected after"
-  let some a := (snap.get? before).bind RootRec.ofObject | throw "unknown baseline"
-  let some b := (snap.get? after).bind RootRec.ofObject | throw "unknown candidate"
-  unless a.repo == b.repo && a.path == b.path do throw "different repository or subtree"
-  let (old,_) ← readIndex snap before false
-  let (next,_) ← readIndex snap after false
-  return Coverage.compare before after old next
+  compareSnapshots snap snap before after
 
 private def method (name doc : String) (f : Snapshot → J → Except String J) : ShellMethod :=
   (name,doc,fun sv p => pure do
