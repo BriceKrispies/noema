@@ -15,6 +15,9 @@ import re
 import subprocess
 import tempfile
 
+from inventory_audit import authenticate, fixture_writer, git_sources, parse, verified_result
+from inventory_store import snapshot
+
 
 EXE = Path(".lake/build/bin", "noema.exe" if os.name == "nt" else "noema").resolve()
 
@@ -211,13 +214,21 @@ def check_datalog_fixtures(tmp):
     git("add", ".")
     git("commit", "-qm", "Paired rule and fixture writers")
     rev = git("rev-parse", "HEAD").decode().strip()
-    cmd = [EXE, "--db", tmp / "datalog.db"]
+    tree, files, blobs, skipped = git_sources(root, rev, [])
+    assert blobs == source and not skipped
+    db = tmp / "datalog.db"
+    cmd = [EXE, "--db", db]
+    # Pin the foundation and tool selection before any source objects exist.
+    with session(cmd) as rpc:
+        genesis = rpc("rev.get")
+        plan = rpc("ingest.plan", root=str(root), rev=rev)
+        assert genesis["rev"] == 1 and plan["toolHashes"] == [sha256(EXE.read_bytes()).hexdigest()]
     ingest = [*cmd, "ingest", root, "--rev", rev]
     receipt = json.loads(subprocess.check_output(ingest))
     # Reopen the persisted store. The in-memory elaborator check alone
     # cannot detect a companion lost when writer inputs are projected.
     report = json.loads(subprocess.check_output([*ingest, "--verify", "--inventory", "--depth", "syntax"]))
-    assert report["ok"] and not report["problems"] and report["root"] == receipt["root"]
+    assert report["ok"] and not report["problems"] and report["root"] == receipt["root"] == plan["root"]
     assert report["files"] == report["exactWrites"] == len(source)
     rows = {row["path"]: row for row in report["entries"]}
     assert rows.keys() == source.keys()
@@ -244,6 +255,23 @@ def check_datalog_fixtures(tmp):
                                           gitBlob=sibling["gitBlob"])]
             assert {"datalog.fixture.Companion", "datalog.fixture.companion:" + rule} <= outputs
             assert f"datalog.fixture:{row['sha256']}:{path}" in outputs
+
+    # The formal auditor consumes a JSON-RPC envelope at meaning depth.
+    # These fixtures have syntax evidence only, so that depth must fail
+    # with a complete inventory. Replay the persisted revision before edits.
+    check = subprocess.run([*ingest, "--json", "--verify", "--depth", "meaning", "--inventory"],
+                           capture_output=True)
+    assert check.returncode == 1, (check.stdout, check.stderr)
+    strict = verified_result(parse(check.stdout))
+    assert strict["entries"] == report["entries"] and strict["snapshot"] == report["snapshot"]
+    paired_paths = {p for p in blobs if p.endswith(".expected")}
+    assert {r["path"] for r in strict["belowDepth"]} == paired_paths
+    with snapshot(db, strict["revision"], strict["snapshot"], genesis["snapshot"]) as (ids, get):
+        readers = authenticate(strict, repo=root.name, commit=rev, tree=tree, files=files, sources=blobs,
+                               exclusions=[], tool_hashes=plan["toolHashes"], ids=ids, get=get)
+        for path in sorted(paired_paths):
+            step, = [s for s in readers[path] if s["plugin"] == "elaborator:datalog-fixture"]
+            assert fixture_writer(step, path, blobs, get) == f"datalog.fixture:{sha256(blobs[path]).hexdigest()}:{path}"
 
     with session(cmd) as rpc:
         params = dict(root=str(root), rev=rev, inventory=True, depth="syntax")
