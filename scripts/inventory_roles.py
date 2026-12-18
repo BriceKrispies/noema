@@ -113,7 +113,8 @@ def check_live(manifest, observations):
     release = {"source:" + path for path in manifest["release"]}
     for rows in observations.values():
         for relation, parent, child in rows:
-            if relation in ("compiled-from", "embedded", "include", "build-recorder", "stages"):
+            if relation in ("compiled-from", "embedded", "include", "build-recorder",
+                            "build-config", "toolchain-pin", "stages"):
                 require(child in release, f"{relation} outside release scope: {child}")
                 if relation == "build-recorder":
                     require("tool" in manifest["sources"][child.removeprefix("source:")]["roles"],
