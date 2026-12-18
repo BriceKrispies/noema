@@ -25,15 +25,25 @@ def terms(helper, extra=False, name="law"):
                    dict(thm=dict(name=i, levelParams=[], type=0, value=1, all=[i]))]
 
 
+def reference(name, owners=(), selected=None, status="missing"):
+    return dict(name=name, ownerCandidates=list(owners), selectedOwner=selected, status=status)
+
+
 def fixture(*, mixed=False, checked_z=None, checked_a=(), withhold_a=False, nested=False,
-            join_imports=("Z", "A"), external=None):
+            join_imports=("Z", "A"), external=None, external_refs=False):
     pin = "leanprover/lean4:v4.36.0"
     sources = {"lean-toolchain": pin.encode(), "lakefile.lean": b""}
     catalog, headers, entries, records = [], [], [], []
     objects = {"root": b"root"}
     # Import order deliberately disagrees with both catalog and alphabetical order.
     # X realizes the same name in an unrelated executable.
-    modules = [("A", []), ("X", []), ("Z", []), ("Join", list(join_imports))]
+    if external_refs:
+        # Other is authenticated, but visible only to X. Vendor.Z precedes
+        # Vendor.A in private order despite the opposite header sort order.
+        join_imports = ("External", "Z", "A")
+        external = {"Other": [], "External": ["Vendor.Z", "Vendor.A", "Vendor.Z"],
+                    "Vendor.A": [], "Vendor.Z": []}
+    modules = [("A", []), ("X", ["Other"] if external_refs else []), ("Z", []), ("Join", list(join_imports))]
     if nested:
         modules.append(("Reverse", ["A", "Z"]))
     helpers = []
@@ -54,9 +64,24 @@ def fixture(*, mixed=False, checked_z=None, checked_a=(), withhold_a=False, nest
         refs = ["law"] if imports else ["P", helper]
         body = refs if imports else [helper]
         kind = 1 if m == "X" or (mixed and m == "Z") else 2
-        decl = ("lean.graph.Declaration", kind, [name, False, 3, 7, [], refs[:1], refs])
+        types, family = refs[:1], []
+        if external_refs and m == "X":
+            # A project owner outside Join's private scope cannot hide
+            # the external symbol used by Join.
+            name, refs, body, types = "disjoint", [], [], []
+        if external_refs and m == "Join":
+            refs = ["law", "missing", "disjoint", "ambiguous", "unresolved"]
+            types = ["law", "ambiguous", "disjoint"]
+            body, family = ["law", "disjoint", "unresolved"], ["missing"]
+        decl = ("lean.graph.Declaration", kind, [name, False, 3, 7, [], types, refs])
         declarations = [decl]
-        roles = [("Roles", 0, [name, body, [], False])]
+        roles = [("Roles", 0, [name, body, family, False])]
+        if external_refs and m == "Join":
+            # Reference coverage is module-wide even for a declaration
+            # outside the target's reverse closure. Emit each spelling once.
+            used = ["detached", "disjoint"]
+            declarations.append(("lean.graph.Declaration", 1, ["unused", False, 3, 7, [], [], used]))
+            roles.append(("Roles", 0, ["unused", used, [], False]))
         if local:
             leaf = "propext" if m == "A" else "intro"
             declarations.append(("lean.graph.Declaration", 2, ["aux", False, 3, 7, [], ["P"], ["P", leaf]]))
@@ -103,10 +128,10 @@ def fixture(*, mixed=False, checked_z=None, checked_a=(), withhold_a=False, nest
                      toolHashes=[digest(catalog)], leanVersion="4.36.0", entries=entries)
     law = dict(name="law", selectedOwner="Z", proofOwner="A",
                selectedRecordSha256=records[-1]["recordSha256"], realizations=records)
-    observation = dict(schema="lean.sharedTheorems.v2", compiler="4.36.0", toolchain=pin,
+    observation = dict(schema="lean.sharedTheorems.v3", compiler="4.36.0", toolchain=pin,
                        catalogSha256=digest(catalog), diagnosticOnly=True, modules=headers,
                        externalImports=[dict(module=m, imports=xs) for m, xs in sorted((external or {}).items())],
-                       consumers=[dict(module="Join", privateProjectOrder=["Z", "A", "Join"],
+                       consumers=[dict(module="Join", privateProjectOrder=["Z", "A", "Join"], externalReferences=[],
                                        theorems=[] if mixed else [law])])
     deps = [dict(name=n, type=n == "P", body=n == "Z", family=False, ownerCandidates=[]) for n in ("P", "Z")]
     edge = dict(name="law", type=True, body=True, family=False, ownerCandidates=["A", "Z"])
@@ -121,6 +146,23 @@ def fixture(*, mixed=False, checked_z=None, checked_a=(), withhold_a=False, nest
     if "Z" not in join_imports:
         diagnostic["possibleDeclarations"] = rows[:1]
         diagnostic["ambiguousOwners"] = []
+    if external_refs:
+        diagnostic["unindexedImports"] = ["External", "Other"]
+        rows[1]["dependencies"].extend([
+            dict(name="missing", type=False, body=False, family=True, ownerCandidates=[]),
+            dict(name="disjoint", type=True, body=True, family=False, ownerCandidates=[]),
+            dict(name="ambiguous", type=True, body=False, family=False, ownerCandidates=[]),
+            dict(name="unresolved", type=False, body=True, family=False, ownerCandidates=[]),
+        ])
+        observation["consumers"][0]["externalReferences"] = [
+            reference("ambiguous", ["Vendor.Z", "Vendor.A"], "Vendor.Z", "ambiguous"),
+            reference("detached", [], "External", "unresolved"),
+            reference("disjoint", ["Vendor.A"], "Vendor.A", "unique"),
+            reference("missing"),
+            reference("unresolved", ["Vendor.Z"], "External", "unresolved"),
+        ]
+        observation["consumers"].append(dict(module="X", privateProjectOrder=["X"],
+                                             externalReferences=[], theorems=[]))
     if nested:
         aux = dict(name="aux", selectedOwner="Z", proofOwner="A",
                    selectedRecordSha256=helpers[-1]["recordSha256"], realizations=helpers)
@@ -128,7 +170,7 @@ def fixture(*, mixed=False, checked_z=None, checked_a=(), withhold_a=False, nest
         reverse = [dict(t, selectedOwner="A", proofOwner="Z", realizations=t["realizations"][::-1],
                         selectedRecordSha256=t["realizations"][0]["recordSha256"]) for t in (aux, law)]
         observation["consumers"].append(dict(module="Reverse", privateProjectOrder=["A", "Z", "Reverse"],
-                                             theorems=reverse))
+                                             externalReferences=[], theorems=reverse))
         deps[1].update(name="aux", ownerCandidates=["Z"])
         rows.append(dict(rows[-1], module="Reverse", path="Reverse.lean", name="useBack"))
         diagnostic["ambiguousOwners"] = [dict(scope=m, name=n, ownerCandidates=["A", "Z"])
@@ -169,7 +211,8 @@ class Join(unittest.TestCase):
                 # No collision in this scope. Module A still needs its initial
                 # receipt check, but no second read for a theorem comparison.
                 observation = parse(args["observation"])
-                observation["consumers"] = [dict(module="A", privateProjectOrder=["A"], theorems=[])]
+                observation["consumers"] = [dict(module="A", privateProjectOrder=["A"], theorems=[],
+                                                  externalReferences=[reference("A"), reference("P")])]
                 raw = encode(observation)
                 args.update(consumers=["A"], observation=raw, observation_sha256=digest(raw))
             original = args["get"]
@@ -198,6 +241,63 @@ class Join(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "non-theorem collision"):
             join_shared_theorems(**fixture(mixed=True))
 
+    def test_external_references_do_not_resolve_indexed_unknowns_or_confer_authority(self):
+        args = fixture(external_refs=True)
+        for selected in ("External", None):
+            doc = parse(args["observation"])
+            refs = doc["consumers"][0]["externalReferences"]
+            refs[-1]["selectedOwner"] = selected
+            raw = encode(doc)
+            result = join_shared_theorems(**dict(args, observation=raw, observation_sha256=digest(raw)))
+            self.assertEqual(result["schema"], "lean.sharedTheoremJoin.v3")
+            self.assertIs(result["diagnosticOnly"], True)
+            self.assertNotIn("impactSha256", result)
+            self.assertEqual(result["diagnostic"], args["diagnostic"])
+            join, other = result["consumers"]
+            self.assertEqual(join["externalReferences"], refs)
+            self.assertEqual(other["externalReferences"], [])
+            # No proof, checked membership or assumptions are implied by an
+            # external owner, even when there is exactly one candidate.
+            for row in join["externalReferences"]:
+                self.assertEqual(set(row), {"name", "ownerCandidates", "selectedOwner", "status"})
+            use = result["diagnostic"]["possibleDeclarations"][1]
+            self.assertIn("dependencyOwner", use["unknown"])
+            self.assertEqual([e["ownerCandidates"] for e in use["dependencies"][1:]], [[], [], [], []])
+
+    def test_external_references_reject_inconsistent_resealed_observations(self):
+        args = fixture(external_refs=True)
+        for case, change in (
+                ("omitted", lambda r: r.pop(1)),  # detached declaration
+                ("omitted family", lambda r: r.pop(3)),
+                ("duplicate", lambda r: r.insert(1, r[0])),
+                ("extra", lambda r: r.append(reference("unusedName"))),
+                ("order", lambda r: r.reverse()),
+                ("project reference", lambda r: r[2].update(name="law")),
+                ("duplicate owner", lambda r: r[0].update(ownerCandidates=["Vendor.Z", "Vendor.Z"])),
+                ("owner order", lambda r: r[0].update(ownerCandidates=["Vendor.A", "Vendor.Z"],
+                                                     selectedOwner="Vendor.A")),
+                ("project owner", lambda r: r[2].update(ownerCandidates=["Z"], selectedOwner="Z")),
+                ("out of scope", lambda r: r[2].update(ownerCandidates=["Other"], selectedOwner="Other")),
+                ("foreign", lambda r: r[2].update(ownerCandidates=["Unknown"], selectedOwner="Unknown")),
+                ("project selection", lambda r: r[4].update(selectedOwner="A")),
+                ("foreign selection", lambda r: r[4].update(selectedOwner="Other")),
+                ("last owner", lambda r: r[0].update(selectedOwner="Vendor.A")),
+                ("wrong unique", lambda r: r[2].update(selectedOwner="External")),
+                ("empty unique", lambda r: r[2].update(ownerCandidates=[])),
+                ("multiple unique", lambda r: r[0].update(status="unique")),
+                ("single ambiguous", lambda r: r[2].update(status="ambiguous")),
+                ("missing selection", lambda r: r[3].update(selectedOwner="External")),
+                ("missing candidate", lambda r: r[3].update(ownerCandidates=["External"])),
+                ("unknown status", lambda r: r[3].update(status="checked")),
+                ("receipt", lambda r: r[2].update(checkedMember=PROOF + "a" * 64)),
+                ("assumptions", lambda r: r[2].update(recordedAssumptions=[])),
+                ("authority", lambda r: r[2].update(diagnosticOnly=False))):
+            doc = parse(args["observation"])
+            change(doc["consumers"][0]["externalReferences"])
+            raw = encode(doc)
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                join_shared_theorems(**dict(args, observation=raw, observation_sha256=digest(raw)))
+
     def test_private_scope_through_external_modules_preserves_indexed_unknowns(self):
         # External -> Relay reaches Z before A, even when the first direct
         # project import is A. A later direct import must not reorder Z.
@@ -211,6 +311,9 @@ class Join(unittest.TestCase):
                 self.assertEqual(result["diagnostic"]["unindexedImports"], ["External"])
                 consumer, = result["consumers"]
                 self.assertEqual(consumer["privateProjectOrder"], ["Z", "A", "Join"])
+                # The private graph always resolves law to project modules,
+                # even when the indexed graph has no route to either.
+                self.assertEqual(consumer["externalReferences"], [])
                 law, = consumer["theorems"]
                 self.assertEqual((law["selectedOwner"], law["proofOwner"]), ("Z", "A"))
                 self.assertEqual(law["edges"][0]["ownerCandidates"], indexed)
@@ -224,6 +327,9 @@ class Join(unittest.TestCase):
             o["consumers"][0]["theorems"].clear()
 
         for change in (lambda o: o.update(schema="lean.sharedTheorems.v1"),
+                       lambda o: o.update(schema="lean.sharedTheorems.v2"),
+                       lambda o: o["consumers"][0].pop("externalReferences"),
+                       lambda o: o["consumers"][0].update(externalReferences=[reference("law")]),
                        lambda o: o.pop("externalImports"),
                        lambda o: o["externalImports"].pop(),
                        lambda o: o["externalImports"].reverse(),
