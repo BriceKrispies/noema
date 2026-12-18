@@ -8,12 +8,12 @@ toolchain or loading any configuration from the target. -/
 namespace NoemaDist.Toolchain
 open Noema NoemaShell Noema.Layer1
 
-private def typeId := "lean.toolchain.Selection"
-private def schema := SemObject.type ⟨0,[⟨"Stable", [.str,.str,.int,.int,.int,.str,.str,.bool]⟩]⟩
-private def key (sha : String) := "lean.toolchain.selection:" ++ Lean.versionString ++ ":" ++ sha
+def typeId := "lean.toolchain.Selection"
+def schema := SemObject.type ⟨0,[⟨"Stable", [.str,.str,.int,.int,.int,.str,.str,.bool]⟩]⟩
+def key (sha : String) := "lean.toolchain.selection:" ++ Lean.versionString ++ ":" ++ sha
 private def claims (path : String) := path == "lean-toolchain" || path.endsWith "/lean-toolchain"
 
-private def read (bytes : ByteArray) : Except String (ValueDecl × Bool) := do
+def read (bytes : ByteArray) : Except String (ValueDecl × Bool) := do
   let some text := String.fromUTF8? bytes | throw "expected a UTF-8 toolchain selector"
   let ending := if text.endsWith "\r\n" then "\r\n" else if text.endsWith "\n" then "\n" else ""
   let [repo,tag] := (text.dropEnd ending.length).toString.splitOn ":" | throw "expected a tagged toolchain"

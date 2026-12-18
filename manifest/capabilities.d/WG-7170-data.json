@@ -1,0 +1,14 @@
+[
+  {
+    "capability": "Check literal repository exclusions, stable Lean selectors and plain UTF-8 documents against the registered strict-meaning reader, the complete ordered output table and the exact writer in a live snapshot.",
+    "status": "implemented",
+    "modules": [
+      "NoemaDist.DataProof"
+    ],
+    "limitations": [
+      "The caller authenticates the Git bytes, the source and step records, and the selected snapshot. The checker verifies every output against that snapshot by structural equality.",
+      "The selector names the linked Lean version. Installation, compiler binary provenance and execution are separate obligations.",
+      "Plain text denotes decoded lines with exact line endings. Application-specific interpretations and decoder expectations require their own rules."
+    ]
+  }
+]
