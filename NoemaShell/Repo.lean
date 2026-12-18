@@ -929,7 +929,10 @@ private def selectedCalls (writers : RegisteredWriters) (sv : Server) (tree raw 
           throw s!"{path}: wrong selected step"
         let inputs ← writerView genesisSnap snap (s.outputs.map fun (i,cid) => (i, some cid))
         return {subject, fullPath, name, inputs, write}
-      | .independent _ => throw s!"{path}: independent writer has no root-bound receipt"
+      | .independent w =>
+        let some .null := row.get? "step" | throw s!"{path}: independent writer cannot name a step"
+        let inputs ← independentView genesisSnap snap r subject w
+        return {subject, fullPath, name, inputs, write := w.write}
 
 private def printCalls (dir : String) (calls : List WriterCall) : IO J := do
   let rendered ← calls.mapM fun call => do

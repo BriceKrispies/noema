@@ -322,7 +322,9 @@ The object has exactly `snapshot`, `root`, `rootContent`, `toolHashes` and
 `entries`. Copy the first four values from a verified generation inventory.
 For each required entry keep exactly `path`, `mode`, `gitBlob`, `sha256` and
 `writer`, then add `step` containing the ID of the step for that writer.
-Independent writers without root-bound receipts cannot be selected. The pin covers these fields and
+For an independent writer use a null `step` and a receipt binding its declared
+input identities to this root and subject. Missing or stale receipts fail
+before publication. The pin covers these fields and
 every entry. The full inventory is never passed to the renderer. The selected
 root and reader are checked against the current snapshot. Only selected
 steps and declared outputs are projected. The receipt identifies the
