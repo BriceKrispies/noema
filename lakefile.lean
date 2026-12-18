@@ -98,6 +98,14 @@ target syntaxExporter pkg : FilePath := do
     IO.FS.createDirAll pkg.binDir
     IO.FS.writeBinFile dest (← IO.FS.readBinFile (dir / "target" / "release" / name))
 
+/-- From the package root, `lake -R -KlinkEvidence=true build ...` asks MinGW
+LLD for a section map beside each observed PE and member loads in its Lake log.
+Lake remembers the option until the next reconfiguration. -/
+private def linkEvidenceArgs (name : String) : Array String :=
+  if System.Platform.isWindows && (get_config? linkEvidence) == some "true" then
+    #["-Wl,--Map=.lake/build/bin/" ++ name ++ ".exe.map", "-Wl,--verbose"]
+  else #[]
+
 /-- `noema-lean-index`: the Lean compiler side of the Lean plugin (WG-7048): declaration index, checked sources and the
 audit fixture. It links the toolchain runtime, which `noema` must not; the plugin launches it with that environment. -/
 lean_exe noemaleanindex where
@@ -105,7 +113,7 @@ lean_exe noemaleanindex where
   root := `LeanElab.Exporter
   srcDir := "plugins/lean"
   supportInterpreter := true
-  moreLinkArgs := #["-lLeanExport"]
+  moreLinkArgs := #["-lLeanExport"] ++ linkEvidenceArgs "noema-lean-index"
 
 input_file pythonSourceExporter where
   path := "plugins/python/exporter/export.py"
@@ -183,6 +191,7 @@ lean_exe noemacli where
   exeName := "noema"
   root := `NoemaDist.Main
   srcDir := "dist"
+  moreLinkArgs := linkEvidenceArgs "noema"
 
 /-- `noema-core`: the same shell with no plugin, so the core builds and audits alone. -/
 lean_exe noemacore where
@@ -271,7 +280,7 @@ lean_exe noemaingest where
   exeName := "noema-ingest"
   root := `NoemaShell.IngestMain
   supportInterpreter := true
-  moreLinkArgs := #["-lLeanExport"]
+  moreLinkArgs := #["-lLeanExport"] ++ linkEvidenceArgs "noema-ingest"
 
 /-- Batch Lean checker (WG-6266): elaborates several generated obligation files from one imported
 environment, in one process (`NoemaShell/LeanBatch.lean`). -/
@@ -279,6 +288,7 @@ lean_exe noemaleanbatch where
   exeName := "noema-lean-batch"
   root := `NoemaShell.LeanBatch
   supportInterpreter := true
+  moreLinkArgs := linkEvidenceArgs "noema-lean-batch"
 
 /-- The Python plugin (WG-6551): PYX bundles of the corpus, decoded and re-encoded; layer-2 and layer-3 translation. Plugin
 material, rooted in `plugins/python`. -/
