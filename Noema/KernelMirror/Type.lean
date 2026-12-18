@@ -25,6 +25,27 @@ def tyDecl : TypeDecl :=
        ⟨"f32", []⟩, ⟨"f64", []⟩, ⟨"bytes", []⟩, ⟨"array", [ty]⟩, ⟨"i8", []⟩,
        ⟨"i16", []⟩, ⟨"u128", []⟩, ⟨"i128", []⟩, ⟨"char", []⟩]⟩
 
+mutual
+private def mirrorField : Ty → Ty
+  | .adt n args =>
+    let id := if n = "meta.Ty" then "kernel.Ty" else if n = "meta.List" then "kernel.List" else n
+    .adt id (mirrorFields args)
+  | .array t => .array (mirrorField t)
+  | .arrow a es b => .arrow (mirrorField a) es (mirrorField b)
+  | t => t
+private def mirrorFields : List Ty → List Ty
+  | [] => []
+  | t :: ts => mirrorField t :: mirrorFields ts
+end
+
+/-- Rename only references to the two reflected types inside constructor fields. -/
+def mirrorDecl (d : TypeDecl) : TypeDecl :=
+  { d with ctors := d.ctors.map fun c => { c with fields := mirrorFields c.fields } }
+
+/-- Compare the complete declarations, including names that value typing cannot observe. -/
+theorem decls_eq_meta :
+    tyDecl = mirrorDecl Meta.tyDecl ∧ listDecl = mirrorDecl Meta.listDecl := ⟨rfl, rfl⟩
+
 def expected : Snapshot :=
   (Snapshot.empty.insert "kernel.List" (.type listDecl)).insert "kernel.Ty" (.type tyDecl)
 
