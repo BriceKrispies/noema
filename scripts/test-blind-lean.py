@@ -30,6 +30,20 @@ class Challenges(unittest.TestCase):
         with patch.object(blind, "git", side_effect=[b"1" * 40, b"source"]):
             blind.validate(self.batch)
 
+    def test_wide_integer_challenges_and_results(self):
+        top = (1 << blind.MAX_INTEGER_BITS) - 1
+        self.validate_inputs("Nat", [1 << 256, top])
+        blind.validate_answers(self.batch, {"z": [1 << 300, top]})
+        blind.check_value("Int", -top)
+        for ty, value in (("Nat", top + 1), ("Int", -top - 1), ("List Nat", [top + 1])):
+            with self.subTest(ty=ty), self.assertRaisesRegex(ValueError, "bit budget"):
+                blind.check_value(ty, value)
+        with self.assertRaisesRegex(ValueError, "bit budget"):
+            blind.validate_answers(self.batch, {"z": [top + 1, 0]})
+        for ty, value in (("Nat", -1), ("Int", True), ("UInt8", 256)):
+            with self.subTest(ty=ty), self.assertRaises(ValueError):
+                blind.check_value(ty, value)
+
     def test_subtree_pins(self):
         self.task["path"] = "src/Init.lean"
         original = self.batch["root"]
