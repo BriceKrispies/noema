@@ -98,9 +98,12 @@ input_dir tsExporter where
 input_file tsAgreementDriver where
   path := "plugins/typescript/agreement/driver.mjs"
 
+private def distInputs : Array PartialBuildKey :=
+  #[pythonSourceExporter, tsExporter, tsAgreementDriver]
+
 lean_lib NoemaDist where
   srcDir := "dist"
-  needs := #[pythonSourceExporter,tsExporter,tsAgreementDriver]
+  needs := distInputs
   globs := #[.submodules `NoemaDist]
 
 /-- Produce an index from our own trusted build. Repository ingestion never loads
@@ -111,23 +114,26 @@ target leanCatalog pkg : FilePath := do
   let mut jobs := #[← exporter.fetch, ← roots.olean.fetch, ← inputTextFile (pkg.dir / "lean-toolchain"),
     ← inputTextFile (pkg.dir / "lakefile.lean")]
   let mut names := #[]
-  let mut modules := #[]
+  -- Lake keys module jobs by name. A root under a library glob must have
+  -- one source and use the executable's setup, just as in findTargetModule?.
+  let mut candidates := #[]
   for lib in pkg.leanLibs do
-    modules := modules ++ (← lib.getModuleArray)
-  -- Executables that embed inputs can be indexed just like libraries.
-  -- Exclude only executable roots whose own build requires this catalog.
-  let needsCatalog := fun (e : LeanExe) => e.config.needs.any fun k =>
-    match (k : BuildKey) with
-    | .packageTarget _ targetName => targetName == `leanCatalog
-    | _ => false
-  for exe in pkg.leanExes do
-    unless needsCatalog exe do modules := modules.push exe.root
-  for m in modules.qsort (fun a b => a.name.toString < b.name.toString) do
-    -- An executable may also live under a library glob. Its own setup
-    -- depends on the artifacts requested by that executable.
-    if pkg.leanExes.any (fun e => e.config.root == m.name && needsCatalog e) then continue
-    if names.contains m.name.toString || !(← m.leanFile.pathExists) then continue
-    jobs := jobs.push (← m.olean.fetch)
+    candidates := candidates ++ (← lib.getModuleArray)
+  let mut modules : Lean.NameMap Module := {}
+  for m in candidates ++ pkg.leanExes.map (·.root) do
+    if let some prior := modules.find? m.name then
+      unless prior.leanFile.normalize == m.leanFile.normalize do
+        error s!"conflicting sources for {m.name}: {prior.leanFile} and {m.leanFile}"
+    modules := modules.insert m.name m
+  let ordered := modules.toList.toArray.map Prod.snd
+  for m in ordered.qsort (fun a b => a.name.toString < b.name.toString) do
+    -- The olean facet resets the trace to the artifact hash alone. Retain
+    -- elaboration inputs too, even when a source or input edit leaves the
+    -- compiled declarations unchanged.
+    let compiled ← (← m.elabArts.fetch).mapM (sync := true) fun arts => do
+      addTrace arts.olean.trace
+      return arts.olean.path
+    jobs := jobs.push compiled
     names := names.push m.name.toString
   let deps := Job.collectArray jobs
   let lean ← getLeanInstall
@@ -137,9 +143,17 @@ target leanCatalog pkg : FilePath := do
       pkg.dir.toString, pkg.leanLibDir.toString, lean.sysroot.toString,
       roots.name.toString, exporter.config.root.toString, "--modules"] ++ names}
 
+/-- Runtime files must be built with the executable, but putting them in
+`needs` would make elaborating the root depend on its own catalog entry.
+Join them at link time, preserving the normal object file and its trace. -/
+module_facet cliWithRuntime m : FilePath := do
+  let obj ← m.o.fetch
+  return (obj.add (← syntaxExporter.fetch)).add (← leanCatalog.fetch)
+
 /-- `noema`, the command people run: the shell with every plugin (WG-6539, `dist/NoemaDist/Main.lean`). -/
 lean_exe noemacli where
-  needs := #[syntaxExporter, leanCatalog]
+  needs := distInputs
+  nativeFacets := fun _ => #[Module.facetKind ++ `cliWithRuntime]
   exeName := "noema"
   root := `NoemaDist.Main
   srcDir := "dist"
