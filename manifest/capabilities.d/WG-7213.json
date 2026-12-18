@@ -7,7 +7,8 @@
     ],
     "limitations": [
       "The verifier supplies the post-specialization snapshot, entry, signature and authority manifest. The replay models closed startup without external arguments and refuses foreign calls.",
-      "Simulation covers the reference and IR machines up to each value, failure or request. Native source identity does not prove generated Lean execution, C translation, inlining, ABI layout, allocation, external optimizers, linking or host behavior.",
+      "Entry simulation ends at the first value, failure or request. Each resumption needs a well-typed kernel response and one related IR response shared by all three IR stages. There is no host or termination guarantee.",
+      "Native source identity does not prove generated Lean execution, C translation, inlining, ABI layout, allocation, external optimizers, linking or host behavior.",
       "Evidence is checked by a pure function. The shell and inventory do not authorize executable substitutions from this result."
     ]
   }
