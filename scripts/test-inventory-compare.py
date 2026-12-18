@@ -1,13 +1,15 @@
-"""WG-7156. Adversarial comparison fixtures. Store and Git decoders have separate tests."""
+"""Adversarial inventory comparison and separate certificate replay fixtures."""
+from argparse import Namespace
 from contextlib import contextmanager
 from copy import deepcopy
 from pathlib import Path
+import runpy
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import inventory_compare as comparison
-from inventory_audit import encode
+from inventory_audit import encode, parse
 from inventory_evidence import inventory, key_of, rank_blockers, root_key
 from inventory_ownership import generation
 from inventory_store import digest, require
@@ -77,6 +79,143 @@ class Comparison(unittest.TestCase):
         with patch.object(comparison, "snapshot", checked), patch.object(comparison, "authenticate"), \
                 patch.object(comparison, "git_sources", return_value=git):
             return comparison.bundles(self.before, self.after, self.pins, True, role_pins)
+
+    @contextmanager
+    def certification(self):
+        # Exercise both collectors, graph generation, role scoring and their
+        # real on-disk formats. Stub the external observations and store.
+        files = runpy.run_path(str(Path(__file__).with_name("check-formal-files.py")))
+        census, collect = files["CENSUS"]["collect"], files["collect"]
+        repo = Path(self.policy["repositoryPath"])
+        base = dict(self.policy, assumptions=["Classical.choice", "Quot.sound", "propext"])
+        plugin, obj = "elaborator:repository-ignore", "ingest.ignore:" + self.cid
+        ids = {"s": self.cid, "reader": digest(b"reader"), obj: digest(b"object")}
+        step = dict(id="reader", plugin=plugin, level="meaning", content=ids["reader"],
+                    reads=[], outputs=[dict(id=obj, content=ids[obj])])
+        entry = dict(self.rpc["entries"][0], writer=plugin, steps=[step])
+        rpc = dict(self.rpc, files=1, ok=True, exactWrites=1, levels=self.data["levels"],
+                   exclusions=[], leanVersion="v", entries=[entry])
+        db = b"SQLite format 3\x00\x10\x00\x01\x01"
+
+        def capture(repo, commit, folder, subject):
+            folder.mkdir()
+            (folder / "store.db").write_bytes(db)
+            (folder / "response.json").write_bytes(encode(dict(id=1, jsonrpc="2.0", result=rpc)))
+            return rpc["snapshot"], rpc
+
+        @contextmanager
+        def checked(store, revision, head, foundation, *, copy_to=None):
+            self.assertEqual((revision, head, foundation, store.read_bytes()),
+                             (2, rpc["snapshot"], base["foundation"], db))
+            if copy_to:
+                copy_to.write_bytes(db)
+            yield ids, lambda key, cid: b"object"
+
+        git = (base["tree"], {"x": ("100644", "b" * 40)}, {"x": b"source"}, {})
+        readers = dict(git_sources=Mock(return_value=git), snapshot=checked,
+                       authenticate=Mock(return_value={"x": [step]}))
+        verify = Mock(return_value=rpc)
+        checker = Mock(return_value={"worker": digest(b"worker")})
+        with patch.dict(census.__globals__, **readers, anchor=Mock(return_value={}), capture=capture,
+                        verify=verify, read_inventory=Mock(return_value={}), enumerate_native=Mock(return_value=[])), \
+                patch.dict(collect.__globals__, **readers, checker=checker), \
+                patch("formal_replay._worker", return_value=[plugin]) as worker:
+            args = Namespace(mode="capture", repo=repo, lean=None, subject=None, role_pin=None,
+                             pin=digest(encode(base)), out=repo.parent / "inventory")
+            inventory_pin = census(args, base)["sha256"]
+            config = dict(version=2, inventory=base, claims={"x": {"model": "literalExclusions"}},
+                          checker=checker.return_value, requiredSha256=digest(b"x\n"))
+            policy = repo.parent / "formal-policy.json"
+            policy.write_bytes(encode(config))
+            args = Namespace(mode="certify", repo=repo, lean=None, subject=None, role_pin=None, policy=policy,
+                             pin=digest(encode(config)), out=repo.parent / "certificates",
+                             capture=args.out, inventory_report_pin=inventory_pin)
+            yield collect, args, verify, worker, checker
+
+    def test_certify_replays_without_modifying_the_inventory(self):
+        with self.certification() as (collect, args, verify, worker, _):
+            def contents():
+                return {p.name: p.read_bytes() for p in args.capture.iterdir()}
+            before = contents()
+            result = collect(args)
+            self.assertEqual(result["inventorySha256"], args.inventory_report_pin)
+            self.assertEqual(result["closedPaths"], ["x"])
+            self.assertEqual(result["replayedAllInputProofs"], 0)
+            self.assertEqual({p.name for p in args.out.iterdir()}, {"formal.json", "formal.jsonl"})
+            with self.assertRaisesRegex(ValueError, "new formal output"):
+                collect(args)
+            args.mode, args.report_pin = "replay", result["sha256"]
+            del args.inventory_report_pin
+            self.assertEqual(collect(args), result)
+            self.assertEqual(verify.call_count, 2)
+            for call in verify.call_args_list:
+                cmd, folder, replay, _ = call.args
+                self.assertTrue(replay)
+                self.assertEqual(folder, args.capture)
+                self.assertNotEqual(cmd[2], args.capture / "store.db")
+            self.assertEqual(worker.call_count, 2)
+            self.assertEqual(contents(), before)
+
+    def test_certify_refuses_changed_pins_and_submitted_evidence(self):
+        with self.certification() as (collect, args, verify, worker, checker):
+            with self.assertRaisesRegex(ValueError, "pin mismatch"):
+                collect(Namespace(**dict(vars(args), inventory_report_pin=self.pins[0])))
+            checker.side_effect = [{}]
+            with self.assertRaisesRegex(ValueError, "formal verifier"):
+                collect(args)
+            checker.side_effect = None
+            policy = args.policy.read_bytes()
+            changed = parse(policy)
+            changed["claims"]["x"]["proof"] = "producer"
+            args.policy.write_bytes(encode(changed))
+            with self.assertRaisesRegex(ValueError, "pin mismatch"):
+                collect(args)
+            args.policy.write_bytes(policy)
+            verify.assert_not_called()
+            report = args.capture / "report.json"
+            doc = parse(report.read_bytes())
+            changed = dict(doc, policySha256=digest(b"other inventory"))
+            args.inventory_report_pin = self.write(report, changed, doc["captureId"])
+            with self.assertRaisesRegex(ValueError, "wrong replay policy"):
+                collect(args)
+            for change in (dict(formallyClosed=1), dict(replayedAllInputProofs=1),
+                           dict(paths={"x": dict(doc["paths"]["x"], allInputProofs=["fake"])})):
+                args.inventory_report_pin = self.write(report, dict(doc, **change), doc["captureId"])
+                with self.subTest(change=change), self.assertRaisesRegex(ValueError, "pinned report changed"):
+                    collect(args)
+            args.inventory_report_pin = self.write(report, doc, doc["captureId"])
+            obligations = args.capture / "obligations.jsonl"
+            obligations.write_bytes(obligations.read_bytes() + b'{"proof":true}\n')
+            with self.assertRaisesRegex(ValueError, "trailing obligations"):
+                collect(args)
+            worker.assert_not_called()
+            self.assertFalse(args.out.exists())
+
+    def test_certify_refuses_prior_outputs_database_sidecars_and_aliases(self):
+        with self.certification() as (collect, args, verify, worker, _):
+            for name in ("formal.json", "formal.jsonl", "store.db-wal", "store.db-shm", "store.db-journal"):
+                path = args.capture / name
+                path.write_bytes(b"prior")
+                with self.subTest(name=name), self.assertRaisesRegex(ValueError, "prior formal|unsettled"):
+                    collect(args)
+                self.assertEqual(path.read_bytes(), b"prior")
+                path.unlink()
+            db = args.capture / "store.db"
+            original = db.read_bytes()
+            db.write_bytes(original[:18] + b"\x02\x02")
+            with self.assertRaisesRegex(ValueError, "rollback-mode"):
+                collect(args)
+            db.write_bytes(original)
+            for out in (args.capture, args.capture / "nested", args.repo / "nested", self.after.parent):
+                with self.subTest(out=out), self.assertRaisesRegex(ValueError, "overlaps|new formal"):
+                    collect(Namespace(**dict(vars(args), out=out)))
+            alias = args.out.with_suffix(".alias")
+            alias.hardlink_to(db)
+            with self.assertRaisesRegex(ValueError, "linked or irregular"):
+                collect(args)
+            verify.assert_not_called()
+            worker.assert_not_called()
+            self.assertFalse(args.out.exists())
 
     def test_role_authority_is_independent_of_both_report_pins(self):
         record = dict(mode="100644", sha256=self.cid, roles=["authored"],
