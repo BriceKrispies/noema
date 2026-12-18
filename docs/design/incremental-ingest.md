@@ -320,6 +320,8 @@ The corresponding `checkout.print` arguments are `selection` (JSON text) and
 
 The object has exactly `snapshot`, `root`, `rootContent`, `toolHashes` and
 `entries`. Copy the first four values from a verified generation inventory.
+The first tool hash identifies the running reader. Each further element
+is a lowercase SHA-256 digest or the literal `absent` for a missing worker.
 For each required entry keep exactly `path`, `mode`, `gitBlob`, `sha256` and
 `writer`, then add `step` containing the ID of the step for that writer.
 For an independent writer use a null `step` and a receipt binding its declared
@@ -338,13 +340,20 @@ requires the ID metadata for the snapshot. The only object rows fetched
 are the selected root, tool, steps and declared outputs, or scoped inputs
 and receipts for independent writers. Each row must decode canonically
 with the expected content ID and kind. The transaction closes before
-publication. It never creates or migrates a database or populates the
-ordinary session's store. Use `integrity` for a full store check.
+publication. The pin identifies the head observed in that transaction.
+Another process can advance the branch before publication. Selected reads
+never create or migrate a database and leave any ordinary RPC session's
+cached state unchanged. Use `integrity` for a full store check.
+
+Each directory uses one set of collision keys for both raw and NFC-normalized
+spellings after full case folding. A match across the two forms also rejects
+different names. Checkout preserves the supplied spelling in the output.
 
 The destination must have an existing local parent with no symlinks or
 reparse points. It may be absent or an empty directory. A fresh sibling
 holds the entire output until the publisher reopens each regular file,
-compares its bytes and checks the entry count. POSIX additionally verifies
+compares its bytes and checks the entry count. POSIX probes a new destination
+basename inside that sibling to detect filesystem normalization and verifies
 0644 or 0755 by descriptor. Windows refuses executable mode and reports
 `modesCertified: false` for ordinary files. Require `--certify-modes`
 (`certifyModes` in RPC) to refuse any uncertified checkout. Publication is

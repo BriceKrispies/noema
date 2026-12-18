@@ -799,8 +799,8 @@ private structure CheckoutPlan where
   dirs : Array (Nat × String) := #[]
   leaves : Array (Nat × String) := #[]
 
-/-- Index every component, including intermediate directories. Keep the
-original fold check too: NFC and case folding need not commute. A shared
+/-- Index every component, including intermediate directories. Compare both
+folds in one namespace since a raw fold can match another name's NFC fold. A shared
 directory has to be spelled identically, and a file can never be a parent. -/
 private def pathPlan (paths : List String) : Except (String × String) CheckoutPlan := do
   let mut seen : Std.HashMap (Nat × String) (String × Option Nat) := {}
@@ -810,11 +810,11 @@ private def pathPlan (paths : List String) : Except (String × String) CheckoutP
     let mut parent := 0
     let parts := path.splitOn "/"
     for name in parts, i in [:parts.length] do
-      let raw := (parent, checkoutRawFold name)
-      if let some old := spellings[raw]? then
-        if old != name then throw (old, path)
-      else spellings := spellings.insert raw name
       let key := (parent, checkoutFold name)
+      for alias in [(parent, checkoutRawFold name), key] do
+        if let some old := spellings[alias]? then
+          if old != name then throw (old, path)
+        else spellings := spellings.insert alias name
       let file := i + 1 == parts.length
       if let some (old, child) := seen[key]? then
         let some index := child | throw (old, path)
@@ -907,6 +907,8 @@ private def projectSelection {m : Type → Type} [Monad m] (get : ObjId → m (O
   let some (.arr hashes) := selection.get? "toolHashes" | throw "checkout: invalid tool list"
   let hashes ← hashes.mapM fun value => do
     let .str s := value | throw "checkout: invalid tool digest"
+    unless s == "absent" || (s.length == 64 && s.toList.all ("0123456789abcdef".contains ·)) do
+      throw "checkout: invalid tool digest"
     return s
   unless hashes.head? == some reader do throw "checkout: wrong generation reader"
   let tool := if hashes.length == 1 then reader else Hash.sha256HexBA ("\n".intercalate hashes).toUTF8
