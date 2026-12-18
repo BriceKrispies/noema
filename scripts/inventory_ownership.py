@@ -10,9 +10,9 @@ from pathlib import Path, PureWindowsPath
 import re
 import unicodedata
 
-from inventory_audit import REGULAR_MODES, encode
+from inventory_audit import REGULAR_MODES, encode, parse
 from inventory_link_ownership import append_selection
-from inventory_roles import authority, check_live, declarations, role_summary
+from inventory_roles import authority, check_live, check_projection, declarations, role_summary
 from inventory_store import digest, require
 
 
@@ -129,10 +129,13 @@ class Graph:
 def _readers(g, rpc, tool, excluded):
     # Lookups are against the filtered Git tree. A miss is an observation
     # about that view, never a claim that the host or full tree lacks a file.
-    missing = set()
+    # Excluded roots do not occur among the source nodes. Keep their
+    # spellings in the same namespace as positive and negative observations.
+    probes = {rule.removesuffix("/") for rule in excluded}
     for row in rpc["entries"]:
         for step in row["steps"]:
             origin = step["content"]
+            require(origin not in g.events, "duplicate reader origin")
             reader = g.node("reader", step["id"], origin, plugin=step["plugin"])
             g.append(origin, "uses", reader, tool)
             g.append(origin, "subject", reader, "source:" + row["path"])
@@ -151,7 +154,7 @@ def _readers(g, rpc, tool, excluded):
                         g.append(origin, "read", reader, source)
                     else:
                         require(observed == ("", ""), "missing endpoint for positive blob lookup")
-                        missing.add(path)
+                        probes.add(path)
                         target = g.node("absent", path, digest(encode(["blob", path, "", ""])))
                         g.append(origin, "miss", reader, target)
                         for rule in excluded:
@@ -161,7 +164,7 @@ def _readers(g, rpc, tool, excluded):
                     require(read["kind"] == "walk" and read["filter"] == "**", "unknown read")
                     prefix = read["prefix"]
                     if prefix:
-                        _path(prefix.removesuffix("/"))
+                        probes.add(prefix.removesuffix("/"))
                     directory = g.node("directory", "**/" + prefix, read["digest"], prefix=prefix)
                     g.append(origin, "walk", reader, directory)
                     for exclusion in excluded:
@@ -170,16 +173,17 @@ def _readers(g, rpc, tool, excluded):
             for output in step["outputs"]:
                 target = g.node("object", output["id"], output["content"])
                 g.append(origin, "output", reader, target)
-    if missing:
-        _paths((row["path"] for row in rpc["entries"]), probes=sorted(missing))
+    _paths((row["path"] for row in rpc["entries"]), probes=sorted(probes))
 
 
 def _build(g, root, images, files, expected):
     owners = {record["module"]: path for path, record in expected.items() if record["module"]}
+    # Every image refers to the same build tree. An identical artifact
+    # name can recur across link jobs, an alternate spelling cannot.
+    _paths(sorted({path for image in images.values() for path in image["artifactHashes"]}))
     for label, image in sorted(images.items()):
         origin = digest(encode([label, image]))
         rows = image["artifactHashes"]
-        _paths(rows)
         for path, row in rows.items():
             g.node("artifact", path, row["sha256"], trace=row["traceSha256"])
         exe = "artifact:" + image["exe"]
@@ -234,14 +238,13 @@ def _build(g, root, images, files, expected):
                     g.append(origin, "include", "artifact:" + obj, "source:" + path)
 
 
-def generation(policy, rpc, images, expected, role_pin=None):
-    """Derive stable nodes and ordered evidence. Caller authenticates the data first."""
+def _ingest(policy, rpc, role_pin):
+    """The part of a generation recoverable from its authenticated store and policy."""
     require(policy["root"] == rpc["root"] and rpc["toolHashes"] == policy["toolHashes"]
             and policy["tools"]["executable"] == rpc["toolHashes"][0], "generation tool or root mismatch")
     entries = rpc["entries"]
     files = {row["path"]: row for row in entries}
     require(len(entries) == len(files) == policy["files"] > 0, "wrong generation membership")
-    _paths(files)
     subject = dict(policy=digest(encode(policy)), commit=policy["commit"], tree=policy["tree"],
                    revision=rpc["revision"], snapshot=rpc["snapshot"], root=rpc["root"],
                    rootContent=rpc["rootContent"], toolContent=rpc["toolContent"])
@@ -262,6 +265,69 @@ def generation(policy, rpc, images, expected, role_pin=None):
     for edge in declarations(roles):
         g.append(role_pin, *edge)
     _readers(g, rpc, tool, policy["exclusions"])
+    return g, subject, files, root, identity
+
+
+def checked_ingest(raw, doc, rpc, role_pin=None):
+    """Bind imported store facts to the authenticated RPC, even without a role manifest.
+
+    Other observers must still replay their own evidence. They cannot add
+    store endpoints, move a reader edge to another origin or change a crossing.
+    """
+    policy, summary = doc["policy"], doc["ownership"]
+    require(digest(raw) == summary["sha256"], "ownership graph digest mismatch")
+    graph = parse(raw)
+    require(type(graph) is dict and set(graph) == {"schema", "subject", "nodes", "observations", "crossings"}
+            and encode(graph["schema"]) == b"1" and encode(graph) == raw, "invalid ownership graph")
+    g, subject, _, root, identity = _ingest(policy, rpc, role_pin)
+    require(encode(graph["subject"]) == encode(subject) and summary["generation"] == identity and
+            subject["policy"] == doc["policySha256"] and subject["snapshot"] == doc["snapshot"] and
+            subject["root"] == doc["root"] and rpc["toolHashes"] == doc["toolHashes"],
+            "foreign ownership generation")
+    nodes, observations = graph["nodes"], graph["observations"]
+    require(type(nodes) is dict and type(observations) is dict and
+            g.nodes.keys() <= nodes.keys() and g.events.keys() <= observations.keys(),
+            "missing ownership endpoint or origin")
+    runtime = policy["runtimeTrace"]
+    trace = runtime["sha256"] if runtime is not None else None
+    require(runtime is None or (_sha(trace) and trace in observations and trace not in g.events),
+            "missing or conflicting runtime origin")
+    for key, node in nodes.items():
+        kind, _, name = key.partition(":")
+        require(name and type(node) is dict and node["kind"] == kind and _sha(node["content"]),
+                "invalid ownership endpoint " + key)
+        if key in g.nodes:
+            require(node == g.nodes[key], "stale ownership endpoint " + key)
+        else:
+            require(kind in ("artifact", "external", "process", "staged", "exit", "tool") and
+                    not key.startswith(("tool:registered/", "tool:ingest.tool:")), "foreign ownership endpoint " + key)
+    for origin, rows in observations.items():
+        require(_sha(origin) and type(rows) is list and rows, "invalid ownership origin")
+        if origin in g.events:
+            require(rows == g.events[origin], "different ordered ownership occurrences")
+            continue
+        for index, edge in enumerate(rows):
+            require(type(edge) is list and len(edge) == 3 and all(type(s) is str for s in edge),
+                    "invalid ownership occurrence")
+            relation, parent, child = edge
+            require(parent in nodes and child in nodes and RELATIONS.get(relation) ==
+                    (nodes[parent]["kind"], nodes[child]["kind"]), "missing endpoint or incorrect relation")
+            if origin == trace:
+                require(nodes[parent]["kind"] in ("process", "staged"), "foreign runtime occurrence")
+            else:
+                require((relation == "image" and parent == root) if index == 0 else
+                        nodes[parent]["kind"] == "artifact", "foreign ownership occurrence")
+    require(encode(graph["crossings"]) == encode(g.crossings), "different exclusion crossings")
+    require(encode([summary[k] for k in ("nodes", "occurrences", "crossingEdges", "runtimeTracePinned")]) ==
+            encode([len(nodes), sum(map(len, observations.values())), len(g.crossings), runtime is not None]),
+            "wrong ownership counts or trace status")
+    check_projection(policy, graph, summary, role_pin)
+    return graph
+
+
+def generation(policy, rpc, images, expected, role_pin=None):
+    """Derive stable nodes and ordered evidence. Caller authenticates the data first."""
+    g, subject, files, root, identity = _ingest(policy, rpc, role_pin)
     _build(g, root, images, files, expected)
     trace = policy["runtimeTrace"]
     observed = {}

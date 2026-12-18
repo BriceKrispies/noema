@@ -259,7 +259,7 @@ def check(args, policy):
     observed = compare(args.cargo, policy["checker"]["cargo"], result["packages"], regular)
     require(encode(checker(args.lean, args.cargo)) == encode(policy["checker"]), "changed verifier")
     ownership = supplement((args.out / "ownership.json").read_bytes(), doc, observed_bins, owners,
-                           args.role_pin) if observed_bins else None
+                           args.role_pin, rpc=rpc) if observed_bins else None
     return dict(policySha256=args.pin, inventorySha256=policy["inventory"], root=base["root"],
                 productOwnership=ownership,
                 commit=base["commit"], snapshot=doc["snapshot"], requestSha256=digest(encode(batch)),
