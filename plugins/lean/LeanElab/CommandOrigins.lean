@@ -7,9 +7,11 @@ from a trusted compiler run with `internal.cmdlineSnapshots` disabled. This
 observer never elaborates source or loads modules, in particular in the
 parser-only inventory process.
 
-A command may force a deferred declaration on behalf of earlier code. The
-delta records when a constant becomes visible, not which source expression
-generated it. It provides no receipt, proof or coverage credit.
+A command may force a deferred declaration on behalf of earlier code. Each
+entry records the first command boundary exposing its name, and must match
+the final local record. A replacement restored before the final snapshot
+can go undetected. This observation identifies no generating expression
+and provides no receipt, proof or coverage credit.
 -/
 namespace LeanElab.CommandOrigins
 open Lean Lean.Language.Lean
@@ -62,6 +64,28 @@ private def advance (endPos : String.Pos.Raw) (state : Except String Cursor)
                added := added.qsort (fun a b => Name.quickLt a.name b.name) : Command }
   return { env, pos := next.pos, commands := s.commands.push row }
 
+-- ConstantInfo's derived equality uses alpha equivalence for expressions.
+-- Include binder names and annotations in types, bodies and recursor rules.
+private def sameRecord (a b : ConstantInfo) : Bool :=
+  a == b && a.type.equal b.type &&
+    (a.value? true).map ExprStructEq.mk == (b.value? true).map ExprStructEq.mk &&
+    match a, b with
+    | .recInfo x, .recInfo y => x.rules.isEqv y.rules (fun r s => r.rhs.equal s.rhs)
+    | _, _ => true
+
+-- Deltas compare keys only. Check the records once at end of input, avoiding
+-- a traversal of all previous declarations after every command.
+private def checkFinal (s : Cursor) : Except String Unit := do
+  let locals := s.env.constants.map₂
+  let mut count := 0
+  for cmd in s.commands do
+    for ci in cmd.added do
+      unless (locals.find? ci.name).any (sameRecord ci) do
+        throw s!"final local declaration differs from first observation: {ci.name}"
+      count := count + 1
+  unless count == locals.foldl (fun n _ _ => n + 1) 0 do
+    throw "final local declaration count differs from observations"
+
 /-- Refuse the entire observation on any error, including one reported only
 by an asynchronous proof task. The result retains compiler names and constant
 records so a consumer can reconcile them without guessing from spellings. -/
@@ -79,6 +103,7 @@ def observe (snap : InitialSnapshot) : Except String Observation := do
   unless final.finished do throw "missing end of input"
   if (Language.toSnapshotTree snap).getAll.any (fun s => s.isFatal || s.diagnostics.msgLog.hasErrors) then
     throw "compiler diagnostics contain errors"
+  checkFinal final
   return { moduleName := env.header.mainModule, fileName := ctx.fileName, commands := final.commands }
 
 end LeanElab.CommandOrigins

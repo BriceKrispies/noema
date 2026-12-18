@@ -16,6 +16,21 @@ private def compileFixture (source : String) (minimal := false) : IO InitialSnap
 private def checkRefused (snap : InitialSnapshot) : IO Unit := do
   if let .ok _ := observe snap then throw (IO.userError "accepted incomplete compilation")
 
+-- Splice the terminal snapshot of a different one-command compilation onto
+-- the first. The local name set and byte extents agree across the splice.
+private def checkReplacement (first last : String) : IO Unit := do
+  let a ← compileFixture first
+  let b ← compileFixture last
+  let some parsed := a.result? | throw (IO.userError "missing fixture header")
+  let processed := parsed.processedSnap.get
+  let some initial := processed.result? | throw (IO.userError "missing fixture commands")
+  let some other := b.processedResult.get | throw (IO.userError "missing replacement commands")
+  let cmd := { initial.firstCmdSnap.get with nextCmdSnap? := other.firstCmdSnap.get.nextCmdSnap? }
+  let mixed := { processed with result? := some { initial with firstCmdSnap := .finished none cmd } }
+  let snap := { a with result? := some { parsed with processedSnap := .finished none mixed } }
+  unless observe snap matches .error "final local declaration differs from first observation: marker" do
+    throw (IO.userError "failed to detect a same-name replacement")
+
 def main : IO Unit := do
   searchPathRef.set [((← findSysroot) / "lib" / "lean")]
   let prologue := "-- Ω\r\nnamespace Palette\r\n"
@@ -48,3 +63,5 @@ def main : IO Unit := do
   checkRefused (← compileFixture "def lost := 3\n" true)
   checkRefused (← compileFixture "theorem broken : False := by exact True.intro\n")
   checkRefused (← compileFixture "def first := 1\n#exit\ndef ignored := 2\n")
+  checkReplacement "def marker := 1\n" "def marker := 2\n"
+  checkReplacement "axiom marker (x : Nat) : Nat\n" "axiom marker (y : Nat) : Nat\n"
