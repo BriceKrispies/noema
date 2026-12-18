@@ -218,6 +218,49 @@ private def sessionUnavailable (reply detail : String) : Bool := Id.run do
     ((e.get? "message").bind (·.getStr?)) == some "store session unavailable" && reason.contains detail
 
 open NoemaShell.Rpc in
+/-- Interleave an external change after dispatch, just before the real
+persist hook. The parent is still decodable and passes every counter check.
+Neither a pure commit nor a shell effect may acknowledge the stale append. -/
+private def persistRace (c : Counter) (h : Hooks) (initial : Api.Server) (writer : Db) (base : Store) :
+    IO Unit := do
+  let some id := base.head "main" | throw (IO.userError "missing branch")
+  let some parent := base.getRev id | throw (IO.userError "missing parent")
+  let mut sv := initial
+  let mut expected := base
+  let tx := Json.J.obj [("ops", .arr [])]
+  let write := request "txn.commit" tx.render
+  let effects ← IO.mkRef 0
+  let err := (Api.err (.num 1) 4 "not persisted: the change was not committed"
+    (.str "conflict: database changed during this session")).render
+  for method in ["txn.commit", "test.effectCommit"] do
+    let info := { parent.info with message := "external change during " ++ method }
+    let revised := { parent with info }
+    expected := { expected with revs := expected.revs.set id revised }
+    let racing : Hooks := { h with
+      shell := [("test.effectCommit", "", fun _ _ => do
+        effects.modify (· + 1)
+        pure (.ok (.obj [("_commit", tx)])))]
+      persist := fun a b => do
+        exec writer "UPDATE revisions SET meta = ? WHERE id = ?" #[some (hexStr (encRevInfo info)), some (toString id)]
+        orFail (checkAppendBase writer a.api.store)
+        h.persist a b }
+    let (loaded, rejected) ← step racing sv (request method tx.render)
+    let actual ← orFail (loadStore writer)
+    let (next, reloaded) ← step h loaded (request "rev.get" "{}")
+    c.report s!"RPC: reject {method} on a changed parent and reload the new metadata"
+      (rejected == err && storeEq actual expected && reloaded == (Api.ok (.num 1) (Api.encRevision revised)).render)
+    sv := next
+  let (next, committed) ← step h sv write
+  let (_, fresh) ← step h next (request "rev.get" "{}")
+  let actual ← orFail (loadStore writer)
+  let some rev := actual.getRev expected.revs.length | throw (IO.userError "fresh commit missing")
+  let response ← IO.ofExcept (Json.parse committed)
+  c.report "RPC: run the effect once and keep the session after its own subsequent commit"
+    ((← effects.get) == 1 && actual.revs.length == expected.revs.length + 1 &&
+      (((response.get? "result").bind (·.get? "committed")).bind (·.getBool?)) == some true &&
+      fresh == (Api.ok (.num 1) (Api.encRevision rev)).render)
+
+open NoemaShell.Rpc in
 /-- Put a commit inside a request, without scheduling or timing assumptions.
 The same live session must answer correctly on the very next attempt. -/
 private def sessionRaces (c : Counter) (path : String) (base next : Store) : IO Unit := do
@@ -266,24 +309,27 @@ private def sessionRaces (c : Counter) (path : String) (base next : Store) : IO 
       c.report "RPC: stale pure reply is discarded and demand retry sees the new branch"
         (retry interrupted && fresh == current moved)
       let changed ← okOr (moved.createBranch "during-demand" 1)
+      let demanded ← IO.mkRef false
       let racing : Hooks := { h with answer := fun st req => do
         let result ← h.answer st req
+        demanded.set (result == some (current moved))
         orFail (appendCommit writer moved changed)
         pure result }
       let requestLine := request "branch.list" "{}"
       let (sv, interrupted) ← step racing sv requestLine
       let (sv, fresh) ← step h sv requestLine
       c.report "RPC: commit after demand lookup discards the stale result"
-        (retry interrupted && fresh == current changed)
+        ((← demanded.get) && retry interrupted && fresh == current changed)
       let after ← okOr (changed.createBranch "during-effect" 1)
       let effect : Hooks := { h with shell := [("test.effect", "", fun _ _ => do
         orFail (appendCommit writer changed after)
         pure (.ok (.str "done")))] }
       let (sv, done) ← step effect sv (request "test.effect" "{}")
       let (sv, interrupted) ← step h sv requestLine
-      let (_, fresh) ← step h sv requestLine
+      let (sv, fresh) ← step h sv requestLine
       c.report "RPC: an effect already executed is acknowledged, the following read retries"
         (done == (Api.ok (.num 1) (.str "done")).render && retry interrupted && fresh == current after)
+      persistRace c h sv writer after
       pure 0
   finally
     close writer

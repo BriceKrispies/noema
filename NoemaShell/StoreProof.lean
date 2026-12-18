@@ -114,15 +114,28 @@ theorem commit_error (q : String) (b : Cells) (a : α) (e : StoreError) (r : Rep
 variable {V : Verifier} {P : CommitPolicy} {approvals : List String}
   {s s' : Store} {t : Txn} {id : RevId}
 
+/-- A cached writer checks the connection version inside the immediate
+transaction, before checking the logical base or staging the delta. -/
+private theorem append_action_with_version (db : Db) (version : Option Nat)
+    (hc : commitWith V P approvals s t = .ok (s', id)) :
+    appendCommitAtVersion db s s' version = ExceptT.mk (Telemetry.span "store.persist.tx"
+      (action db (match version with
+        | none => appendBody db s s'
+        | some expected => do
+          unless (← sessionVersion db) == expected do
+            throw (.conflict "database changed during this session")
+          appendBody db s s') (transaction "BEGIN IMMEDIATE")).run) := by
+  obtain ⟨r, h, _⟩ := txn_append hc
+  have pref : s'.revs.take s.revs.length = s.revs := by rw [h, List.take_left]
+  have len : ¬ s'.revs.length < s.revs.length := by simp [h]
+  cases version <;> simp [appendCommitAtVersion, pref, len, transaction_action]
+
 /-- A successful commit passes the shell's append check. The transaction
 body still checks the live count, clock and branch rows inside the lock. -/
 theorem append_action (db : Db) (hc : commitWith V P approvals s t = .ok (s', id)) :
     appendCommit db s s' = ExceptT.mk (Telemetry.span "store.persist.tx"
-      (action db (appendBody db s s') (transaction "BEGIN IMMEDIATE")).run) := by
-  obtain ⟨r, h, _⟩ := txn_append hc
-  have pref : s'.revs.take s.revs.length = s.revs := by rw [h, List.take_left]
-  have len : ¬ s'.revs.length < s.revs.length := by simp [h]
-  simp [appendCommit, pref, len, transaction_action]
+      (action db (appendBody db s s') (transaction "BEGIN IMMEDIATE")).run) :=
+  append_action_with_version db none hc
 
 /-- Number pairs in replay order, starting at the supplied position. -/
 def numberEntries (rev : Nat) : Nat → List NoemaShell.Store.Pair → List EntryRow

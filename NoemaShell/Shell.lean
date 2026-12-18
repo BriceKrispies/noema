@@ -74,7 +74,7 @@ private def openVersionedSession (path : String) :
   let fresh := lz.heads.size == 1
   if fresh then
     let s ← orFail lz.toStore
-    Telemetry.span "store.persist.genesis" (orFail (Store.appendCommit db s Api.genesisStore))
+    Telemetry.span "store.persist.genesis" (orFail (Store.appendCommitAtVersion db s Api.genesisStore (some version)))
   let built ← IO.mkRef false
   let ready := fun (sv : Api.Server) => do
     if ← built.get then pure sv
@@ -103,9 +103,9 @@ def openServerLazy (path : String) :
     IO (Sqlite.Db × Api.Server × (Api.Server → IO Api.Server) × (Api.Server → Json.J → IO (Option String))) := do
   return (← openVersionedSession path).2
 
-def dbHooks (db : Sqlite.Db) : Rpc.Hooks where
+def dbHooks (db : Sqlite.Db) (version : Option Nat := none) : Rpc.Hooks where
   persist a b := do
-    match ← Telemetry.span "store.persist" (Store.appendCommit db a.api.store b.api.store).run with
+    match ← Telemetry.span "store.persist" (Store.appendCommitAtVersion db a.api.store b.api.store version).run with
     | .ok _ => pure none
     | .error e => pure (some e.describe)
   reload sv := do
@@ -151,7 +151,7 @@ def runWith (ps : List Plugin) (db? : Option String) (k : Rpc.Hooks → Api.Serv
           if current == version then return none
           invalidate
           return some "another connection changed the database"
-        let hooks := { dbHooks db with ready, answer, checkSession }
+        let hooks := { dbHooks db (some version) with ready, answer, checkSession }
         session.set (some (db, hooks))
         return hooks
       let writers := Repo.registeredWriters (ps.flatMap (·.writers)) (ps.flatMap (·.formats)) (ps.flatMap (·.elaborators))
