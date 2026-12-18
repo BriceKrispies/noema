@@ -336,8 +336,11 @@ class _Index:
         shared = {}
         for name in sorted(self.shared):
             owners = self.candidates(m, name)
-            if sum(self.modules[o]["decls"][name]["kind"] == 2 for o in owners) > 1:
-                require(m not in owners, "local theorem collision")
+            if len(owners) > 1:
+                # SharedExport requests allKinds. A mixed collision cannot
+                # disappear by omitting its name from the observation.
+                require(m not in owners and all(self.modules[o]["decls"][name]["kind"] == 2
+                                                for o in owners), "local or non-theorem collision")
                 shared[name] = sorted(owners, key=scope.__getitem__)
         joined = []
         for (name, owners), t in zip(shared.items(), row["theorems"], strict=True):
