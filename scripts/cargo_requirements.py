@@ -219,3 +219,42 @@ def verify(manifest: str, raw: bytes, facts: list, defaults: bool, requested: li
         type(row) is dict and type(row["defaultFeatures"]) is bool for row in claimed["requirements"]
     ), "Cargo feature activation or direct requirements differ")
     return expected
+
+
+def host_configuration(info: dict) -> tuple[str, list]:
+    """Read Cargo's native rustc probe. A cross-target invocation or ambiguous
+    cache needs a separate, explicit observation of the selected target.
+    """
+    hosts, configs = [], []
+    for obs in info["outputs"].values():
+        if obs["success"] is not True:
+            continue
+        lines = obs["stdout"].splitlines()
+        hosts.extend(line[6:] for line in lines if line.startswith("host: "))
+        facts = []
+        for line in lines:
+            key, _, value = line.partition("=")
+            if key in _KEYED:
+                _require(re.fullmatch(r'"[A-Za-z0-9_.-]*"', value), "invalid rustc cfg")
+                facts.append([key, value[1:-1]])
+            elif line in _FLAGS:
+                facts.append([line, None])
+        if facts:
+            configs.append(facts)
+    _require(len(hosts) == len(configs) == 1 and re.fullmatch(r"[a-z0-9_]+(?:-[a-z0-9_]+)+", hosts[0]),
+             "ambiguous Cargo rustc host configuration")
+    facts = configs[0]
+    _require(len(facts) == len(set(map(tuple, facts)))
+             and all(sum(k == key for k, _ in facts) == 1 for key in
+                     ("target_arch", "target_os", "target_vendor", "target_env", "target_pointer_width")),
+             "incomplete or duplicated rustc target facts")
+    return hosts[0], facts
+
+
+def production(raw: bytes, query: dict, info: dict, features: list) -> dict:
+    """Independently bind the active requirements to the observed compiler."""
+    host, facts = host_configuration(info)
+    _require(sorted(query["facts"]) == sorted(facts), "Cargo target configuration mismatch")
+    actual = project(query["manifest"], raw, facts, query["defaults"], query["requested"])
+    _require(sorted(_strings(features)) == actual["features"], "Cargo root features differ")
+    return dict(target=host, **actual)
