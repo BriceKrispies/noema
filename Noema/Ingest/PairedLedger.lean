@@ -105,11 +105,13 @@ def derive (a : Approval) (old new : Graph.Table) : Ledger :=
 
 private def target (moves : Relation) (k : String) := (moves.lookup k).getD k
 
-/-- A role may name other roles directly and additional objects through
-its subject. The graph also infers role links from live object dependencies.
-Keep all three lists at their approved destinations. Checking only the
-expanded list can hide a deleted explicit link behind an inferred one. -/
+/-- Keep direct object references, explicit role links, additional subject
+dependencies and the graph's expanded role links at approved destinations.
+An inferred and an explicit edge can mask each other in the expansion. -/
 structure EdgeContinuity (a : Approval) (old new : Graph.Table) : Prop where
+  live : ∀ k x y, old.snapshot.get? k = some x →
+    new.snapshot.get? ((a.objects.lookup k).getD k) = some y →
+    y.deps = x.deps.map (fun d => (a.objects.lookup d).getD d)
   declared : ∀ k b, (k, b) ∈ old.rows → ∃ c,
     new.rows.lookup ((a.roles.lookup k).getD k) = some c ∧
     c.edges = b.edges.map (fun d => (a.roles.lookup d).getD d) ∧
@@ -122,6 +124,9 @@ structure EdgeContinuity (a : Approval) (old new : Graph.Table) : Prop where
 Preserve order and multiplicity, including after many-to-one object moves.
 If a move would require folding distinct edges, refuse that move. -/
 private def edgesOk (a : Approval) (old new : Graph.Table) : Bool :=
+  old.snapshot.entries.all (fun (k, x) =>
+    (new.snapshot.get? (target a.objects k)).all fun y =>
+      decide (y.deps = x.deps.map (target a.objects))) &&
   old.rows.all (fun (k, b) =>
     (new.rows.lookup (target a.roles k)).any fun c =>
       decide (c.edges = b.edges.map (target a.roles) ∧
@@ -160,8 +165,12 @@ private theorem edges_of_moves {a : Approval} {old new : Graph.Table}
   have links := h.1.2
   simp only [edgesOk, Bool.and_eq_true, List.all_eq_true] at links
   constructor
+  · intro k x y live next
+    have row := links.1.1 (k, x) (Snapshot.mem_of_get? live)
+    simp [target, next] at row
+    exact row
   · intro k b mem
-    have row := links.1 (k, b) mem
+    have row := links.1.2 (k, b) mem
     cases dest : new.rows.lookup ((a.roles.lookup k).getD k) with
     | none => simp [target, dest] at row
     | some c =>

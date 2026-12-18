@@ -68,6 +68,36 @@ private def withoutKey (s : Side) (k : ObjId) := {s with objects := s.objects.fi
   callers := ledger.candidate.callers.erase "newConsumer"}}
 #guard !ledger.original.callers.contains "newConsumer" && !ledger.candidate.callers.contains "dead"
 
+-- The exact authorized object changes, observations, and decision proof
+-- agree in all these cases. The live caller must preserve every reference,
+-- including two references whose approved destinations coincide.
+private def callerPair (x y : SemObject) : Bool :=
+  let s := table (old.snapshot.insert "caller" x)
+  let t := table (new.snapshot.insert "caller" y)
+  let changes := plan.changes.map fun c =>
+    if c.key == "caller" then Change.mk "caller" (some x) (some y) else c
+  regenerate {plan with trust := s.pins, changes} s t
+
+private def twice (a b : String) := decl (.ite yes (.ref a []) (.ref b []))
+#guard callerPair (twice "a" "b") (twice "merged" "merged")
+#guard !callerPair (twice "a" "b") newCall
+#guard !callerPair (twice "a" "a") newCall
+#guard !callerPair (twice "a" "caller") newCall
+#guard !callerPair oldCall helper
+
+-- Explicit and subject links may both hide a deleted live reference in
+-- the expanded inventory. Neither table needs to be trusted to show this.
+private def masked (obj : SemObject) : Graph.Table :=
+  {table ((Snapshot.empty.insert "helper" helper).insert "f" obj) with rows := [
+    ("f.role", ⟨"f", ⟨"fixture", "entry", .unsupported, ["helper"]⟩, ["h.role"]⟩),
+    ("h.role", ⟨"helper", ⟨"fixture", "helper", .unsupported, []⟩, []⟩)]}
+#guard (masked aliasObj).inventory = (masked helper).inventory
+example : ¬ EdgeContinuity plan (masked aliasObj) (masked helper) := by
+  intro edges
+  have gone := edges.live "f" aliasObj helper (Snapshot.get?_insert_self ..)
+    (Snapshot.get?_insert_self ..)
+  exact (by decide : ([] : List String) ≠ ["helper"]) gone
+
 -- Even an exactly regenerated ledger cannot authorize a different edit or policy.
 #guard !regenerate {plan with changes := plan.changes.tail} old new
 #guard !regenerate {plan with objects := ("a", "merged") :: plan.objects} old new
