@@ -16,6 +16,8 @@ import inventory_artifacts as artifacts
 import inventory_link as link
 import inventory_native as native
 import inventory_selection as selection
+from inventory_link_ownership import append_selection
+from inventory_ownership import Graph
 
 
 class LakeFixture(unittest.TestCase):
@@ -391,26 +393,44 @@ class DeploymentSelection(unittest.TestCase):
     DIRECT = "ir/NoemaShell/Telemetry.c.o.export"
     OFFER = "ir/NoemaShell/Telemetry.c.o.noexport"
     SYMBOL = "initialize_noema_NoemaShell_Telemetry"
+    WRAPPER = "ffi/noema_entry.o"
     ARCHIVE = "lib/noemasqlite.a"
 
     def setUp(self):
         self.defs = {self.ENTRY: {self.INIT}, self.DIRECT: {self.SYMBOL}, self.OFFER: {self.SYMBOL},
-                     selection.WRAPPER: {"__wrap_lean_run_main"}}
+                     self.WRAPPER: {"__wrap_lean_run_main"}}
         self.report = dict(
-            exe="bin/noema.exe",
+            exe="bin/noema.exe", entryModule="NoemaDist.Main",
             jobs=[dict(inputs=[self.ENTRY, self.DIRECT, self.ARCHIVE]),
-                  dict(path=self.ARCHIVE, inputs=[selection.WRAPPER, self.OFFER])],
-            objects=[dict(object=obj, direct=obj in (self.ENTRY, self.DIRECT)) for obj in self.defs],
+                  dict(path=self.ARCHIVE, inputs=[self.WRAPPER, self.OFFER])],
+            objects=[dict(object=obj, direct=obj in (self.ENTRY, self.DIRECT), contributesSections=obj != self.OFFER)
+                     for obj in self.defs],
             modules=[dict(module="NoemaDist.Main", symbol=self.INIT, selectedObject=self.ENTRY,
                           objectCandidates=[dict(object=self.ENTRY)]),
                      dict(module="NoemaShell.Telemetry", symbol=self.SYMBOL, selectedObject=self.DIRECT,
                           objectCandidates=[dict(object=self.DIRECT), dict(object=self.OFFER)])])
         self.log = [dict(message="ld.lld: Loaded noemasqlite.a(noema_entry.o) for __wrap_lean_run_main")]
         self.members, extracted, unused = selection._loads(self.report, self.defs, self.log)
+        entry = [[self.INIT, 4096], ["run_main", 4200], ["_lean_main", 4300]]
+        wrapper = [["__wrap_lean_run_main", 5000], ["__wrap_lean_io_mark_end_initialization", 5100]]
+        telemetry = [[self.SYMBOL, 8192], [selection.AUTO, 8300], ["noema_record_main", 8400]]
+        runtime = {"lean_run_main": 9100, "lean_io_mark_end_initialization": 9200}
         self.post = dict(entryModule="NoemaDist.Main", entryObject=self.ENTRY,
-                         direct=sorted([self.ENTRY, self.DIRECT]), extracted=extracted, unextracted=unused,
-                         providers={self.ENTRY: [[self.INIT, 4096]], self.DIRECT: [[self.SYMBOL, 8192]]},
-                         startup=dict(targets=[[self.ENTRY, ".text$main", 61, self.INIT, self.INIT, 4096]]))
+                         direct=sorted([self.ENTRY, self.DIRECT]), extracted=extracted, unextracted=unused, discarded=[],
+                         providers={self.ENTRY: entry, self.DIRECT: telemetry, self.WRAPPER: wrapper},
+                         external=dict(runtime=runtime),
+                         startup=dict(targets=[
+                             [self.ENTRY, ".text$main", 61, self.INIT, self.INIT, 4096],
+                             [self.ENTRY, ".text$main", 101, "run_main", "run_main", 4200],
+                             [self.ENTRY, ".text$run_main", 100, "_lean_main", "_lean_main", 4300],
+                             [self.ENTRY, ".text$main", 69, "lean_io_mark_end_initialization", wrapper[1][0], 5100],
+                             [self.ENTRY, ".text$main", 111, "lean_run_main", wrapper[0][0], 5000],
+                             [self.WRAPPER, ".text", 164, "noema_record_main", "noema_record_main", 8400],
+                             [self.WRAPPER, ".text", 458, selection.AUTO, selection.AUTO, 8300],
+                             [self.WRAPPER, ".text", 486, "__real_lean_io_mark_end_initialization",
+                              "lean_io_mark_end_initialization", 9200],
+                             [self.WRAPPER, ".text", 571, "__real_lean_run_main", "lean_run_main", 9100],
+                         ]))
         self.report["selection"] = self.post
 
     def test_post_link_entry_independent_of_catalog(self):
@@ -422,6 +442,9 @@ class DeploymentSelection(unittest.TestCase):
                 selection.validate_selection(self.report, "NoemaDist.Main")
         with patch.dict(self.report, exe="bin/noema-lean-index.exe"), self.assertRaisesRegex(ValueError, "entry"):
             selection.validate_selection(self.report, "NoemaDist.Main")
+        with patch.dict(self.post["startup"], targets=self.post["startup"]["targets"][1:]), \
+                self.assertRaisesRegex(ValueError, "missing recorded startup"):
+            selection.validate_selection(self.report, "NoemaDist.Main")
         with patch.dict(self.post["providers"], {self.OFFER: [[self.SYMBOL, 8192]]}), \
                 self.assertRaisesRegex(ValueError, "unextracted"):
             selection.validate_selection(self.report, "NoemaDist.Main")
@@ -429,8 +452,28 @@ class DeploymentSelection(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "wrong selected object"):
             selection.validate_selection(self.report, "NoemaDist.Main")
 
+    def test_ownership_follows_selected_objects_only(self):
+        graph = Graph()
+        pin = sha256(b"image").hexdigest()
+        exe = graph.node("artifact", self.report["exe"], pin)
+        archive = graph.node("artifact", self.ARCHIVE, pin)
+        for path in self.defs:
+            graph.node("artifact", path, pin)
+        append_selection(graph, pin, self.report)
+        rows = graph.events[pin]
+        self.assertIn(["direct-object", exe, "artifact:" + self.DIRECT], rows)
+        self.assertIn(["extracted-member", archive, "artifact:" + self.WRAPPER], rows)
+        self.assertIn(["unextracted-member", archive, "artifact:" + self.OFFER], rows)
+        self.assertIn(["selected-provider", exe, "artifact:" + self.WRAPPER], rows)
+        self.assertEqual([row[2] for row in rows if row[0] == "initializer"],
+                         ["artifact:" + self.ENTRY, "artifact:" + self.DIRECT])
+        self.assertNotIn(["selected-provider", exe, "artifact:" + self.OFFER], rows)
+        self.post["discarded"] = [self.DIRECT]
+        with self.assertRaisesRegex(ValueError, "inconsistent live"):
+            append_selection(graph, pin, self.report)
+
     def test_addresses_extractions_and_variants(self):
-        self.assertEqual(self.members, {"noema_entry.o": selection.WRAPPER})
+        self.assertEqual(self.members, {"noema_entry.o": self.WRAPPER})
         self.assertEqual(self.post["unextracted"], [[self.ARCHIVE, self.OFFER]])
         with self.assertRaisesRegex(ValueError, "ambiguous extraction"):
             selection._loads(self.report, self.defs, self.log * 2)
@@ -443,10 +486,16 @@ class DeploymentSelection(unittest.TestCase):
                    "00001000 00003000  4096 .text\n"
                    f"00002000 00000020    16         {file}:(.text${self.SYMBOL})\n"
                    f"{rva:08x} 00000000     0                 {self.SYMBOL}\n").encode()
-            return selection._mapped(BytesIO(raw), {self.DIRECT, self.ENTRY}, self.members,
+            paths = ["Z:/.lake/build/" + self.DIRECT, "Z:/.lake/build/" + self.ENTRY]
+            spellings = selection._spellings(paths + [paths[0].replace("/", "\\")], {self.DIRECT, self.ENTRY})
+            return selection._mapped(BytesIO(raw), spellings, self.members,
                                      self.defs, {self.SYMBOL: 8192}, self.ENTRY)[0]
 
         self.assertEqual(resolve("Z:/.lake/build/" + self.DIRECT, 8192), {self.SYMBOL: self.DIRECT})
+        self.assertEqual(resolve(("Z:/.lake/build/" + self.DIRECT).replace("/", "\\\\"), 8192),
+                         {self.SYMBOL: self.DIRECT})
+        with self.assertRaisesRegex(ValueError, "unknown direct"):
+            resolve("Y:/.lake/build/" + self.DIRECT, 8192)
         for target in (Path(self.OFFER).name, "Z:/.lake/build/" + self.ENTRY):
             with self.subTest(target=target), self.assertRaisesRegex(ValueError, "provider"):
                 resolve(target, 8192)

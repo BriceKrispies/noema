@@ -23,6 +23,7 @@ import cargo_archives
 import cargo_requirements
 import cargo_targets
 from cargo_observer import compare, observe_binary, tomllib
+from inventory_products import supplement
 from formal_replay import HERE, LIB, TEXT, SYNTAX as SYNTAX_EXE, _syntax, run_worker
 from inventory_audit import authenticate, encode, git_sources, parse, verified_result
 from inventory_compare import _pinned
@@ -44,7 +45,8 @@ def checker(lean, cargo):
                 cargo=_digest(cargo), toml=parser_files, scripts={p.name: _digest(p) for p in
                 (Path(__file__), HERE / "check-formal-files.py", HERE / "BuildReplay.lean",
                  HERE / "cargo_observer.py", HERE / "cargo_lock.py", HERE / "cargo_archives.py",
-                 HERE / "cargo_products.py", HERE / "inventory_artifacts.py", HERE / "InventoryArtifacts.lean",
+                 HERE / "cargo_products.py", HERE / "inventory_products.py", HERE / "inventory_ownership.py",
+                 HERE / "inventory_artifacts.py", HERE / "InventoryArtifacts.lean",
                  HERE / "cargo_requirements.py", HERE / "cargo_targets.py", HERE / "challenge-build-inputs.py",
                  HERE / "challenge-formal-files.py", HERE / "check-blind-lean.py")})
 
@@ -235,7 +237,9 @@ def check(args, policy):
                 for k in ("features", "activatedDependencies", "requirements")), "wrong replayed binary")
     observed = compare(args.cargo, policy["checker"]["cargo"], result["packages"], regular)
     require(encode(checker(args.lean, args.cargo)) == encode(policy["checker"]), "changed verifier")
+    ownership = supplement((args.out / "ownership.json").read_bytes(), doc, observed_bins, owners) if observed_bins else None
     return dict(policySha256=args.pin, inventorySha256=policy["inventory"], root=base["root"],
+                productOwnership=ownership,
                 commit=base["commit"], snapshot=doc["snapshot"], requestSha256=digest(encode(batch)),
                 documents=paths(plan), localMetadata=observed, lockGraphs=graphs, directRequirements=configs,
                 targets=products, binaries=observed_bins, rustOwners=owners,
