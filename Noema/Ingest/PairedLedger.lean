@@ -44,6 +44,21 @@ structure Approval where
   roles : Relation
   fuel : Nat
 
+/-- Independently supplied partition of the *whole* file table. All imports
+and other unedited files belong in `pinned`. Only local files expressly
+authorized for a content change may appear in `edits`. The verifier owns
+this classification, just as it owns the import and checker identities. -/
+structure SourceApproval where
+  pinned : List SourceDecl
+  edits : List (SourceDecl × SourceDecl)
+
+def sourceKey (s : SourceDecl) := sourceId s.repo s.mode s.gitBlob s.path
+
+private def sourceEdit (edits : List (SourceDecl × SourceDecl)) (x y : SemObject) : Bool :=
+  !edits.isEmpty && match x, y with
+  | .source s, .source t => decide ((s, t) ∈ edits)
+  | _, _ => false
+
 /-- Old and new keys occupy different columns. A merge retains a separate
 original row for each predecessor and lists all of them on the new row. -/
 structure Disposition where
@@ -92,12 +107,13 @@ private def target (moves : Relation) (k : String) := (moves.lookup k).getD k
 
 /-- A move must leave its old slot and enter a fresh slot. Shared destinations
 are allowed only for exact copies. Never fold evidence or role identities. -/
-private def movesOk (a : Approval) (old new : Graph.Table) : Bool :=
+private def movesOk (edits : List (SourceDecl × SourceDecl))
+    (a : Approval) (old new : Graph.Table) : Bool :=
   decide (a.objects.map Prod.fst).Nodup &&
   a.objects.all (fun (k, v) =>
     (new.snapshot.get? k).isNone && (old.snapshot.get? v).isNone &&
     match old.snapshot.get? k, new.snapshot.get? v with
-    | some x, some y => decide (x = y) &&
+    | some x, some y => (decide (x = y) || sourceEdit edits x y) &&
         (match x with
         | .defn _ => true
         | _ => (a.objects.filter fun p => p.2 == v).length == 1)
@@ -209,7 +225,8 @@ private def valueCovered (roles : Inventory) (k : ObjId) : Option SemObject → 
       r.objectId == k && decide (r.kind = .semantics ∨ r.kind = .reconstruction)
   | _ => true
 
-private def approved (a : Approval) (old new : Graph.Table) : Bool :=
+private def approved (edits : List (SourceDecl × SourceDecl))
+    (a : Approval) (old new : Graph.Table) : Bool :=
   let s := old.snapshot
   let u := new.snapshot
   let changes := (changedIds s u).map fun k => Change.mk k (s.get? k) (u.get? k)
@@ -218,17 +235,48 @@ private def approved (a : Approval) (old new : Graph.Table) : Bool :=
   a.trust.present && decide (old.pins = a.trust) &&
     decide (a.trust.snapshotRoot = (Hash.snapshotId s).hex) &&
     decide (new.pins = {a.trust with snapshotRoot := (Hash.snapshotId u).hex}) &&
-    !changes.isEmpty && decide (a.changes = changes) && movesOk a old new &&
+    !changes.isEmpty && decide (a.changes = changes) && movesOk edits a old new &&
     changes.all (fun c => valueCovered originalRoles c.key c.original &&
       valueCovered candidateRoles c.key c.candidate) &&
-    s.entries.all fun (k, o) => preserved a s u k o
+    s.entries.all fun (k, o) => preserved a s u k o ||
+      (u.get? (target a.objects k)).any (sourceEdit edits o)
 
 /-- The verifier's inputs precede the submission. No transaction verdict,
 status bit, submitted dependency list or submitted trust policy is read. -/
 def check (a : Approval) (old new : Graph.Table) (ledger : Ledger)
     (before : Proofs old) (after : Proofs new) : Bool :=
-  decide (ledger = derive a old new) && approved a old new &&
+  decide (ledger = derive a old new) && approved [] a old new &&
     replaySide old a.fuel before && replaySide new a.fuel after
+
+private def sourcesOk (a : Approval) (src : SourceApproval) (old new : Graph.Table) : Bool :=
+  let paths := src.pinned.map SourceDecl.path ++ src.edits.map (·.1.path)
+  !src.edits.isEmpty && decide paths.Nodup &&
+    old.files.toList.all (fun e => decide (e.1 ∈ paths)) &&
+    new.files.toList.all (fun e => decide (e.1 ∈ paths)) &&
+    src.pinned.all (fun s => decide (old.files.get? s.path = some s ∧
+      new.files.get? s.path = some s)) &&
+    src.edits.all fun (s, t) => decide (
+      old.files.get? s.path = some s ∧ new.files.get? s.path = some t ∧
+      s.path = t.path ∧ s.repo = t.repo ∧ s.mode = t.mode ∧ s.bytes ≠ t.bytes ∧
+      sourceKey s ≠ sourceKey t ∧ a.objects.lookup (sourceKey s) = some (sourceKey t))
+
+/-- The original verifier-owned model must be used again at the approved
+role key. This equality includes the actual reader function, writer grammar
+and pin, or executable specification. It cannot be checked by comparing
+statement text, so the verifier supplies a kernel-checked equality. -/
+def SameModels (a : Approval) (old new : Graph.Table) : Prop :=
+  ∀ k b, (k, b) ∈ old.rows → ∃ c,
+    new.rows.lookup ((a.roles.lookup k).getD k) = some c ∧
+    c.subject.role = b.subject.role
+
+/-- Replay an approved change of source content. The exact change set and
+the source partition are separate from the submitted ledger. Keys in an
+edited pair must move one-to-one. All other moves use strict replay. -/
+def checkSourcePairs (a : Approval) (src : SourceApproval) (old new : Graph.Table)
+    (_models : SameModels a old new)
+    (ledger : Ledger) (before : Proofs old) (after : Proofs new) : Bool :=
+  decide (ledger = derive a old new) && sourcesOk a src old new &&
+    approved src.edits a old new && replaySide old a.fuel before && replaySide new a.fuel after
 
 /-- In particular, all propositions are true in the program on their own
 side. Every role in the external inventory has a proof for its closure. -/
@@ -290,13 +338,75 @@ theorem check_sound {a : Approval} {old new : Graph.Table} {ledger : Ledger}
   rw [ok.1.1.1]
   exact ⟨rfl, replayed _ _ _ ok.1.2, replayed _ _ _ ok.2⟩
 
+/-- Exact intent and the complete source partition, in addition to ordinary
+two-sided replay. `original.files` and `candidate.files` put each of these
+declarations at its canonical snapshot key and require a writer at its owner.
+Their `roles` fields cover the full witnessed closure at that owner. -/
+structure SourceReplay (a : Approval) (src : SourceApproval) (old new : Graph.Table)
+    (ledger : Ledger) (before : Proofs old) (after : Proofs new) : Prop where
+  exactLedger : ledger = derive a old new
+  models : SameModels a old new
+  original : Replayed old before a.fuel ledger.original
+  candidate : Replayed new after a.fuel ledger.candidate
+  trust : old.pins = a.trust ∧ new.pins = {a.trust with snapshotRoot := (Hash.snapshotId new.snapshot).hex}
+  intent : a.changes = (changedIds old.snapshot new.snapshot).map fun k =>
+    Change.mk k (old.snapshot.get? k) (new.snapshot.get? k)
+  distinct : (src.pinned.map SourceDecl.path ++ src.edits.map (·.1.path)).Nodup
+  complete : ∀ e ∈ old.files.toList ++ new.files.toList,
+    e.1 ∈ src.pinned.map SourceDecl.path ++ src.edits.map (·.1.path)
+  pinned : ∀ s ∈ src.pinned, old.files.get? s.path = some s ∧ new.files.get? s.path = some s
+  edited : ∀ s t, (s, t) ∈ src.edits →
+    old.files.get? s.path = some s ∧ new.files.get? s.path = some t ∧
+    s.path = t.path ∧ s.repo = t.repo ∧ s.mode = t.mode ∧ s.bytes ≠ t.bytes ∧
+    sourceKey s ≠ sourceKey t ∧ a.objects.lookup (sourceKey s) = some (sourceKey t)
+  inherited : ∀ k o, (k, o) ∈ old.inventory → ∃ r,
+    new.inventory.lookup ((a.roles.lookup k).getD k) = some r ∧
+    r.kind = o.kind ∧ r.owner = o.owner ∧ r.statement = o.statement ∧
+    r.objectId = (a.objects.lookup o.objectId).getD o.objectId
+  evidence : ∀ k ev, old.snapshot.get? k = some (.evidence ev) →
+    new.snapshot.get? ((a.objects.lookup k).getD k) = some (.evidence ev)
+
+theorem checkSourcePairs_sound {a : Approval} {src : SourceApproval}
+    {old new : Graph.Table} {models : SameModels a old new}
+    {ledger : Ledger} {before : Proofs old} {after : Proofs new}
+    (ok : checkSourcePairs a src old new models ledger before after = true) :
+    SourceReplay a src old new ledger before after := by
+  simp only [checkSourcePairs, Bool.and_eq_true, decide_eq_true_eq] at ok
+  obtain ⟨⟨⟨⟨rfl, files⟩, auth⟩, left⟩, right⟩ := ok
+  simp only [approved, sourcesOk, Bool.and_eq_true, decide_eq_true_eq,
+    List.all_eq_true] at auth files
+  obtain ⟨⟨⟨⟨⟨pin, _⟩, intent⟩, moves⟩, _⟩, kept⟩ := auth
+  obtain ⟨⟨⟨⟨⟨_, distinct⟩, oldPaths⟩, newPaths⟩, fixed⟩, edits⟩ := files
+  refine ⟨rfl, models, replayed _ _ _ left, replayed _ _ _ right, ?_, intent, distinct, ?_, fixed,
+    fun s t => edits (s, t), ?_, ?_⟩
+  · exact ⟨pin.1.1.2, pin.2⟩
+  · intro e mem
+    exact (List.mem_append.mp mem).elim (oldPaths e) (newPaths e)
+  · intro k o mem
+    simp only [movesOk, Bool.and_eq_true, List.all_eq_true] at moves
+    have role := moves.2 (k, o) mem
+    cases dest : new.inventory.lookup ((a.roles.lookup k).getD k) with
+    | none => simp [target, dest] at role
+    | some r =>
+      refine ⟨r, rfl, ?_⟩
+      simp [target, dest] at role
+      exact of_decide_eq_true role
+  · intro k ev live
+    have h := kept (k, .evidence ev) (Snapshot.mem_of_get? live)
+    cases dest : new.snapshot.get? ((a.objects.lookup k).getD k) with
+    | none => simp [preserved, target, dest] at h
+    | some obj =>
+      simp [preserved, target, dest, sourceEdit] at h
+      exact congrArg some h.symm
+
 private theorem kept {a : Approval} {old new : Graph.Table} {ledger : Ledger}
     {before : Proofs old} {after : Proofs new}
     (ok : check a old new ledger before after = true)
     {key : ObjId} {obj : SemObject} (live : old.snapshot.get? key = some obj) :
     preserved a old.snapshot new.snapshot key obj = true := by
   simp only [check, approved, Bool.and_eq_true, List.all_eq_true] at ok
-  exact ok.1.1.2.2 (key, obj) (Snapshot.mem_of_get? live)
+  have h := ok.1.1.2.2 (key, obj) (Snapshot.mem_of_get? live)
+  cases dest : new.snapshot.get? (target a.objects key) <;> simpa [dest, sourceEdit] using h
 
 /-- Every original evidence identity survives at its approved destination.
 Another proof of the same statement cannot discharge this requirement. -/
