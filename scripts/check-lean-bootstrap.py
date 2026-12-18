@@ -111,7 +111,7 @@ def check(tmp):
         r = json.loads(run(cli, "--db", db, "call", method, json.dumps(params)))
         if fail:
             assert "error" in r, str(r)[:500]
-            return
+            return r["error"]
         assert "result" in r, str(r)[:500]
         return r["result"]
 
@@ -170,6 +170,87 @@ def check(tmp):
     rejected = json.loads(run(*command[:-2], "--allow-no-gain", rc=1))
     assert rejected["behavior"] == "changedClosedResult" and not rejected["ok"], rejected
     assert not rejected["accepted"] and (project / path).read_bytes() == source
+    # WG-7206. Derive every pin from the original store. Each call reopens it.
+    parent = rpc("rev.get")
+    report = rpc("lean.sourceDeclarations", **inc, impact=inc["name"])
+    executable, = report["checkedDefinitions"]
+    entry = executable["id"]
+    before = rpc("object.get", id=entry)
+    root_before = rpc("object.get", id=root)
+    rule = {"kind": "replaceNatAddend", "path": path, "name": inc["name"],
+            "sourceSha256": hashlib.sha256(source).hexdigest(),
+            "impactSha256": report["impactSha256"], "from": 1, "to": 2}
+    stage = dict(mode="stage", base=parent["rev"], snapshot=parent["snapshot"],
+                 root=root, rootContent=root_before["contentId"], target=entry,
+                 targetContent=before["contentId"], branch="candidate/increment",
+                 authorizedChanges=[entry], intent="Increase the Nat addend", rule=rule)
+    method = "lean.stageEdit"
+    branches, proposals = rpc("branch.list"), rpc("proposal.list")
+    dry = rpc(method, **(stage | {"mode": "preview"}))
+    diff = {"added": [], "changed": [entry], "removed": []}
+    assert dry["state"] == "preview" and dry["preview"]["diff"] == diff
+    assert not dry["preview"]["problems"] and not dry["change"]["promotionAuthorized"]
+    for invalid in ({"base": 1}, {"snapshot": "bad"}, {"rootContent": "bad"},
+                    {"targetContent": "bad"}, {"branch": "main"}, {"authorizedChanges": []},
+                    {"authorizedChanges": [entry, entry]}, {"authorizedChanges": [root]},
+                    {"role": "admin"}, {"rule": {"replacement": "x + 2"}},
+                    {"rule": rule | {"to": 1}}, {"rule": rule | {"from": 3}},
+                    {"rule": rule | {"impactSha256": "bad"}}, {"rule": rule | {"to": -1}},
+                    {"rule": rule | {"name": "Example.answer"}},
+                    {"rule": rule | {"replacement": "x + 2"}},
+                    {"target": "meta.List", "authorizedChanges": ["meta.List"]},
+                    {"target": root, "authorizedChanges": [root], "targetContent": root_before["contentId"]}):
+        rpc(method, **(stage | invalid), fail=True)
+    kernel = stage | {"rule": rule | {"path": "Noema/Core/Syntax.lean"}}
+    assert "kernel" in rpc(method, **kernel, fail=True)["message"]
+    duplicate = json.dumps(stage)[:-1] + ', "target": ' + json.dumps(entry) + '}'
+    assert "error" in json.loads(run(cli, "--db", db, "call", method, duplicate))
+    assert rpc("branch.list") == branches and rpc("proposal.list") == proposals
+
+    # A writer with an old proposal table must not erase a new review, even
+    # when the main revision, its snapshot and all branch heads still match.
+    with subprocess.Popen([cli, "--db", db, "rpc"], cwd=project, env=env,
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as stale:
+        def request(name, params):
+            stale.stdin.write(json.dumps(dict(jsonrpc="2.0", id=1, method=name, params=params)) + "\n")
+            stale.stdin.flush()
+            return json.loads(stale.stdout.readline())
+
+        assert request("proposal.list", {})["result"] == proposals
+        other = rpc("txn.propose", ops=[], draft=True)["proposal"]
+        assert request(method, stage)["error"]["code"] == 4
+        stale.stdin.close()
+    assert rpc("branch.list") == branches and rpc("proposal.list")[-1]["proposal"] == other
+    staged = rpc(method, **stage)
+    assert staged["state"] == "pending" and not staged["verified"]
+    assert staged["preview"] == dry["preview"] and staged["change"] == dry["change"]
+    revision = rpc("rev.get", branch=stage["branch"])
+    assert revision["rev"] == staged["rev"] and revision["parents"] == [parent["rev"]]
+    assert rpc("rev.diff", a=parent["rev"], b=staged["rev"]) == diff
+    draft = rpc("proposal.list")[-1]
+    assert draft["proposal"] == staged["proposal"] and draft["state"].endswith("pending")
+    assert draft["message"] == revision["message"] and draft["preview"] == staged["preview"]
+    assert json.loads(draft["message"].split("/", 2)[2]) == staged["change"]
+    assert not draft["approvals"]
+    assert rpc("object.get", rev=staged["rev"], id=entry)["contentId"] == staged["change"]["newContent"]
+    expr = {"app": [{"ref": [entry, []]}, {"lit": {"int": 11}}]}
+    for rev, value in ((parent["rev"], 12), (staged["rev"], 13)):
+        assert rpc("expr.eval", rev=rev, expr=expr)["result"] == {"outcome": "value", "value": {"int": value}}
+    rpc(method, **stage, fail=True)
+    rpc("proposal.approve", proposal=staged["proposal"], approver="reviewer", fail=True)
+    rpc("proposal.land", proposal=staged["proposal"], fail=True)
+    rpc("merge", source=stage["branch"], target="main", fail=True)
+    rpc("rev.rollback", target=staged["rev"], fail=True)
+    rpc("branch.create", name="alias", rev=staged["rev"])
+    rpc("merge", source="alias", target="main", fail=True)
+    child = rpc("txn.commit", branch="alias", ops=[])["rev"]
+    rpc("proposal.reject", proposal=staged["proposal"])
+    rpc("merge", source="alias", target="main", fail=True)
+    rpc("rev.rollback", target=child, fail=True)
+    assert "isolated" in rpc("deploy.create", name="test", machine="unused", rev=child, fail=True)["message"]
+    assert rpc("rev.get") == parent == rpc("rev.get", rev=parent["rev"])
+    assert rpc("object.get", id=root) == root_before and rpc("object.get", id=entry) == before
+    assert (project / path).read_bytes() == source and run(*git, "rev-parse", "HEAD") == initial
     # Alter a stored diagnostic without changing its key. No stale proposal,
     # rank or coverage comparison should survive.
     rows = rpc("object.list", prefix="lean.diagnostics:")["objects"]
@@ -179,6 +260,8 @@ def check(tmp):
     payload = bytes.fromhex(obj["value"]["hex"])
     obj["value"]["hex"] = payload.replace(b"Example.pending", b"Example.changed", 1).hex()
     assert rpc("txn.commit", authorizedChanges=[key], ops=[{"put": [key, obj]}])["committed"]
+    stale_edit = stage | {"branch": "candidate/stale"}
+    assert "stale" in rpc(method, **stale_edit, fail=True)["message"]
     rpc("lean.proposeEdit", **target, fail=True)
     rpc("lean.blockers", root=root, fail=True)
     rpc("lean.compareCoverage", before=root, after=root, fail=True)

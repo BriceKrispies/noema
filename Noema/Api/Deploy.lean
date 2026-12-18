@@ -66,6 +66,7 @@ def revOfStore (s : Store) (p : J) : R Revision := do
     | none =>
       let b := match paramOpt p "branch" with | some (.str b) => b | _ => Store.mainBranch
       match s.head b with | some h => .ok h | none => fail eNotFound s!"no branch '{b}'"
+  if isolatedHistory s r then fail eRejected "cannot deploy an isolated candidate"
   match s.getRev r with
   | some rv => .ok rv
   | none => fail eNotFound s!"no revision {r}"
