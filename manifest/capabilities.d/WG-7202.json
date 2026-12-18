@@ -1,0 +1,17 @@
+[
+  {
+    "capability": "Query module-qualified reverse reachability across the indexed Lean sources of an ingest root. Bind source-filtered impact and edit previews to compiler steps, generated declarations, proof records, stored entry effects and direct type, body and inductive family dependencies.",
+    "status": "partial",
+    "modules": [
+      "LeanElab.CatalogWorker",
+      "LeanElab.Catalog",
+      "LeanElab.Closure",
+      "LeanElab.Proposal"
+    ],
+    "limitations": [
+      "The graph covers indexed compiler declarations only. Unindexed Lean paths, imports and references have no inferred implementation. A missing source range alone cannot identify a generator.",
+      "Old catalogs lack separate body and family roles. Only checked stored definitions expose their entry type and latent effects. This gives no evidence of native linking or runtime equivalence.",
+      "The impact fingerprint conservatively pins all Lean compiler steps, the ingest root and census. A subtree cannot validate reads outside its census. A proposal remains unverified."
+    ]
+  }
+]
