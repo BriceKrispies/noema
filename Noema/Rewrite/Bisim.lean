@@ -1,5 +1,6 @@
 import Noema.Rewrite.Rel
 import Noema.Rewrite.Sim
+import Noema.Parallel.Context
 /-!
 # `CR` is a stuttering bisimulation
 
@@ -21,6 +22,29 @@ rewriting).
   recurses on the contractum, which is a strict subterm of the redex.
 -/
 namespace Noema.Rewrite
+
+private theorem silent_value {P : Program} {c : Config} {v : Value}
+    (h : Parallel.Halts P c (.value v)) :
+    ∃ n d, Silent P n c d ∧ step P d = .done v := by
+  generalize hr : Parallel.Res.value v = result at h
+  induction h with
+  | done hs => cases hr; exact ⟨0, _, rfl, hs⟩
+  | failed | stuck => contradiction
+  | next hs _ ih =>
+    obtain ⟨n, d, steps, done⟩ := ih hr
+    exact ⟨n + 1, d, .cons hs steps, done⟩
+
+/-- Terminal observations of pure calls may be compared after different
+numbers of silent steps in different programs. This conclusion alone says
+nothing about the behavior of a returned function when applied. -/
+theorem halts_xobsEq {P Q : Program} {c d : Config} {v w : Value}
+    (left : Parallel.Halts P c (.value v)) (right : Parallel.Halts Q d (.value w))
+    (same : v.observe = w.observe) : XObsEq P Q c d := by
+  apply xobsEq_of_isSim (R := fun a b => a = c ∧ b = d) _ ⟨rfl, rfl⟩
+  rintro _ _ ⟨rfl, rfl⟩
+  obtain ⟨i, a, ha, ea⟩ := silent_value left
+  obtain ⟨j, b, hb, eb⟩ := silent_value right
+  exact ⟨i, j, a, b, ha, hb, .inr (by rw [ea, eb]; exact same)⟩
 
 /-- Programs whose definitions are pairwise related by `ER` (at every type
 instantiation). -/
