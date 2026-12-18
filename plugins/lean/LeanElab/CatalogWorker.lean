@@ -125,17 +125,23 @@ private def source (root file : FilePath) (mn : Name) (isModule : Bool) (declare
   -- Lake supplies the authoritative relative path. Standalone workers can
   -- also index a relocated build, but must refuse ambiguous suffixes.
   let base := ((← IO.FS.realPath root).toString.replace "\\" "/") ++ "/"
+  -- On Windows realPath and Lake may spell the same drive letter or
+  -- checkout directory with different case. Compare the checkout prefix
+  -- according to the host, but keep the full Git-relative name exact.
+  let inCheckout := if System.Platform.isWindows then path.toLower.startsWith base.toLower
+                    else path.startsWith base
   let mut candidates := #[]
   let mut rel := ""
   for part in (path.splitOn "/").reverse do
     if part.isEmpty || part == ".." || part == "." || part.contains ':' then break
     rel := if rel.isEmpty then part else part ++ "/" ++ rel
     unless rel == suffix || rel.endsWith ("/" ++ suffix) do continue
-    unless declared.all (· == rel) do continue
-    if path.startsWith base && path != base ++ rel then continue
+    if inCheckout && (path.drop base.length).toString != rel then continue
     let some txt ← localText root rel | continue
     if (Lake.Hash.ofText txt).hex == digest then candidates := candidates.push (rel,txt)
   let #[(chosen,txt)] := candidates | throw (IO.userError s!"{mn}: missing, ambiguous or stale source in build trace")
+  unless declared.all (· == chosen) do
+    throw (IO.userError s!"{mn}: missing, ambiguous or stale source in build trace")
   return (chosen, Hash.sha256HexBA txt.crlfToLf.toUTF8,txt, ← extras root (path.dropEnd chosen.length).toString inputs)
 
 /-- A suggested constant is not a translated program. Try only small source

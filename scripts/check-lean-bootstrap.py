@@ -88,6 +88,11 @@ def check(tmp):
             row[0] = str(alias.resolve())
             trace.write_text(json.dumps(data), encoding="utf8")
             check_binding(path, mismatch)
+            # A moved build has no trusted checkout prefix. Neither of two
+            # matching suffixes may be selected by order or by the manifest.
+            row[0] = str(tmp / "relocated" / alias.relative_to(project))
+            trace.write_text(json.dumps(data), encoding="utf8")
+            check_binding(path, mismatch)
             # Keep every real input and output hash, changing only provenance.
             trace.write_text(json.dumps(dict(json.loads(original), synthetic=True)), encoding="utf8")
             check_binding(path, b"synthetic build trace")
