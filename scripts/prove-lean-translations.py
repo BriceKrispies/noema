@@ -32,7 +32,9 @@ application and when reused as a callback on lists of lists.
 
 With --inventory and --inventory-pin, RPC uses a private copy of the checked
 store. Reports with captureHistorySha256 also require the original schema,
-revision headers and ordered edits. Legacy reports bind only the snapshot.
+revision headers and ordered edits. The inventoryReplay section records this
+digest and historyScope "capture". Legacy reports bind only the snapshot,
+so their replay has historyScope "snapshot-only" and a null history digest.
 
 Add --extraction for a closed, acyclic graph of natural arithmetic functions
 or projections from acyclic monomorphic records with Nat, Int, UInt8, Bool
@@ -1858,15 +1860,17 @@ def inventory_inputs(args, batch, catalog_calls):
     require(doc["snapshot"] == args.snapshot and policy["foundation"] == args.foundation
             and doc["root"] == batch["root"] and policy["commit"] == batch["commit"],
             "inventory does not match pinned execution")
+    history_pin = capture_history(doc)
     with tempfile.TemporaryDirectory() as directory:
         replica = Path(directory) / "verified.db"
         with snapshot(args.db, 2, args.snapshot, args.foundation,
-                      copy_to=replica, history_pin=capture_history(doc)) as (ids, read):
+                      copy_to=replica, history_pin=history_pin) as (ids, read):
             targets = inventory_targets(batch, args.inventory, args.inventory_pin, doc, ids)
             records, revision = retrieve(batch, replica, catalog_calls)
             require(type(revision) is int and revision == 2, "wrong inventory RPC revision")
             canonical = authenticate_records(batch, records, catalog_calls, ids, read)
-    return records, revision, canonical, targets
+    return records, revision, canonical, dict(targets, captureHistorySha256=history_pin,
+                                               historyScope="capture" if history_pin is not None else "snapshot-only")
 
 
 def authenticate_records(batch, records, catalog_calls, ids, read):
