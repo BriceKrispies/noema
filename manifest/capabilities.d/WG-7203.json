@@ -1,0 +1,18 @@
+[
+  {
+    "capability": "Verify applications of a linked Lean translation at every fuel, including escaped and nested callbacks in the live polymorphic list map.",
+    "status": "partial",
+    "modules": [
+      "Noema.Ingest.Application",
+      "LeanElab.Finite",
+      "LeanElab.Application"
+    ],
+    "limitations": [
+      "Linked replay handles the supported pure list traversals, arithmetic map callers and signed arithmetic shapes. The nested witness uses every captured natural addend and every related implementation, with no machine-word bound.",
+      "Function arguments and escaped closures are internal machine observations. The monomorphic wire API accepts only first-order data, may refuse for resource limits, and must decode the exact represented input. No claim covers unrestricted raw integers as naturals.",
+      "The wire theorem requires the checked source receipt, owned table, successful replay and exact decoded tuple. The verifier separately authenticates the local executable slice by canonical object bytes.",
+      "Effectful arrows, effect handlers, explicit failures and unsupported dependency shapes have no application certificate. The pure reference result excludes failure, stuck states and effect requests at every fuel.",
+      "LeanElab.Finite.invoke_sound and LeanElab.Application.invocation are audited by the linked proof verifier. Plugin declarations are outside the pure Noema theorem registry."
+    ]
+  }
+]

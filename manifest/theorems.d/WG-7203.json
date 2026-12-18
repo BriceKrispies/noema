@@ -1,0 +1,115 @@
+[
+  {
+    "id": "Noema.Ingest.Application.returns",
+    "statement": "∀ {P : Noema.Program} {c : Noema.Config} {v : Noema.Value}, (∃ n, (Noema.run P n c).fst = Noema.Outcome.value v) → Noema.Ingest.Application.Returns P c v",
+    "intent": "Show that every fuel gives the specified value or a resumable exhausted state.",
+    "module": "Noema.Ingest.Application",
+    "depends_on": [
+      "Noema.run_add"
+    ],
+    "assumptions": [
+      "The reference machine reaches this value at some fuel."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  {
+    "id": "Noema.Ingest.Application.Returns.success",
+    "statement": "∀ {P : Noema.Program} {c : Noema.Config} {v : Noema.Value}, Noema.Ingest.Application.Returns P c v → ∃ n, (Noema.run P n c).fst = Noema.Outcome.value v",
+    "intent": "Recover a terminating evaluation from the all-fuel observation.",
+    "module": "Noema.Ingest.Application",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  {
+    "id": "Noema.Ingest.Application.apply_returned",
+    "statement": "∀ {P : Noema.Program} {v : Noema.Value} {α β F : Type} {a b : Noema.Ty} {A : Noema.Ingest.LogicalRelation.Code α a} {B : Noema.Ingest.LogicalRelation.Code β b} {act : F → α → β} {inj : Function.Injective act} {f : F} {x : α} {w : Noema.Value}, (A.fn B act inj).Rel P f v → A.Rel P x w → ∃ u, Noema.Ingest.Application.Returns P (Noema.Config.ret w [Noema.Frame.appFun v]) u ∧ B.Rel P (act f x) u",
+    "intent": "Run the actual returned closure on a related argument and retain the codomain relation.",
+    "module": "Noema.Ingest.Application",
+    "depends_on": [
+      "Noema.Parallel.halts_iff_run",
+      "Noema.Ingest.Application.returns"
+    ],
+    "assumptions": [
+      "Pure function and argument satisfy their representation relations."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  {
+    "id": "Noema.Ingest.Application.nested",
+    "statement": "∀ {P : Noema.Program} {t : Noema.TypeId} {entry : Noema.DefId}, P.type? t = some (Noema.Ingest.RecursiveCalls.listDefinition t) → P.def? entry = some (Noema.Ingest.RecursiveCalls.mapDefinition t entry) → ∀ (n : Nat) (cb : Noema.Value), Noema.Ingest.LogicalRelation.Code.adder.Rel P n cb → ∃ f, Noema.Ingest.Application.Returns P (Noema.Ingest.LogicalRelation.config entry [Noema.Ty.int, Noema.Ty.int] [cb]) f ∧ (Noema.Ingest.Application.mapper t).Rel P (List.map n.add) f ∧ (∀ (xs : List Nat), Noema.Ingest.Application.Returns P (Noema.Config.ret (Noema.Ingest.Application.row t xs) [Noema.Frame.appFun f]) (Noema.Ingest.Application.row t (List.map n.add xs))) ∧ ∀ (xss : List (List Nat)), Noema.Ingest.Application.Returns P (Noema.Ingest.LogicalRelation.config entry [Noema.Ty.adt t [Noema.Ty.int], Noema.Ty.adt t [Noema.Ty.int]] [f, Noema.Ingest.Application.matrix t xss]) (Noema.Ingest.Application.matrix t (List.map (List.map n.add) xss))",
+    "intent": "Apply the stored map to a callback, then use the escaped function as a callback on lists of lists.",
+    "module": "Noema.Ingest.Application",
+    "depends_on": [
+      "Noema.Ingest.RecursiveCalls.map_reference",
+      "Noema.Ingest.Application.apply_returned"
+    ],
+    "assumptions": [
+      "Exact live generic map and list layout.",
+      "The supplied callback represents addition by the captured natural."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  {
+    "id": "Noema.Ingest.Application.distinguish",
+    "statement": "∀ {P : Noema.Program} {t : Noema.TypeId}, P.type? t = some (Noema.Ingest.RecursiveCalls.listDefinition t) → ∀ {n m : Nat}, n ≠ m → ∀ {f g : Noema.Value}, (Noema.Ingest.Application.mapper t).Rel P (List.map n.add) f → (Noema.Ingest.Application.mapper t).Rel P (List.map m.add) g → Noema.Ingest.Application.Returns P (Noema.Config.ret (Noema.Ingest.Application.row t [0]) [Noema.Frame.appFun f]) (Noema.Ingest.Application.row t [n]) ∧ Noema.Ingest.Application.Returns P (Noema.Config.ret (Noema.Ingest.Application.row t [0]) [Noema.Frame.appFun g]) (Noema.Ingest.Application.row t [m]) ∧ f ≠ g",
+    "intent": "Distinguish different captured addends by applying the escaped closures to the singleton list containing zero.",
+    "module": "Noema.Ingest.Application",
+    "depends_on": [
+      "Noema.Ingest.Application.apply_returned",
+      "Noema.Ingest.Application.Returns.success"
+    ],
+    "assumptions": [
+      "Related closures and a live list layout."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  {
+    "id": "Noema.Ingest.Application.linked_map",
+    "statement": "∀ {t : Noema.TypeId} {entry : Noema.DefId} {ds : List Noema.Ingest.IngestDecl} {slice live : Noema.Snapshot} {pre root a b fn arg x xs : String}, Noema.Ingest.LiveLink.checkLowering pre ds slice slice root = true → Noema.Ingest.LiveBytes.Pins live slice.entries → List.find? (fun x => x.name == \"List.map\") ds = some (Noema.Ingest.RecursiveCalls.mapDecl \"List.map\" a b fn arg x xs) → fn ≠ xs ∧ fn ≠ x ∧ fn ≠ arg ∧ x ≠ xs → t = Noema.Ingest.objId pre \"List\" → entry = Noema.Ingest.objId pre \"List.map\" → slice.get? t = some (Noema.SemObject.type (Noema.Ingest.RecursiveCalls.listDefinition t)) → slice.get? entry = some (Noema.SemObject.defn (Noema.Ingest.RecursiveCalls.mapDefinition t entry)) → ∀ (n : Nat) (ys : List Nat), Noema.Ingest.Application.MapAgreement pre ds slice live t entry n ys",
+    "intent": "Connect evaluation of the extracted helper to saturated, escaped and nested applications on the same authenticated program.",
+    "module": "Noema.Ingest.Application",
+    "depends_on": [
+      "Noema.Ingest.LiveLink.lowering",
+      "Noema.Ingest.LiveBytes.Pins.lookup",
+      "Noema.Ingest.RecursiveCalls.map_eval",
+      "Noema.Ingest.RecursiveCalls.map_add_run",
+      "Noema.Ingest.Application.nested"
+    ],
+    "assumptions": [
+      "Exact lowered slice, helper shape and unambiguous binders.",
+      "Canonical bytes pinned for every live dependency."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  }
+]

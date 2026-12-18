@@ -435,6 +435,8 @@ class LinkedReplay(unittest.TestCase):
         # checks of both the baseline and an unrelated live extension.
         source = r"""import Noema.Ingest.LiveLink
 import Noema.Ingest.LogicalRelation
+import Noema.Ingest.Application
+import LeanElab.ExtractClosure
 open Noema Noema.Ingest Noema.Ingest.LiveLink Noema.Ingest.LogicalRelation
 def h (n : Nat) : SemObject := .defn ⟨0, .int, .lit (.int n)⟩
 def entry : SemObject := .defn ⟨0, .int, .ref "middle" []⟩
@@ -462,6 +464,60 @@ example : ¬ (Code.atom (α := Empty) (a := .int) (fun _ => .int 0)
     (fun _ => rfl) (fun x => nomatch x)).Valid (db 4).toProgram := by
   rintro ⟨x⟩
   exact nomatch x
+-- A machine integer is not always an encoded natural. Nor can a literal
+-- stand in for an applicable closure, even on an empty input list.
+example (P : Program) : ¬ ∃ n, Code.nat.Rel P n (.lit (.int (-1))) := by
+  rw [nat_image]
+  decide
+example (P : Program) (n : Nat) : ¬ Code.adder.Rel P n (.lit (.int 0)) := by
+  intro rel
+  have ty := Code.typed rel
+  cases ty
+-- This callback agrees with addition by zero except at an input outside
+-- both the sample and the machine-word range.
+def wide : Nat := 2^130 + 37
+def almost : Value := .clo [] (.ite (.prim .intEq [.var 0, .lit (.int (.ofNat wide))])
+    (.lit (.int 0)) (.var 0))
+example (P : Program) : (Noema.run P 16 (.ret (natValue 1) [.appFun almost])).1 =
+    .value (natValue 1) := rfl
+example (P : Program) : ¬ Code.adder.Rel P 0 almost := by
+  intro rel
+  obtain ⟨w, run, hw⟩ := Application.apply_returned rel
+    (show Code.nat.Rel P wide (natValue wide) from rfl)
+  change w = natValue (0 + wide) at hw
+  subst w
+  rcases run 16 with returned | ⟨_, exhausted, _⟩
+  · change Outcome.value (natValue 0) = .value (natValue (0 + wide)) at returned
+    have impossible := Int.ofNat.inj (Lit.int.inj (Value.lit.inj (Outcome.value.inj returned)))
+    exact (by decide : 0 ≠ 0 + wide) impossible
+  · change Outcome.value (natValue 0) = .exhausted _ at exhausted
+    contradiction
+-- The returned function itself must remain distinguishable by the caller.
+example {P : Program} {t : TypeId} (ht : P.type? t = some (RecursiveCalls.listDefinition t))
+    (v : Value) (n : Nat) (h : (Application.mapper t).Rel P (List.map (Nat.add n)) v) :
+    ¬ (Application.mapper t).Rel P (List.map (Nat.add (n+1))) v :=
+  fun bad => (Application.distinguish ht (Nat.ne_of_lt (Nat.lt_succ_self n)) h bad).2.2 rfl
+
+-- A positive control uses the frontend's original declaration, helper and
+-- list layout. The live caller observes both a partial and a nested call.
+namespace Mapped
+open Noema.Ingest.RecursiveCalls
+def bump (xs : List Nat) := xs.map (fun n => n + 7)
+def ds : List IngestDecl := extract_closure% bump
+def rows := (LiveLink.lowerRows "q" (Sig.ofDecls ds) ds).getD []
+def slice := Snapshot.ofList rows
+example (n : Nat) (ys : List Nat) :
+    Application.MapAgreement "q" ds slice slice "q.List" "q.List.map" n ys := by
+  have lower : checkLowering "q" ds slice slice "q.Mapped.bump" = true := by
+    exact check_of_rows (rows := rows) rfl rfl (by decide) (by decide) rfl
+  have pins : LiveBytes.Pins slice slice.entries := by
+    intro k obj member
+    have found : slice.get? k = some obj :=
+      get?_of_objects (objects := slice.entries) (by decide) member
+    rw [found]
+    rfl
+  exact Application.linked_map lower pins rfl (by decide) rfl rfl rfl rfl n ys
+end Mapped
 """
         env = dict(os.environ, LEAN_PATH=str(tr.base.REPO / ".lake/build/lib/lean"))
         p = subprocess.run(["lean", "-DwarningAsError=true", "--stdin"], input=source.encode(),
@@ -488,8 +544,14 @@ example : ¬ (Code.atom (α := Empty) (a := .int) (fun _ => .int 0)
             tr.render_linked(dict(tasks=[dict(t, module="Init\n#eval 1")]), wire, canonical)
         expected = linked_obligations.emit(batch, wire, canonical)
         self.assertEqual(expected, linked_obligations.emit(dict(tasks=[dict(t, inputs=[-1])]), wire, canonical))
+        effect = deepcopy(wire)
+        effect[key]["defn"]["body"]["fn"]["body"] = {"fn": dict(eff=["external"])}
+        with self.assertRaisesRegex(ValueError, "unsupported effect.*Probe.rem"):
+            linked_obligations.emit(batch, effect, canonical)
         proof, names = tr.generate(batch, wire, True, canonical)
         self.assertIn("Expected_signed.coverage", names)
+        self.assertIn("Expected_signed.allFuel", names)
+        self.assertIn("Expected_signed.invocation", names)
         # A replacement generator cannot smuggle a command or choose the
         # statements checked by authenticated replay.
         from unittest.mock import patch
