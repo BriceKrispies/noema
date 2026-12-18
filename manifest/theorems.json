@@ -534,6 +534,17 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
+  "∀ {snap : Noema.Snapshot} {path : String} {bytes : ByteArray} {outputs : List Noema.ObjId} {id : String} {lo hi : Int} {below above : String}, NlSource.ProgramProof.check snap path bytes outputs = some (id, lo, hi, below, above) → ∃ model payload names, NlSource.ProgramProof.Bound snap path bytes outputs (id, lo, hi, below, above) model payload names ∧ ∃ rows, (NlSource.objectsOf payload).toOption = some rows ∧ NlSource.ProgramProof.elaborate bytes = some rows ∧ ∀ (n : Int) (fuel : Nat), 23 ≤ fuel → (Noema.run (Noema.Snapshot.ofList rows).toProgram fuel (Noema.Ingest.callConfig id [Noema.Value.lit (Noema.Lit.int n)])).fst = if n < lo then Noema.Outcome.failed below else if hi < n then Noema.Outcome.failed above else Noema.Outcome.value (Noema.Value.lit (Noema.Lit.str (toString n)))",
+  "module": "NlSource.ProgramProof",
+  "intent":
+  "Relate ordered ingestion outputs and the live isolated program to the exact writer and fresh native language elaboration. Prove both failure cases and successful decimal conversion on every signed input of the decoded definition.",
+  "id": "NlSource.ProgramProof.check_sound",
+  "depends_on":
+  ["Noema.GuardedInt.stored_call_eq", "Noema.Ingest.get?_of_objects"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
   "∀ {P : Noema.Program} {motive_1 : (a : List Noema.Ty) → (a_1 : List Noema.EffId) → (a_2 : Noema.Expr) → (a_3 : Noema.Ty) → Noema.HasType P a a_1 a_2 a_3 → Prop} {motive_2 : (a : List Noema.Ty) → (a_1 : List Noema.EffId) → (a_2 : List Noema.Expr) → (a_3 : List Noema.Ty) → Noema.HasTypes P a a_1 a_2 a_3 → Prop} {motive_3 : (a : List Noema.Ty) → (a_1 : List Noema.EffId) → (a_2 : List (List Noema.Ty)) → (a_3 : List Noema.Expr) → (a_4 : Noema.Ty) → Noema.AltsTy P a a_1 a_2 a_3 a_4 → Prop} {a : List Noema.Ty} {a_1 : List Noema.EffId} {a_2 : List (List Noema.Ty)} {a_3 : List Noema.Expr} {a_4 : Noema.Ty} (t : Noema.AltsTy P a a_1 a_2 a_3 a_4), (∀ (a : List Noema.Ty) (a_5 : List Noema.EffId) (a_6 : Noema.Expr) (a_7 : Noema.Ty) (t : Noema.HasType P a a_5 a_6 a_7), t.below → motive_1 a a_5 a_6 a_7 t) → (∀ (a : List Noema.Ty) (a_5 : List Noema.EffId) (a_6 : List Noema.Expr) (a_7 : List Noema.Ty) (t : Noema.HasTypes P a a_5 a_6 a_7), t.below → motive_2 a a_5 a_6 a_7 t) → (∀ (a : List Noema.Ty) (a_5 : List Noema.EffId) (a_6 : List (List Noema.Ty)) (a_7 : List Noema.Expr) (a_8 : Noema.Ty) (t : Noema.AltsTy P a a_5 a_6 a_7 a_8), t.below → motive_3 a a_5 a_6 a_7 a_8 t) → motive_3 a a_1 a_2 a_3 a_4 t",
   "module": "Noema.Core.Typing",
   "intent":
@@ -7285,6 +7296,50 @@
   "depends_on": [],
   "axioms": [],
   "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (P : Noema.Program) (id : Noema.DefId) (lo hi : Int) (below above : String), P.def? id = some (Noema.GuardedInt.decl lo hi below above) → ∀ (n : Int) (fuel : Nat), 23 ≤ fuel → (Noema.run P fuel (Noema.Ingest.callConfig id [Noema.Value.lit (Noema.Lit.int n)])).fst = if n < lo then Noema.Outcome.failed below else if hi < n then Noema.Outcome.failed above else Noema.Outcome.value (Noema.Value.lit (Noema.Lit.str (toString n)))",
+  "module": "Noema.Proof.GuardedInt",
+  "intent":
+  "Evaluate the guarded conversion through runtime argument frames in any program with this declaration.",
+  "id": "Noema.GuardedInt.call_eq",
+  "depends_on": ["Noema.run_eq_runFast"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The selected program contains the exact guarded declaration at the given key. Fuel is at least 23."]},
+ {"status": "proven",
+  "statement":
+  "∀ (P : Noema.Program) (id : Noema.DefId) (lo hi : Int) (below above : String), P.def? id = some (Noema.GuardedInt.decl lo hi below above) → ∀ (n : Int) (fuel : Nat), 24 ≤ fuel → (Noema.run P fuel (Noema.Config.start ((Noema.Expr.ref id []).app (Noema.Expr.lit (Noema.Lit.int n))))).fst = if n < lo then Noema.Outcome.failed below else if hi < n then Noema.Outcome.failed above else Noema.Outcome.value (Noema.Value.lit (Noema.Lit.str (toString n)))",
+  "module": "Noema.Proof.GuardedInt",
+  "intent":
+  "Evaluate a closed application of the guarded conversion in any program with this declaration.",
+  "id": "Noema.GuardedInt.run_eq",
+  "depends_on": ["Noema.run_eq_runFast"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The selected program contains the exact guarded declaration at the given key. Fuel is at least 24."]},
+ {"status": "proven",
+  "statement":
+  "∀ (s : Noema.Snapshot) (id : Noema.DefId) (lo hi : Int) (below above : String), s.get? id = some (Noema.SemObject.defn (Noema.GuardedInt.decl lo hi below above)) → ∀ (n : Int) (fuel : Nat), 23 ≤ fuel → (Noema.run s.toProgram fuel (Noema.Ingest.callConfig id [Noema.Value.lit (Noema.Lit.int n)])).fst = if n < lo then Noema.Outcome.failed below else if hi < n then Noema.Outcome.failed above else Noema.Outcome.value (Noema.Value.lit (Noema.Lit.str (toString n)))",
+  "module": "Noema.Proof.GuardedInt",
+  "intent":
+  "Tie all-input runtime calls to structural lookup of the live definition.",
+  "id": "Noema.GuardedInt.stored_call_eq",
+  "depends_on": ["Noema.GuardedInt.call_eq"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The selected snapshot contains the exact guarded declaration at the given key. Fuel is at least 23."]},
+ {"status": "proven",
+  "statement":
+  "∀ (s : Noema.Snapshot) (id : Noema.DefId) (lo hi : Int) (below above : String), s.get? id = some (Noema.SemObject.defn (Noema.GuardedInt.decl lo hi below above)) → ∀ (n : Int) (fuel : Nat), 24 ≤ fuel → (Noema.run s.toProgram fuel (Noema.Config.start ((Noema.Expr.ref id []).app (Noema.Expr.lit (Noema.Lit.int n))))).fst = if n < lo then Noema.Outcome.failed below else if hi < n then Noema.Outcome.failed above else Noema.Outcome.value (Noema.Value.lit (Noema.Lit.str (toString n)))",
+  "module": "Noema.Proof.GuardedInt",
+  "intent":
+  "Tie all-input closed applications to structural lookup of the live definition.",
+  "id": "Noema.GuardedInt.stored_eq",
+  "depends_on": ["Noema.GuardedInt.run_eq"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The selected snapshot contains the exact guarded declaration at the given key. Fuel is at least 24."]},
  {"status": "proven",
   "statement":
   "∀ {σ : Type} {P : Noema.Program} {E : List Noema.EffId} {h : Noema.Handler σ} {Inv : σ → Prop}, Noema.HandlerWT P E h Inv → ∀ (s : σ) (op : Noema.EffId) (v : Noema.Value) (sig : Noema.EffDecl), Inv s → op ∈ E → P.eff? op = some sig → Noema.ValTy P v sig.arg → Inv (h.handle s op v).fst ∧ ∀ (r : Noema.Value), (h.handle s op v).snd = Noema.HandlerResult.respond r → Noema.ValTy P r sig.res",
@@ -21995,6 +22050,16 @@
   "id": "Noema.word128_lo",
   "depends_on": [],
   "axioms": ["propext", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {snap : Noema.Snapshot} {path plugin : String} {bytes : ByteArray} {ids exclusions : List String}, NoemaDist.DataProof.check snap path plugin bytes ids exclusions = true → NoemaDist.DataProof.Corresponds snap path plugin bytes ids exclusions",
+  "module": "NoemaDist.DataProof",
+  "intent":
+  "Bind exact UTF-8 reconstruction and the registered reader and writer to live typed objects. Relate policy traversal on every path to the stored rules, the selected stable release to the linked compiler, and plain text to all decoded lines and their layout.",
+  "id": "NoemaDist.DataProof.check_sound",
+  "depends_on": ["Noema.DataVal.check_sound"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
   "assumptions": []},
  {"status": "proven",
   "statement":

@@ -3950,9 +3950,34 @@
     "A callback domain describes the source functions in scope. It does not cover arbitrary mathematical functions on infinite sets or assert termination of all well-typed machine closures.",
     "The forwarder is a structural example conditional on its exact live declaration. It provides no production coverage by itself."],
    "capability":
-   "Replay kernel-checked source derivations against an exact live declaration. Prove existence of fuel, uniqueness and faithful results for every well-formed type substitution and related sequence of arguments, including callbacks, returned functions and functions in constructor fields."}],
+   "Replay kernel-checked source derivations against an exact live declaration. Prove existence of fuel, uniqueness and faithful results for every well-formed type substitution and related sequence of arguments, including callbacks, returned functions and functions in constructor fields."},
+  {"status": "implemented",
+   "source": "WG-7170-data.json",
+   "modules": ["NoemaDist.DataProof"],
+   "limitations":
+   ["The caller authenticates the Git bytes, the source and step records, and the selected snapshot. The checker verifies every output against that snapshot by structural equality.",
+    "The selector names the linked Lean version. Installation, compiler binary provenance and execution are separate obligations.",
+    "Plain text denotes decoded lines with exact line endings. Application-specific interpretations and decoder expectations require their own rules."],
+   "capability":
+   "Check literal repository exclusions, stable Lean selectors and plain UTF-8 documents against the registered strict-meaning reader, the complete ordered output table and the exact writer in a live snapshot."},
+  {"status": "implemented",
+   "source": "WG-7170-machine.json",
+   "modules": ["Noema.Proof.GuardedInt"],
+   "limitations":
+   ["The live definition must match the specified kernel expression and signature. Linking a source file to the declaration is a separate obligation."],
+   "capability":
+   "Prove the exact reference-machine result of a stored integer-to-string conversion guarded by two ordered comparisons. The proof covers all signed integers, arbitrary bounds and both failure messages through runtime calls and closed applications."},
+  {"status": "implemented",
+   "source": "WG-7170-program.json",
+   "modules":
+   ["NlSource.ProgramProof", "NlSource.Writer", "Noema.Proof.GuardedInt"],
+   "limitations":
+   ["The admitted program consists of one guarded decimal conversion and its binder names note. Other native programs receive no certificate from this checker.",
+    "The caller authenticates the source, step and snapshot. The theorem uses the existing native frontend and codec as the source interpretation."],
+   "capability":
+   "Replay the native program step against a supplied snapshot and source. Verify all ordered outputs, the writer, checked payload and fresh elaboration, and prove the behavior of the actual isolated program for every signed integer."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 482,
-  "exported_theorems": 2403,
-  "constants_audited": 67834}}
+  "modules_audited": 483,
+  "exported_theorems": 2407,
+  "constants_audited": 67871}}
