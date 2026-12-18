@@ -59,6 +59,15 @@
     "status": "proven"
   },
   {
+    "id": "Noema.KernelMirror.TypeSyntax.decls_eq_meta",
+    "statement": "Noema.KernelMirror.TypeSyntax.tyDecl = Noema.KernelMirror.TypeSyntax.mirrorDecl Noema.Meta.tyDecl ∧ Noema.KernelMirror.TypeSyntax.listDecl = Noema.KernelMirror.TypeSyntax.mirrorDecl Noema.Meta.listDecl",
+    "intent": "Match the complete type and list declarations, including constructor names and order, after renaming the two reflected type references.",
+    "module": "Noema.KernelMirror.Type",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
     "id": "Noema.KernelMirror.TypeSyntax.check_expected",
     "statement": "Noema.KernelMirror.TypeSyntax.check Noema.KernelMirror.TypeSyntax.expected = true",
     "intent": "Exhibit a concrete type package that passes validation.",
