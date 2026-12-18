@@ -51,7 +51,10 @@ def components(path):
     for name in path.split("/"):
         key = unicodedata.normalize("NFC", name).casefold()
         stem = key.partition(".")[0].rstrip(" ")
-        require(name and not name.endswith((" ", ".")) and key not in (".git", "git~1")
+        # Match checkout's Git administrative-name check even on a host
+        # that stores and distinguishes all HFS-ignorable characters.
+        hfs_key = re.sub(r"[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]", "", key)
+        require(name and not name.endswith((" ", ".")) and hfs_key != ".git" and key != "git~1"
                 and not re.fullmatch(r"con|prn|aux|nul|clock\$|conin\$|conout\$|(?:com|lpt)[0-9¹²³]", stem)
                 and not any(ord(c) < 32 or c in '<>:"\\|?*' or unicodedata.category(c) in ("Cn", "Cs")
                             for c in name), "unsafe or unrecognized name " + repr(name))
