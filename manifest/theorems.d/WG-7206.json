@@ -1,5 +1,15 @@
 [
   {
+    "id": "Noema.Api.Candidate.checkReport_sound",
+    "statement": "∀ {base : Noema.Snapshot} {t : Noema.Txn} {stored : Noema.Preview}, Noema.Api.Candidate.checkReport base t stored = true → Noema.Api.Candidate.report stored = Noema.Api.Candidate.report (Noema.Txn.preview Noema.Api.verifier base t)",
+    "intent": "Replay the persisted preview metadata from the parent and transaction, including both impact sets, every obligation and each verdict. The caller checks the result snapshot separately.",
+    "module": "Noema.Api.Candidate",
+    "depends_on": ["Noema.Persist.decPreview_enc"],
+    "axioms": ["propext", "Classical.choice", "Quot.sound"],
+    "assumptions": ["The canonical metadata check succeeded for this parent, transaction and stored preview."],
+    "status": "proven"
+  },
+  {
     "id": "Noema.Api.Candidate.isolation",
     "statement": "∀ {s fork pending next : Noema.Store} {v : Noema.Verifier} {p : Noema.CommitPolicy} {t : Noema.Txn} {pid rev : Nat}, s.createBranch t.branch t.base = Except.ok fork → Noema.Store.propose v fork { branch := t.branch, base := t.base, extraParents := t.extraParents, ops := t.ops, author := t.author, role := t.role, message := t.message, time := t.time, authorizedChanges := t.authorizedChanges, protectedContracts := t.protectedContracts, requiredProps := t.requiredProps, evidence := t.evidence, draft := true } = Except.ok (pending, pid) → Noema.Txn.commit v p pending t = Except.ok (next, rev) → (∀ (id : Noema.RevId) (r : Noema.Revision), s.getRev id = some r → next.getRev id = some r) ∧ ∀ (b : String) (h : Noema.RevId), s.head b = some h → next.head b = some h",
     "intent": "Prove isolation across the actual fork, draft and commit operations independently of the rule that constructed the body.",
