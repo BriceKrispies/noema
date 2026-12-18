@@ -116,8 +116,10 @@ def main : IO Unit := do
   let reader := "reader:" ++ step.id
   let compilerReader := "reader:" ++ compiler.id
   let node := fun (kind content : String) => J.obj [("kind", .str kind), ("content", .str content)]
+  let runtime := "artifact:runtime/" ++ h "trace" ++ "/1"
   let ns := J.obj [(root, node "generation" (h subject.render)), ("tool:" ++ r.tool, node "tool" (cid worker)),
     ("tool:registered/0", node "tool" tool),
+    (runtime, node "artifact" (h "image")),
     (generated, node "artifact" (h "generated")),
     (sectionOnly, node "artifact" (h "static")),
     (image, node "artifact" (h "image")), (provider, node "artifact" (h "provider")),
@@ -206,6 +208,10 @@ def main : IO Unit := do
     let broken := fun k => if k == producerKey origin then replacement else producedRev.snapshot.get? k
     if ((query (m := Id) broken ask false).run).isOk then throw (IO.userError "accepted missing or stale producer")
   let p := params [selected, owner, header, header]
+  -- Both endpoints exist and the runtime image has the installed bytes.
+  -- Neither direction can make a loader occurrence a build input.
+  for extra in [edge "link-input" image runtime, edge "generated-from" runtime image] do
+    mustRefuse sv "ownership.record" (params [selected, owner, header, header, extra])
   let repeated := edge "include" provider "source:a.h"
   checkBatch sv (params [selected, owner, repeated, header, repeated])
   let generatedInputs := [selected, via, generatedOwner]
