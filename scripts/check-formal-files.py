@@ -1,0 +1,133 @@
+"""Whole-file certificates over the original zero-credit inventory.
+
+Use check-formal-inventory.py prepare to pin the full-root census. Freeze the
+independently authored contracts with this script's prepare command, record
+its digest externally, then use capture on a new directory and replay with
+both external pins. No evidence is read from the tree being ingested.
+"""
+import argparse
+from hashlib import sha256
+from pathlib import Path
+import runpy
+import sqlite3
+import subprocess
+import sys
+
+from formal_replay import HERE, LIB, SYNTAX
+from formal_scoring import score
+from inventory_audit import authenticate, encode, git_sources, parse, verified_result
+from inventory_compare import _pinned
+from inventory_native import _digest
+from inventory_store import digest, require, snapshot
+
+CENSUS = runpy.run_path(str(HERE / "check-formal-inventory.py"))
+
+
+def checker():
+    # The same trusted build supplies the plugin interpreters and the theorems.
+    # Pin executable Lean artifacts as well as the wrapper and proof rules.
+    files = [p for p in LIB.rglob("*") if p.is_file() and
+             p.name.endswith((".olean", ".olean.private", ".olean.server", ".ir", ".dll", ".so", ".dylib"))]
+    require((LIB / "NlSource/ProgramProof.olean") in files and
+            (LIB / "NoemaDist/DataProof.olean") in files, "build both replay modules first")
+    return dict(library=digest(encode({p.relative_to(LIB).as_posix(): _digest(p) for p in files})),
+                syntax=_digest(SYNTAX), scripts={p.name: _digest(p) for p in
+                (Path(__file__), HERE / "formal_scoring.py", HERE / "formal_replay.py",
+                 HERE / "FormalReplay.lean")})
+
+
+def graph(path, doc):
+    # collect() just regenerated and compared every byte of this graph.
+    rows, h = {}, sha256()
+    with path.open("rb") as stream:
+        for line in stream:
+            h.update(line)
+            row = parse(line)
+            key = row.pop("key")
+            require(key not in rows, "duplicate census row")
+            rows[key] = row
+    require(h.hexdigest() == doc["graphSha256"] and len(rows) == doc["obligations"],
+            "census changed after regeneration")
+    return rows
+
+
+def write_new(path, value):
+    data = encode(value)
+    with path.open("xb") as out:
+        out.write(data)
+    return digest(data)
+
+
+def collect(args):
+    config = CENSUS["pinned"](args.policy, args.pin)
+    require(set(config) == {"version", "inventory", "claims", "checker"} and config["version"] == 2 and
+            encode(checker()) == encode(config["checker"]), "different formal verifier")
+    base = config["inventory"]
+    require(sorted(base["assumptions"]) == ["Classical.choice", "Quot.sound", "propext"],
+            "unexpected trust base")
+    folder = args.out.resolve()
+    replay = args.mode == "replay"
+    if replay:
+        old = CENSUS["pinned"](folder / "formal.json", args.report_pin)
+        require(old["policySha256"] == args.pin, "different proof policy")
+    # v1's own replay independently re-executes strict verification on a private
+    # copy, checks Git, the toolchain and every live object and regenerates roles.
+    opts = argparse.Namespace(mode=args.mode, repo=args.repo, lean=args.lean, out=folder,
+                              pin=digest(encode(base)), report_pin=old["inventorySha256"] if replay else None)
+    pin = CENSUS["collect"](opts, base)["sha256"]
+    doc = _pinned(folder / "report.json", pin)
+    require(encode(doc["policy"]) == encode(base), "different inventory policy")
+    rpc = verified_result(parse((folder / "response.json").read_bytes()))
+    require(digest(encode(rpc)) == doc["reportSha256"] and rpc["snapshot"] == doc["snapshot"]
+            and encode(rpc["revision"]) == b"2", "different authenticated report")
+    tree, files, sources, skipped = git_sources(args.repo.resolve(), base["commit"], base["exclusions"])
+    require(tree == base["tree"] and len(files) == base["files"] and skipped == base["excludedCounts"],
+            "different inventory scope")
+    with snapshot(folder / "store.db", 2, doc["snapshot"], base["foundation"]) as (ids, get):
+        authenticate(rpc, repo=base["repo"], commit=base["commit"], tree=tree, files=files,
+                     sources=sources, exclusions=base["exclusions"], tool_hashes=base["toolHashes"],
+                     ids=ids, get=get)
+        result = score(rpc, sources, graph(folder / "obligations.jsonl", doc), ids, get,
+                       folder / "formal.jsonl", replay=replay, claims=config["claims"])
+    require(encode(checker()) == encode(config["checker"]), "proof checker changed during replay")
+    result.update(inventorySha256=pin, policySha256=args.pin, root=rpc["root"], commit=base["commit"],
+                  assumptions=base["assumptions"], exactWrites=doc["exactWrites"], levels=doc["levels"])
+    if replay:
+        require(encode(result) == encode(old), "different proof summary")
+        summary_pin = args.report_pin
+    else:
+        summary_pin = write_new(folder / "formal.json", result)
+    return dict(sha256=summary_pin, **{k: v for k, v in result.items() if k != "blockers"})
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    modes = parser.add_subparsers(dest="mode", required=True)
+    prep = modes.add_parser("prepare")
+    for arg in ("inventory", "claims", "policy"):
+        prep.add_argument("--" + arg, type=Path, required=True)
+    prep.add_argument("--inventory-pin", required=True)
+    for op in ("capture", "replay"):
+        sub = modes.add_parser(op)
+        for name in ("repo", "lean", "policy", "out"):
+            sub.add_argument("--" + name, type=Path, required=True)
+        sub.add_argument("--pin", required=True)
+        if op == "replay":
+            sub.add_argument("--report-pin", required=True)
+    args = parser.parse_args()
+    if args.mode == "prepare":
+        base = CENSUS["pinned"](args.inventory, args.inventory_pin)
+        claims = parse(args.claims.read_bytes())
+        require(type(claims) is dict and claims, "empty proof request")
+        policy = dict(version=2, inventory=base, claims=claims, checker=checker())
+        result = dict(pin=write_new(args.policy, policy), root=base["root"], requested=sorted(claims))
+    else:
+        result = collect(args)
+    print(encode(result).decode())
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, TypeError, KeyError, OSError, IndexError, sqlite3.Error, subprocess.SubprocessError) as exc:
+        sys.exit("formal replay refused: " + str(exc)[:1600])
