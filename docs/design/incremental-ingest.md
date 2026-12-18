@@ -302,6 +302,45 @@ named under its step key (or by its content), so history can hold both. This is 
   and the stored object is left alone. Ids built from the step key or from content never collide, so for them the refusal
   cannot happen. Plugins that name outputs by input rather than by content are listed under "Follow-up".
 
+## Checkout publication (WG-7196)
+
+`noema checkout TREE DIR` resolves a unique root, checks its toolchain and
+projects every writer before publication. The exact tree key takes precedence
+over a subtree with the same prefix. With `--root REPO [--path P]` the first
+argument is a revision. The `--writers-only` flag remains valid. Every checkout
+requires writers, including when the flag is absent.
+
+For a release projection use
+`noema checkout TREE DIR --selection FILE --selection-sha256 HEX`. The
+caller must obtain HEX independently from the authority that approved the
+complete input set. It is the lowercase SHA-256 of the exact UTF-8 file.
+Hashing a file supplied by the renderer would give no assurance of completeness.
+The corresponding `checkout.print` arguments are `selection` (JSON text) and
+`selectionSha256`. This path takes an exact stored tree key and no Git root.
+
+The object has exactly `snapshot`, `root`, `rootContent`, `toolHashes` and
+`entries`. Copy the first four values from a verified generation inventory.
+For each required entry keep exactly `path`, `mode`, `gitBlob`, `sha256` and
+`writer`, then add `step` containing the ID of the step for that writer.
+Independent writers without root-bound receipts cannot be selected. The pin covers these fields and
+every entry. The full inventory is never passed to the renderer. The selected
+root and reader are checked against the current snapshot. Only selected
+steps and declared outputs are projected. The receipt identifies the
+`sourceTree` and `selectionSha256` separately. It makes no full-tree claim.
+
+The destination must have an existing local parent with no symlinks or
+reparse points. It may be absent or an empty directory. A fresh sibling
+holds the entire output until the publisher reopens each regular file,
+compares its bytes and checks the entry count. POSIX additionally verifies
+0644 or 0755 by descriptor. Windows refuses executable mode and reports
+`modesCertified: false` for ordinary files. Require `--certify-modes`
+(`certifyModes` in RPC) to refuse any uncertified checkout. Publication is
+a same-parent rename. On Windows the empty destination placeholder has to
+be removed before rename, so readers can observe absence during replacement.
+Use a private parent. Other processes with the same write authority can
+change output after verification. This protocol does not provide crash
+durability or process isolation.
+
 ## Cost
 
 | Work | Full | Incremental |

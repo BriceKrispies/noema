@@ -54,6 +54,12 @@ target noema_sandbox.o pkg : FilePath := do
   recordedObject pkg.dir (pkg.buildDir / "ffi" / "noema_sandbox.o") src
     #["-I", lean.includeDir.toString, "-O2"]
 
+target noema_checkout.o pkg : FilePath := do
+  let src ← inputTextFile (pkg.dir / "ffi" / "noema_checkout.c")
+  let lean ← getLeanInstall
+  recordedObject pkg.dir (pkg.buildDir / "ffi" / "noema_checkout.o") src
+    #["-I", lean.includeDir.toString, "-O2"]
+
 target noema_bench.o pkg : FilePath := do
   let src ← inputTextFile (pkg.dir / "ffi" / "noema_bench.c")
   let lean ← getLeanInstall
@@ -80,7 +86,8 @@ extern_lib noemasqlite pkg := do
   let d ← noema_bench.o.fetch
   let e ← noema_telemetry.o.fetch
   let entry ← noema_entry.o.fetch
-  let mut objects := #[a, b, c, d, e, entry]
+  let checkout ← noema_checkout.o.fetch
+  let mut objects := #[a, b, c, d, e, entry, checkout]
   for name in [`Noema.Api.Json, `NoemaShell.Journal, `NoemaShell.Telemetry, `NoemaShell.AutoTelemetry] do
     let some m ← findModule? name | error s!"missing journal module {name}"
     objects := objects.push (← m.oNoExport.fetch)

@@ -86,8 +86,8 @@ Not proven, and not claimed:
   proven equivalent, with a position map). The lossless seed retains the trees *by design*; the
   canonical seed is a separate, opt-in derivation per language.
 - **File modes** beyond the recorded string: all 1031 Quarry files are mode `100644`; the
-  compiler records mode in the clause but the shell write does not apply modes (the existing
-  `checkout.print` has the same behaviour).
+  compiler records mode in the clause but seed expansion does not apply modes.
+  Repository checkout has a separate mode policy (WG-7196).
 
 ## Where the layers go next (dependency order)
 

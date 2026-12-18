@@ -35,7 +35,7 @@ def usage : String :=
 " ++
   "noema [--db PATH] ingest ROOT --verify --inventory [--rev R] [--depth LEVEL] [--json]   full tree with current tools
 " ++
-  "noema [--db PATH] checkout REV DIR [--writers-only] [--json]   print a stored commit to DIR
+  "noema [--db PATH] checkout REV DIR [--root REPO [--path P] | --selection FILE --selection-sha256 HEX] [--writers-only] [--certify-modes] [--json]   publish exact writer output
 " ++
   "noema [--db PATH] census [--commit C] [--json]   levels and reasons of the ingested files
 " ++
