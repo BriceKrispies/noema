@@ -280,7 +280,10 @@ class LeanLink(LakeFixture):
                   dict(c=c, o=[output(olean, ".olean")]))
             job = json.loads(Path(str(obj) + ".trace").read_bytes())["inputs"]
             trace(obj, job, output(obj, ".o"))
-        trace(self.provider, [["Z:/original/provider.c", "c" * 16]], output(self.provider, ".o"))
+        trace(self.provider, [["Z:/original/provider.c", "c" * 16],
+                              ["x86_64-w64-windows-gnu", "d" * 16],
+                              ["traceArgs: #[-O2]", "e" * 16],
+                              ["<nil>", "00000000000006bb"]], output(self.provider, ".o"))
         members = [self.provider, self.client, self.service, self.unused]
         trace(self.archive, [["objs", list(map(edge, members))]], output(self.archive, ".a"))
         trace(self.exe, [["App.Client:linkInfo", [["Module.moreLinkObjs",
