@@ -8,7 +8,8 @@ import NoemaShell.Harness
 # Benchmark harness and per-round scoreboard (WG-6255)
 
 Shell-provided API methods `bench.init`, `bench.list`, `bench.run`, `bench.history`,
-`bench.compare`, and the `noema bench` command line over them.
+`bench.compare`, and the `noema bench` command line over them. Strict experiments
+use the separate RPC methods `bench.freeze`, `bench.recordPair` and `bench.replay`.
 
 * **A benchmark is a store object**: a `note` object with id `bench/<name>` whose text is a JSON
   declaration `{noema: "benchmark", backend, entry, reps, warmup, ...}`.  Backends:
@@ -298,7 +299,7 @@ def recorded (snap : Snapshot) : List (String × String × J) :=
     | .note _ t =>
       if id.startsWith "bench.result/" then
         match ((id.drop 13).toString).splitOn "/", parse t with
-        | [run, name], .ok j => some (run, name, j)
+        | [run, name], .ok j => if natOr j "bench" 1 == 1 then some (run, name, j) else none
         | _, _ => none
       else none
     | _ => none
@@ -419,6 +420,8 @@ def benchRun (repo : System.FilePath) (db : Option String) (permitted : Authorit
   let rev8 := ((strOr env "noemaRevision" "").take 8).toString
   let nextN := ((runIds past).filter (·.startsWith (rev8 ++ "-"))).foldl (fun m r => Nat.max m (runNumber r)) 0 + 1
   let runId := strOr p "runId" s!"{rev8}-{nextN}"
+  if (rv.snapshot.get? s!"bench.experiment/{runId}").isSome then
+    return .error (eParams, "run id reserved for a frozen pair", .null)
   let isolate := pBool p "isolate" true && db.isSome
   let mut results : List J := []
   for sp0 in chosen do
@@ -453,6 +456,269 @@ def benchRun (repo : System.FilePath) (db : Option String) (permitted : Authorit
   pure (.ok (.obj ([("runId", .str runId), ("rev", .num rv.id), ("isolated", .bool isolate),
                     ("results", .arr results)] ++ sb ++ commit)))
 
+/-! ## Frozen paired experiments (WG-7221)
+
+Version 1 fixes one candidate, development inputs before disjoint confirmation
+inputs, alternating AB/BA pairs per workload, and the rule in Noema.Bench. Each
+workload has its own p90 and peak RSS regression budgets. All workloads must
+stay within budget and every confirmation median must clear the noise floor.
+
+The store is the chronology witness. Reserve both run ids in one revision and
+put the entire pair in its direct child. Replay reads both immutable snapshots,
+never the latest matching prefix, a caller's environment override, a stored
+summary or a new threshold. Evidence objects are pinned by their compact JSON
+(including member order). WG-7222 owns collection and attestation of observations.
+-/
+namespace Experiment
+
+private def fields (j : J) (keys : List String) : Except String Unit := do
+  let .obj kv := j | throw "expected object"
+  unless kv.length == keys.length && keys.all (fun k => (j.get? k).isSome) do
+    throw s!"expected exactly these fields: {String.intercalate ", " keys}"
+
+private def field (j : J) (k : String) : Except String J := do
+  let some v := j.get? k | throw s!"missing {k}"
+  pure v
+
+private def text (j : J) (k : String) : Except String String := do
+  let .str s ← field j k | throw s!"expected string for {k}"
+  if s.trimAscii.isEmpty then throw s!"empty {k}"
+  pure s
+
+private def number (j : J) (k : String) : Except String Nat := do
+  let some n := (j.get? k).bind J.getNat? | throw s!"expected natural number for {k}"
+  pure n
+
+private def positive (j : J) (k : String) : Except String Nat := do
+  let n ← number j k
+  if n == 0 then throw s!"zero {k}"
+  pure n
+
+private def array (j : J) (k : String) : Except String (List J) := do
+  let .arr xs ← field j k | throw s!"expected array for {k}"
+  if xs.isEmpty then throw s!"empty {k}"
+  pure xs
+
+private def same (j : J) (k : String) (expected : J) : Except String Unit := do
+  unless (← field j k).render == expected.render do throw s!"mismatched {k}"
+
+private def key (j : J) (k : String) : Except String String := do
+  let s ← text j k
+  unless s.toList.all (fun c => c.isAlphanum || "-_.".toList.contains c) do throw s!"invalid {k}"
+  pure s
+
+private def digest (j : J) (k : String) : Except String String := do
+  let s ← text j k
+  unless s.length == 64 && s.toList.all (fun c => c.isDigit || ('a' ≤ c && c ≤ 'f')) do
+    throw s!"expected lower-case SHA-256 for {k}"
+  pure s
+
+structure Workload where
+  name : String
+  work : J
+  confirmation : Bool
+  p90Budget : Nat
+  rssBudget : Nat
+
+structure Plan where
+  a : String
+  b : String
+  env : J
+  protocol : J
+  warmup : Nat
+  reps : Nat
+  floorPermille : Nat
+  workloads : List Workload
+  sha : String
+
+private def workload (confirmation : Bool) (j : J) : Except String Workload := do
+  fields j ["name", "work", "p90BudgetPermille", "rssBudgetPermille"]
+  let work ← field j "work"
+  let hashes := ["inputSha256", "storeSha256", "outputSha256", "effectsSha256", "obligationsSha256"]
+  fields work (hashes ++ ["workCount", "workUnit"])
+  for k in hashes do discard <| digest work k
+  discard <| positive work "workCount"
+  discard <| text work "workUnit"
+  pure { name := ← key j "name", work, confirmation,
+         p90Budget := ← number j "p90BudgetPermille", rssBudget := ← number j "rssBudgetPermille" }
+
+def decode (m : J) : Except String Plan := do
+  fields m ["version", "a", "b", "env", "protocol", "warmup", "reps", "minPermille",
+            "primary", "noise", "aggregation", "selection", "development", "confirmation"]
+  same m "version" (.num 1)
+  same m "primary" (.str "wallNs.p50")
+  same m "noise" (.str "max-both-noise-and-floor")
+  same m "aggregation" (.str "all-confirmations-and-all-budgets")
+  same m "selection" (.str "single-candidate-confirm-last")
+  let a ← key m "a"
+  let b ← key m "b"
+  if a == b then throw "identical run ids"
+  let env ← field m "env"
+  let labels := ["host", "cpu", "os", "leanVersion"]
+  let counts := ["cores", "logical", "maxMHz", "ramBytes"]
+  let tools := ["leanSha256", "leancSha256", "harnessSha256", "runtimeSha256"]
+  fields env (labels ++ counts ++ tools)
+  for k in labels do
+    let label ← text env k
+    if ["unknown", "unavailable", "n/a"].contains label.trimAscii.toString.toLower then
+      throw s!"missing environment evidence for {k}"
+  for k in counts do discard <| positive env k
+  if (← number env "logical") < (← number env "cores") then throw "inconsistent processor counts"
+  for k in tools do discard <| digest env k
+  let protocol ← field m "protocol"
+  fields protocol ["boundary", "processTree", "cache", "order", "wallUnit", "rssUnit"]
+  same protocol "boundary" (.str "launch-through-verified-exit")
+  same protocol "processTree" (.str "subject-and-descendants")
+  same protocol "order" (.str "alternating-ab-ba")
+  same protocol "wallUnit" (.str "ns")
+  same protocol "rssUnit" (.str "bytes")
+  unless ["cold", "warm"].contains (← text protocol "cache") do throw "unsupported cache policy"
+  let dev ← (← array m "development").mapM (workload false)
+  let confirm ← (← array m "confirmation").mapM (workload true)
+  let workloads := dev ++ confirm
+  let names := workloads.map (·.name)
+  unless names.eraseDups == names do throw "duplicate workload"
+  let inputs ← workloads.mapM fun w => digest w.work "inputSha256"
+  unless inputs.eraseDups == inputs do throw "reused input"
+  let floorPermille ← number m "minPermille"
+  if floorPermille ≥ 1000 then throw "unreachable improvement floor"
+  pure { a, b, env, protocol, warmup := ← number m "warmup", reps := ← positive m "reps",
+         floorPermille, workloads, sha := Hash.sha256HexBA m.render.toUTF8 }
+
+private def reservation (run : String) := s!"bench.experiment/{run}"
+private def resultId (run name : String) := s!"bench.result/{run}/{name}"
+
+private def runObject (plan : Plan) (id : String) : Bool :=
+  [plan.a, plan.b].any fun r => id.startsWith (resultId r "")
+
+private def putNote (id target : String) (value : J) : J :=
+  .obj [("put", .arr [.str id, .obj [("note", .obj [("target", .str target), ("text", .str value.render)])]])]
+
+private def commit (base : Nat) (msg : String) (ops : List J) : String × J :=
+  ("_commit", .obj [("base", .num base), ("message", .str msg), ("ops", .arr ops)])
+
+def freeze (s : Store) (p : J) : Except String J := do
+  fields p ["manifest"]
+  let m ← field p "manifest"
+  let plan ← decode m
+  let some head := (s.head Store.mainBranch).bind s.getRev | throw "missing branch head"
+  if (head.snapshot.get? "bench.suite").isNone then throw "initialize the benchmark store with bench.init"
+  if head.snapshot.entries.any (fun (id, _) => runObject plan id) then throw "run id already recorded"
+  let runs := [plan.a, plan.b]
+  for r in runs do
+    if (head.snapshot.get? (reservation r)).isSome then throw s!"run id already frozen: {r}"
+  pure (.obj [("manifestSha256", .str plan.sha), commit head.id "bench.freeze"
+    (runs.map fun r => putNote (reservation r) "bench.suite" m)])
+
+private def note (snap : Snapshot) (id target : String) : Except String String := do
+  let some (.note t body) := snap.get? id | throw s!"missing note {id}"
+  unless t == target do throw s!"wrong target for {id}"
+  pure body
+
+private def frozen (s : Store) (p : J) : Except String (Revision × Plan) := do
+  let some rv := s.getRev (← number p "freezeRev") | throw "unknown freeze revision"
+  let a ← key p "a"
+  let b ← key p "b"
+  let raw ← note rv.snapshot (reservation a) "bench.suite"
+  unless raw == (← note rv.snapshot (reservation b) "bench.suite") do throw "different manifests"
+  let plan ← decode (← parse raw)
+  unless plan.a == a && plan.b == b && plan.sha == (← digest p "manifestSha256") do
+    throw "wrong manifest or run ids"
+  let [parent] := rv.parents | throw "expected one freeze parent"
+  let some base := s.getRev parent | throw "missing freeze parent"
+  for r in [a, b] do
+    if (base.snapshot.get? (reservation r)).isSome then throw "run id previously reserved"
+  if rv.snapshot.entries.any (fun (id, _) => runObject plan id) then throw "results precede freeze"
+  pure (rv, plan)
+
+private def measure (plan : Plan) (freezeRev wi : Nat) (w : Workload) (run : String)
+    (j : J) : Except String (Summary × Nat) := do
+  fields j ["bench", "manifestSha256", "freezeRev", "runId", "name", "env", "protocol", "samples"]
+  same j "bench" (.num 2)
+  same j "manifestSha256" (.str plan.sha)
+  same j "freezeRev" (.num freezeRev)
+  same j "runId" (.str run)
+  same j "name" (.str w.name)
+  same j "env" plan.env
+  same j "protocol" plan.protocol
+  let xs ← array j "samples"
+  let n := plan.warmup + plan.reps
+  unless xs.length == n do throw "wrong sample count"
+  let mut times := []
+  let mut peak := 0
+  for x in xs, i in [0:xs.length] do
+    fields x ["ordinal", "work", "wallNs", "peakRssBytes"]
+    let first := (run == plan.a) == (i % 2 == 0)
+    same x "ordinal" (.num (2 * (wi * n + i) + if first then 0 else 1))
+    same x "work" w.work
+    let ns ← positive x "wallNs"
+    let rss ← positive x "peakRssBytes"
+    if i ≥ plan.warmup then
+      times := ns :: times
+      peak := max peak rss
+  pure (summarize times, peak)
+
+private def rowId (row : J) : Except String String := do
+  pure (resultId (← key row "runId") (← key row "name"))
+
+/-- Validate the entire rectangular pair before returning any statistics.
+Budget comparisons use cross products so rounding cannot hide a regression. -/
+def evaluate (plan : Plan) (freezeRev : Nat) (rows : List J) : Except String J := do
+  unless rows.length == 2 * plan.workloads.length do throw "wrong record count"
+  let index ← rows.mapM fun row => do pure (← rowId row, row)
+  let mut checks := #[]
+  let mut passes := true
+  for w in plan.workloads, wi in [0:plan.workloads.length] do
+    let read (r : String) := do
+      let id := resultId r w.name
+      let some row := index.lookup id | throw s!"missing {id}"
+      (measure plan freezeRev wi w r row).mapError (fun e => s!"{id}: {e}")
+    let (a, ma) ← read plan.a
+    let (b, mb) ← read plan.b
+    let c := Noema.Bench.compare a b plan.floorPermille
+    let p90Ok := b.p90 * 1000 ≤ a.p90 * (1000 + w.p90Budget)
+    let rssOk := mb * 1000 ≤ ma * (1000 + w.rssBudget)
+    let ok := decide p90Ok && decide rssOk && (!w.confirmation || c.verdict == .faster)
+    passes := passes && ok
+    checks := checks.push (J.obj [("name", .str w.name), ("confirmation", .bool w.confirmation),
+      ("wallNsA", encSummary a), ("wallNsB", encSummary b), ("peakRssBytesA", .num ma),
+      ("peakRssBytesB", .num mb), ("deltaPermille", .num c.deltaPermille),
+      ("thresholdPermille", .num c.thresholdPermille), ("verdict", .str c.verdict.name),
+      ("p90WithinBudget", .bool p90Ok), ("rssWithinBudget", .bool rssOk), ("passes", .bool ok)])
+  pure (.obj [("manifestSha256", .str plan.sha), ("freezeRev", .num freezeRev),
+    ("a", .str plan.a), ("b", .str plan.b), ("benchmarks", .arr checks.toList),
+    ("passes", .bool passes), ("scope", .str "record consistency only")])
+
+private def pins := ["freezeRev", "manifestSha256", "a", "b"]
+
+def recordPair (s : Store) (p : J) : Except String J := do
+  fields p ("records" :: pins)
+  let (rv, plan) ← frozen s p
+  unless s.head Store.mainBranch == some rv.id do throw "freeze must be the current head"
+  let rows ← array p "records"
+  discard <| evaluate plan rv.id rows
+  let ops ← rows.mapM fun row => do
+    pure (putNote (← rowId row) (reservation (← key row "runId")) row)
+  pure (.obj [("manifestSha256", .str plan.sha), commit rv.id "bench.recordPair" ops])
+
+def replay (s : Store) (p : J) : Except String J := do
+  fields p ("rev" :: pins)
+  let (rv, plan) ← frozen s p
+  let some pair := s.getRev (← number p "rev") | throw "unknown pair revision"
+  unless pair.parents == [rv.id] do throw "pair must directly follow freeze"
+  for r in [plan.a, plan.b] do
+    unless (← note pair.snapshot (reservation r) "bench.suite") ==
+        (← note rv.snapshot (reservation r) "bench.suite") do throw "manifest changed after freeze"
+  -- Count every key, including non-notes, malformed JSON and unexpected names.
+  let rows ← (pair.snapshot.entries.filter (fun (id, _) => runObject plan id)).mapM fun (id, _) => do
+    let target := if id.startsWith (resultId plan.a "") then plan.a else plan.b
+    let row ← parse (← note pair.snapshot id (reservation target))
+    unless (← rowId row) == id do throw s!"wrong record key {id}"
+    pure row
+  evaluate plan rv.id rows
+
+end Experiment
+
 /-! ## bench.compare, bench.history, bench.list -/
 
 def compareRuns (rs : List (String × String × J)) (qa qb : String) (minP : Nat) : Except String J := do
@@ -470,7 +736,7 @@ def compareRuns (rs : List (String × String × J)) (qa qb : String) (minP : Nat
         ("thresholdPermille", .num c.thresholdPermille), ("verdict", .str c.verdict.name),
         ("stepsA", (ja.get? "steps").getD .null), ("stepsB", (jb.get? "steps").getD .null)])
     | _, _ => none
-  pure (.obj [("a", .str a), ("b", .str b), ("minPermille", .num minP), ("benchmarks", .arr rows),
+  pure (.obj [("diagnosticOnly", .bool true), ("a", .str a), ("b", .str b), ("minPermille", .num minP), ("benchmarks", .arr rows),
               ("rule", .str "slower/faster only if |median delta| exceeds max(minPermille, both noise floors); noise = (p90-p10)/(2*p50)")])
 
 def historyJ (rs : List (String × String × J)) (name : Option String) : J :=
@@ -531,12 +797,18 @@ def descriptions : List (String × String) :=
    ("bench.list", "List the declared benchmarks of a revision (name, backend, entry, repetitions). Params: rev|branch."),
    ("bench.run", "Run declared benchmarks and record the results as store objects `bench.result/<runId>/<name>`. Params: rev|branch, only [names], reps, warmup (override the declarations), isolate (default true with a database: one fresh process per benchmark, so peak memory is per benchmark), record (default true), scoreboard {task, round, seq} (also record p50/p90/steps/peak memory to Workgraph task metrics). Result per benchmark: wall-time percentiles (ns), samples, steps, peak working set, outcome, environment (machine, Noema revision, toolchain hashes)."),
    ("bench.history", "Recorded benchmark results (queryable by Noema revision). Params: name (optional), noemaRev (optional prefix)."),
-   ("bench.compare", "Compare two recorded runs (run ids, or Noema revision prefixes meaning that revision's latest run): per benchmark the median delta, the noise floor and a verdict faster / slower / within-noise. Params: a (baseline), b (candidate), minPermille (default 20), rev|branch.")]
+   ("bench.compare", "Historical diagnostics only. Compare the shared workloads of two runs by id or revision prefix. Params: a, b, minPermille (default 20), rev|branch."),
+   ("bench.freeze", "Reserve exact run ids and commit a version 1 manifest after bench.init. Params: manifest. Keep manifestSha256 and commit.rev."),
+   ("bench.recordPair", "Validate and commit complete version 2 records together. Params: a, b, manifestSha256, freezeRev, records."),
+   ("bench.replay", "Recompute a frozen comparison from stored records. Params: a, b, manifestSha256, freezeRev, rev (pair revision).")]
 
 def methods (repo : System.FilePath) (db : Option String) (permitted : Authority.Policy) (ext : Extension) :
     List (String × String × (Server → J → IOR)) :=
   let d (n : String) := (descriptions.find? (·.1 == n)).map (·.2) |>.getD ""
   [("bench.init", d "bench.init", fun _ p => benchInit ext p),
+   ("bench.freeze", d "bench.freeze", fun sv p => pure (liftD (Experiment.freeze sv.api.store p))),
+   ("bench.recordPair", d "bench.recordPair", fun sv p => pure (liftD (Experiment.recordPair sv.api.store p))),
+   ("bench.replay", d "bench.replay", fun sv p => pure (liftD (Experiment.replay sv.api.store p))),
    ("bench.list", d "bench.list", fun sv p => pure (match revOf sv.api p with
       | .error e => .error e
       | .ok rv =>
@@ -588,7 +860,7 @@ def renderRun (r : J) : String := Id.run do
 
 def renderCompare (r : J) : String := Id.run do
   let rows := ((r.get? "benchmarks").bind J.getArr?).getD []
-  let mut out := s!"baseline {strOr r "a" "?"} -> candidate {strOr r "b" "?"}\n"
+  let mut out := s!"historical diagnostic only: baseline {strOr r "a" "?"} -> candidate {strOr r "b" "?"}\n"
   out := out ++ s!"{pad "benchmark" 24}{lpad "a p50 ms" 12}{lpad "b p50 ms" 12}{lpad "delta %" 10}{lpad "floor %" 9}  verdict\n"
   for x in rows do
     let d : Int := ((x.get? "deltaPermille").bind J.getInt?).getD 0
