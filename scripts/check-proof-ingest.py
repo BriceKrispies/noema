@@ -124,6 +124,18 @@ def checkAmbiguousImpact : Except String Unit := do
   if (query #[b,mod "A" #["B"] #[a]]).toOption.isSome then throw "accepted shadowed local"
   let c := mod "C" #["A","B"] #[row "consumer" #["root"]]
   if (query #[valid,b,c]).toOption.isSome then throw "accepted shadowed imports"
+  -- No reference to the colliding name, not even a self-edge. Visibility
+  -- alone makes the owner ambiguous, including through transitive imports.
+  let leaf := row "root" #[]
+  let left := mod "A" #[] #[leaf]
+  let right := mod "B" #[] #[leaf]
+  let importA := mod "ImportA" #["A"] #[]
+  let importB := mod "ImportB" #["B"] #[]
+  let separate ← query #[left,right,importA,importB]
+  let some (.arr [_]) := separate.get? "affectedDeclarations" | throw "merged separate import trees"
+  if (query #[right,mod "A" #["B"] #[leaf]]).toOption.isSome then throw "accepted unused shadow"
+  let both := mod "Both" #["ImportA","ImportB"] #[]
+  if (query #[left,right,importA,importB,both]).toOption.isSome then throw "accepted unused conflict"
 
 #guard checkAmbiguousImpact.toOption.isSome
 
