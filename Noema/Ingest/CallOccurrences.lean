@@ -58,10 +58,15 @@ private def scalar : IngestTy → Bool
 
 mutual
 private def direct (ds : List IngestDecl) : IngestTerm → Bool
-  | .var _ | .natLit _ | .intLit _ => true
+  | .var _ | .natLit _ | .intLit _ | .boolLit _ => true
   | .letE _ v b => direct ds v && direct ds b
+  -- Count static references in the guard and both branches, including
+  -- every repeated operand. IngestTerm.refs and kernelSites use this order.
+  | .ite c t e => direct ds c && direct ds t && direct ds e
   | .prim op args =>
     ["Nat.add", "Nat.sub", "Nat.mul", "Nat.div", "Nat.mod", "Nat.succ", "Nat.pred",
+     "Nat.lt", "Nat.le", "Nat.eq", "Int.lt", "Int.le", "Int.eq",
+     "Bool.not", "Bool.and", "Bool.or", "Bool.eq",
      "Int.add", "Int.sub", "Int.mul", "Int.div", "Int.mod", "Int.neg", "Int.negSucc",
      "Int.ofNat", "Int.toNat", "Int.natAbs"].contains op && directArgs ds args
   | .call n [] args =>
