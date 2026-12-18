@@ -1,7 +1,8 @@
 """Small in-memory rejection controls for source and region enumeration."""
 import unittest
 
-from inventory_regions import enumerate_regions
+from formal_scoring import _writer
+from inventory_regions import enumerate_regions, template_writer
 from inventory_store import digest, nat, string
 
 
@@ -9,9 +10,9 @@ def blob(payload):
     return nat(len(payload)) + payload
 
 
-def tree(grammar, length, *items, base=0):
+def tree(grammar, length, *items, base=0, pin="pin"):
     version = 2 if any(item.startswith(b"\x04") for item in items) else 1
-    return (b"NSYN" + nat(version) + string(grammar) + string("pin") + b"\x01\x01"
+    return (b"NSYN" + nat(version) + string(grammar) + string(pin) + b"\x01\x01"
             + nat(base) + nat(length) + b"\x01" + nat(len(items)) + b"".join(items))
 
 
@@ -38,6 +39,53 @@ def inventory(path, source, grammar=None, raw=b""):
 
 
 class RegionInventory(unittest.TestCase):
+    def test_template_binding(self):
+        path, source = "dir/name.TS.IN", b"x\n"
+        pin = "tree-sitter-typescript 0.23.2 (LANGUAGE_TYPESCRIPT)"
+        sha = digest(source)
+        key, tree_key = f"syn.template:{sha}:{path}", f"syn.tree:typescript:{sha}"
+        ty = "syn.TemplateInput"
+        raw = tree("typescript", 2, token(b"x"), b"\2" + blob(b"\n"), pin=pin)
+
+        def value(schema, *items):
+            return (b"\x0e\x07" + string(schema) + b"\0\1\1" + string(schema) + b"\0" +
+                    nat(len(items)) + b"\x0e" + b"".join(b"\3" + string(i) if type(i) is str
+                                                        else b"\x0d" + blob(i) for i in items))
+
+        def objects(data=raw, name=path, link=tree_key):
+            return {"syn.EncodedTree": b"\0\0\1" + string("Tree") + b"\1\x0f",
+                    tree_key: value("syn.EncodedTree", data),
+                    ty: b"\0\0\1" + string("Input") + b"\3\2\2\2",
+                    key: value(ty, name, link, digest(data))}
+
+        stored = objects()
+        ids = {k: digest(v) for k, v in stored.items()}
+        outputs = [dict(id=k, content=v) for k, v in ids.items()]
+        step = dict(plugin="elaborator:syntax", level="syntax", reads=[], outputs=outputs)
+
+        def target(reader=step, files=stored, name=path):
+            return _writer(reader, sha, "", name, {name: source}, files.__getitem__)
+
+        self.assertEqual(target(), key)
+        rows = list(enumerate_regions({path: source}, {path: [step]}, ids, stored.__getitem__))
+        self.assertEqual([r["kind"] for r in rows], ["source", "source"])
+        self.assertEqual(rows[-1]["objectId"], tree_key)
+        for other in ("dir/name.TS", "dir/name.py.in", "dir/name.unknown.in", "dir/.TS.IN", "name.TS.IN"):
+            self.assertIsNone(target(name=other))
+        for change in (dict(level="meaning"), dict(reads=[{}]), dict(outputs=outputs[:-1]),
+                       dict(outputs=outputs[::-1]), dict(outputs=outputs + outputs[:1])):
+            self.assertIsNone(target(dict(step, **change)))
+        for altered in (objects(name=path.lower()), objects(link="wrong"), {**stored, ty: stored[ty][:-1]},
+                        {**stored, key: stored[key][:-1] + b"!"},
+                        objects(tree("typescript", 2, token(source), pin="wrong")),
+                        objects(tree("typescript", 2, token(b"y\n"), pin=pin)),
+                        objects(tree("typescript", 2, b"\2" + blob(b"x"), token(b"\n"), pin=pin)),
+                        objects(tree("typescript", 2, token(source), b"\3", pin=pin)),
+                        objects(tree("typescript", 2, region("css", 0, 2, tree("css", 2, token(source))), pin=pin))):
+            self.assertIsNone(target(files=altered))
+            with self.assertRaises(ValueError):
+                template_writer(step, path, source, altered.__getitem__)
+
     def test_nonempty_even_with_no_reader(self):
         rows = inventory("asset.unknown", b"")
         self.assertEqual([r["kind"] for r in rows], ["source", "unsupported"])

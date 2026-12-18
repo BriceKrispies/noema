@@ -5,6 +5,7 @@ import json
 import re
 import subprocess
 
+from inventory_regions import template_writer
 from inventory_store import Reader, digest, fields_of, require, source_id, string
 
 LEVELS = ("bytes", "syntax", "semantics", "meaning")
@@ -172,6 +173,14 @@ def authenticate(report, *, repo, commit, tree, files, sources, exclusions, tool
         require(source == sid and ids[sid] == cid and level in levels, "invalid source or level " + path)
         steps = by_path.get(path, [])
         writer = row["writer"]
+        if path.lower().endswith(".in"):
+            if level != "bytes" or writer is not None or any(s["outputs"] for s in steps):
+                require(level == "syntax" and writer == "elaborator:syntax" and len(steps) == 1,
+                        "ambiguous template claim")
+                template_writer(steps[0], path, sources[path], get)
+        else:
+            require(not any(o["id"].startswith("syn.template:") for s in steps for o in s["outputs"]),
+                    "template binding on direct source")
         if writer is not None:
             require(active_writer(steps, writer), "unknown or inactive writer")
             if writer == "elaborator:datalog-fixture":
