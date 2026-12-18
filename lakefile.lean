@@ -55,6 +55,8 @@ target noema_sandbox.o pkg : FilePath := do
     #["-I", lean.includeDir.toString, "-O2"]
 
 target noema_checkout.o pkg : FilePath := do
+  -- On Windows recordedObject also pins ffi/noema_checkout_win.h by
+  -- content in the pre-cache scan and checks the production depfile.
   let src ← inputTextFile (pkg.dir / "ffi" / "noema_checkout.c")
   let lean ← getLeanInstall
   recordedObject pkg.dir (pkg.buildDir / "ffi" / "noema_checkout.o") src
