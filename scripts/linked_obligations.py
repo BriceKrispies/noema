@@ -169,9 +169,18 @@ def _keys(t, prefix, records):
     root = prefix + t["name"]
     deps = set(_refs(records[root])) - {root}
     if t["domain"] == "Nat":
-        if any(_refs(records[root])):
-            raise ValueError("unsupported natural helper closure")
-        return [root]
+        # Determine the target closure from the readback independently of
+        # proof search. Keep the entry in slot zero for Finite.prepare_nat.
+        reached, pending = set(), [root]
+        while pending:
+            key = pending.pop()
+            if key in reached:
+                continue
+            if key not in records or not key.startswith(prefix) or not _NAME.fullmatch(key[len(prefix):]):
+                raise ValueError("missing or foreign natural helper")
+            reached.add(key)
+            pending.extend(_refs(records[key]))
+        return [root, *sorted(reached - {root})]
     if t["domain"] == "Int":
         if len(deps) > 1:
             raise ValueError("unsupported signed helper closure")
@@ -275,8 +284,21 @@ def _task(t, records, canonical, *, compiler_operands=False):
         inp, datum = "natValue", "Datum.nat x"
         # Invoke checks arity and evaluates the body. Lowering erases both
         # Nat and Int to .int, so check the quoted declaration before lowering.
-        check("irSignature", "∃ arg body, extracted = "
-              f"[.func {_symbol(name)} [] [(arg, .nat)] .nat body]", term="⟨_, _, rfl⟩")
+        if len(keys) == 1:
+            check("irSignature", "∃ arg body, extracted = "
+                  f"[.func {_symbol(name)} [] [(arg, .nat)] .nat body]", term="⟨_, _, rfl⟩")
+        else:
+            check("irSize", f"extracted.length = {len(keys)}", term="rfl")
+            for i, key in enumerate(keys):
+                decl = key[len(prefix):]
+                symbol = _symbol(decl)
+                check(f"helperIR{i}" if i else "irSignature",
+                      f"∃ arg body, extracted.find? (·.name == {symbol}) = "
+                      f"some (.func {symbol} [] [(arg, .nat)] .nat body)", term="⟨_, _, rfl⟩")
+                if i:
+                    check(f"helperSignature{i}", _signature(decl, "Nat", "Nat"), term="rfl")
+                    check(f"helperSource{i}", f"∀ x : Nat, Call extracted {symbol} [.nat x] "
+                          f"(.nat (_root_.{decl} x))")
     else:
         inp, datum = "fun y : Int => Value.lit (.int y)", "Datum.int x"
         if len(keys) == 2:
@@ -447,7 +469,7 @@ theorem coverage (live : Snapshot) {pinned} (origin : SourceDecl) :
         names.append(ns + ".coverage")
     replay = [f"namespace {ns}", "open Noema.Ingest.RecursiveCalls", *proofs, checks, f"end {ns}"]
     replay.extend("#print axioms " + label for label in names)
-    return "\n".join(lines), "\n".join(replay), names
+    return "\n".join(lines), "\n".join(replay), names, set(rows)
 
 
 def emit(batch, records, canonical, *, compiler_operands=False):
@@ -465,13 +487,16 @@ def emit(batch, records, canonical, *, compiler_operands=False):
     if any(t["domain"] == "Nat" for t in batch["tasks"]):
         names.append("LeanElab.Finite.prepare_nat")
     before, after = [], ["#print axioms " + name for name in names]
-    seen = set()
+    seen, covered = set(), set()
     for t in batch["tasks"]:
         if t["id"] in seen:
             raise ValueError("duplicate linked challenge")
         seen.add(t["id"])
-        prologue, replay, audits = _task(t, records, canonical, compiler_operands=compiler_operands)
+        prologue, replay, audits, members = _task(t, records, canonical, compiler_operands=compiler_operands)
+        covered.update(members)
         before.append(prologue)
         after.append(replay)
         names.extend(audits)
+    if set(records) != covered:
+        raise ValueError("unreachable linked program member")
     return "\n".join(before) + "\n", "\n".join(after) + "\n", names
