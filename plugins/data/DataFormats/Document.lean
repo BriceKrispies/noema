@@ -62,7 +62,7 @@ private def yamlTypes : List (ObjId × SemObject) :=
    (yamlLine,.type ⟨0,[⟨"Trivia",[.str,.adt endTy []]⟩,
     ⟨"Field",[.adt yamlStyle [],.adt endTy []]⟩]⟩)]
 
-private def types (f : Format) := Oracle.valueTypes ++
+def types (f : Format) := Oracle.valueTypes ++
   match f with
   | .json => JsonSource.types
   | .jsonl => JsonSource.Lines.types
@@ -77,7 +77,7 @@ private def types (f : Format) := Oracle.valueTypes ++
 
 def key (f : Format) (sha : String) := "data.value:" ++ f.name ++ ":" ++ sha
 
-private def sourceKey (f : Format) (sha : String) :=
+def sourceKey (f : Format) (sha : String) :=
   match f with
   | .json => "data.json.source:" ++ sha
   | .jsonl => "data.json.lines:" ++ sha
@@ -92,7 +92,7 @@ private def sourceKey (f : Format) (sha : String) :=
 
 /-- CR, LF and CRLF are layout. Every other Unicode scalar, including U+FEFF,
 is content. No phantom row after a final newline. -/
-private def readText (b : ByteArray) : Except String (ValueDecl × Value) := do
+def readText (b : ByteArray) : Except String (ValueDecl × Value) := do
   let some s := String.fromUTF8? b | throw "invalid UTF-8 text"
   let mut endings := #[]
   let mut rows := #[]
@@ -116,7 +116,7 @@ private def readText (b : ByteArray) : Except String (ValueDecl × Value) := do
     endings := endings.push (DataVal.con endTy (if cr then 3 else 0) [])
   return (⟨SourceSeq.ty (.adt endTy []),SourceSeq.pack endings⟩,.arr rows.toList)
 
-private def writeText (v : ValueDecl) (content : Value) : Option ByteArray := do
+def writeText (v : ValueDecl) (content : Value) : Option ByteArray := do
   let .arr lines := content | none
   let endings ← SourceSeq.unpack v.val
   guard (lines.length == endings.length)
