@@ -12,21 +12,31 @@ import re
 import unicodedata
 
 from inventory_audit import encode
+from inventory_link_ownership import append_selection
 from inventory_store import digest, require
 
 
 ROLES = {"authored", "generated", "vendored", "tool", "contract", "oracle", "fixture", "catalog-only"}
 RELATIONS = {
+    "parsed-as": ("source", "object"), "registered-image": ("tool", "artifact"),
+    "built-by": ("artifact", "build-unit"), "build-input": ("build-unit", "build-unit"),
     "subject": ("reader", "source"), "read": ("reader", "source"),
     "walk": ("reader", "directory"), "output": ("reader", "object"),
     "registration": ("generation", "tool"), "uses": ("reader", "tool"),
     "image": ("generation", "artifact"), "link-input": ("artifact", "artifact"),
     "archive-member": ("artifact", "artifact"), "compiled-from": ("artifact", "source"),
     "generated-from": ("artifact", "artifact"), "initializer": ("artifact", "artifact"),
+    "direct-object": ("artifact", "artifact"), "extracted-member": ("artifact", "artifact"),
+    "unextracted-member": ("artifact", "artifact"), "discarded-object": ("artifact", "artifact"),
+    "selected-provider": ("artifact", "artifact"),
     "include": ("artifact", "source"), "embedded": ("artifact", "source"),
     "uses-compiler": ("artifact", "tool"), "system-include": ("artifact", "external"),
     "launch": ("process", "process"), "load": ("process", "artifact"),
     "runs": ("process", "artifact"), "stages": ("process", "source"),
+    "present-at-start": ("process", "staged"), "mapped": ("process", "staged"),
+    "same-sha256": ("staged", "source"),
+    "named-in-argv": ("process", "staged"),
+    "exited": ("process", "exit"),
 }
 
 
@@ -161,6 +171,7 @@ def _build(g, root, images, files, expected):
             kind = "link-input" if job["path"] == image["exe"] else "archive-member"
             for path in job["inputs"]:
                 g.append(origin, kind, "artifact:" + job["path"], "artifact:" + path)
+        append_selection(g, origin, image)
         selected = {m["module"] for m in image["modules"]}
         for member in image["modules"] + image["unselectedModules"]:
             c = member["generatedC"]["path"]
@@ -174,7 +185,6 @@ def _build(g, root, images, files, expected):
                 require(not classification or "catalog-only" not in classification["roles"],
                         "linked module classified as catalog-only")
                 g.append(origin, "compiled-from", "artifact:" + c, "source:" + owner)
-                g.append(origin, "initializer", exe, "artifact:" + c)
                 for kind, _, data in expected[owner]["compilerInputs"]:
                     if kind == "Input":
                         g.append(origin, "embedded", "artifact:" + c, "source:" + data[0])
@@ -232,7 +242,11 @@ def generation(policy, rpc, images, expected):
     _readers(g, rpc, tool, policy["exclusions"])
     _build(g, root, images, files, expected)
     trace = policy["runtimeTrace"]
-    if trace is not None:
+    observed = {}
+    if type(trace) is dict and "schema" in trace:
+        from inventory_runtime import replay
+        observed["runtimeObservation"] = replay(g, trace, policy)
+    elif trace is not None:
         require(type(trace) is dict and set(trace) == {"root", "events", "sha256"} and
                 trace["root"] == rpc["root"], "foreign process trace")
         g.runtime(trace["events"], trace["sha256"])
@@ -242,5 +256,5 @@ def generation(policy, rpc, images, expected):
     summary = dict(sha256=digest(raw), generation=identity, nodes=len(g.nodes),
                    occurrences=sum(map(len, g.events.values())), crossingEdges=len(g.crossings),
                    runtimeTracePinned=trace is not None, classified=len(roles or {}),
-                   roles=dict(Counter(r for x in (roles or {}).values() for r in x["roles"])))
+                   roles=dict(Counter(r for x in (roles or {}).values() for r in x["roles"])), **observed)
     return raw, summary
