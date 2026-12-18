@@ -91,6 +91,51 @@ def rekey_step(puts, root, sid, *, omit_read=None, mode=None, blob=None):
     return altered
 
 
+def compiler_closure(read, rev, root, target):
+    """Compute the least set of callers from the revision's raw compiler records."""
+    def value(key, typ, digest=None):
+        obj = read("object.get", dict(rev=rev, id=key))["result"]
+        assert digest is None or obj["contentId"] == digest
+        reader = Reader(bytes.fromhex(obj["object"]["value"]["hex"]))
+        fields = fields_of(reader.node_value(), typ)
+        reader.end()
+        return fields
+
+    modules, refs, reasons = {}, {}, {}
+    for sid in value(root, "ingest.Root")[5]:
+        step = value(sid, "ingest.Step")
+        if step[0] != "elaborator:lean-compiler-syntax":
+            continue
+        for out in step[6]:
+            key, digest = fields_of(out, "ingest.Out")
+            if not key.startswith("lean.resolved:"):
+                continue
+            path, _, _, graph = value(key, "lean.graph.SourceModule", digest)
+            module, imports, declarations = fields_of(graph, "lean.graph.Module")
+            assert path == step[2] and module not in modules
+            modules[module] = imports, step
+            for tag, kind, row in declarations:
+                name = (module, row[0])
+                assert tag == "lean.graph.Declaration" and name not in refs
+                refs[name] = set(row[6])
+                reasons[name] = "target" if name == target else "proof" if kind == 2 else "caller"
+    assert target in refs
+    visible = {m: {m} | (set(imports) & modules.keys()) for m, (imports, _) in modules.items()}
+    for _ in modules:
+        visible = {m: set().union(*(visible[i] for i in scope)) for m, scope in visible.items()}
+    for module, scope in visible.items():
+        reads = modules[module][1][5]
+        for provider in scope:
+            assert ("ingest.Read", 0, modules[provider][1][2:5]) in reads
+    reached = {target}
+    while True:
+        more = {key for key, deps in refs.items()
+                if any(owner in visible[key[0]] and name in deps for owner, name in reached)}
+        if more <= reached:
+            return {key: reasons[key] for key in reached}
+        reached.update(more)
+
+
 def check_invalidation(read, relation, old, new, delta, original, inc):
     # Recompute reverse reachability from each revision's direct edges.
     # Never consult query.rdeps or the invalidator's own affected sets.
@@ -121,9 +166,12 @@ def check_invalidation(read, relation, old, new, delta, original, inc):
     ledger = relation["invalidation"]
     assert ledger["state"] == "pending"
     fresh = read("lean.sourceDeclarations", inc | {"root": relation["after"], "impact": inc["name"]})["result"]
-    for side, report in (("before", original), ("after", fresh)):
+    for side, rev, report in (("before", old, original), ("after", new, fresh)):
         assert ledger[side] == {k: report[k] for k in ("impactSha256", "unindexedLean", "unindexedImports")}
         assert [r[side] for r in ledger["obligations"]] == report["affectedDeclarations"]
+        expected = compiler_closure(read, rev, relation[side], ("Fixture", inc["name"]))
+        observed = {(r[side]["module"], r[side]["name"]): r["reason"] for r in ledger["obligations"]}
+        assert expected == observed and len(observed) == len(ledger["obligations"])
     rows = {(r["before"]["module"], r["before"]["name"]): r for r in ledger["obligations"]}
     assert len(rows) == len(ledger["obligations"])
     assert rows["Fixture", inc["name"]]["reason"] == "target"
@@ -131,6 +179,10 @@ def check_invalidation(read, relation, old, new, delta, original, inc):
     assert rows["Fixture", "Example.twice"]["reason"] == "caller"
     assert rows["Consumer", "callerOfInc"]["reason"] == "caller"
     assert rows["Consumer", "bound"]["reason"] == "proof"
+    relay = rows["Relay", "relayBound"]
+    assert relay["reason"] == "proof" and relay["identity"] == "retained"
+    assert relay["before"]["checkedMember"] == relay["after"]["checkedMember"]
+    assert relay["before"]["checkedMember"] and relay["after"]["storedProgram"] is None
 
 
 def check(tmp):
@@ -154,7 +206,7 @@ def check(tmp):
     run(*git, "init", "-q")
     shutil.copy2(ROOT / "lean-toolchain", project)
     (project / "lakefile.lean").write_bytes(
-        b"import Lake\nopen Lake DSL\npackage exampleProject\nlean_lib Fixture\nlean_lib Consumer\n")
+        b"import Lake\nopen Lake DSL\npackage exampleProject\nlean_lib Fixture\nlean_lib Relay\nlean_lib Consumer\n")
     source = ("-- λ physical bytes\r\nnamespace Example\r\n"
               "def pending : Nat := Nat.rec (motive := fun _ => Nat) 0 (fun _ n => n + 1) 4\r\n"
               "def caller : Nat := pending + 1\r\n"
@@ -168,10 +220,12 @@ def check(tmp):
               "end Example\r\n").encode()
     path = "Fixture.lean"
     (project / path).write_bytes(source)
-    consumer = (b"import Fixture\ndef callerOfInc (x : Nat) := Example.inc x + 1\n"
+    (project / "Relay.lean").write_bytes(
+        b"import Fixture\ntheorem relayBound : Example.inc 0 < 4 := by decide\n")
+    consumer = (b"import Relay\ndef callerOfInc (x : Nat) := Example.inc x + 1\n"
                 b"theorem bound : Example.inc 0 < 3 := by decide\n")
     (project / "Consumer.lean").write_bytes(consumer)
-    run(*git, "add", path, "Consumer.lean", "lean-toolchain", "lakefile.lean")
+    run(*git, "add", path, "Relay.lean", "Consumer.lean", "lean-toolchain", "lakefile.lean")
     run(*git, "commit", "-qm", "Initial trusted fixture")
     initial = run(*git, "rev-parse", "HEAD")
     run("lake", "build", "Consumer")
@@ -189,7 +243,8 @@ def check(tmp):
     table = tmp / "sources.json"
 
     def check_binding(declared, error=None):
-        table.write_text(json.dumps([["Fixture", declared], ["Consumer", "Consumer.lean"]]), encoding="utf8")
+        table.write_text(json.dumps([["Fixture", declared], ["Relay", "Relay.lean"],
+                                     ["Consumer", "Consumer.lean"]]), encoding="utf8")
         dest = tmp / ("refused.catalog" if error else "bound.catalog")
         run(index, "--build-catalog", dest, project, lib, system, "Consumer", "--sources", table,
             rc=1 if error else 0, error=error)
@@ -527,6 +582,38 @@ def check(tmp):
         return identities[step["id"]]["new"], [(o["id"], o["content"]) for o in step["outputs"]]
 
     challenge("intact", puts)
+    # A proof-only consumer has no executable copy of the changed helper.
+    # Remove its provider read from BOTH snapshots, preserving the complete
+    # proof and graph and rekeying each step, root and draft pin. Comparing
+    # read lists alone would accept the same omission on each side.
+    relay_step, _ = compiler_step("Relay.lean")
+    old_relay, = [key for key, row in identities.items() if row["new"] == relay_step]
+    original = {root: root_before["object"], old_relay: rpc("object.get", id=old_relay)["object"]}
+    weak_parent = rekey_step(original, root, old_relay, omit_read=path)
+    weak_candidate = rekey_step(puts, relation["after"], relay_step, omit_read=path)
+    stale = tmp / "matched-omissions.db"
+    verifier["copy_db"](db, stale)
+    with live_rpc(stale) as request:
+        current = request("txn.commit", dict(base=parent["rev"], authorizedChanges=[root],
+                          ops=[{"put": [k, v]} for k, v in weak_parent.items()]))["result"]["revision"]
+        pin = request("object.get", dict(id=root))["result"]["contentId"]
+        weak_impact = request("lean.sourceDeclarations", inc | {"impact": inc["name"]})["result"]
+        assert pin != root_before["contentId"] and weak_impact["impactSha256"] != rule["impactSha256"]
+        weak_stage = stage | dict(base=current["rev"], snapshot=current["snapshot"], rootContent=pin,
+                                  branch="candidate/matched-omissions",
+                                  rule=rule | {"impactSha256": weak_impact["impactSha256"]})
+        weak_draft = request(method, weak_stage)["result"]
+        weakened = {k: weak_draft[k] for k in ("proposal", "rev")} | {"after": relation["after"]}
+        for key in weak_candidate.keys() & weak_parent.keys():
+            assert weak_candidate.pop(key) == weak_parent[key]
+        changed_tx = dict(base=current["rev"], authorizedChanges=delta["changed"],
+                          ops=[{"put": [k, v]} for k, v in weak_candidate.items()])
+        candidate_head = request("txn.commit", changed_tx)["result"]["revision"]
+        for operation in ("lean.rebindEdit", "lean.prepareInvalidation"):
+            response = request(operation, weakened)
+            assert response["error"]["message"] == "missing compiler input Fixture.lean in Relay.lean", response
+        assert request("rev.get", {})["result"] == candidate_head
+
     # The old key still belongs to the original snapshot. Even a candidate
     # with every current writer and proof intact cannot rewrite its history.
     challenge("overwrite-original", puts | {entry: puts[relation["target"]]},
@@ -560,8 +647,9 @@ def check(tmp):
     consumer_outputs = step_outputs(puts[sid])
     # All compiler outputs, imports, graph edges and receipts remain fresh.
     # Checking the reads that happen to remain cannot detect this omission.
-    challenge("omitted-import-read", rekey_step(puts, relation["after"], sid, omit_read=path),
-              "changed compiler read trace in Consumer.lean")
+    for dependency in (path, "Relay.lean"):
+        challenge("omitted-import-" + dependency, rekey_step(puts, relation["after"], sid, omit_read=dependency),
+                  f"missing compiler input {dependency} in Consumer.lean")
     # The old provider object still resolves in the new snapshot. It cannot
     # stand in for the consumer-local copy named by the fresh proof.
     local = (imported["new"], imported["newContent"])
