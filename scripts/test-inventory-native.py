@@ -16,6 +16,8 @@ import inventory_artifacts as artifacts
 import inventory_link as link
 import inventory_native as native
 import inventory_selection as selection
+from inventory_link_ownership import append_selection
+from inventory_ownership import Graph
 
 
 class LakeFixture(unittest.TestCase):
@@ -398,10 +400,11 @@ class DeploymentSelection(unittest.TestCase):
         self.defs = {self.ENTRY: {self.INIT}, self.DIRECT: {self.SYMBOL}, self.OFFER: {self.SYMBOL},
                      self.WRAPPER: {"__wrap_lean_run_main"}}
         self.report = dict(
-            exe="bin/noema.exe",
+            exe="bin/noema.exe", entryModule="NoemaDist.Main",
             jobs=[dict(inputs=[self.ENTRY, self.DIRECT, self.ARCHIVE]),
                   dict(path=self.ARCHIVE, inputs=[self.WRAPPER, self.OFFER])],
-            objects=[dict(object=obj, direct=obj in (self.ENTRY, self.DIRECT)) for obj in self.defs],
+            objects=[dict(object=obj, direct=obj in (self.ENTRY, self.DIRECT), contributesSections=obj != self.OFFER)
+                     for obj in self.defs],
             modules=[dict(module="NoemaDist.Main", symbol=self.INIT, selectedObject=self.ENTRY,
                           objectCandidates=[dict(object=self.ENTRY)]),
                      dict(module="NoemaShell.Telemetry", symbol=self.SYMBOL, selectedObject=self.DIRECT,
@@ -413,7 +416,7 @@ class DeploymentSelection(unittest.TestCase):
         telemetry = [[self.SYMBOL, 8192], [selection.AUTO, 8300], ["noema_record_main", 8400]]
         runtime = {"lean_run_main": 9100, "lean_io_mark_end_initialization": 9200}
         self.post = dict(entryModule="NoemaDist.Main", entryObject=self.ENTRY,
-                         direct=sorted([self.ENTRY, self.DIRECT]), extracted=extracted, unextracted=unused,
+                         direct=sorted([self.ENTRY, self.DIRECT]), extracted=extracted, unextracted=unused, discarded=[],
                          providers={self.ENTRY: entry, self.DIRECT: telemetry, self.WRAPPER: wrapper},
                          external=dict(runtime=runtime),
                          startup=dict(targets=[
@@ -448,6 +451,26 @@ class DeploymentSelection(unittest.TestCase):
         self.report["modules"][1]["selectedObject"] = self.OFFER
         with self.assertRaisesRegex(ValueError, "wrong selected object"):
             selection.validate_selection(self.report, "NoemaDist.Main")
+
+    def test_ownership_follows_selected_objects_only(self):
+        graph = Graph()
+        pin = sha256(b"image").hexdigest()
+        exe = graph.node("artifact", self.report["exe"], pin)
+        archive = graph.node("artifact", self.ARCHIVE, pin)
+        for path in self.defs:
+            graph.node("artifact", path, pin)
+        append_selection(graph, pin, self.report)
+        rows = graph.events[pin]
+        self.assertIn(["direct-object", exe, "artifact:" + self.DIRECT], rows)
+        self.assertIn(["extracted-member", archive, "artifact:" + self.WRAPPER], rows)
+        self.assertIn(["unextracted-member", archive, "artifact:" + self.OFFER], rows)
+        self.assertIn(["selected-provider", exe, "artifact:" + self.WRAPPER], rows)
+        self.assertEqual([row[2] for row in rows if row[0] == "initializer"],
+                         ["artifact:" + self.ENTRY, "artifact:" + self.DIRECT])
+        self.assertNotIn(["selected-provider", exe, "artifact:" + self.OFFER], rows)
+        self.post["discarded"] = [self.DIRECT]
+        with self.assertRaisesRegex(ValueError, "inconsistent live"):
+            append_selection(graph, pin, self.report)
 
     def test_addresses_extractions_and_variants(self):
         self.assertEqual(self.members, {"noema_entry.o": self.WRAPPER})

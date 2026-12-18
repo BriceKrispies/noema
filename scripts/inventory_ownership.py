@@ -12,6 +12,7 @@ import re
 import unicodedata
 
 from inventory_audit import encode
+from inventory_link_ownership import append_selection
 from inventory_store import digest, require
 
 
@@ -23,6 +24,9 @@ RELATIONS = {
     "image": ("generation", "artifact"), "link-input": ("artifact", "artifact"),
     "archive-member": ("artifact", "artifact"), "compiled-from": ("artifact", "source"),
     "generated-from": ("artifact", "artifact"), "initializer": ("artifact", "artifact"),
+    "direct-object": ("artifact", "artifact"), "extracted-member": ("artifact", "artifact"),
+    "unextracted-member": ("artifact", "artifact"), "discarded-object": ("artifact", "artifact"),
+    "selected-provider": ("artifact", "artifact"),
     "include": ("artifact", "source"), "embedded": ("artifact", "source"),
     "uses-compiler": ("artifact", "tool"), "system-include": ("artifact", "external"),
     "launch": ("process", "process"), "load": ("process", "artifact"),
@@ -161,6 +165,7 @@ def _build(g, root, images, files, expected):
             kind = "link-input" if job["path"] == image["exe"] else "archive-member"
             for path in job["inputs"]:
                 g.append(origin, kind, "artifact:" + job["path"], "artifact:" + path)
+        append_selection(g, origin, image)
         selected = {m["module"] for m in image["modules"]}
         for member in image["modules"] + image["unselectedModules"]:
             c = member["generatedC"]["path"]
@@ -174,7 +179,6 @@ def _build(g, root, images, files, expected):
                 require(not classification or "catalog-only" not in classification["roles"],
                         "linked module classified as catalog-only")
                 g.append(origin, "compiled-from", "artifact:" + c, "source:" + owner)
-                g.append(origin, "initializer", exe, "artifact:" + c)
                 for kind, _, data in expected[owner]["compilerInputs"]:
                     if kind == "Input":
                         g.append(origin, "embedded", "artifact:" + c, "source:" + data[0])
