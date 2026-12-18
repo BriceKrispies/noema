@@ -68,9 +68,11 @@ def layout(entries):
         node = root
         names = components(path)
         for index, name in enumerate(names):
-            for form in (name, unicodedata.normalize("NFC", name)):
-                key = id(node), form.casefold()
-                require(spellings.setdefault(key, name) == name, "path collision at " + path)
+            # A full fold can expose a new composition with a following mark.
+            for folded in (name.casefold(), unicodedata.normalize("NFC", name).casefold()):
+                for alias in (folded, unicodedata.normalize("NFC", folded)):
+                    key = id(node), alias
+                    require(spellings.setdefault(key, name) == name, "path collision at " + path)
             if index + 1 < len(names):
                 node = node.setdefault(name, {})
                 require(isinstance(node, dict), "file as directory at " + path)
