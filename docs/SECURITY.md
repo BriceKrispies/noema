@@ -26,7 +26,7 @@ policy type has the single constructor `none`.
 ## What each layer guarantees on Windows
 
 - **AppContainer, one profile per launch** (`CreateAppContainerProfile`, profile
-  `noema.sbx.<pid>.<counter>` or, when the caller names it, `noema.run.<unique>` whose SID is reported
+  `noema.sbx.<pid>.<process-creation-time>.<atomic-sequence>` or, when the caller names it, `noema.run.<unique>` whose SID is reported
   by `Sandbox.profileSid` before the launch; deleted after the run; launched with
   `PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES`; WG-6268, WG-6275). Because the SID is unique to the launch, the
   ACEs it receives on grant directories are never shared: revoking them (`REVOKE_ACCESS` removes every
