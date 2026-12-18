@@ -2405,6 +2405,14 @@
     "next_back of skip, take, enumerate, zip, scan, take_while, skip_while and map_while runs the iterator forward; rposition after a closure adapter, ExactSizeIterator::len and Take::nth are not exact; sorts above 20 items do not run std's comparison sequence"],
    "capability":
    "Heap-threading variants (rust.std.<id>@heap) of the higher-order models, generated mechanically from the pure models by plugins/rust/std/harness/lift.py: closures that write their captures run in Rust's order with the heap passed through each call"},
+  {"status": "partial",
+   "source": "WG-6452.json",
+   "modules": ["Noema.Ingest.TypePackage", "Noema.KernelMirror.Type"],
+   "limitations":
+   ["The verifier supplies the expected declarations and roots. The checker rejects dependencies on effects or non-type objects.",
+    "The concrete package covers kernel.Ty and its kernel.List dependency. Functions, other kernel declarations, source generation and store authority are outside this correspondence."],
+   "capability":
+   "Check a pure type package against the live dependency closure and read kernel.Ty data with a proved canonical, typed representation."},
   {"status": "implemented",
    "source": "WG-6469.json",
    "modules":
@@ -4085,6 +4093,19 @@
    "capability":
    "Read Git objects moved from loose storage to a new pack after the repository was opened. Verify the object name and isolate refreshed pack offsets from the original cache."},
   {"status": "partial",
+   "source": "WG-7188.json",
+   "modules":
+   ["scripts/inventory_roles.py",
+    "scripts/inventory_ownership.py",
+    "scripts/inventory_products.py",
+    "scripts/inventory_compare.py",
+    "scripts/check-formal-inventory.py"],
+   "limitations":
+   ["The caller supplies the independent authority and its trust decision. Checking the cited Git bytes and relationships does not prove the semantic classification or execution of a declared generator.",
+    "An omitted authority leaves sources unclassified. Neither a pinned role table nor agreement with the observed release inputs establishes complete dependency coverage. Catalog traversal and equal staging hashes alone do not establish release use."],
+   "capability":
+   "Bind Git source roles and their citations to an independently supplied authority pin for one inventory configuration. Check declared generator inputs, explicit release paths and observed source use on capture, replay, comparison and Cargo product attachment."},
+  {"status": "partial",
    "source": "WG-7190.json",
    "modules":
    ["scripts/cargo_observer.py",
@@ -4112,6 +4133,19 @@
     "The observer cannot certify warm worker requests, skipped or fallback decisions, derivation of generated inputs, persistent tree walks, unmapped dependencies or possible launches outside this execution. No observation grants formal credit."],
    "capability":
    "Observe a Windows ingest process tree and project its ordered process, image, staging and exit events into the pinned ownership graph. Compare debug starts with job counts, loader handles with staged bytes and optional independent recipes with creation order."},
+  {"status": "partial",
+   "source": "WG-7194.json",
+   "modules":
+   ["Noema.Api.Ownership",
+    "NoemaShell.Ownership",
+    "NoemaShell.Repo",
+    "NoemaShell.Shell"],
+   "limitations":
+   ["The caller must independently replay the observers and supply trusted graph, policy, base snapshot, tool and image pins. The projection checks the store join and does not validate the external observation process, classify roles or certify completeness.",
+    "Only schema-1 link origins with direct or single generated-source paths are projected. Cargo supplements, runtime execution and declaration-level correspondence are outside these queries.",
+    "The bridge writes only to a new copy of a revision-2 ingest. Every image needs observed selected providers. Replay requires a schema-2 receipt pin covering the parent history. Each fresh capture needs a separate run. Reverse queries sample one input per image by default. Use --all-sources to check every observed source."],
+   "capability":
+   "Record selected link-provider input paths in a typed ownership generation through a checked transaction. Query image inputs or source consumers under independently pinned snapshots and retain repeated occurrences. The store bridge compares each selected unit's ordered Git inputs with the link observations, native depfile records and compiler catalog. It independently predicts all four added content IDs and verifies the canonical revision edits and retained query results."},
   {"status": "implemented",
    "source": "WG-7195.json",
    "modules":
@@ -4166,6 +4200,16 @@
     "Construction requires a stable local POSIX filesystem with Unix modes and no-follow descriptor operations. Windows supports metadata planning only."],
    "capability":
    "Construct a fresh parentless bare Git root from an externally pinned strict render and compare the selected content and modes separately from the predecessor Git tree."},
+  {"status": "partial",
+   "source": "WG-7199.json",
+   "modules":
+   ["NoemaDist.Datalog", "NoemaDist.DatalogFixture", "NoemaDist.Main"],
+   "limitations":
+   ["The writer recovers displayed fixture values. Flattened escapes can represent more than one original database value. It does not evaluate the query, resolve sites or establish the correctness of expected results.",
+    "The fixture schema comes from one companion. No other file's declarations, lowering templates or evaluated facts are used to verify row contents. Rule locations are relative to the default rules directory or, for files outside it, the repository root.",
+    "Only the paired derive and impact row formats are supported. Missing or unsupported companions, ambiguous heads, fixture comments, blank rows and unsupported layouts are refused. Derivation helpers can have empty fixtures. Comparison programs must export a head."],
+   "capability":
+   "Regenerate ordered query fixtures from typed rows and a traced companion program. The writer checks the sibling path and digest, regenerates the Datalog program and compares every exported head, column type and lowering edge, including for empty fixtures. Per-rule flags preserve omitted parentheses on final aggregates."},
   {"status": "partial",
    "source": "WG-7202.json",
    "modules":
@@ -4225,7 +4269,7 @@
    ["The inverse accepts a direct Nat argument plus a decimal numeral in the supported ordinary definition form. It refuses other syntax, ambiguous origins and missing or changed members.",
     "The comparison requires an active whole-tree original and an ingest on its direct child. The trusted verifier checks both inventories against Git, runs Lake and the baseline indexer in a disposable checkout using a copy of the store, and refuses cached candidate steps. The read-only RPC alone cannot attest how a stored ingest was produced. No candidate is promoted.",
     "A preview predicts the next proposal id without reserving it. Replay requires that id in the staged record and refuses older unbound drafts. Generic transaction messages cannot use the isolated edit prefix.",
-    "Rebinding preserves checked statements, ordered assumptions, dependency roles, observations, source carriers and unchanged kernel declarations. It supports expression renumbering in the edited module. Changes to names, levels, unedited module archives or unsupported kernel export shapes are refused.",
+    "Rebinding preserves checked statements, ordered assumptions, dependency roles, observations, source carriers and unchanged kernel declarations. It supports expression and name renumbering and local binder renaming in the edited module. Changes to referenced global names, level order, unedited module archives or unsupported kernel export shapes are refused.",
     "The result checks correspondence of the stored programs and replayed evidence within the indexed Lean scope. It does not certify semantic equivalence, discharge change obligations or establish independent verification."],
    "capability":
    "Regenerate the source of a pending typed Lean edit from its compiler tree. Compare a fresh ingest against the immutable parent and staged definition. Report canonical old and new keys and content ids for source objects, Lean compiler steps and their outputs, including generated siblings and imported executable copies."},
@@ -4234,6 +4278,8 @@
    "modules": ["Noema.Ingest.PairedLedger"],
    "limitations":
    ["Requires authenticated Graph tables, import content pins, exact change approval and key relations from the verifier. No persistence or promotion authority.",
+    "Every listed source needs its canonical snapshot object and a reconstruction role. Existing source paths retain their complete source objects. Replacing pinned sources and discovering imports omitted from both tables are outside this checker.",
+    "Opaque values, including compiler proof receipts, may remain unchanged without receiving proof credit. Changed value keys require a replayed data or writer role on every side where a value exists. Compiler receipt authentication remains external.",
     "Native replay supports closed first-order results, finite decision evidence and runtime-enforced machine invariants. Unsupported objects and proof forms fail closed. Function roles need Graph witnesses and retained functions must have unchanged live contexts.",
     "Only structurally identical definitions may share a fresh destination. Application proof transport and external source enumeration remain separate obligations."],
    "capability":
@@ -4271,9 +4317,21 @@
    "limitations":
    ["An external verifier must independently enumerate configurations, units, roles and bindings. The theorem does not prove completeness of the production inventory."],
    "capability":
-   "Reconcile per-configuration role occurrences with live obligation tables before counting unit coverage, including repeated roles on shared objects."}],
+   "Reconcile per-configuration role occurrences with live obligation tables before counting unit coverage, including repeated roles on shared objects."},
+  {"status": "partial",
+   "source": "WG-7225.json",
+   "modules":
+   ["Noema.Ingest.CallOccurrences",
+    "Noema.Ingest.UnitCensus",
+    "LeanElab.CallOccurrences"],
+   "limitations":
+   ["The observer checks the frontend domain against constants in each original body and refuses nested lambdas. Only constants from Lean's Init modules may be omitted. The observer does not establish closure completeness, count calls erased before elaboration or model indirect calls.",
+    "Matching targets by ordinal does not prove argument provenance through normalization. The verifier supplies the compiler observation, unit assignments and base obligations. Each translated declaration needs an all-input or explicit unsupported base obligation.",
+    "The live transport requires canonical object pins. Unpinned natural arithmetic replay remains diagnostic. Occurrence correspondence alone gives no unit or execution credit."],
+   "capability":
+   "Compare the ordered targets of scalar references in elaborated Lean bodies with the exact live lowering. Count each occurrence in a conditional's guard and both branches. Retain both route lists and expand each use in a census that already binds every declaration to its own unit and object."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 497,
-  "exported_theorems": 2493,
-  "constants_audited": 69673}}
+  "modules_audited": 501,
+  "exported_theorems": 2507,
+  "constants_audited": 70020}}

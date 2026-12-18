@@ -8808,6 +8808,17 @@
   ["The binary call is certified in this program with the stated input and output encodings."]},
  {"status": "proven",
   "statement":
+  "∀ {pre : String} {ds : List Noema.Ingest.IngestDecl} {compiler : Noema.Ingest.CallOccurrences.Compiler} {s live : Noema.Snapshot} {rows : List Noema.Ingest.CallOccurrences.Row}, (∀ (k : Noema.ObjId) (o : Noema.SemObject), s.get? k = some o → live.get? k = some o) → Noema.Ingest.CallOccurrences.reconcile pre ds compiler s rows = true → ds ≠ [] ∧ (List.map Noema.Ingest.IngestDecl.name ds).Nodup ∧ List.map Prod.fst compiler = List.map Noema.Ingest.IngestDecl.name ds ∧ Noema.Forall2 (Noema.Ingest.CallOccurrences.Corresponds pre ds compiler live) ds rows",
+  "module": "Noema.Ingest.CallOccurrences",
+  "intent":
+  "Matching reports preserve the supplied compiler routes, exact translated definitions, live structural routes and ordered reference lists including repeated targets. Pairing is by ordinal and does not prove argument provenance.",
+  "id": "Noema.Ingest.CallOccurrences.reconcile_sound",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The verifier supplies the original compiler observation and extracted closure. Transfer requires exact object lookups for the entire observed snapshot."]},
+ {"status": "proven",
+  "statement":
   "∀ {s : Noema.Snapshot} {key : Noema.ObjId} {src : Noema.SourceDecl} {f : Noema.Ingest.FormalCoverage.FunctionSpec}, Noema.Ingest.FormalCoverage.AllInputs s key src f → ∀ (x : f.Input), ∃ fuel, (Noema.run s.toProgram fuel (Noema.Ingest.callConfig key (f.arguments x))).fst = Noema.Outcome.value (f.result (f.source src x))",
   "module": "Noema.Ingest.FormalCoverage",
   "intent":
@@ -9910,6 +9921,17 @@
   ["A replay proof for this exact table, proof set, fuel and ledger side."]},
  {"status": "proven",
   "statement":
+  "∀ {t : Noema.Ingest.FormalCoverage.Graph.Table} {proofs : Noema.Ingest.PairedLedger.Proofs t} {fuel : Nat} {rows : Noema.Ingest.PairedLedger.Side}, Noema.Ingest.PairedLedger.Replayed t proofs fuel rows → ∀ (path : String) (src : Noema.SourceDecl), t.files.get? path = some src → src.path = path ∧ t.snapshot.get? (Noema.Ingest.sourceId src.repo src.mode src.gitBlob path) = some (Noema.SemObject.source src) ∧ ∃ e, e ∈ t.inventory ∧ e.snd.owner = path ∧ e.snd.kind = Noema.Ingest.FormalCoverage.Kind.reconstruction",
+  "module": "Noema.Ingest.PairedLedger",
+  "intent":
+  "Every listed file has a matching path, a complete source object at its canonical key and a reconstruction role.",
+  "id": "Noema.Ingest.PairedLedger.Replayed.files",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["A replay proof for this exact table, proof set, fuel and ledger side."]},
+ {"status": "proven",
+  "statement":
   "∀ {t : Noema.Ingest.FormalCoverage.Graph.Table} {proofs : Noema.Ingest.PairedLedger.Proofs t} {fuel : Nat} {rows : Noema.Ingest.PairedLedger.Side}, Noema.Ingest.PairedLedger.Replayed t proofs fuel rows → ∀ (k : Noema.ObjId) (m : Noema.MachineDecl), t.snapshot.get? k = some (Noema.SemObject.machine m) → ∃ v, Noema.initState t.snapshot.toProgram m fuel = some v ∧ ∀ (σ : Type) (host : Noema.Handler σ) (hs : σ) (requests : List Noema.TransReq) (s : Noema.Value), s ∈ Noema.statesFrom t.snapshot.toProgram m fuel host (hs, v) requests → m.InvOk t.snapshot.toProgram fuel s",
   "module": "Noema.Ingest.PairedLedger",
   "intent":
@@ -9939,6 +9961,30 @@
   "axioms": ["propext", "Classical.choice", "Quot.sound"],
   "assumptions":
   ["A replay proof for this exact table, proof set, fuel and ledger side."]},
+ {"status": "proven",
+  "statement":
+  "∀ {a : Noema.Ingest.PairedLedger.Approval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.check a old new ledger before after = true → ∀ {key : Noema.ObjId} {ev : Noema.EvidenceDecl}, old.snapshot.get? key = some (Noema.SemObject.evidence ev) → new.snapshot.get? ((List.lookup key a.objects).getD key) = some (Noema.SemObject.evidence ev)",
+  "module": "Noema.Ingest.PairedLedger",
+  "intent":
+  "Preserve each original evidence object at its approved destination even when another proof establishes the same proposition.",
+  "id": "Noema.Ingest.PairedLedger.check_evidence",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The verifier supplies authenticated snapshots and the approved key relation independently of the submitted ledger."]},
+ {"status": "proven",
+  "statement":
+  "∀ {a : Noema.Ingest.PairedLedger.Approval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.check a old new ledger before after = true → ∀ {path : String} {src : Noema.SourceDecl}, old.files.get? path = some src → new.files.get? path = some src",
+  "module": "Noema.Ingest.PairedLedger",
+  "intent":
+  "Preserve the exact contents and provenance of every original file at the same path in the candidate table.",
+  "id": "Noema.Ingest.PairedLedger.check_file",
+  "depends_on":
+  ["Noema.Ingest.PairedLedger.check_sound",
+   "Noema.Ingest.PairedLedger.Replayed.files"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The verifier supplies complete, authenticated source tables. No collision-resistance assumption is required."]},
  {"status": "proven",
   "statement":
   "∀ {a : Noema.Ingest.PairedLedger.Approval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new}, Noema.Ingest.PairedLedger.check a old new ledger before after = true → ∀ {caller key helper : Noema.ObjId}, old.snapshot.get? key ≠ new.snapshot.get? key → (caller ∈ old.snapshot.keys → Noema.Reach old.snapshot caller key → Noema.Reach old.snapshot caller helper → caller ∈ ledger.original.callers ∧ helper ∈ ledger.original.closure) ∧ (caller ∈ new.snapshot.keys → Noema.Reach new.snapshot caller key → Noema.Reach new.snapshot caller helper → caller ∈ ledger.candidate.callers ∧ helper ∈ ledger.candidate.closure)",
@@ -10209,6 +10255,63 @@
   "depends_on": [],
   "axioms": ["propext"],
   "assumptions": ["The element encoding is injective."]},
+ {"status": "proven",
+  "statement":
+  "∀ {α : Type} {encode : α → Noema.DataVal} {read : Noema.DataVal → Option α}, (∀ (x : α), read (encode x) = some x) → ∀ (d : Noema.DataVal) (x : α), Noema.Ingest.TypePackage.decode encode read d = some x ↔ encode x = d",
+  "module": "Noema.Ingest.TypePackage",
+  "intent":
+  "Reject every representation outside the encoder image and recover every encoded input.",
+  "id": "Noema.Ingest.TypePackage.decode_iff",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The underlying reader is a left inverse on encoded inputs."]},
+ {"status": "proven",
+  "statement":
+  "∀ {expected live : Noema.Snapshot} {roots : List Noema.TypeId}, Noema.Ingest.TypePackage.check expected expected roots = true → Noema.Ingest.LiveBytes.Pins live expected.entries → Noema.Ingest.TypePackage.check expected live roots = true",
+  "module": "Noema.Ingest.TypePackage",
+  "intent":
+  "Lift a successful self-check through authenticated canonical object bytes.",
+  "id": "Noema.Ingest.TypePackage.of_pins",
+  "depends_on":
+  ["Noema.Ingest.TypePackage.resolved", "Noema.Ingest.LiveBytes.Pins.lookup"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["Canonical live byte lookups are supplied for all expected entries."]},
+ {"status": "proven",
+  "statement":
+  "∀ {expected live : Noema.Snapshot} {roots : List Noema.TypeId} {key root : Noema.TypeId}, Noema.Ingest.TypePackage.check expected live roots = true → root ∈ roots → (Noema.Reach expected root key ↔ Noema.Reach live root key)",
+  "module": "Noema.Ingest.TypePackage",
+  "intent":
+  "Preserve reachability from each requested root in both directions across recursive type declarations.",
+  "id": "Noema.Ingest.TypePackage.reach_iff",
+  "depends_on":
+  ["Noema.Ingest.TypePackage.resolved",
+   "Noema.Snapshot.closure_closed",
+   "Noema.Snapshot.closure_complete"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {expected live : Noema.Snapshot} {roots : List Noema.TypeId} {key : Noema.TypeId}, Noema.Ingest.TypePackage.check expected live roots = true → key ∈ expected.closure roots → ∃ td, expected.get? key = some (Noema.SemObject.type td) ∧ live.get? key = some (Noema.SemObject.type td) ∧ Noema.Check.wfObject expected.toProgram (Noema.SemObject.type td) = []",
+  "module": "Noema.Ingest.TypePackage",
+  "intent":
+  "Recover a present, identical type declaration with no expected field diagnostics at every key in the checked closure.",
+  "id": "Noema.Ingest.TypePackage.resolved",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {expected live : Noema.Snapshot} {roots : List Noema.TypeId} {key root : Noema.TypeId}, Noema.Ingest.TypePackage.check expected live roots = true → root ∈ roots → Noema.Reach expected root key → ∀ {td : Noema.TypeDecl}, expected.get? key = some (Noema.SemObject.type td) → live.toProgram.type? key = some td",
+  "module": "Noema.Ingest.TypePackage",
+  "intent":
+  "Recover the expected declaration through the checked live program's type lookup.",
+  "id": "Noema.Ingest.TypePackage.type_lookup",
+  "depends_on":
+  ["Noema.Ingest.TypePackage.resolved", "Noema.Snapshot.closure_complete"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
  {"status": "proven",
   "statement":
   "∀ {P : Noema.Program} {id : Noema.DefId} {env : List Noema.Value} {α β : Type} {enc : α → Noema.Value} {out : β → Noema.Value} {f : α → β} {e : Noema.Expr}, Noema.Ingest.UnaryCall P id enc out f → ∀ (x : α), Noema.Parallel.Ev P env e (enc x) → Noema.Parallel.Ev P env ((Noema.Expr.ref id []).app e) (out (f x))",
@@ -10938,6 +11041,55 @@
   "Catalogue entry generated by noema-audit from the elaborated type; it has no curated intent.",
   "id": "Noema.Json.quoteInto_eq",
   "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "Noema.KernelMirror.TypeSyntax.check Noema.KernelMirror.TypeSyntax.expected = true",
+  "module": "Noema.KernelMirror.Type",
+  "intent": "Exhibit a concrete type package that passes validation.",
+  "id": "Noema.KernelMirror.TypeSyntax.check_expected",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "Noema.KernelMirror.TypeSyntax.tyDecl = Noema.KernelMirror.TypeSyntax.mirrorDecl Noema.Meta.tyDecl ∧ Noema.KernelMirror.TypeSyntax.listDecl = Noema.KernelMirror.TypeSyntax.mirrorDecl Noema.Meta.listDecl",
+  "module": "Noema.KernelMirror.Type",
+  "intent":
+  "Match the complete type and list declarations, including constructor names and order, after renaming the two reflected type references.",
+  "id": "Noema.KernelMirror.TypeSyntax.decls_eq_meta",
+  "depends_on": [],
+  "axioms": ["propext"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (d : Noema.DataVal) (t : Noema.Ty), Noema.KernelMirror.TypeSyntax.decode d = some t ↔ Noema.KernelMirror.TypeSyntax.encode t = d",
+  "module": "Noema.KernelMirror.Type",
+  "intent":
+  "Characterize decoding exactly for all kernel type syntax and all candidate data trees.",
+  "id": "Noema.KernelMirror.TypeSyntax.decode_iff",
+  "depends_on":
+  ["Noema.Ingest.TypePackage.decode_iff", "Noema.Meta.unquote_quoteTy"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (live : Noema.Snapshot) (key : Noema.ObjId) (t : Noema.Ty), Noema.KernelMirror.TypeSyntax.read? live key = some t ↔ Noema.KernelMirror.TypeSyntax.check live = true ∧ live.get? key = some (Noema.SemObject.value { ty := Noema.KernelMirror.TypeSyntax.ty, val := Noema.KernelMirror.TypeSyntax.encode t })",
+  "module": "Noema.KernelMirror.Type",
+  "intent":
+  "Characterize successful lookup by the exact live value object and a valid type package in that same snapshot.",
+  "id": "Noema.KernelMirror.TypeSyntax.read_iff",
+  "depends_on": ["Noema.KernelMirror.TypeSyntax.decode_iff"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {live : Noema.Snapshot}, Noema.KernelMirror.TypeSyntax.check live = true → ∀ (t : Noema.Ty), Noema.ValTy live.toProgram (Noema.KernelMirror.TypeSyntax.encode t).toValue Noema.KernelMirror.TypeSyntax.ty",
+  "module": "Noema.KernelMirror.Type",
+  "intent": "Type every encoded source type against the checked live program.",
+  "id": "Noema.KernelMirror.TypeSyntax.typed",
+  "depends_on": ["Noema.Ingest.TypePackage.type_lookup"],
   "axioms": ["propext", "Classical.choice", "Quot.sound"],
   "assumptions": []},
  {"status": "proven",
@@ -23065,6 +23217,16 @@
   "intent":
   "Bind exact UTF-8 reconstruction and the registered reader and writer to live typed objects. Relate policy traversal on every path to the stored rules, the selected stable release to the linked compiler, and plain text to all decoded lines and their layout.",
   "id": "NoemaDist.DataProof.check_sound",
+  "depends_on": ["Noema.DataVal.check_sound"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (path : String) (v : Noema.DataVal) (bytes : ByteArray), NoemaDist.DatalogFixture.render path v = Except.ok bytes → NoemaDist.DatalogFixture.Recovers path v bytes",
+  "module": "NoemaDist.DatalogFixture",
+  "intent":
+  "Every successful fixture render prints the checked table and recovers that exact value by parsing the output under its stored heads. This does not establish that an evaluation produced the expected rows.",
+  "id": "NoemaDist.DatalogFixture.render_recovers",
   "depends_on": ["Noema.DataVal.check_sound"],
   "axioms": ["propext", "Classical.choice", "Quot.sound"],
   "assumptions": []},
