@@ -199,10 +199,31 @@ def pinned_scope(commit, root):
     return scope
 
 
+class GitTask(dict):
+    """Attach the compiler digest without adding a caller-supplied batch field."""
+
+    def __init__(self, task, commit):
+        super().__init__(task)
+        blob = git(REPO, "cat-file", "blob", commit + ":" + self["path"])
+        require(digest(blob) == self["sha256"], "source hash differs from Git")
+        # Match Proof.verifyStep's String.fromUTF8? and String.crlfToLf.
+        self.source_lf = digest(blob.decode("utf-8").replace("\r\n", "\n").encode("utf-8"))
+
+
+def source_lf(task):
+    # Standalone proof templates also take plain, already LF-keyed records.
+    return getattr(task, "source_lf", task["sha256"])
+
+
+def eval_prefix(task):
+    return "lean.eval." + source_lf(task) + "."
+
+
 def validate(batch):
     require(set(batch) == {"commit", "root", "tasks"}, "invalid batch")
     scope = pinned_scope(batch["commit"], batch["root"])
     ids = set()
+    tasks = []
     require(type(batch["tasks"]) is list and batch["tasks"], "no challenges")
     for t in batch["tasks"]:
         required = {"id", "spec", "inputs", "name", "module", "path", "sha256", "domain", "result"}
@@ -237,8 +258,7 @@ def validate(batch):
         require(path.as_posix() == t["path"] and not path.is_absolute() and ".." not in path.parts
                 and not any(c in t["path"] for c in "\\:\0") and
                 (t["path"] == suffix or t["path"].endswith("/" + suffix)), "invalid module path")
-        blob = git(REPO, "cat-file", "blob", batch["commit"] + ":" + t["path"])
-        require(digest(blob) == t["sha256"], "source hash differs from Git")
+        tasks.append(GitTask(t, batch["commit"]))
         layouts = {}
         domains = t["domain"] if type(t["domain"]) is list else [t["domain"]]
         for ty in [*domains, t["result"]]:
@@ -250,6 +270,7 @@ def validate(batch):
         require(type(t["inputs"]) is list and t["inputs"], "no inputs")
         for v in t["inputs"]:
             typed_arguments(t["domain"], v)
+    return dict(batch, tasks=tasks)
 
 
 def validate_answers(batch, answers):
@@ -349,7 +370,7 @@ def entry_name(t):
 
 
 def checked_row(t, report):
-    prefix = "lean.eval." + t["sha256"] + "."
+    prefix = eval_prefix(t)
     if "observation" in t:
         require(report["checkedDefinitions"] == [], "decision is a restricted observation")
         row, = report["checkedObservations"]
@@ -390,7 +411,7 @@ def observe(batch, db):
                 answers[t["id"]] = rows = []
                 for v in t["inputs"]:
                     serial += 1
-                    prefix = "lean.eval." + t["sha256"] + "."
+                    prefix = eval_prefix(t)
                     args = [wire(ty, arg, prefix) for ty, arg in typed_arguments(t["domain"], v)]
                     params = dict(root=batch["root"], path=t["path"], arguments=args, **query_binding(t))
                     inst = {"typeArguments": type_arguments(t)} if type_arguments(t) else {}
@@ -636,8 +657,7 @@ def main():
                              help="authorize building the trusted pinned project outside the working tree")
     args = p.parse_args()
     raw = args.batch.read_bytes()
-    batch = parse(raw)
-    validate(batch)
+    batch = validate(parse(raw))
     if args.mode == "questions":
         print(encode([{k: t[k] for k in ("id", "spec", "inputs")} for t in batch["tasks"]]).decode())
     elif args.mode == "seal":
