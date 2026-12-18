@@ -244,54 +244,86 @@ def check (i : Inputs) (a : Emission) : Except String Unit :=
         | .ok src =>
           if src ≠ a.nativeSource then .error "native.source" else .ok ()
 
-/-- The intermediate outcomes are actual runs. Relations preserve request
-operations, arguments and related stacks, or values and exact failure messages.
-Fuel exhaustion is lock-step only up to the first optimization. -/
-def Observed (i : Inputs) (p : IRProgram) (n f d : Nat) : Prop :=
-  OutRel p (run i.snapshot.toProgram n (.start i.entry)).1 (irRun p n p.start).1 ∧
-  OptOut FStack (irRun p n p.start).1 (irRun p.cfold f p.cfold.start).1 ∧
-  OptOut DStack (irRun p.cfold f p.cfold.start).1 (irRun p.cfold.dle d p.cfold.dle.start).1
+/-- Each segment begins at the four machine entry points or at the four
+continuations suspended by the preceding request. -/
+structure Positions where
+  kernel : Config
+  raw : IRConfig
+  folded : IRConfig
+  optimized : IRConfig
 
-def Simulates (i : Inputs) (p : IRProgram) : Prop :=
-  (∀ n, OutRel p (run i.snapshot.toProgram n (.start i.entry)).1 (irRun p n p.start).1 ∧
-    (run i.snapshot.toProgram n (.start i.entry)).2 = (irRun p n p.start).2) ∧
-  (∀ n why, (irRun p n p.start).1 ≠ .stuck why) ∧
-  (∀ n, (∀ c, (run i.snapshot.toProgram n (.start i.entry)).1 ≠ .exhausted c) →
-    ∃ f d, d ≤ f ∧ f ≤ n ∧ Observed i p n f d) ∧
-  (∀ d, (∀ c, (irRun p.cfold.dle d p.cfold.dle.start).1 ≠ .exhausted c) →
-    ∃ n f, Observed i p n f d)
+def Positions.start (i : Inputs) (p : IRProgram) : Positions :=
+  ⟨.start i.entry, p.start, p.cfold.start, p.cfold.dle.start⟩
+
+def Positions.resume (k : List Frame) (kr kf kd : List IRFrame)
+    (v : Value) (w : IRValue) : Positions :=
+  ⟨Noema.resume k v, irResume kr w, irResume kf w, irResume kd w⟩
+
+/-- All four observations come from actual runs. The optimizers may take
+different numbers of steps, so their fuel bounds are independent. -/
+def ObservedFrom (i : Inputs) (p : IRProgram) (c : Positions) (n f d : Nat) : Prop :=
+  OutRel p (run i.snapshot.toProgram n c.kernel).1 (irRun p n c.raw).1 ∧
+  OptOut FStack (irRun p n c.raw).1 (irRun p.cfold f c.folded).1 ∧
+  OptOut DStack (irRun p.cfold f c.folded).1 (irRun p.cfold.dle d c.optimized).1
+
+def Observed (i : Inputs) (p : IRProgram) : Nat → Nat → Nat → Prop :=
+  ObservedFrom i p (.start i p)
+
+/-- Agreement through a value, failure or the next request. Lock-step fuel
+and step counts apply only to the kernel and the unoptimized IR. -/
+def SimulatesFrom (i : Inputs) (p : IRProgram) (c : Positions) : Prop :=
+  (∀ n, OutRel p (run i.snapshot.toProgram n c.kernel).1 (irRun p n c.raw).1 ∧
+    (run i.snapshot.toProgram n c.kernel).2 = (irRun p n c.raw).2) ∧
+  (∀ n why, (irRun p n c.raw).1 ≠ .stuck why) ∧
+  (∀ n, (∀ x, (run i.snapshot.toProgram n c.kernel).1 ≠ .exhausted x) →
+    ∃ f d, d ≤ f ∧ f ≤ n ∧ ObservedFrom i p c n f d) ∧
+  (∀ d, (∀ x, (irRun p.cfold.dle d c.optimized).1 ≠ .exhausted x) →
+    ∃ n f, ObservedFrom i p c n f d)
+
+def Simulates (i : Inputs) (p : IRProgram) : Prop := SimulatesFrom i p (.start i p)
+
+private theorem segment {i : Inputs} {p : IRProgram} (hs : i.snapshot.toProgram.WellTyped)
+    (hl : lower i.snapshot i.entry = .ok p) (c : Positions)
+    (ht : ConfigTy i.snapshot.toProgram i.effects c.kernel i.result)
+    (hr : CfgRel p c.kernel c.raw) (hf : FCfg c.raw c.folded)
+    (hd : DCfg c.folded c.optimized) : SimulatesFrom i p c := by
+  have hraw := fun n => irRun_sim (lower_sound hl).1 n hr
+  have hfold := cfold_plusSim (FProg.cfold p)
+  have hdle := dle_plusSim (DProg.dle p.cfold)
+  refine ⟨hraw, irRun_not_stuck hs (lower_sound hl).1 hr ht, ?_, ?_⟩
+  · intro n hn
+    have hnr : ∀ x, (irRun p n c.raw).1 ≠ .exhausted x := by
+      intro x hx
+      have h := (hraw n).1
+      rw [hx] at h
+      generalize (run i.snapshot.toProgram n c.kernel).1 = o at h hn
+      cases h
+      exact hn _ rfl
+    obtain ⟨f, hfn, hrf⟩ := plusSim_forward hfold n _ _ hf hnr
+    have hnf : ∀ x, (irRun p.cfold f c.folded).1 ≠ .exhausted x := by
+      intro x hx
+      rw [hx] at hrf
+      generalize (irRun p n c.raw).1 = original at hrf
+      cases hrf
+    obtain ⟨d, hdf, hfd⟩ := plusSim_forward hdle f _ _ hd hnf
+    exact ⟨f, d, hdf, hfn, (hraw n).1, hrf, hfd⟩
+  · intro d hnd
+    obtain ⟨f, hfd⟩ := plusSim_backward hdle d _ _ hd hnd
+    have hnf : ∀ x, (irRun p.cfold f c.folded).1 ≠ .exhausted x := by
+      intro x hx
+      rw [hx] at hfd
+      cases hfd
+    obtain ⟨n, hrf⟩ := plusSim_backward hfold f _ _ hf hnf
+    exact ⟨n, f, (hraw n).1, hrf, hfd⟩
 
 private theorem simulation {i : Inputs} {p : IRProgram} (hs : i.snapshot.toProgram.WellTyped)
     (ht : HasType i.snapshot.toProgram [] i.effects i.entry i.result)
-    (hl : lower i.snapshot i.entry = .ok p) : Simulates i p := by
-  refine ⟨lower_correct hl, lower_not_stuck hs ht hl, ?_, ?_⟩
-  · intro n hn
-    have hraw : ∀ c, (irRun p n p.start).1 ≠ .exhausted c := by
-      intro c hc
-      have h := (lower_correct hl n).1
-      rw [hc] at h
-      generalize (run i.snapshot.toProgram n (.start i.entry)).1 = o at h hn
-      cases h
-      exact hn _ rfl
-    obtain ⟨f, hfn, hf⟩ := cfold_forward p n hraw
-    have hfold : ∀ c, (irRun p.cfold f p.cfold.start).1 ≠ .exhausted c := by
-      intro c hc
-      rw [hc] at hf
-      generalize (irRun p n p.start).1 = original at hf
-      cases hf
-    obtain ⟨d, hdf, hd⟩ := dle_forward p.cfold f hfold
-    exact ⟨f, d, hdf, hfn, (lower_correct hl n).1, hf, hd⟩
-  · intro d hd
-    obtain ⟨f, hf⟩ := dle_backward p.cfold d hd
-    have hfold : ∀ c, (irRun p.cfold f p.cfold.start).1 ≠ .exhausted c := by
-      intro c hc
-      rw [hc] at hf
-      cases hf
-    obtain ⟨n, hn⟩ := cfold_backward p f hfold
-    exact ⟨n, f, (lower_correct hl n).1, hn, hf⟩
+    (hl : lower i.snapshot i.entry = .ok p) : Simulates i p :=
+  segment hs hl (.start i p) (start_safe ht) (start_sim (lower_sound hl).2.1)
+    (.eval (cfold_FR _) .nil) (.eval (m := []) rfl (dle_DR _) .nil)
 
-/-- Acceptance certifies simulation for the decoded IR and exact regeneration
-of native Lean source. It makes no claim about executing that source or C. -/
+/-- Simulation from the entry to a value, failure or first request, plus
+exact regeneration of native Lean source. See `check_resume` for later segments. -/
 theorem check_sound {i : Inputs} {a : Emission} (h : check i a = .ok ()) :
     i.snapshot.toProgram.WellTyped ∧ HasType i.snapshot.toProgram [] i.effects i.entry i.result ∧
     ∃ p, lower i.snapshot i.entry = .ok p ∧ p.wf = true ∧
@@ -342,6 +374,54 @@ theorem check_sound {i : Inputs} {a : Emission} (h : check i a = .ok ()) :
   · assumption
   · contradiction
 
+
+/-- The request, argument and continuation stacks belong to the four runs.
+For any typed response and related IR representation, use that same IR
+response at all three stages. The returned typing and simulation are enough
+to repeat the rule when another request is observed. -/
+def CanResume (i : Inputs) (p : IRProgram) (c : Positions) (n f d : Nat)
+    (op : EffId) (arg : Value) (k : List Frame) : Prop :=
+  op ∈ i.effects ∧ ∃ sig w kr kf kd,
+    i.snapshot.toProgram.eff? op = some sig ∧ ValTy i.snapshot.toProgram arg sig.arg ∧
+    ValRel p arg w ∧
+    (irRun p n c.raw).1 = .request op w kr ∧
+    (irRun p.cfold f c.folded).1 = .request op w kf ∧
+    (irRun p.cfold.dle d c.optimized).1 = .request op w kd ∧
+    StackRel p k kr ∧ FStack kr kf ∧ DStack kf kd ∧
+    ∀ v r, ValTy i.snapshot.toProgram v sig.res → ValRel p v r →
+      ConfigTy i.snapshot.toProgram i.effects (resume k v) i.result ∧
+      SimulatesFrom i p (.resume k kr kf kd v r)
+
+/-- Recover all three actual IR suspensions from a matched kernel request.
+This is conditional on typed, related responses, without a host model. -/
+theorem check_resume {i : Inputs} {a : Emission} {p : IRProgram} {c : Positions}
+    {n f d : Nat} {op : EffId} {arg : Value} {k : List Frame}
+    (h : check i a = .ok ()) (hp : decode a.raw = some p)
+    (ht : ConfigTy i.snapshot.toProgram i.effects c.kernel i.result)
+    (ho : ObservedFrom i p c n f d)
+    (hk : (run i.snapshot.toProgram n c.kernel).1 = .request op arg k) :
+    CanResume i p c n f d op arg k := by
+  obtain ⟨hs, _, q, hl, _, hq, _⟩ := check_sound h
+  have eq := Option.some.inj (hq.symm.trans hp)
+  subst q
+  have safe := run_safe hs n ht
+  rw [hk] at safe
+  obtain ⟨he, sig, hsig, harg, hstack⟩ := safe
+  obtain ⟨hkr, hrf, hfd⟩ := ho
+  rw [hk] at hkr
+  generalize hr : (irRun p n c.raw).1 = raw at hkr hrf
+  generalize hf : (irRun p.cfold f c.folded).1 = folded at hrf hfd
+  generalize hd : (irRun p.cfold.dle d c.optimized).1 = optimized at hfd
+  cases hkr with
+  | request hw skr =>
+    cases hrf with
+    | request srf =>
+      cases hfd with
+      | request sfd =>
+        refine ⟨he, sig, _, _, _, _, hsig, harg, hw, hr, hf, hd, skr, srf, sfd, ?_⟩
+        intro v r hv hvr
+        have typed := resume_safe hstack hv
+        exact ⟨typed, segment hs hl _ typed (irResume_sim skr hvr) (.ret srf) (.ret sfd)⟩
 
 /-- Even a second internally consistent submission for the same trusted inputs
 must contain the identical three images and source text. -/
@@ -434,18 +514,60 @@ private def foreignSpec : Inputs :=
   "unsupported in the native backend: foreign call 'ffi'"
 
 private def request : Inputs :=
-  ⟨Snapshot.ofList [("ask", .effect ⟨.int, .bool⟩)], .perform "ask" (.lit (.int 5)),
-    ["ask"], .bool, defaultManifest⟩
+  ⟨Snapshot.ofList [("ask", .effect ⟨.int, .bool⟩)],
+    .letE (.prim .intAdd [.lit (.int 2), .lit (.int 3)])
+      (.ite (.perform "ask" (.lit (.int 5)))
+        (.ite (.perform "ask" (.lit (.int 6)))
+          (.prim .intAdd [.lit (.int 40), .lit (.int 2)]) (.lit (.int 0)))
+        (.fail .int "declined")),
+    ["ask"], .int, defaultManifest⟩
 
-private def suspended := emit request ⟨[], [], .perform "ask" (.lit (.int 5))⟩
+-- The first response selects a second request or failure. Folding changes
+-- both suspended branches, and dead-let elimination changes their environments.
+private def dialog (second : Int) : IRProgram :=
+  ⟨[], [], .letE (.prim .intAdd [.lit (.int 2), .lit (.int 3)])
+    (.ite (.perform "ask" (.lit (.int 5)))
+      (.ite (.perform "ask" (.lit (.int second)))
+        (.prim .intAdd [.lit (.int 40), .lit (.int 2)]) (.lit (.int 0)))
+      (.fail "declined"))⟩
+
+private def suspended := emit request (dialog 6)
+
+private def replayDialog (bs : Bytes) (depth : Nat) : Bool :=
+  match decode bs with
+  | none => false
+  | some p =>
+    match (irRun p 40 p.start).1 with
+    | .request "ask" (.lit (.int 5)) (k₁@(.iteBranch env₁ _ _ :: [])) =>
+      let answer := fun k b => (irRun p 40 (irResume k (.lit (.bool b)))).1
+      match answer k₁ false, answer k₁ true with
+      | .failed "declined", .request "ask" (.lit (.int 6)) (k₂@(.iteBranch env₂ _ _ :: [])) =>
+        match answer k₂ false, answer k₂ true with
+        | .value (.lit (.int 0)), .value (.lit (.int 42)) =>
+          env₁.length == depth && env₂.length == depth
+        | _, _ => false
+      | _, _ => false
+    | _ => false
 
 #guard refusal request suspended == ""
 #guard refusal { request with effects := [] } suspended == "entry.type"
-#guard match decode suspended.optimized with
-  | none => false
-  | some p => match (irRun p 10 p.start).1 with
-    | .request "ask" (.lit (.int 5)) [] => true
-    | _ => false
+-- Changing the second request preserves the first operation and argument.
+#guard refusal request (emit request (dialog 7)) == "ir.raw"
+#guard replayDialog suspended.raw 1
+#guard replayDialog suspended.folded 1
+#guard replayDialog suspended.optimized 0
+#guard
+  let program := request.snapshot.toProgram
+  let answer := fun k b => (run program 40 (resume k (.lit (.bool b)))).1
+  match (run program 40 (.start request.entry)).1 with
+  | .request "ask" (.lit (.int 5)) (k₁@(_ :: [])) =>
+    match answer k₁ false, answer k₁ true with
+    | .failed "declined", .request "ask" (.lit (.int 6)) (k₂@(_ :: [])) =>
+      match answer k₂ false, answer k₂ true with
+      | .value (.lit (.int 0)), .value (.lit (.int 42)) => true
+      | _, _ => false
+    | _, _ => false
+  | _ => false
 
 end Controls
 end Noema.Compile.LoweringReplay
