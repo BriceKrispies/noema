@@ -66,7 +66,12 @@ def check(work):
         else:
             assert raw != nfc and raw == x.startswith("raw/")
     good = ["a/same.txt", "b/same.txt", "a/é.txt", "b/e\u0301.txt", "a/😀/same.txt", "a/.g\u200citkeep.txt"]
-    reserved = [".g\u200cit/file.txt", "nested/\ufeff.GiT\u202c/file.txt", "src/.gi\u206ft/file.txt"]
+    # Exercise each endpoint in isolation. Keep a mixed case containing
+    # several ignored scalars. All leaves have the same registered writer.
+    reserved = [".g\u200cit/file.txt", "nested/.git\u200f/file.txt",
+                "\u202a.git/file.txt", "nested/.G\u202eIT/file.txt",
+                "src/.\u206agit/file.txt", "src/.gi\u206ft/file.txt",
+                "nested/\ufeff.GiT\u202c/file.txt", "src/.git\ufeff/file.txt"]
     sources = {p: (p + "\n").encode() for p in good + reserved + [p for pair in pairs for p in pair]}
     tree = {}
     for path, raw in sources.items():
@@ -114,13 +119,35 @@ def check(work):
         invoke(*checkout, *selection(pair), refusal=b"path collision")
         assert not target.exists() and not list(work.glob(".noema-*"))
     invoke(*checkout, *selection(pairs[-1][::-1]), refusal=b"path collision")
+
+    def refuse_empty(directory, args, reason):
+        # Reopen by path after refusal. Comparing two live Path objects
+        # would miss replacement of the original by a new empty directory.
+        before = directory.lstat()
+        assert before.st_ino != 0, "directory identity unavailable"
+        assert not os.listdir(directory)
+        invoke(*cmd, "checkout", key, directory, *args, refusal=reason)
+        after = directory.lstat()
+        assert os.path.samestat(before, after) and before.st_mtime_ns == after.st_mtime_ns
+        assert not os.listdir(directory) and not list(work.glob(".noema-*"))
+
     # Each HFS alias is dangerous on its own, without a second spelling.
     # Include a valid writer first and exercise the destination check too.
+    vacant_output = work / "vacant-output"
+    vacant_output.mkdir()
     for path in reserved:
-        invoke(*checkout, *selection([good[0], path]), refusal=b"unsafe checkout path")
+        args = selection([good[0], path])
+        invoke(*checkout, *args, refusal=b"unsafe checkout path")
         assert not target.exists() and not list(work.glob(".noema-*"))
-    invoke(*cmd, "checkout", key, work / ".g\u200cit", *selection(good[:2]), refusal=b"destination")
-    assert not (work / ".g\u200cit").exists()
+        refuse_empty(vacant_output, args, b"unsafe checkout path")
+    reserved_output = work / ".g\u200cit"
+    args = selection(good[:2])
+    invoke(*cmd, "checkout", key, reserved_output, *args, refusal=b"destination")
+    assert not reserved_output.exists() and not list(work.glob(".noema-*"))
+    reserved_output.mkdir()
+    refuse_empty(reserved_output, args, b"destination")
+    reserved_output.rmdir()
+
     # Worker digests are delimited by newlines in the tool identity. An
     # embedded delimiter must fail validation before comparing that identity.
     merged = "a" * 64 + "\n" + "b" * 64

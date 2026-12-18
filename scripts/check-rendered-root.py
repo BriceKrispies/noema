@@ -100,6 +100,16 @@ def check(work):
                 ".g\u200cit/objects", "nested/\ufeff.GiT\u202c", "src/.gi\u206ft/config"):
         refused("unsafe", bridge.components, bad)
     assert bridge.components("src/.g\u200citkeep") == ["src", ".g\u200citkeep"]
+    # Test both ends of every ignored range and adjacent assigned
+    # characters. Ordinary names must retain their exact spelling.
+    for n in (*range(0x200C, 0x2010), *range(0x202A, 0x202F), *range(0x206A, 0x2070), 0xFEFF):
+        for i in range(5):
+            alias = ".GiT"[:i] + chr(n) + ".GiT"[i:]
+            refused("unsafe", bridge.components, "src/" + alias)
+            assert bridge.components("src/" + alias + "keep") == ["src", alias + "keep"]
+    for n in (0x200B, 0x2010, 0x2029, 0x202F, 0x2069, 0x2070):
+        ordinary = ".g" + chr(n) + "it"
+        assert bridge.components("src/" + ordinary) == ["src", ordinary]
 
     def replan(entries, **changes):
         manifest = encode(dict(doc, entries=entries))
