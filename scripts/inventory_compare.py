@@ -12,6 +12,7 @@ import re
 from inventory_audit import LEVELS, authenticate, encode, git_sources, parse, verified_result
 from inventory_evidence import (declaration_id, key_of, native_members, needs_behavior, rank_blockers,
                                 reader_sources, root_key, visible_paths)
+import inventory_graph_delta
 from inventory_lean import command_bindings, command_owner, compare_graph, family_origins
 from inventory_receipts import stored_receipts
 from inventory_store import digest, require, snapshot
@@ -441,7 +442,7 @@ def _graph(path, doc, ids, rpc, sources=None, get=None, expected=None):
     require(encode(doc["blockers"]) == encode(rank_blockers(items, doc["paths"])), "blocker ranking mismatch")
 
 
-def _verify(folder, doc, role_pin, expected):
+def _verify(folder, doc, role_pin, expected, *, delta_pin=None):
     response = parse((folder / "response.json").read_bytes())
     rpc = verified_result(response)
     require(digest(encode(rpc)) == doc["reportSha256"] and rpc["snapshot"] == doc["snapshot"]
@@ -463,8 +464,11 @@ def _verify(folder, doc, role_pin, expected):
         authenticate(rpc, repo=policy["repo"], commit=policy["commit"], tree=tree, files=files,
                      sources=sources, exclusions=policy["exclusions"], tool_hashes=policy["toolHashes"],
                      ids=ids, get=get)
-        checked_ingest((folder / "ownership.json").read_bytes(), doc, rpc, role_pin)
+        graph = checked_ingest((folder / "ownership.json").read_bytes(), doc, rpc, role_pin)
+        projection = inventory_graph_delta.index(graph, doc, rpc, delta_pin) if delta_pin else None
+        del graph
         _graph(folder / "obligations.jsonl", doc, ids, rpc, sources, get, expected)
+        return projection
 
 
 def bundles(before, after, pins, identical, role_pins=(None, None), *, replay=None):
@@ -472,7 +476,12 @@ def bundles(before, after, pins, identical, role_pins=(None, None), *, replay=No
     require(len(pins) == 2 and all(_hash(pin) for pin in pins), "two external SHA-256 pins required")
     a, b = _separate(before, after, pins)
     require(a["captureId"] != b["captureId"], "capture ID reused")
+    projections = []
     for i, (path, doc, role_pin) in enumerate(zip((before, after), (a, b), role_pins, strict=True)):
         # Keep just one replay in memory. Never derive a compiler path from a submitted report.
-        _verify(path.parent, doc, role_pin, replay(i, path, doc, role_pin) if replay else None)
-    return compare(a, b, identical)
+        projections.append(_verify(path.parent, doc, role_pin, replay(i, path, doc, role_pin) if replay else None,
+                                   delta_pin=None if identical else pins[i]))
+    result = compare(a, b, identical)
+    if not identical:
+        result["ownership"] = inventory_graph_delta.delta(*projections)
+    return result

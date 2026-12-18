@@ -4,6 +4,7 @@ import unittest
 
 from inventory_audit import encode, parse
 from inventory_evidence import inventory, key_of, root_key
+from inventory_graph_delta import delta, index
 from inventory_ownership import Graph, _paths, checked_ingest, generation
 from inventory_roles import ROLES, check_live, check_projection, check_roles
 from inventory_store import digest
@@ -44,6 +45,106 @@ class Ownership(unittest.TestCase):
         self.rpc["entries"][0]["steps"].append(deepcopy(self.step))
         with self.assertRaisesRegex(ValueError, "duplicate reader origin"):
             generation(self.policy, self.rpc, {}, {})
+
+    def projection(self, images=None):
+        raw, summary = generation(self.policy, self.rpc, images or {}, {})
+        doc = dict(policy=self.policy, policySha256=digest(encode(self.policy)), ownership=summary,
+                   snapshot=self.rpc["snapshot"], root=self.rpc["root"], toolHashes=self.rpc["toolHashes"])
+        return index(checked_ingest(raw, doc, self.rpc), doc, self.rpc, digest(encode(doc)))
+
+    def test_delta_aligns_readers_across_new_receipts(self):
+        old = self.projection()
+        self.step.update(id="next-reader", content=digest(b"new receipt"))
+        self.policy.update(commit="d" * 40, root="next-root")
+        self.rpc.update(root="next-root", rootContent=digest(b"root"), snapshot=digest(b"snapshot"))
+        new = self.projection()
+        result = parse(encode(delta(old, new)))
+        self.assertEqual(result["occurrences"], [])
+        self.assertEqual(result["sourceEdits"], [])
+        self.assertEqual([row["key"] for row in result["origins"]], [["reader", "a", "test"], ["registration"]])
+        self.assertFalse(result["nodes"]["added"] or result["nodes"]["removed"])
+        self.assertEqual(result["before"]["graphSha256"], old.capture["graphSha256"])
+        self.assertEqual(result["after"]["graphSha256"], new.capture["graphSha256"])
+        self.assertEqual(encode(result), encode(delta(old, self.projection())))
+
+    def test_delta_tracks_repeated_and_reordered_occurrences(self):
+        old = self.projection()
+        self.step.update(id="next-reader", content=digest(b"changed"))
+        reads = self.step["reads"]
+        reads[1], reads[2] = reads[2], reads[1]
+        reordered = self.projection()
+        change, = delta(old, reordered)["occurrences"]
+        self.assertEqual(change["moved"], [[3, 4], [4, 3]])
+        self.assertFalse(change["changed"] or change["added"] or change["removed"] or change["crossingChanges"])
+        reads.pop(2)
+        self.step.update(id="missing-copy", content=digest(b"missing copy"))
+        fewer = self.projection()
+        change, = delta(old, fewer)["occurrences"]
+        self.assertEqual(change["removed"], [[3, ("read", ("reader", "a", "test"), ("source", "a"))]])
+        self.assertFalse(change["added"] or change["changed"] or change["crossingChanges"])
+        reverse, = delta(fewer, old)["occurrences"]
+        self.assertEqual(reverse["added"], change["removed"])
+        self.assertFalse(reverse["removed"])
+
+    def test_delta_distinguishes_source_edits_and_changed_crossings(self):
+        old = self.projection()
+        self.step.update(id="alternate", content=digest(b"alternate"))
+        self.step["reads"][-1] = dict(kind="blob", path="docs/absent", mode="", gitBlob="")
+        change, = delta(old, self.projection())["occurrences"]
+        self.assertEqual(change["crossingChanges"], [[5, 5, ["corpus/"], ["docs/"]]])
+        self.assertEqual([(row["before"], row["after"]) for row in change["changed"]], [(5, 5)])
+        self.assertEqual(change["changed"][0]["replacement"][0], "miss")
+        self.assertEqual(change["sourceEdits"], [])
+        previous = self.projection()
+        self.rpc["entries"][0].update(mode="100755", source="new-id", sourceContent=digest(b"new source"))
+        self.step.update(id="new-mode", content=digest(b"new mode"))
+        for read in self.step["reads"][:2]:
+            read["mode"] = "100755"
+        self.step["outputs"][0]["content"] = digest(b"new output")
+        updated = delta(previous, self.projection())
+        change, = updated["occurrences"]
+        self.assertEqual([(row["before"], row["after"]) for row in change["changed"]],
+                         [(1, 1), (2, 2), (3, 3), (6, 6)])
+        self.assertEqual(change["changed"][-1]["bindings"], [("object", "output")])
+        self.assertIsNone(change["changed"][-1]["replacement"])
+        self.assertEqual(change["sourceEdits"], ["a"])
+        self.assertEqual(updated["sourceEdits"], ["a"])
+        self.assertIn(("object", "output"), updated["nodes"]["changed"])
+
+    def test_delta_preserves_whole_reader_additions_and_crossings(self):
+        old = self.projection()
+        self.rpc["entries"][0]["steps"] = []
+        new = self.projection()
+        change, = delta(old, new)["occurrences"]
+        self.assertIsNone(change["after"])
+        self.assertEqual([i for i, _ in change["removed"]], list(range(7)))
+        self.assertEqual(change["crossingChanges"][-1], [5, None, ["corpus/"], []])
+        reverse, = delta(new, old)["occurrences"]
+        self.assertIsNone(reverse["before"])
+        self.assertEqual(reverse["added"], change["removed"])
+        self.assertEqual(reverse["crossingChanges"][-1], [None, 5, [], ["corpus/"]])
+
+    def test_delta_aligns_link_and_runtime_origins_by_observed_positions(self):
+        artifact = dict(sha256=self.sha, traceSha256=self.sha)
+        inputs = ["x", "x"]
+        image = dict(exe="app", sha256=self.sha, artifactHashes={"app": artifact, "x": artifact},
+                     jobs=[dict(path="app", inputs=inputs)], objects=[], modules=[], unselectedModules=[])
+        events = [dict(index=0, operation="start", process=-1, target="artifact:app", content=self.sha)]
+
+        def observe():
+            self.policy["runtimeTrace"] = dict(root="root", events=events, sha256=digest(encode(events)))
+            return self.projection({"image": image})
+
+        old = observe()
+        inputs.pop()
+        events.append(dict(index=1, operation="load", process=0, target="artifact:x", content=self.sha))
+        result = delta(old, observe())
+        link, runtime = result["occurrences"]
+        self.assertEqual(link["key"], ("image", "app"))
+        self.assertEqual(link["removed"], [[2, ("link-input", ("artifact", "app"), ("artifact", "x"))]])
+        self.assertEqual(runtime["key"], ("runtime",))
+        self.assertEqual(runtime["added"], [[1, ("load", ("process", "0"), ("artifact", "x"))]])
+        self.assertFalse(runtime["removed"] or runtime["changed"] or result["sourceEdits"])
 
     def test_crossing_aliases_cannot_look_like_unrelated_misses(self):
         miss = dict(kind="blob", path="Docs/ignored", mode="", gitBlob="")

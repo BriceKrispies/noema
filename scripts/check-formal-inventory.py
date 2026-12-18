@@ -4,6 +4,11 @@ Use "capture" twice in separate new directories with the same externally
 pinned policy, then "compare" the reports. Only an exact replay establishes
 reproducibility. Use "replay" with an externally recorded report digest to
 reauthenticate a retained database. "delta" compares different cohorts.
+Its ownership section binds both graph and report pins. It aligns readers
+by path and plugin, images by artifact path, and repeated edges in occurrence
+order. Ordinals are zero-based under the indicated before and after origins.
+Moves can also change bindings. Direct Git source edits are reported separately
+from changes in origin evidence. Neither implies a causal or release claim.
 Pass --link-image BASENAME to prepare for each trusted Lake executable to
 reconcile with the stored compiler graph. Include the ingest executable. This
 pins the image, objects, archives, observers and traces for capture and replay.
