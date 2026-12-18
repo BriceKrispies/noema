@@ -215,7 +215,8 @@ def catalog_call(task, report, row, args):
 
 def authenticate_call(task, binding, steps, ids, read, records):
     """Check the RPC's selected table and every reached member in the pinned step."""
-    from inventory_receipts import CALL, PROOF, SOURCE, _hashed, _program, _unwrap
+    from inventory_lean import graph_rows
+    from inventory_receipts import CALL, GRAPH, PROOF, SCHEMAS, SOURCE, _data_hash, _hashed, _program, _unwrap
     from inventory_store import Reader, fields_of
     require(binding["step"] in steps, "application step outside the pinned root")
     plugin, _, path, _, _, _, outputs, _, _ = Reader(read(binding["step"])).value("ingest.Step")
@@ -226,15 +227,31 @@ def authenticate_call(task, binding, steps, ids, read, records):
         key, cid = fields_of(item, "ingest.Out")
         # Schema declarations can be shared by several producers in a step.
         require(ids[key] == cid, "stale application step output")
+        if key.startswith((GRAPH, SOURCE, PROOF, CALL)):
+            require(key not in members, "duplicate application evidence")
         members[key] = cid
     receipt = SOURCE + task["sha256"] + ":" + path
     require({receipt, binding["proof"], binding["table"]} <= members.keys(), "detached application evidence")
     owner, sha, proof, graph, content = Reader(read(receipt)).value("lean.proof.Source")
-    require((owner, sha, proof) == (path, task["sha256"], binding["proof"]) and members[graph] == content,
+    require((owner, sha, proof) == (path, task["sha256"], binding["proof"]) and members.get(graph) == content,
             "different application source receipt")
-    _, fields, _ = _unwrap(_hashed(proof, PROOF, read))
-    require(fields[0] == task["module"] and fields[2] == sha, "different application module")
-    links, = (row[2][3] for row in fields[5] if row[2][0] == task["name"])
+    # The receipt's hash can be internally consistent while pointing at a
+    # graph for another file. Reopen the graph and check its owner and the
+    # module digest inside the checked proof, independently of the RPC.
+    require({k for k in members if k.startswith((GRAPH, SOURCE, PROOF))} == {graph, receipt, proof},
+            "ambiguous application source")
+    file, source, version, model = fields_of(_hashed(graph, GRAPH, read), "lean.graph.SourceModule")
+    actual = graph_rows(model)
+    require((file, source, actual["module"]) == (path, sha, task["module"]), "wrong application graph owner")
+    require(any(d["name"] == task["name"] and d["kind"] == 1 and not d["unsafe"] and d["bodyHash"] >= 0
+                for d in actual["declarations"]), "missing safe application declaration")
+    schema, fields, _ = _unwrap(_hashed(proof, PROOF, read))
+    require(fields[:3] == [task["module"], version, sha] and fields[7] == _data_hash(model),
+            "different application module or graph")
+    row_type, roles = SCHEMAS[schema]
+    (ty, tag, (_, _, _, links)), = (row for row in fields[5] if row[2][0] == task["name"])
+    require(ty == "lean.proof." + row_type and tag in roles and tag in (1, 10, 11, 14) and links,
+            "wrong executable declaration role")
     _program(task["name"], links, {binding["table"]}, "lean.eval." + sha + ".", members, read)
     table = _hashed(binding["table"], CALL, read)
     require(table[2][1] == binding["entry"], "application table selected a different entry")
