@@ -4,11 +4,13 @@ Run directly with python -B scripts/test-inventory-native.py.
 """
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
+import inventory_artifacts as artifacts
 import inventory_link as link
 import inventory_native as native
 
@@ -248,6 +250,84 @@ class LeanLink(LakeFixture):
         self.client.with_name("Client.c").unlink()
         with self.assertRaisesRegex(ValueError, "missing generated C input"):
             self.report()
+
+    def artifact_fixture(self):
+        """Keep Lake trace shapes. Stand in for the binary hash worker only."""
+        def output(path, ext):
+            value = sha256(path.read_bytes()).hexdigest()[:16]
+            Path(str(path) + ".hash").write_text(value, encoding="ascii")
+            return value + ext
+
+        def trace(path, inputs, outputs):
+            Path(str(path) + ".trace").write_text(json.dumps(
+                dict(synthetic=False, inputs=inputs, outputs=outputs)), encoding="utf-8")
+
+        def edge(path):
+            return [str(path), Path(str(path) + ".hash").read_text(encoding="ascii")]
+
+        for obj in (self.client, self.service, self.unused):
+            name = obj.name.split(".")[0]
+            source = obj.with_name(name + ".c")
+            stem = self.root / "lib/lean/App" / name
+            stem.parent.mkdir(parents=True, exist_ok=True)
+            olean = stem.with_suffix(".olean")
+            olean.write_bytes(("public " + name).encode())
+            c = output(source, ".c")
+            self.module(obj, lake_hash=c[:16])
+            trace(stem, [[f"Module.name: App.{name}", "a" * 16],
+                         [f"Z:/original/App/{name}.lean", "b" * 16]],
+                  dict(c=c, o=[output(olean, ".olean")]))
+            job = json.loads(Path(str(obj) + ".trace").read_bytes())["inputs"]
+            trace(obj, job, output(obj, ".o"))
+        trace(self.provider, [["Z:/original/provider.c", "c" * 16]], output(self.provider, ".o"))
+        members = [self.provider, self.client, self.service, self.unused]
+        trace(self.archive, [["objs", list(map(edge, members))]], output(self.archive, ".a"))
+        trace(self.exe, [["App.Client:linkInfo", [["Module.moreLinkObjs",
+              [edge(self.client), edge(self.archive)]]]]], output(self.exe, ".exe" if os.name == "nt" else ""))
+
+    def test_artifact_chain(self):
+        self.artifact_fixture()
+        report = self.report()
+        images = {"lake-image/fixture.exe": report}
+
+        def hashes(root, labels, lean):
+            return {p: sha256((root / p).read_bytes()).hexdigest()[:16] for p in labels}
+
+        with patch.object(artifacts, "_lake_hashes", side_effect=hashes) as worker:
+            artifacts.bind_artifacts(self.root, images, self.exe)
+            worker.assert_called_once()
+            self.assertEqual(report["entryModule"], "App.Client")
+            records = report["artifactHashes"]
+            self.assertEqual(len(records), 12)  # image, archive, four objects, three C and olean pairs
+            c = records["ir/App/Service.c"]
+            self.assertEqual((c["sourcePath"], c["sourceLakeHash"]), ("Z:/original/App/Service.lean", "b" * 16))
+            self.assertEqual(records[c["olean"]]["module"], "App.Service")
+            (self.root / c["olean"]).write_bytes(b"changed olean with stale hash")
+            with self.assertRaisesRegex(ValueError, "Lake byte hash mismatch"):
+                artifacts.bind_artifacts(self.root, images, self.exe)
+
+    def test_broken_artifact_links(self):
+        self.artifact_fixture()
+        compiler = self.root / "lib/lean/App/Client.trace"
+        for path, old, new, error in [
+            (compiler, b'"synthetic": false', b'"synthetic": true', "invalid trace"),
+            (compiler, b"Module.name: App.Client", b"Module.name: App.Other", "ambiguous compiler"),
+            (compiler, b'.c"', b'.o"', "trace output mismatch"),
+            (Path(str(self.exe) + ".trace"), b"App.Client:linkInfo", b"App.Service:linkInfo", "unlinked"),
+            (Path(str(self.archive) + ".trace"), Path(str(self.provider) + ".hash").read_bytes(),
+             b"f" * 16, "link input hash mismatch"),
+        ]:
+            with self.subTest(error=error), patch.object(artifacts, "_lake_hashes") as worker:
+                original = path.read_bytes()
+                try:
+                    path.write_bytes(original.replace(old, new, 1))
+                    report = self.report()
+                    with self.assertRaisesRegex(ValueError, error):
+                        artifacts.bind_artifacts(self.root, {"lake-image/fixture.exe": report}, self.exe)
+                    self.assertNotIn("entryModule", report)
+                    worker.assert_not_called()
+                finally:
+                    path.write_bytes(original)
 
 
 if __name__ == "__main__":
