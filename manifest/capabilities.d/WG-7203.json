@@ -1,5 +1,17 @@
 [
   {
+    "capability": "Verify ordered arguments of direct scalar calls against the exact live lowering, including their extracted and kernel routes and the variable indices under generated lets.",
+    "status": "partial",
+    "modules": [
+      "Noema.Ingest.CallArguments",
+      "Noema.Ingest.CallOccurrences"
+    ],
+    "limitations": [
+      "Argument correspondence starts with the supplied extracted IR. The compiler observer supplies reference routes only. No claim covers argument transformations during frontend normalization.",
+      "The checker requires a separate argument report for every declaration. Existing reference-only reports do not establish operand provenance. The check grants no execution or coverage credit."
+    ]
+  },
+  {
     "capability": "Verify applications of a linked Lean translation at every fuel, including escaped and nested callbacks in the live polymorphic list map.",
     "status": "partial",
     "modules": [
