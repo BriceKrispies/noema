@@ -18,6 +18,7 @@ import NoemaShell.ExecMethods
 import NoemaShell.WasmWrite
 import NoemaShell.Harness
 import NoemaShell.Plugin
+import NoemaShell.Ownership
 import NoemaShell.ProofCheck
 import NoemaShell.Bench
 import NoemaShell.Telemetry
