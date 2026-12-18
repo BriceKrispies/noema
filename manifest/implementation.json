@@ -4272,12 +4272,26 @@
    "Inspect possible Lean callers through lean.inspectDependencies using the indexed declarations of an ingest root. Report each visible owner candidate, conflicting scopes, unknown edge roles and missing inputs."},
   {"status": "partial",
    "source": "WG-7202.json",
-   "modules": ["LeanElab.ImportPool", "LeanElab.SharedTheorems"],
+   "modules":
+   ["LeanElab.ImportPool",
+    "LeanElab.SharedTheorems",
+    "LeanElab.SharedExport",
+    "LeanElab.CatalogWorker"],
    "limitations":
    ["Discovery covers names with multiple visible theorem records in the supplied project set. The observer rejects additional owners for a discovered name.",
-    "The observation is in memory only. It does not establish generator provenance, certify proofs, resolve stored impact or authorize an edit."],
+    "The catalog builder can emit a separate diagnostic for named consumers with --shared-theorems NEW-OUTPUT.json CONSUMERS.json. It rejects visible non-theorem collisions in the project and unsupported expression metadata.",
+    "scripts/inspect-shared-theorems.py checks the observation against a separately pinned, history-bound inventory, a full-root diagnostic and the catalog. The compiler observation remains a trusted input. Missing receipts remain explicit.",
+    "The report binds the catalog bytes, compiler, sources and proof records. It does not establish generator provenance, certify proofs, resolve stored impact or authorize an edit."],
    "capability":
    "Observe shared theorem records for requested consumers in a compiler import pool. Retain each imported proof, the module index owner and the exact proof Lean selected."},
+  {"status": "partial",
+   "source": "WG-7202.json",
+   "modules": ["LeanElab.AxiomIndex", "LeanElab.ProofWorker"],
+   "limitations":
+   ["A reachable cycle through a theorem or a changed imported proof can withhold a receipt, even when two alternative proofs have the same statement and permitted assumptions.",
+    "The audit depends on the pinned private compiler environment and its import order. It does not certify the toolchain or the behavior of an extracted program."],
+   "capability":
+   "Audit the assumptions of replayed declarations against selected kernel bodies. Check imported proof dependencies against the proof records available to their declaring modules."},
   {"status": "partial",
    "source": "WG-7203.json",
    "modules":
@@ -4414,6 +4428,7 @@
     "Noema.Ingest.LogicalRelation"],
    "limitations":
    ["The verifier supplies the source function and extracted group. NatMeaning requires an all-input proof for that exact term, excludes calls, recursion and reads of $a, and does not certify extraction.",
+    "For pinned Nat to Nat batches, scripts/prove-lean-translations.py --extraction --unary-nat-head generates a NatMeaning proof for the actual extracted singleton and a Head proof at its byte-pinned live key. This option covers variables, natural literals, addition and multiplication. It proves each selected head separately and supplies no caller or cross-snapshot proof.",
     "Each live body must type-check as a pure unary integer function. The logical relation covers nonnegative integer encodings of naturals.",
     "Both nullary callers must pass checkCallers, including ordered group replay, and directly apply the named unary head to the same natural literal. This rule grants no edit authority."],
    "capability":
