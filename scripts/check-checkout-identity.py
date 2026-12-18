@@ -1,0 +1,126 @@
+"""Coordinator check of portable collision keys and exact on-disk names (WG-7196).
+
+Run python -B scripts/check-checkout-identity.py against the built stack.
+Use Git objects so colliding source names never depend on host lookup rules.
+"""
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unicodedata
+
+
+EXE = Path(".lake/build/bin", "noema.exe" if os.name == "nt" else "noema").resolve()
+
+
+def invoke(*args, data=None, refusal=None):
+    result = subprocess.run(args, input=data, capture_output=True)
+    if refusal is None:
+        result.check_returncode()
+    elif result.returncode != 1 or refusal not in result.stderr:
+        raise AssertionError((args, result.returncode, result.stdout, result.stderr))
+    return result.stdout
+
+
+def check(work):
+    root = work / "source"
+    root.mkdir()
+    git = ["git", "-C", root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+           "-c", "commit.gpgsign=false", "-c", "core.ignorecase=false", "-c", "core.precomposeunicode=false"]
+    invoke(*git, "init", "-q")
+    # Each pair must fail on its own. Check the expected relationship with
+    # Python's Unicode implementation, independently of the checkout tables.
+    pairs = [
+        ("leaf/café.txt", "leaf/cafe\u0301.txt"),
+        ("mixed/CAFE\u0301/a.txt", "mixed/café/b.txt"),
+        ("parent/café.txt", "parent/cafe\u0301.txt/child.txt"),
+        ("marks/D\u0307\u0323.txt", "marks/\u1e0c\u0307.txt"),
+        ("hangul/각.txt", "hangul/\u1100\u1161\u11a8.txt"),
+        ("raw/ß\u0301.txt", "raw/ss\u0301.txt"),
+    ]
+    for x, y in pairs:
+        a, b = x.split("/")[1], y.split("/")[1]
+        raw = a.casefold() == b.casefold()
+        nfc = unicodedata.normalize("NFC", a).casefold() == unicodedata.normalize("NFC", b).casefold()
+        assert raw != nfc and raw == x.startswith("raw/")
+    good = ["a/same.txt", "b/same.txt", "a/é.txt", "b/e\u0301.txt", "a/😀/same.txt"]
+    sources = {p: (p + "\n").encode() for p in good + [p for pair in pairs for p in pair]}
+    tree = {}
+    for path, raw in sources.items():
+        *dirs, leaf = path.split("/")
+        node = tree
+        for d in dirs:
+            node = node.setdefault(d, {})
+        node[leaf] = invoke(*git, "hash-object", "-w", "--stdin", data=raw).strip()
+
+    def write_tree(node):
+        records = []
+        for name, entry in node.items():
+            record = b"040000 tree " + write_tree(entry) if isinstance(entry, dict) else b"100644 blob " + entry
+            records.append(record + b"\t" + name.encode() + b"\0")
+        return invoke(*git, "mktree", "-z", data=b"".join(records)).strip()
+
+    commit = invoke(*git, "commit-tree", write_tree(tree).decode(), "-m", "Path fixture")
+    invoke(*git, "update-ref", "HEAD", commit.decode().strip())
+    cmd = [EXE, "--db", work / "store.db"]
+    key = json.loads(invoke(*cmd, "ingest", root))["tree"]
+    inv = json.loads(invoke(*cmd, "ingest", root, "--verify", "--inventory"))
+    rows = {}
+    for row in inv["entries"]:
+        assert row["exactWrite"] and row["sha256"] == hashlib.sha256(sources[row["path"]]).hexdigest()
+        entry = {k: row[k] for k in ("path", "mode", "gitBlob", "sha256", "writer")}
+        entry["step"] = next((s["id"] for s in row["steps"] if s["plugin"] == row["writer"]), None)
+        rows[row["path"]] = entry
+    assert rows.keys() == sources.keys()
+
+    def selection(paths):
+        data = {k: inv[k] for k in ("snapshot", "root", "rootContent", "toolHashes")}
+        data["entries"] = [rows[p] for p in paths]
+        raw = json.dumps(data, ensure_ascii=False).encode()
+        manifest = work / "selection.json"
+        manifest.write_bytes(raw)
+        return ["--selection", manifest, "--selection-sha256", hashlib.sha256(raw).hexdigest()]
+
+    target = work / "output"
+    checkout = [*cmd, "checkout", key, target]
+    invoke(*checkout, refusal=b"path collision")
+    assert not target.exists()
+    for pair in pairs:
+        invoke(*checkout, *selection(pair), refusal=b"path collision")
+        assert not target.exists() and not list(work.glob(".noema-*"))
+
+    vacant = work / "Vacant"
+    vacant.mkdir()
+    alias = work / "vacant"
+    if alias.exists():
+        invoke(*cmd, "checkout", key, alias, *selection(good[:2]), refusal=b"destination")
+        assert not list(vacant.iterdir()) and "Vacant" in os.listdir(work)
+
+    # A filesystem which rewrites names must cause a refusal. On a host
+    # which stores them exactly, verify every spelling via enumeration.
+    for p in good:
+        file = vacant / p
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(sources[p])
+
+    def observed(base):
+        return {p.relative_to(base).as_posix(): None if p.is_dir() else p.read_bytes()
+                for p in base.rglob("*")}
+
+    expected = {p: sources[p] for p in good}
+    expected.update({"a": None, "b": None, "a/😀": None})
+    if observed(vacant) == expected:
+        invoke(*checkout, *selection(good))
+        assert observed(target) == expected
+    else:
+        invoke(*checkout, *selection(good), refusal=b"staged directory entries")
+        assert not target.exists()
+    assert not list(work.glob(".noema-*"))
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as tmp:
+        check(Path(tmp).resolve())
+    print("PASS: checkout collision keys, destination identity and exact stored names")

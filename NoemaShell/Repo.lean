@@ -798,15 +798,21 @@ private structure CheckoutPlan where
   dirs : Array (Nat × String) := #[]
   leaves : Array (Nat × String) := #[]
 
-/-- Index even intermediate directories by their folded name. A shared
+/-- Index every component, including intermediate directories. Keep the
+original fold check too: NFC and case folding need not commute. A shared
 directory has to be spelled identically, and a file can never be a parent. -/
 private def pathPlan (paths : List String) : Except (String × String) CheckoutPlan := do
   let mut seen : Std.HashMap (Nat × String) (String × Option Nat) := {}
+  let mut spellings : Std.HashMap (Nat × String) String := {}
   let mut plan : CheckoutPlan := {}
   for path in paths do
     let mut parent := 0
     let parts := path.splitOn "/"
     for name in parts, i in [:parts.length] do
+      let raw := (parent, checkoutRawFold name)
+      if let some old := spellings[raw]? then
+        if old != name then throw (old, path)
+      else spellings := spellings.insert raw name
       let key := (parent, checkoutFold name)
       let file := i + 1 == parts.length
       if let some (old, child) := seen[key]? then
