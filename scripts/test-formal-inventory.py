@@ -12,6 +12,7 @@ from unittest.mock import patch
 from inventory_audit import git_sources, parse, check_read, active_writer, verified_result
 from inventory_evidence import inventory, rank_blockers, root_key
 from inventory_store import Reader, digest, nat, require, snapshot, snapshot_hash, source_id, string
+from formal_scoring import _writer
 
 
 class Audit(unittest.TestCase):
@@ -27,6 +28,11 @@ class Audit(unittest.TestCase):
         self.assertFalse(active_writer([active], "other"))
         self.assertFalse(active_writer([dict(active, outputs=[])], "p"))
         self.assertFalse(active_writer([dict(active, level="bytes")], "p"))
+        sha = digest(b"")
+        key = f"datalog.fixture:{sha}:dir/a.expected"
+        fixture = dict(plugin="elaborator:datalog-fixture", outputs=[dict(id=key)])
+        self.assertEqual(_writer(fixture, sha, "", "dir/a.expected"), key)
+        self.assertIsNone(_writer(fixture, sha, "", "dir/b.expected"))
 
     def test_raw_objects_and_utf8_paths(self):
         data = bytes([0, 127, 128, 255])

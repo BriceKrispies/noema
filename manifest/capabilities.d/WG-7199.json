@@ -1,0 +1,11 @@
+[
+  {
+    "capability": "Read and regenerate ordered query fixtures using the exported heads, column types and lowerings of a traced companion Datalog file. Keep row locations, repeated rows, line endings and final termination. A nonempty rule program can have zero expected rows.",
+    "status": "partial",
+    "modules": ["NoemaDist.DatalogFixture", "NoemaDist.Main"],
+    "limitations": [
+      "The writer recovers displayed fixture values. Flattened escapes can represent more than one original database value. It does not evaluate the query, resolve sites or establish the correctness of expected results.",
+      "Only the paired derive and impact row formats are supported. Comments, blank rows, unsupported layouts, missing companions and declarations requiring other files are refused."
+    ]
+  }
+]

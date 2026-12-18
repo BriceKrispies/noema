@@ -19,12 +19,15 @@ def _unique(keys):
     return next(iter(choices)) if len(choices) == 1 else None
 
 
-def _writer(step, sha, version):
+def _writer(step, sha, version, path):
     """Identify the actual writer input. Never fall back to a stored SourceDecl."""
     if not step:
         return None
     plugin = step["plugin"]
     outputs = {o["id"] for o in step["outputs"]}
+    if plugin == "elaborator:datalog-fixture":
+        key = "datalog.fixture:" + sha + ":" + path
+        return key if key in outputs else None
     if plugin == "elaborator:data":
         return _unique(layout + ":" + sha for fmt, layout in LAYOUT.items()
                        if layout + ":" + sha in outputs and "data.value:" + fmt + ":" + sha in outputs)
@@ -118,7 +121,7 @@ def _roles(report, sources, original, ids, get):
                     local.add(key)
 
         step = steps.get(entry["writer"])
-        target = _writer(step, sha, report["leanVersion"])
+        target = _writer(step, sha, report["leanVersion"], path)
         bindings[source] = ("source", src)
         bindings[writer] = ("writer", target)
         if step:

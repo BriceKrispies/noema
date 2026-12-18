@@ -1,0 +1,11 @@
+[
+  {
+    "id": "NoemaDist.DatalogFixture.render_recovers",
+    "statement": "∀ (path : String) (v : Noema.DataVal) (bytes : ByteArray), NoemaDist.DatalogFixture.render path v = Except.ok bytes → NoemaDist.DatalogFixture.Recovers path v bytes",
+    "intent": "Every successful fixture render prints the checked table and recovers that exact value by parsing the output under its stored heads. This does not establish that an evaluation produced the expected rows.",
+    "module": "NoemaDist.DatalogFixture",
+    "depends_on": ["Noema.DataVal.check_sound"],
+    "assumptions": [],
+    "status": "proven"
+  }
+]

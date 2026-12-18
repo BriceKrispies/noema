@@ -194,6 +194,7 @@ import RustThreads.Sync
 import RustThreads.Pool
 import RustThreads.PoolProof
 import NoemaDist.DataProof
+import NoemaDist.DatalogFixture
 import NlSource.ProgramProof
 import NoemaDist.CargoProof
 import DataFormats.CargoRequirements
