@@ -192,6 +192,7 @@ import NoemaDist.DataProof
 import NlSource.ProgramProof
 import NoemaDist.CargoProof
 import DataFormats.CargoRequirements
+import DataFormats.CargoTargets
 
 /-!
 # Audit roots (WG-6273)
