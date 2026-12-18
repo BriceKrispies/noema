@@ -11,6 +11,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 
+from inventory_receipts import _data_parts
 from inventory_store import Reader, fields_of, nat, string
 
 
@@ -49,6 +50,39 @@ def change_outputs(obj, outputs):
     changed = {"value": value | {"hex": data.replace(original, pack(outputs)).hex()}}
     assert step_outputs(changed) == outputs
     return changed
+
+
+def omit_import_read(puts, root, sid, path):
+    """Rekey the shortened trace and select it in the candidate root."""
+    def decode(key, schema):
+        reader = Reader(bytes.fromhex(puts[key]["value"]["hex"]))
+        node = reader.node_value()
+        reader.end()
+        assert encode(key, node) == puts[key]
+        return node, fields_of(node, schema)
+
+    def encode(key, node):
+        return {"value": puts[key]["value"] | {"hex": b"".join(_data_parts(node)).hex()}}
+
+    def step_id(reads):
+        trace = "".join(("w" if k else "b") + "\0" + "\0".join(fields) + "\n" for _, k, fields in reads)
+        return sid.rsplit(":", 1)[0] + ":" + hashlib.sha256(trace.encode()).hexdigest()
+
+    step, fields = decode(sid, "ingest.Step")
+    reads = fields[5]
+    assert step_id(reads) == sid
+    fields[5] = [r for r in reads if r[:2] != ("ingest.Read", 0) or r[2][0] != path]
+    replacement = step_id(fields[5])
+    assert replacement != sid and replacement not in puts
+    candidate, fields = decode(root, "ingest.Root")
+    steps = fields[5]
+    assert steps.count(sid) == 1
+    steps[steps.index(sid)] = replacement
+    altered = dict(puts)
+    del altered[sid]
+    altered[replacement] = encode(sid, step)
+    altered[root] = encode(root, candidate)
+    return altered
 
 
 def check_invalidation(read, relation, old, new, delta, original, inc):
@@ -506,6 +540,10 @@ def check(tmp):
 
     sid, old_outputs = compiler_step("Consumer.lean")
     consumer_outputs = step_outputs(puts[sid])
+    # All compiler outputs, imports, graph edges and receipts remain fresh.
+    # Checking the reads that happen to remain cannot detect this omission.
+    challenge("omitted-import-read", omit_import_read(puts, relation["after"], sid, path),
+              "changed compiler read trace in Consumer.lean")
     # The old provider object still resolves in the new snapshot. It cannot
     # stand in for the consumer-local copy named by the fresh proof.
     local = (imported["new"], imported["newContent"])
