@@ -1,5 +1,6 @@
 import CheckTermTraversal
 import Noema.Api.Codec
+import Noema.Ingest.Refusals
 import NoemaShell.Ingest
 
 /-! WG-7179. Traverse the bodies the Lean frontend actually returns for
@@ -27,12 +28,31 @@ private def moduleRoots (env : Lean.Environment) : Array Lean.Name := Id.run do
         names := names.push d.name
   return names.qsort Lean.Name.quickLt
 
+private def strings (xs : List String) : Json.J := .arr (xs.map Json.J.str)
+
+private def blockerJson (b : Refusals.Blocker) : Json.J :=
+  .obj [("capability", .str b.capability), ("count", .num b.roots.length),
+    ("roots", strings b.roots), ("causes", .arr (b.causes.map fun c =>
+      .obj [("name", .str c.refusal.name), ("head", .str c.refusal.head),
+        ("reason", .str c.refusal.reason), ("roots", strings c.roots)]))]
+
 set_option maxHeartbeats 20000000 in
 run_meta do
   let env ← Lean.getEnv
   let selected := if (← IO.getEnv "NOEMA_TRAVERSAL_MODULES") == some "1" then
     (moduleRoots env).toList else roots
-  let ir ← NoemaShell.Ingest.ingest selected
+  let requested := selected.map NoemaShell.Ingest.irName
+  let raw ← NoemaShell.Ingest.extractUnclosed selected
+  let ir := raw.close
+  let accepted := Std.HashSet.ofList (ir.decls.map (·.name))
+  let acceptedRoots := requested.filter accepted.contains
+  let blockers := Refusals.rank raw requested
+  -- Classification is diagnostic. Check it against the independent closure
+  -- result before reporting any coverage or running the measured workload.
+  let blocked := Std.HashSet.ofList (blockers.flatMap (·.roots))
+  for root in requested do
+    if accepted.contains root == blocked.contains root then
+      throwError "refusal analysis disagrees with closure on {root}"
   let mut seen : Std.HashSet String := {}
   let mut names : Array Json.J := #[]
   let mut calls : Array Json.J := #[]
@@ -45,7 +65,8 @@ run_meta do
     names := names.push (.str name)
     calls := calls.push (.arr [.str (TermTraversal.target (.term body)), .arr [input]])
   let refusals := ir.unsupported.map fun u => Json.J.str u.name
-  IO.println (Json.J.obj [("roots", .arr (selected.map fun n => .str n.toString)),
+  IO.println (Json.J.obj [("roots", strings requested), ("acceptedRoots", strings acceptedRoots),
+    ("blockers", .arr (blockers.map blockerJson)),
     ("names", .arr names.toList), ("calls", .arr calls.toList),
     ("refusals", .arr refusals)]).render
 

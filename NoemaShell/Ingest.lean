@@ -26,6 +26,8 @@ use) from a *compiled* Lean environment and produces the language-neutral IR of
   definition), alternatives are inlined by beta reduction, and `casesOn` becomes an IR `matchE`
   (`Nat` and `Bool` are lowered to `ite`). Literal matches use the compiler's equality
   tests when the successful transport has a constant motive and the fallback ignores its proof.
+* The reducible wrapper `Nat.cast` at `Int` lowers through `Int.ofNat` only when
+  the supplied instance is definitionally equal to Lean's natural inclusion.
 * Class-projection applications (`a + b`, `a < b`, `xs ++ ys`, `toString n`, ...) are unfolded
   with `Meta.unfoldProjInst?` to the underlying function, so the *actual* instance decides the
   meaning: `Nat.add`, `String.append`, `List.append`, ... are then primitives or ingested
@@ -422,6 +424,15 @@ partial def trConst (tv : TV) (e : Expr) (n : Name) (us : List Level) (args : Ar
   if n == ``Bool.true && args.isEmpty then return .boolLit true
   if n == ``Bool.false && args.isEmpty then return .boolLit false
   if (n == ``PUnit.unit || n == ``Unit.unit) && args.isEmpty then return .unitLit
+  -- The wrapper itself is a class-polymorphic definition, not a projection.
+  -- Check the actual dictionary even when a particular argument would hide
+  -- a difference. Translate the argument normally and exactly once.
+  if n == ``Nat.cast then
+    if let [ty, inst, x] := args.toList then
+      if ty.isConstOf ``Int then
+        unless ← isDefEq inst (mkConst ``instNatCastInt) do
+          fail' "Nat.cast" "non-canonical natural-to-integer cast"
+        return .prim "Int.ofNat" [← tr tv x]
   if n == ``Char.ofNat && args.size == 1 then
     if let some c ← getCharValue? e then
       if ← isDefEq e (toExpr c) then return .charLit c
@@ -725,14 +736,19 @@ partial def drain : M Unit := do
       fun u => report u.head u.reason
     drain
 
-/-- Ingest the requested constants and everything they use; the result is closed under
-references (`Ingested.close`). -/
-def ingest (names : List Name) : MetaM Ingested := do
+/-- Diagnostic input for dependency analysis. A successfully read declaration
+may refer to a refused one. Always close before translating or measuring bodies. -/
+def extractUnclosed (names : List Name) : MetaM Ingested := do
   let act : M Unit := do
     for n in names do need n
     drain
   let (r, st) ← (act.run).run {}
   let _ := r
-  return (Ingested.close { decls := st.decls.toList, unsupported := st.unsupported.toList })
+  return { decls := st.decls.toList, unsupported := st.unsupported.toList }
+
+/-- Ingest the requested constants and everything they use; the result is closed under
+references (`Ingested.close`). -/
+def ingest (names : List Name) : MetaM Ingested := do
+  return (← extractUnclosed names).close
 
 end NoemaShell.Ingest
