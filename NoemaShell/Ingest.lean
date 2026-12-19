@@ -24,7 +24,8 @@ use) from a *compiled* Lean environment and produces the language-neutral IR of
   contains a recursor).
 * Matchers (`match_N`) are unfolded to their `casesOn` trees (the matcher's own kernel-checked
   definition), alternatives are inlined by beta reduction, and `casesOn` becomes an IR `matchE`
-  (`Nat` and `Bool` are lowered to `ite`).
+  (`Nat` and `Bool` are lowered to `ite`). Literal matches use the compiler's equality
+  tests when the successful transport has a constant motive and the fallback ignores its proof.
 * Class-projection applications (`a + b`, `a < b`, `xs ++ ys`, `toString n`, ...) are unfolded
   with `Meta.unfoldProjInst?` to the underlying function, so the *actual* instance decides the
   meaning: `Nat.add`, `String.append`, `List.append`, ... are then primitives or ingested
@@ -49,7 +50,7 @@ structural and well-founded recursion, local lambdas, `let`, `if`/`match`/`cond`
 as an algebraic type), a `match` on an `Int`, `#[]`/`Array.empty`/`mkEmpty`/`emptyWithCapacity`, fully applied
 (see `arrOpOf`), `UInt8` and `ByteArray` with the byte primitives (WG-6260), and `UInt8`/`UInt16`/`UInt32`/`UInt64` with
 the operations of `Noema.Ingest.uintOps` (WG-6416; Lean's `x / 0 = 0`, `x % 0 = x` and shift amounts taken modulo the width).  Not supported: typeclass-polymorphic functions, proof arguments and fields,
-`dite`, dependent types, `Float`, signed `IntN`, `USize`, other `Array` functions (`a[i]!`, `map`,
+general `dite`, dependent types, `Float`, signed `IntN`, `USize`, other `Array` functions (`a[i]!`, `map`,
 `foldl`, ... are ingested as definitions and refused for what they use), `IO`, `partial`/opaque
 definitions, mutual recursion through a recursor, and unapplied type parameters.
 -/
@@ -304,6 +305,39 @@ def registeredMatcher (env : Environment) (n : Name) : Bool := Id.run do
   let some idx := env.getModuleIdxFor? n | return false
   return (Lean.Meta.Match.Extension.extension.getModuleEntries (level := .private) env idx).any (·.name == n)
 
+/-- Lean's literal matcher passes `Eq.ndrec_symm` to `dite` with only its equality
+proof outstanding. Erase that transport only for a beta-constant family. Keep the
+original payload and fallback so their computations go through ordinary translation. -/
+private def literalBranches (tv : TV) (us : List Level) (args : Array Expr) :
+    M (Expr × Expr × Expr) := do
+  let [result, test, inst, yes, no] := args.toList
+    | fail' "dite" "expected a saturated literal match"
+  let test := test.consumeMData
+  let .const ``Eq [u] := test.getAppFn | fail' "dite" "expected literal equality"
+  let [ty, x, lit] := test.getAppArgs.toList | fail' "dite" "expected literal equality"
+  unless ← isMatchValue lit do fail' "dite" "expected a literal pattern"
+  let some canon := primitiveDecision? test | fail' "dite" "unsupported literal equality"
+  unless ← isDefEq inst canon do fail' "Decidable" "non-canonical literal equality decision"
+  let yes := yes.consumeMData
+  unless yes.getAppFn == mkConst ``Eq.ndrec_symm (us ++ [u]) do
+    fail' "dite" "expected literal equality transport"
+  let [α, a, motive, value, b] := yes.getAppArgs.toList
+    | fail' "dite" "expected transport awaiting only the equality proof"
+  unless α == ty && a == lit && b == x do fail' "dite" "literal transport endpoints differ"
+  let .lam _ dom body _ := motive.consumeMData.headBeta
+    | fail' "dite" "expected a literal transport motive"
+  let body := body.consumeMData.headBeta
+  if body.hasLooseBVars then fail' "dite" "dependent literal transport motive"
+  let .lam _ proof fallback _ := no.consumeMData.headBeta
+    | fail' "dite" "expected a literal fallback lambda"
+  if fallback.hasLooseBVars then fail' "dite" "proof-dependent literal fallback"
+  unless (← isDefEq dom ty) && (← isDefEq proof (mkNot test)) &&
+      (← isDefEq body result) && (← isDefEq (← inferType value) result) &&
+      (← isDefEq (← inferType fallback) result) do
+    fail' "dite" "literal match type mismatch"
+  let _ ← trTy tv body
+  return (test, value, fallback)
+
 mutual
 partial def trCond (tv : TV) (c : Expr) : M IngestTerm := do
   let c := c.consumeMData
@@ -405,7 +439,9 @@ partial def trConst (tv : TV) (e : Expr) (n : Name) (us : List Level) (args : Ar
   if n == ``Decidable.decide && args.size == 2 then
     checkDecidable args[0]! args[1]!
     return ← trCond tv args[0]!
-  if n == ``dite then fail' "dite" "dependent if-then-else (proof-carrying branches) is not supported"
+  if n == ``dite then
+    let (test, value, fallback) ← literalBranches tv us args
+    return .ite (← trCond tv test) (← tr tv value) (← tr tv fallback)
   -- array operations
   if let some (op, arity, ti, vis) := arrOpOf n then
     let getElem := n == ``GetElem?.getElem? || n == ``GetElem.getElem
