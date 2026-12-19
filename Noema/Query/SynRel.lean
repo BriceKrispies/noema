@@ -42,7 +42,7 @@ structure SNode where
   text : ByteArray
   /-- a region's plugin and the object id of its embedded file -/
   region : Option (String × String)
-  deriving Inhabited
+  deriving Inhabited, BEq
 
 def SNode.isSyntax (n : SNode) : Bool := n.form != 2
 
@@ -116,7 +116,7 @@ structure STree where
   file : String
   grammar : String
   ns : Array SNode
-  deriving Inhabited
+  deriving Inhabited, BEq
 
 def STree.id (t : STree) (i : Nat) : String := t.pre ++ toString i
 

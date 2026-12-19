@@ -1,4 +1,5 @@
 import Noema.Incr.Plan
+import Noema.Incr.Validation
 /-!
 # Demonstration: incremental re-checking of a small snapshot
 
@@ -53,5 +54,33 @@ def r1 : Refresh (Option (Except Check.Diag Unit)) := checkCache r0.cache new
 #guard (r1.values.map fun p => isOk p.2) == new.keys.map fun id => isOk (checkDef new id)
 -- an unchanged snapshot recomputes nothing
 #guard (checkCache r1.cache new).recomputed == []
+
+open Validation in
+private def replayChecks : Bool := Id.run do
+  let missing := old.erase "a1"
+  let cycle := old.insert "a1" (mkDef (.ref "a3" []))
+  let wrong := old.insert "a1" (mkDef (.lit .unit))
+  let step := fun c s =>
+    let r := checkCache c s
+    (r.cache, checkRows r.values)
+  let reference := fun (s : Snapshot) => checkRows (s.keys.map fun k => (k, checkDef s k))
+  unless (firstMismatch step reference (· == ·) Cache.empty
+      [old, new, missing, wrong, cycle, old, Snapshot.empty, missing, old, old]).isNone do return false
+  let poisoned : Cache CheckResult := ⟨missing, [⟨"check", "a2", some (.ok ())⟩]⟩
+  let repair := validateCheck (checkCache poisoned missing) missing
+  unless !repair.matched && checkRows repair.value.values == reference missing &&
+      (validateCheck (checkCache repair.value.cache missing) missing).matched do return false
+  let a := checkView (some (.error (.mismatch (.array .int) .int "body")))
+  let b := checkView (some (.error (.mismatch (.adt "array" [.int]) .int "body")))
+  unless a != b && checkView none != checkView (some (.ok ())) do return false
+  let absent := observe ["x"] fun _ => (none : Option Nat)
+  let present := observe ["x"] fun _ => some 1
+  let derive := fun (ctx : Nat) (deps : Dependencies String Nat) =>
+    ctx + ((deps.reads.head?.bind Prod.snd).getD 0)
+  return reuse derive (1, absent) (1, present) 1 == 2 &&
+    reuse derive (1, present) (2, present) 2 == 3 &&
+    (firstMismatch step reference (· == ·) poisoned [missing]).isSome
+
+#guard replayChecks
 
 end Noema.Incr.Demo

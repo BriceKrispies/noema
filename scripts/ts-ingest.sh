@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# NOEMA_TS7=.../node_modules optionally publishes read-only compiler observations
+# under OUT/early/preview. Set NOEMA_TS7_DEMAND_MS to serve on-demand facts
+# for a bounded window instead of extracting every root. NOEMA_TS7_CONFIG and NOEMA_TS7_FOCUS are project paths.
 # The whole ingest of one TypeScript project, every stage traced (WG-6711). Any TypeScript project in a git checkout:
 #   TSLIB=<dir of the pinned typescript lib> scripts/ts-ingest.sh PROJECT OUT [BUDGET_MS]
 # PROJECT is a directory holding tsconfig.json inside a git checkout; OUT must not exist. Stages, in dependency order:
@@ -55,7 +58,28 @@ else
   export NOEMA_RUN_DIR="$RUNDIR_WIN"
 fi
 # the run ends (exit code, peaks, run.json) however the script ends
-trap 'rc=$?; if [ -n "${RUNDIR_WIN:-}" ]; then "$NOEMA_CLI" runs end "$RUNDIR_WIN" "$rc" >/dev/null || true; fi' EXIT
+preview_pid=
+join_preview() {
+  if [ -n "$preview_pid" ]; then
+    local pid="$preview_pid"
+    preview_pid=
+    if [ -n "${NOEMA_TS7_DEMAND_MS:-}" ] && [ -d "$OUT/early/preview" ]; then
+      : > "$OUT/early/preview/stop"
+    fi
+    if ! wait "$pid" || ! grep -q '^EXIT 0 ' "$OUT/00-preview.out"; then
+      echo "TypeScript 7 preview failed (see 00-preview.err and 00-preview.out)" >&2
+      return 1
+    fi
+  fi
+}
+end_run() {
+  local rc=$?
+  trap - EXIT
+  join_preview || rc=1
+  if [ -n "${RUNDIR_WIN:-}" ]; then "$NOEMA_CLI" runs end "$RUNDIR_WIN" "$rc" >/dev/null || true; fi
+  exit "$rc"
+}
+trap end_run EXIT
 NODE='C:\Program Files\nodejs\node.exe'
 S=plugins/syntax/scripts/sandboxed.sh
 m() { cygpath -m "$1"; }
@@ -88,7 +112,9 @@ stage() {
   case "$ex" in
     *timedOut=true*|*mem=true*|*cpu=true*) echo "stage $name hit a limit: the run stops here" | tee -a "$OUT/stages.tsv"; finish;;
     "EXIT 0 "*) ;;
-    *) echo "stage $name did not succeed (see $OUT/$nn-$name.out, .err)" | tee -a "$OUT/stages.tsv";;
+    *) echo "stage $name did not succeed (see $OUT/$nn-$name.out, .err)" | tee -a "$OUT/stages.tsv"
+       # No census or commit may consume outputs from a failed input batch.
+       if [[ "$name" == export-b* ]]; then exit 1; fi;;
   esac
 }
 finish() {
@@ -98,7 +124,31 @@ finish() {
   echo "profile: $OUT/profile.txt"
   exit 0
 }
+reuse_args=()
+if [ "${NOEMA_VALIDATE_REUSE:-0}" = 1 ]; then reuse_args=(--validate-reuse); fi
 tel() { echo "--telemetry=$(m "$T/$1.jsonl")" "--telemetry-run=$RUN"; }
+
+# Launch before enumeration and planning. This independent snapshot never
+# authorizes a write or replaces a declared-toolchain check.
+if [ -n "${NOEMA_TS7:-}" ]; then
+  modules=$(cygpath -u "$NOEMA_TS7")
+  cfg="${NOEMA_TS7_CONFIG:-tsconfig.json}"
+  focus=()
+  if [ -n "${NOEMA_TS7_FOCUS:-}" ]; then focus=(--focus "$NOEMA_TS7_FOCUS"); fi
+  if [ -n "${NOEMA_TS7_DEMAND_MS:-}" ]; then focus+=(--demand-ms "$NOEMA_TS7_DEMAND_MS"); fi
+  mkdir "$OUT/early"
+  preview_wall=$BUDGET
+  if [ "$preview_wall" -eq 0 ]; then preview_wall=600000; fi
+  NOEMA_LAUNCHER_TELEMETRY="" .lake/build/bin/noema-sandbox-demo.exe "$NODE" \
+    --grant-tree-r "$(w "$ROOT")" --grant-tree-r "$(w "$PWD/plugins/typescript")" \
+    --grant-r "$(w "$PWD/runtime/demand")" --grant-r "$(w "$PWD/runtime/telemetry")" --grant-tree-r "$(w "$modules/typescript")" \
+    --grant-tree-r "$(w "$modules/@typescript/typescript-win32-x64")" --grant-w "$(w "$OUT/early")" --grant-w "$(w "$T")" \
+    --child-pipes --procs 2 --mem 5000000000 --cpu 1800000 --wall "$preview_wall" --temp -- \
+    --preserve-symlinks --preserve-symlinks-main "$(w "$PWD/plugins/typescript/export/preview.cjs")" \
+    --checkout "$(w "$ROOT")" --modules "$(w "$modules")" --config "$(w "$PROJECT/$cfg")" --out "$(w "$OUT/early/preview")" \
+    "${focus[@]}" $(tel 00-preview) > "$OUT/00-preview.out" 2> "$OUT/00-preview.err" &
+  preview_pid=$!
+fi
 
 tb files
 ( cd "$ROOT" && git ls-files -s -z -- "${REL:-.}" ) > "$OUT/lsfiles.bin"
@@ -124,7 +174,7 @@ TSUSE="$(echo "$TC" | sed -n 's/^TSLIB //p')"
 # which file
 tb plan
 NOEMA_WALL_MS=120000 NOEMA_LAUNCHER_TELEMETRY="" .lake/build/bin/noema-sandbox-demo.exe "$NODE" \
-  --grant-tree-r "$(w "$ROOT")" --grant-r "$(w "$PWD/plugins/typescript/export")" --grant-r "${TSUSE%\\lib}" --grant-w "$(w "$OUT")" \
+  --grant-tree-r "$(w "$ROOT")" --grant-r "$(w "$PWD/plugins/typescript/export")" --grant-r "$(w "$PWD/runtime/telemetry")" --grant-r "$(w "$PWD/runtime/compute")" --grant-r "${TSUSE%\\lib}" --grant-w "$(w "$OUT")" \
   --mem 2000000000 --cpu 120000 --wall 120000 -- --preserve-symlinks --preserve-symlinks-main \
   "$(w "$PWD/plugins/typescript/export/tsexport.cjs")" --tslib "$TSUSE" --project "$(w "$PROJECT/tsconfig.json")" \
   --repo "$(w "$ROOT")" --units-out "$(w "$OUT/units.tsv")" $(tel 00-plan) | tr -d '\r' | grep -v '^EXIT' > "$OUT/units.txt"
@@ -146,11 +196,11 @@ stage 01 bundle bash "$S" nsyn --ro-tree "$ROOT" --rw "$OUT" -- bundle --base "$
 node_export() {
   local units="$1" tsl="$2"
   .lake/build/bin/noema-sandbox-demo.exe "$NODE" --telemetry="$NOEMA_LAUNCHER_TELEMETRY" \
-    --grant-tree-r "$(w "$ROOT")" --grant-r "$(w "$PWD/plugins/typescript/export")" --grant-r "${tsl%\\lib}" --grant-w "$(w "$OUT")" \
+    --grant-tree-r "$(w "$ROOT")" --grant-r "$(w "$PWD/plugins/typescript/export")" --grant-r "$(w "$PWD/runtime/telemetry")" --grant-r "$(w "$PWD/runtime/compute")" --grant-r "$(w "$PWD/runtime/inputs")" --grant-r "${tsl%\\lib}" --grant-w "$(w "$OUT")" \
     --mem 8000000000 --cpu 1800000 --wall "$NOEMA_WALL_MS" -- --expose-gc --preserve-symlinks --preserve-symlinks-main \
     "$(w "$PWD/plugins/typescript/export/tsexport.cjs")" --tslib "$tsl" --project "$(w "$PROJECT/tsconfig.json")" \
-    --plan "$(w "$OUT/plan.json")" --unit "$units" --out-dir "$(w "$OUT")" --toolchain-dir "$(w "$OUT")" $([ "${NOEMA_SHARE_SOURCES:-0}" = 1 ] && echo --share-sources) --share-window "${NOEMA_SHARE_WINDOW:-2}" \
-    $(tel "02-export-$BATCH")
+    --plan "$(w "$OUT/plan.json")" --unit "$units" --out-dir "$(w "$OUT")" --toolchain-dir "$(w "$OUT")" $([ "${NOEMA_SHARE_SOURCES:-1}" = 1 ] && echo --share-sources) --share-window "${NOEMA_SHARE_WINDOW:-2}" $([ "${NOEMA_COMPUTE:-on}" = off ] && echo --no-compute) \
+    "${reuse_args[@]}" $(tel "02-export-$BATCH")
 }
 # the programs of unit $1, from the plan
 programs_of() { sed -n "s/^PROGRAM \([0-9]*\) .* unit $1\( alias [0-9]*\)\?$/\1/p" "$OUT/plan.txt"; }
@@ -166,10 +216,22 @@ flush_batch() {
           "$(grep "^PROGRAM $i " "$OUT/plan.txt" | sed 's/^PROGRAM [0-9]* \(.*\) [0-9]* files rank .*$/\1/')" >> "$OUT/stages.tsv"
         continue
       fi
-      stage 04 "census-$i" bash "$S" noema-ts --ro "$OUT" --ro-tree "$PROJECT" --rw "$T" -- census "$(m "$OUT/export-$i.tsx1")" \
-        "$(m "$PROJECT")" $(tel "04-census-$i")
-      stage 05 "jscensus-$i" bash "$S" noema-ts --ro "$OUT" --ro-tree "$PROJECT" --rw "$OUT" -- js-census "$(m "$OUT/export-$i.tsx1")" \
-        "$(m "$PROJECT")" "$(m "$OUT/up-$i.tsv")" $(tel "05-jscensus-$i")
+      if [ "${NOEMA_COMPUTE:-on}" = off ]; then
+        stage 04 "census-$i" bash "$S" noema-ts --ro "$OUT" --ro-tree "$PROJECT" --rw "$T" -- census "$(m "$OUT/export-$i.tsx1")" \
+          "$(m "$PROJECT")" "${reuse_args[@]}" $(tel "04-census-$i")
+        stage 05 "jscensus-$i" bash "$S" noema-ts --ro "$OUT" --ro-tree "$PROJECT" --rw "$OUT" -- js-census "$(m "$OUT/export-$i.tsx1")" \
+          "$(m "$PROJECT")" "$(m "$OUT/up-$i.tsv")" "${reuse_args[@]}" $(tel "05-jscensus-$i")
+      else
+        stage 04 "both-$i" bash "$S" noema-ts --ro "$OUT" --ro-tree "$PROJECT" --rw "$OUT" -- census-both "$(m "$OUT/export-$i.tsx1")" \
+          "$(m "$PROJECT")" "$(m "$OUT/up-$i.tsv")" "${reuse_args[@]}" $(tel "04-both-$i")
+        # Keep the two report files. Only the real launcher owns an EXIT record.
+        awk -v a="$OUT/04-census-$i.out" -v b="$OUT/05-jscensus-$i.out" '
+          /^NOEMA-JS-CENSUS-BEGIN\r?$/ { splitAt++; next }
+          /^EXIT / { next }
+          { print > (splitAt ? b : a) }
+          END { if (splitAt != 1) exit 1 }
+        ' "$OUT/04-both-$i.out" || exit 1
+      fi
     done
   done
   BUNITS=""
@@ -201,6 +263,7 @@ for u in $(cut -f1 "$OUT/toolchain-units.tsv"); do
 done
 flush_batch
 
+join_preview
 stage 03 commit bash "$S" noema-syntax --ro-tree "$ROOT" --ro "$OUT" --rw "$OUT" -- commit --db "$(m "$OUT/store.db")" \
   --repo "$REPO" --commit "$REV" --base "$(m "$ROOT")" --files "$(m "$OUT/lsfiles.bin")" --bundle "$(m "$OUT/l1.nsyb")" \
   --refusals "$(m "$OUT/refusals.tsv")" --kinds "$(m "$OUT/kinds")" --batch 50 $(tel 03-commit)

@@ -1,4 +1,5 @@
 import NoemaShell.FactStore
+import NoemaShell.Computation
 import Noema.Query.Derive
 import Noema.Query.Impact
 import Noema.Query.Nodes
@@ -72,17 +73,25 @@ def headOf (sv : Api.Server) (repo : String) : Option (Snapshot × List (ObjId �
   let ix := (QuerySources.index snap).widened fun p => (valueOf? snap (fileId repo p)).bind dataToTree
   some (snap, es, ix)
 
-/-- A cache of walked trees by path. -/
-abbrev TreeCache := IO.Ref (Std.HashMap String (Except String (List SynRel.STree)))
-
-def cachedTrees (c : TreeCache) (snap : Snapshot) (kinds : Std.HashMap String (Array String)) (repo path : String) :
-    IO (Except String (List SynRel.STree)) := do
-  match (← c.get).get? path with
-  | some t => return t
-  | none =>
-    let t := treesOf snap kinds repo path
-    c.modify (·.insert path t)
-    return t
+/-- Bind the path cache to one repository, grammar table and immutable snapshot. -/
+private def treeReader (snap : Snapshot) (kinds : Std.HashMap String (Array String)) (repo : String) :
+    IO (String → IO (Except String (List SynRel.STree))) := do
+  let c ← IO.mkRef ({} : Std.HashMap String (Except String (List SynRel.STree)))
+  let validate ← NoemaShell.Computation.validationEnabled
+  return fun path => do
+    match (← c.get).get? path with
+    | some t =>
+      unless validate do return t
+      let same := fun a b => match a, b with
+        | Except.ok (x : List SynRel.STree), Except.ok y => x == y
+        | Except.error (x : String), Except.error y => x == y
+        | _, _ => false
+      try NoemaShell.Computation.verify "query.trees" same t (do return treesOf snap kinds repo path)
+      catch e => c.modify (·.erase path); throw e
+    | none =>
+      let t := treesOf snap kinds repo path
+      c.modify (·.insert path t)
+      return t
 
 /-- The file and span of a node id, held in its host file (a node of an embedded tree is placed at its region). -/
 def siteOfNode (ts : List SynRel.STree) (id : String) : Option (Nat × Nat × Nat × Nat) :=
@@ -99,7 +108,7 @@ def resolveRows (snap : Snapshot) (es : List (ObjId × SemObject)) (ix : Index) 
     (bytes : String → Option ByteArray) (raws : List (String × Relations.RawRow)) :
     IO (List Relations.RowSet × Array Fact × Array String) := do
   let kinds := kindTables es
-  let cache : TreeCache ← IO.mkRef {}
+  let cachedTrees ← treeReader snap kinds repo
   let mut rows : Array (String × String × List String) := #[]
   let mut facts : Array Fact := #[]
   let mut bad : Array String := #[]
@@ -110,7 +119,7 @@ def resolveRows (snap : Snapshot) (es : List (ObjId × SemObject)) (ix : Index) 
     match Relations.bytesOfSite bs r.site with
     | .error e => bad := bad.push s!"{src}: {r.rel}: {e}"; continue
     | .ok _ => pure ()
-    let ts ← cachedTrees cache snap kinds repo r.path
+    let ts ← cachedTrees r.path
     let mut cols : Array String := #[]
     let mut ok := true
     for ((cn, ck), v) in sp.cols.zip r.cols do
@@ -197,13 +206,13 @@ def derive (c : DeriveCfg) : IO UInt32 := do
   let (raws, fired, zero) := Derive.collect loaded d grammars
   let t2 ← IO.monoMsNow
   -- place the sites and the other node columns: walk only the files the rows name
-  let cache : TreeCache ← IO.mkRef {}
+  let cachedTrees ← treeReader snap kinds c.repo
   let mut spans : Std.HashMap String (String × Nat × Nat × Nat × Nat) := {}
   for x in raws do
     for n in x.nodes do
       let path := (n.splitOn "#").headD n
       if !n.contains '#' || spans.contains n then continue
-      match ← cachedTrees cache snap kinds c.repo path with
+      match ← cachedTrees path with
       | .ok ts => match siteOfNode ts n with
         | some (sl, sc, el, ec) => spans := spans.insert n (path, sl, sc, el, ec)
         | none => pure ()

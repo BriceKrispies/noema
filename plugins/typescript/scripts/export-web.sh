@@ -8,7 +8,7 @@ cd "$(dirname "$0")/../../.."
 NODE="${NODE:-C:\Program Files\nodejs\node.exe}"
 w() { cygpath -w "$1"; }
 OUT="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
-exec .lake/build/bin/noema-sandbox-demo.exe "$NODE" --grant-r "$(w "$PWD/corpus")" --grant-r "$(w "$PWD/plugins/typescript/export")" \
+exec .lake/build/bin/noema-sandbox-demo.exe "$NODE" --grant-r "$(w "$PWD/corpus")" --grant-r "$(w "$PWD/plugins/typescript/export")" --grant-r "$(w "$PWD/runtime/telemetry")" --grant-r "$(w "$PWD/runtime/compute")" \
   --grant-r "$TSLIB" --grant-w "$(w "$(dirname "$OUT")")" --mem 8000000000 --cpu 600000 --wall 300000 -- \
   --preserve-symlinks --preserve-symlinks-main "$(w "$PWD/plugins/typescript/export/tsexport.cjs")" --tslib "$TSLIB" \
   --project "$(w "$PWD/corpus/web/tsconfig.json")" --out "$(w "$OUT")"

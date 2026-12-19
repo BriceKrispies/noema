@@ -1,5 +1,63 @@
 # Datalog over the query index
 
+## Requesting facts as a query needs them
+
+```sh
+noema-query --demand DIR datalog -e '? preview_measure(N,"left").'
+noema-query --demand DIR --scope left --scope right datalog -e '? preview_measure(N,K).'
+```
+
+A provider advertises a finite set of keys and families of relations for one
+immutable snapshot. A key can represent a file, package or other unit. Each
+family is either global or available separately for every key. A query requests
+one complete block per required family and key. The provider can compute several
+relations together without requiring other families to run.
+
+`NoemaShell.Demand` plans over the prepared Datalog program, including rule
+bodies, negation and aggregates. A string literal in a declared partition column
+selects one key. An open occurrence or a relation without such a column requires
+the whole family. Output ordering and limits never truncate required inputs.
+Repeat `--scope KEY` to restrict the partition universe explicitly. Global facts
+still cover the whole snapshot. A literal outside the selected scope is an error.
+
+The producer owns a fresh directory. Its `catalog.json` has this shape.
+
+```json
+{"schema":"noema.demand.v1","snapshot":"one","producer":"metrics",
+ "keys":["left","right"],
+ "groups":[{"partitioned":true,
+            "relations":[{"name":"preview_measure","arity":2,"key":2}]}]}
+```
+
+The `key` field is a one-based column, or zero when pruning by that relation
+would be unsound. Group and key indices are zero-based. Only numeric indices
+become paths. A global group uses index zero. The client signals a cache miss
+by creating an empty `requests/0-0` file. The producer atomically publishes
+`blocks/0-0.json` with all declared relations in order, including empty ones.
+
+```json
+{"schema":"noema.demand.block.v1","snapshot":"one","producer":"metrics",
+ "id":"0-0","scope":"left",
+ "relations":[{"name":"preview_measure","arity":2,"rows":[[3,"left"]]}]}
+```
+
+The provider publishes `status.json` with the producer and snapshot identities
+and a state of `opening`, `serving`, `checked-inputs`, `closed` or `failed`.
+Readers wait for every required block, subject to `--wait-ms` (default 180000).
+A closed source can answer from its existing blocks. Failed sources, missing
+blocks, mixed identities and malformed rows cause an error. A provider must
+supply complete rows for each advertised partition. The checks on the wire
+cannot establish that a compiler or other producer satisfies that contract.
+The results are read-only observations, isolated from committed revisions.
+
+`runtime/demand/node.cjs` implements the producer side. Supply a callback per
+family and call `drain()` between checks or `serveUntil()` while idle. An
+undefined result defers a block until a check has finished. An empty relation
+is a positive assertion of completeness. See `scripts/check-demand.cjs` for a
+provider that has no language dependency.
+
+## Stored indexes
+
 `noema-query` answers fixed questions (`callers`, `effects`, `users`, `readers`) with hand-written functions over the
 index of one snapshot (`Noema/Query/Index.lean`). Questions about a whole program (which bodies are duplicated, which
 functions are called most, which are longest, which effects a package reaches) are joins, groups and counts over the

@@ -1,6 +1,6 @@
 import Noema.Api.Handle
 import Noema.Api.Deploy
-import Noema.Incr.Cache
+import Noema.Incr.Validation
 import Noema.Incr.Plan
 import Noema.Wasm.Diff
 import Noema.Api.Optimize
@@ -28,7 +28,7 @@ def Server.init : Server := { api := ApiState.init }
 def incrDescriptions : List (String × String) :=
   [("incr.plan", "Incremental regeneration plan between revisions a and b: changed, affected (reverse dependencies), dependency-ordered layers and bounded jobs."),
    ("wasm.run", "Lower an expression to IR, generate a WebAssembly module, validate it and run it in the pure Wasm interpreter. Imports resolve only against 'grants' (default none: a module needing any import is refused, Noema.Wasm.instantiate_ungranted). 'compare': also run the IR machine and report agreement."),
-   ("incr.check", "Incrementally type check every object of a revision, reusing cached results of objects whose dependencies are unchanged (Noema.Incr.checkCache_values: equals clean checking).")]
+   ("incr.check", "Incrementally type check every object of a revision, reusing cached results of objects whose dependencies are unchanged (Noema.Incr.checkCache_values: equals clean checking). Set validate=true to compare all results to a fresh check and replace mismatches.")]
 
 def deployDescriptions : List (String × String) :=
   deployMethods.map (fun m => (m.name, m.summary)) ++ incrDescriptions ++
@@ -51,13 +51,21 @@ def incrCall (sv : Server) (m : String) (p : J) : Option (R (Server × J)) :=
                    ("guarantees", encIds ["Noema.Incr.plan_complete", "Noema.Incr.plan_order", "Noema.Incr.plan_nodup"])])
   | "incr.check" => some do
     let rv ← revOf sv.api p
-    let r := Incr.checkCache sv.checks rv.snapshot
+    let candidate := Incr.checkCache sv.checks rv.snapshot
+    let validate ← match p.get? "validate" with
+      | none => pure false
+      | some (.bool v) => pure v
+      | some _ => fail eParams "validate must be a boolean"
+    let checked := if validate then Incr.Validation.validateCheck candidate rv.snapshot
+      else ⟨candidate, true⟩
+    let r := checked.value
     let errs := r.values.filterMap fun (id, v) => match v with
       | some (.error d) => some (J.obj [("object", .str id), ("diagnostic", encDiag d)])
       | _ => none
-    .ok ({ sv with checks := r.cache }, .obj [("rev", .num rv.id), ("objects", .num r.values.length),
+    .ok ({ sv with checks := r.cache }, .obj ((if validate then
+          [("matchedFresh", J.bool checked.matched)] else []) ++ [("rev", .num rv.id), ("objects", .num r.values.length),
           ("recomputed", encIds r.recomputed), ("errors", .arr errs),
-          ("guarantee", .str "Noema.Incr.checkCache_values")])
+          ("guarantee", .str "Noema.Incr.checkCache_values")]))
   | "wasm.run" => some do
     let rv ← revOf sv.api p
     let e ← decExprP p

@@ -25,6 +25,8 @@ fi
 
 # exe  lane
 # Two lanes run at once; the total is the longer lane.  Rebalance by re-measuring the wall times.
+# Keep the tool test's parallel staging away from the gcc test's sandbox cleanup.
+# Their overlapping filesystem stalls showed up in telemetry_span (WG-7235).
 # The C backend test, the gcc test and the gate test compile through the pinned gcc tool object; the data copy and
 # the compiled C backend batches (the compile cache out/cbackend-cache) are made in the untimed build step first
 # (`noema-cbackend-test --warm`).
@@ -38,19 +40,19 @@ noema-store-test A
 noema-primitive-test B
 noema-target-test B
 noema-container-test B
-noema-tool-test B
 noema-native-test B
 noema-wasm-num-diff B
 noema-replay-test A
 noema-startup-test B
 noema-nyn-render-test B
 noema-lang-test B
+noema-tool-test B
 noema-rust-target-test A
 noema-host-test B
 noema-docs A
 typescript-rename-golden B
 noema-ingest-test A
-native-branches A
+native-branches B
 native-revisions A
 auto-telemetry A
 "
@@ -79,7 +81,7 @@ build_start=$(date +%s%N)
 # The coordinator probes import these modules directly. Building the
 # executables alone leaves their oleans missing in a clean checkout.
 targets=$(echo "$TESTS" | awk 'NF && $1 != "typescript-rename-golden" && $1 != "native-branches" && $1 != "native-revisions" && $1 != "auto-telemetry" {print $1}' | tr -d '-' | sed 's/^noemarusttargettest$/noemaruststarget/')
-if ! lake build $targets noemats noemaquery noemaleanbatch noemaleanindex noemalang noemacli \
+if ! lake build $targets noemats noemaquery noemasandboxdemo noemaleanbatch noemaleanindex noemalang noemacli \
     Noema:static NoemaShell:static LeanElab.SharedTheorems LeanElab.CommandOrigins \
     LeanElab.MutualExtract LeanElab.QuoteProgram > out-test-build.log 2>&1; then
   grep -E "^error" out-test-build.log | head -20
@@ -187,9 +189,9 @@ run_one() {
   local -x NOEMA_TEST_GROUP="$exe"
   test_clock_us; s=$clock_us
   if [ "$exe" = typescript-rename-golden ]; then
-    python scripts/check-typescript-store-edit.py --compiler-golden > "out/test/$exe.log" 2>&1
+    NOEMA_VALIDATE_REUSE=1 python scripts/check-typescript-store-edit.py --compiler-golden > "out/test/$exe.log" 2>&1
   elif [ "$exe" = auto-telemetry ]; then
-    python scripts/check-auto-telemetry.py > "out/test/$exe.log" 2>&1
+    (python scripts/check-auto-telemetry.py && node scripts/check-inputs.cjs && node scripts/check-ts7.cjs) > "out/test/$exe.log" 2>&1
   elif [ "$exe" = native-branches ]; then
     (python scripts/check-native-branches.py && python scripts/check-native-branches-adversarial.py) > "out/test/$exe.log" 2>&1
   elif [ "$exe" = native-revisions ]; then
