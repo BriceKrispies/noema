@@ -35,5 +35,25 @@
       "Effectful arrows, effect handlers, explicit failures and unsupported dependency shapes have no application certificate. The pure reference result excludes failure, stuck states and effect requests at every fuel.",
       "The linked verifier audits LeanElab.Finite.invoke_sound, LeanElab.Finite.invoke_exact and LeanElab.Application.invocation, plus LeanElab.Finite.prepare_nat for natural calls. Plugin declarations are outside the pure Noema theorem registry."
     ]
+  },
+  {
+    "capability": "Evaluate a group of mutually recursive unary functions by induction on tagged arguments.",
+    "status": "partial",
+    "modules": [
+      "Noema.Ingest.MutualCalls"
+    ],
+    "limitations": [
+      "Each case requires exact monomorphic live lookups, well-founded smaller calls and a body evaluation against the chosen source and encodings. No compiler trust is discharged by the induction rule itself."
+    ]
+  },
+  {
+    "capability": "Verify curried polymorphic list append under arbitrary element encodings.",
+    "status": "partial",
+    "modules": [
+      "Noema.Ingest.AppendSemantics"
+    ],
+    "limitations": [
+      "Requires the exact linked append declaration and operands represented by the chosen list encoding. The theorem does not establish frontend or compiler agreement."
+    ]
   }
 ]

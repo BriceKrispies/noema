@@ -151,5 +151,53 @@
       "Classical.choice",
       "Quot.sound"
     ]
+  },
+  {
+    "id": "Noema.Ingest.MutualCalls.unary_run",
+    "statement": "∀ {P : Noema.Program} {ι β : Type} {before : ι → ι → Prop}, WellFounded before → ∀ (target : ι → Noema.DefId) (dom : ι → Noema.Ty) (cod : Noema.Ty) (body : ι → Noema.Expr) (arg : ι → Noema.Value) (out : β → Noema.Value) (source : ι → β), (∀ (i : ι), P.def? (target i) = some { params := 0, ty := (dom i).arrow [] cod, body := Noema.Expr.fn (dom i) [] cod (body i) }) → (∀ (i : ι), (∀ (j : ι), before j i → ∀ {env : List Noema.Value} {e : Noema.Expr}, Noema.Parallel.Ev P env e (arg j) → Noema.Parallel.Ev P env ((Noema.Expr.ref (target j) []).app e) (out (source j))) → Noema.Parallel.Ev P [arg i, Noema.Value.clo [] (Noema.Expr.substTy [] (body i))] (Noema.Expr.substTy [] (body i)) (out (source i))) → ∀ (i : ι), (∃ fuel, (Noema.run P fuel (Noema.Ingest.callConfig (target i) [arg i])).fst = Noema.Outcome.value (out (source i))) ∧ ∀ (fuel : Nat) (w : Noema.Value), (Noema.run P fuel (Noema.Ingest.callConfig (target i) [arg i])).fst = Noema.Outcome.value w → w = out (source i)",
+    "intent": "Every call terminates and any successful fuel returns the specified encoding, even across different argument types.",
+    "module": "Noema.Ingest.MutualCalls",
+    "depends_on": [],
+    "assumptions": [
+      "Each case requires exact monomorphic live lookups, well-founded smaller calls and a body evaluation against the chosen source and encodings. No compiler trust is discharged by the induction rule itself."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.RecursiveCalls.append_apply",
+    "statement": "∀ {α : Type} {P : Noema.Program} {t : Noema.TypeId} {entry : Noema.DefId} (enc : α → Noema.Value) (a : Noema.Ty), P.def? entry = some (Noema.Ingest.RecursiveCalls.appendDefinition t entry) → ∃ f, (∀ (env : List Noema.Value), Noema.Parallel.Ev P env (Noema.Expr.ref entry [a]) f) ∧ ∀ (xs : List α), ∃ h, Noema.Parallel.ApV P f (Noema.Ingest.listValue t enc xs) h ∧ ∀ (ys : List α), Noema.Parallel.ApV P h (Noema.Ingest.listValue t enc ys) (Noema.Ingest.listValue t enc (xs ++ ys))",
+    "intent": "Applying the reference captures a left operand and appends any right operand.",
+    "module": "Noema.Ingest.AppendSemantics",
+    "depends_on": [],
+    "assumptions": [
+      "Requires the exact linked append declaration and operands represented by the chosen list encoding. The theorem does not establish frontend or compiler agreement."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.RecursiveCalls.ev_list_append",
+    "statement": "∀ {α : Type} {P : Noema.Program} {t : Noema.TypeId} {entry : Noema.DefId} {a : Noema.Ty} {enc : α → Noema.Value} {env : List Noema.Value} {left right : Noema.Expr} {xs ys : List α}, P.def? entry = some (Noema.Ingest.RecursiveCalls.appendDefinition t entry) → Noema.Parallel.Ev P env left (Noema.Ingest.listValue t enc xs) → Noema.Parallel.Ev P env right (Noema.Ingest.listValue t enc ys) → Noema.Parallel.Ev P env (((Noema.Expr.ref entry [a]).app left).app right) (Noema.Ingest.listValue t enc (xs ++ ys))",
+    "intent": "Composition evaluates both operand expressions in the caller environment.",
+    "module": "Noema.Ingest.AppendSemantics",
+    "depends_on": [
+      "Noema.Ingest.RecursiveCalls.append_apply"
+    ],
+    "assumptions": [
+      "Requires the exact linked append declaration and operands represented by the chosen list encoding. The theorem does not establish frontend or compiler agreement."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.RecursiveCalls.append_run",
+    "statement": "∀ {α : Type} {P : Noema.Program} {t : Noema.TypeId} {entry : Noema.DefId} (enc : α → Noema.Value) (a : Noema.Ty),\n  P.def? entry = some (Noema.Ingest.RecursiveCalls.appendDefinition t entry) →\n    ∀ (xs ys : List α),\n      have c := Noema.Ingest.LogicalRelation.config entry [a] [Noema.Ingest.listValue t enc xs, Noema.Ingest.listValue t enc ys];\n      (∃ fuel, (Noema.run P fuel c).fst = Noema.Outcome.value (Noema.Ingest.listValue t enc (xs ++ ys))) ∧ ∀ (fuel : Nat) (v : Noema.Value), (Noema.run P fuel c).fst = Noema.Outcome.value v → v = Noema.Ingest.listValue t enc (xs ++ ys)",
+    "intent": "The two-argument call terminates with a unique encoded result.",
+    "module": "Noema.Ingest.AppendSemantics",
+    "depends_on": [
+      "Noema.Ingest.RecursiveCalls.append_apply"
+    ],
+    "assumptions": [
+      "Requires the exact linked append declaration and operands represented by the chosen list encoding. The theorem does not establish frontend or compiler agreement."
+    ],
+    "status": "proven"
   }
 ]
