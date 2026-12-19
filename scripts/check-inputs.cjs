@@ -36,6 +36,20 @@ try {
   assert.equal(counts.get("compute.hit.example"),1);
   assert.equal(counts.get("compute.invalidate.example"),2);
   assert.equal(counts.get("compute.evict.example"),2);
+  // Two scans longer than the cache must retain a useful working set.
+  const scan = memo(tel,"scan",{maxEntries:3});
+  let seen = 0;
+  for (const gen of [1,2]) for (let i=0;i<8;i++)
+    assert.equal(scan.get(i,[],()=>{seen++;return i;},1,gen),i);
+  assert.equal(seen,13);
+  scan.expire(2);
+  assert.equal(scan.size,0);
+  // Exercise eviction across Map compaction and explicit invalidation.
+  for (let i=0;i<1000;i++) {
+    assert.equal(scan.get(i,[],()=>i),i);
+    if (i%10===0) scan.invalidate(i);
+    assert(scan.size<=3);
+  }
   const file = path.join(root,"shared.txt");
   const original = Buffer.from([0xff,0xfe,65,0,13,0,10,0]);
   fs.writeFileSync(file,original);

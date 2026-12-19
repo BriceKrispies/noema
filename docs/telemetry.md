@@ -127,7 +127,9 @@ noema-query telemetry RUN -e 'hot(Op,K,V,N,T) :- telemetry_repeat(_,Op,K,V,N,T),
 ### Computation reuse (WG-7237)
 
 `scripts/profile-runtime.dl` reads `compute.hit.NAME`, `compute.miss.NAME`,
-`compute.invalidate.NAME` and `compute.evict.NAME` from `telemetry_count`.
+`compute.invalidate.NAME`, `compute.evict.NAME` and `compute.bypass.NAME` from
+`telemetry_count`. A bypass counts a miss served without displacing an
+entry already used in the same bounded scan.
 A hit is a saved derivation. Its cost varies with the input, so compare
 enclosing spans for the same completed work. A miss counts an attempt,
 including one that throws. The Node runtime flushes counters at export or

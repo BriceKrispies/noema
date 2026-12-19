@@ -216,7 +216,8 @@ const shareSources = enabled && inputs && process.argv.includes("--share-sources
 const registry = ts.createDocumentRegistry();
 const parsedFiles = memo(tel,"ts.parse",{maxEntries:6000,maxWeight:24*1024*1024});
 const strings = memo(tel,"utf16",{enabled,maxEntries:16384,maxWeight:4*1024*1024});
-const u16 = s => strings.get(s,[],()=>encode(s),s.length*4);
+const empty = [];
+const u16 = s => strings.get(s,empty,()=>encode(s),s.length*4);
 let unitSeq = 0;
 const shareWindow = process.argv.includes("--share-window") ? Number(flag("--share-window")) : 2;
 const sharedHost = options => {
@@ -368,9 +369,10 @@ if (planDoc && entriesAll && planDoc.programs.some((q) => q.aliasOf !== null && 
 
 // A type object is meaningful only within its owning checker. Never reuse
 // numbering or file indices across exports, even for identical source text.
-const rendered = memo(tel,"ts.render",{enabled,maxEntries:32768,maxWeight:8*1024*1024});
+const rendered = enabled && runs.length > 1
+  ? memo(tel,"ts.render",{maxEntries:32768,maxWeight:8*1024*1024}) : null;
 runs.forEach((R, i) => T("ts.export.program", () => emitProgram(R, shares[i])));
-rendered.flush();
+if (rendered) rendered.flush();
 
 function emitProgram(R, shared) {
   const { prog, priorRows, out, exportsFile } = R;
