@@ -113,12 +113,19 @@ noema-query telemetry RUN -e 'hot(Op,K,V,N,T) :- telemetry_repeat(_,Op,K,V,N,T),
   weights estimate bytes. GC samples and delivered `gc.events` and
   `gc.elapsed_ns` counters can be incomplete during synchronous work.
   The CPU profiler checkpoints at span boundaries or timer ticks after
-  15 seconds, backing off after expensive snapshots. Heap sampling uses
+  15 seconds. The next window grows to at most 60 seconds based on the
+  measured cost of stopping, recording and restarting the profiler.
+  `profile.next_window_ms` records the selected interval. Heap sampling uses
   longer windows to avoid collecting a large heap at every CPU checkpoint.
   Inspect the `profile.start` and `profile.checkpoint` spans, window counts
   (`profile.windows`, `profile.heap_windows`) and `profile.unavailable`.
   A hard kill can lose the active window. Other stack weights carry no
   duration. Set `NOEMA_SAMPLE_MS=0` to disable stack sampling.
+* The Node input batch records `input.lookup_observations`, `input.lookup_repeated`
+  and `input.lookup_rechecks`. A synchronous path predicate checks every live
+  answer, then replays each distinct absolute path once per predicate instance
+  before publication. Conflicting observations invalidate the batch. The
+  `input.validate-lookups` span separates that replay from byte revalidation.
 * Repetitions group closed spans by operation and the first available
   digest, path, key, unit, file or definition within the run. The elapsed
   sum includes overlap. Check configuration and effects before reusing work.

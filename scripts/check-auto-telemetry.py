@@ -134,6 +134,7 @@ def check(root):
             and any(r.get("n") == "allocation" and r["v"] > 0 for r in records)
             and any(r.get("n") == "gc.events" for r in records)
             and any(r.get("n") == "profile.checkpoint" for r in records)
+            and any(r.get("n") == "profile.next_window_ms" and 15000 <= r["v"] <= 60000 for r in records)
             and any(r.get("n") == "profile.heap_windows" for r in records)
             and sum(r.get("n") == "io.read" for r in records) >= 2):
         raise ValueError(("missing runtime records", {r.get("n") for r in records}))

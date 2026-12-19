@@ -65,6 +65,48 @@ probe("negative lookups and directory lists",()=>temporary(root=>{
   fs.unlinkSync(file);
   assert.throws(()=>listing.finish(),/input changed/);
 }));
+probe("coalesce only identical predicates and keep every live observation",()=>temporary(root=>{
+  const view=batch(tel), path1=path.join(root,"A"), path2=path.join(root,"a");
+  let calls=0;
+  const exists=view.pathPredicate("exists",f=>{ calls++; return f===path1; });
+  const other=view.pathPredicate("exists",f=>{ calls++; return f!==path1; });
+  assert.equal(exists(path1),true);
+  assert.equal(exists(path1),true);
+  assert.equal(exists(path2),false);
+  assert.equal(other(path1),false);
+  assert.equal(other(path1),false);
+  assert.equal(calls,5);
+  view.finish();
+  assert.equal(calls,8);
+  assert.throws(()=>exists(path1),/closed/);
+  const extra=batch(tel);
+  let n=0;
+  const param=extra.pathPredicate("mode",(file,flag)=>{n++;return flag;});
+  param(path1,true); param(path1,false); param("relative",true);
+  extra.finish();
+  assert.equal(n,6);
+}));
+probe("a changed lookup poisons publication even after restoration",()=>temporary(root=>{
+  for (const during of [false,true]) {
+    const view=batch(tel), sink=outputs(root), file=path.join(root,"arrived.ts");
+    const exists=view.pathPredicate("exists",fs.existsSync);
+    assert.equal(exists(file),false);
+    assert.equal(exists(file),false);
+    fs.writeFileSync(sink.output("answer"),"unverified");
+    fs.writeFileSync(file,"export {}");
+    if (during) {
+      assert.throws(()=>exists(file),/input changed/);
+      fs.unlinkSync(file);
+    }
+    assert.throws(()=>sink.publish(view),/input changed/);
+    assert(!fs.existsSync(path.join(root,"answer")));
+    if (!during) fs.unlinkSync(file);
+  }
+  const failed=batch(tel);
+  const broken=failed.pathPredicate("broken",()=>{throw Error("gone");});
+  assert.throws(()=>broken(root),/gone/);
+  assert.throws(()=>failed.finish(),/lookup failed/);
+}));
 probe("publication checks names and bytes",()=>temporary(root=>{
   const candidate=outputs(root), cold=outputs(root);
   fs.writeFileSync(candidate.output("a"),"1");

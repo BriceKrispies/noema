@@ -176,22 +176,28 @@ function startProfile() {
   // V8 may collect a large heap when ending a sampling session. Keep it
   // running across CPU windows and back off after expensive checkpoints.
   let heapNext = 0;
-  function beginWindow(restartHeap, interval) {
+  function beginWindow(restartHeap, before) {
     if (restartHeap) {
       post("HeapProfiler.startSampling", {samplingInterval:4194304,
         includeObjectsCollectedByMajorGC:true,includeObjectsCollectedByMinorGC:true});
-      heapNext = Date.now() + Math.max(45000, interval);
     }
     started = Number(now());
     post("Profiler.start");
+    // Restarting the CPU profiler can dominate the checkpoint for large
+    // compilations. Include it in the existing backoff, without changing
+    // either sampling rate or the final flush.
+    const cost = before === undefined ? 0 : Number(now()-before) / 1e6;
+    const interval = Math.min(60000, Math.max(15000, 30 * cost));
     next = Date.now() + interval;
+    if (restartHeap) heapNext = Date.now() + Math.max(45000, interval);
+    count("profile.next_window_ms",Math.round(interval));
   }
   try {
     post("Profiler.enable");
     post("Profiler.setSamplingInterval", {interval: 1000 * (Number.isInteger(period) && period >= 5 && period <= 1000 ? period : 20)});
     observer = new (require("node:perf_hooks").PerformanceObserver)(list => gc(list.getEntries()));
     observer.observe({entryTypes:["gc"]});
-    beginWindow(true, 15000);
+    beginWindow(true);
     checkpoint = final => {
       if (busy || (!final && Date.now() < next)) return;
       busy = true;
@@ -209,10 +215,7 @@ function startProfile() {
         gc(observer.takeRecords());
         count("profile.windows",1);
         if (final) close();
-        else {
-          const costMs = Number(now()-before) / 1e6;
-          beginWindow(closeHeap, Math.min(60000, Math.max(15000, 30 * costMs)));
-        }
+        else beginWindow(closeHeap,before);
       } catch (_) { count("profile.unavailable",1); close(); }
       finally {
         count("profile.checkpoint_ns",Number(now()-before));

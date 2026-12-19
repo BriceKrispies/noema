@@ -28,6 +28,35 @@ function batch(tel, {bytes = 128 * 1024 * 1024, entries = 32768} = {}) {
       throw err;
     }
   }
+  // A synchronous, deterministic path predicate from one reader. Keep each
+  // invocation live, including negative answers. Equal observations impose
+  // one final obligation per exact path within this wrapper only. A mismatch
+  // poisons the batch even when a caller catches it or restores the path.
+  let repeated = 0;
+  function pathPredicate(name, lookup) {
+    const seen = new Map();
+    return function(file) {
+      if (closed) throw new Error("closed input batch");
+      if (arguments.length !== 1 || typeof file !== "string" || !path.isAbsolute(file))
+        return observe(name,()=>lookup(...arguments));
+      let value;
+      try {
+        value = lookup(file);
+        if (typeof value !== "boolean") throw new TypeError("expected boolean from "+name);
+      } catch (err) {
+        failure ??= new Error("input lookup failed: "+name+" "+file,{cause:err});
+        throw err;
+      }
+      if (seen.has(file)) {
+        if (seen.get(file) !== value) changed(name+" "+file);
+        repeated++;
+      } else {
+        seen.set(file,value);
+        observations.push([name+" "+file,lookup.bind(null,file),value]);
+      }
+      return value;
+    };
+  }
   const physical = fs.readFileSync;
   let used = 0, failure, closed = false;
 
@@ -106,11 +135,18 @@ function batch(tel, {bytes = 128 * 1024 * 1024, entries = 32768} = {}) {
     closed = true;
     if (failure) throw failure;
     tel.span("input.validate", () => {
-      for (const [name,lookup,expected] of observations) {
-        try { if (!same(lookup(),expected)) changed(name); }
-        catch (err) { changed(name,err); }
-        tel.count("input.lookup_rechecks",1);
-      }
+      tel.count("input.lookup_observations",observations.length+repeated);
+      tel.count("input.lookup_repeated",repeated);
+      tel.span("input.validate-lookups", () => {
+        let checked = 0;
+        try {
+          for (const [name,lookup,expected] of observations) {
+            try { if (!same(lookup(),expected)) changed(name); }
+            catch (err) { changed(name,err); }
+            checked++;
+          }
+        } finally { tel.count("input.lookup_rechecks",checked); }
+      });
       for (const [file,code] of missing) {
         try { physical(file); }
         catch (err) {
@@ -132,7 +168,7 @@ function batch(tel, {bytes = 128 * 1024 * 1024, entries = 32768} = {}) {
     });
     saved.clear(); missing.clear(); overflow.clear(); observations.length = 0;
   }
-  return {read, fresh, wrap, observe, finish};
+  return {read, fresh, wrap, observe, pathPredicate, finish};
 }
 
 // A consumer may need intermediate results from earlier units in the batch.

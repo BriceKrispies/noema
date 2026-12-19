@@ -216,7 +216,11 @@ function observeHost(host) {
   if (inputs) for (const name of ["fileExists","directoryExists","getDirectories","readDirectory","realpath"]) {
     if (!host[name]) continue;
     const lookup = host[name].bind(host);
-    host[name] = (...args) => inputs.observe(name+" "+args[0],()=>lookup(...args));
+    // The wrapper belongs to this host alone. Directory enumerations and
+    // realpath retain their full arguments and individual replay checks.
+    host[name] = enabled && (name === "fileExists" || name === "directoryExists")
+      ? inputs.pathPredicate(name,lookup)
+      : (...args) => inputs.observe(name+" "+args[0],()=>lookup(...args));
   }
   return host;
 }
@@ -476,7 +480,7 @@ function emitProgram(R, shared) {
     }
   }
   const {nodeCount, types, symbols} = writeExport({
-    ts, program, checker, options, files, relPath, prog, toolchain, out, u16, rendered,
+    ts, program, checker, options, files, relPath, prog, toolchain, out, u16, rendered, compact:enabled,
     bytesOf: sf => inputs ? inputs.fresh(sf.fileName) : fs.readFileSync(sf.fileName),
     resolve: (sf, literal) => load(()=>ts.resolveModuleName(literal.text, sf.fileName, options, system)).resolvedModule,
     diagnostics(fileIndex) {

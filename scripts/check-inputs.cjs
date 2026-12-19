@@ -127,7 +127,9 @@ try {
   const lib = process.env.TSLIB || path.join(process.env.APPDATA,"npm/node_modules/typescript/lib");
   const compiler = path.resolve("plugins/typescript/export/tsexport.cjs");
   const project = path.join(root,"tsconfig.json");
-  const config = {compilerOptions:{strict:true,noLib:true,types:[]},files:["source.ts","bad.ts","globals.d.ts"]};
+  // Cross the compact NODE/TEXT block boundary, then emit more rows.
+  fs.writeFileSync(path.join(root,"wide.ts"),'export const s="'+"x".repeat(34000)+'"; export const tail=42;');
+  const config = {compilerOptions:{strict:true,noLib:true,types:[]},files:["source.ts","bad.ts","globals.d.ts","wide.ts"]};
   for (const [name,type] of [["tsconfig","number"],["other","string"]]) {
     const decl = name+".d.ts";
     fs.writeFileSync(path.join(root,decl),"declare const ambient: "+type+";");
@@ -142,8 +144,9 @@ try {
   const units = ["tsconfig.json","other.json"].map((name,i)=>({name,programs:[i]}));
   const programs = units.map(({name},i)=>({unit:name,unitIndex:i,group:i,rank:0,ranks:1,
     aliasOf:null,files:["source.ts","bad.ts"]}));
-  units[0].programs.push(2);
+  units[0].programs.push(2,3);
   programs.push({...programs[0],group:2,files:["source.ts"]});
+  programs.push({...programs[0],group:3,files:["wide.ts"]});
   const plan = path.join(root,"plan.json");
   fs.writeFileSync(plan,JSON.stringify({base:".",units,programs}));
   function compile(mode) {
@@ -158,6 +161,11 @@ try {
     for (const key of ["ts.parse","ts.render","utf16"])
       assert.equal(records.some(r=>r.n==="compute.hit."+key && r.v>0),mode==="on",key);
     const files = Object.fromEntries(fs.readdirSync(dir).map(n=>[n,fs.readFileSync(path.join(dir,n))]));
+    const wide = files["export-3.tsx1"].toString();
+    assert.match(wide,/^TEXT .*\nNODE .*\n/m);
+    assert(wide.length>256*1024);
+    assert(records.some(r=>r.k==="a" && r.n==="lines" && r.v===wide.split("\n").length-1));
+    if (mode==="on") assert(records.some(r=>r.n==="input.lookup_observations" && r.v>0));
     assert.match(files["export-1.tsx1.refused.tsv"].toString(),/TS2322/);
     assert.match(files["export-1.tsx1"].toString(),/^FILE /m);
     const types = i=>files["export-"+i+".tsx1"].toString().match(/^TYPE .*$/gm);
