@@ -9518,6 +9518,17 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
+  "∀ {α : Sort u} {β : Sort v} {x y : α} [inst : Decidable (x = y)] (yes no : β), (if h : x = y then Eq.ndrec_symm yes h else no) = if x = y then yes else no",
+  "module": "Noema.Ingest.LiteralCases",
+  "intent":
+  "A dependent equality test with constant-motive transport computes exactly the ordinary conditional.",
+  "id": "Noema.Ingest.LiteralCases.dite_ndrec_symm",
+  "depends_on": [],
+  "axioms": [],
+  "assumptions":
+  ["The result family must be constant and neither branch may depend on an equality proof. This theorem alone does not establish the frontend recognized those premises."]},
+ {"status": "proven",
+  "statement":
   "∀ {live : Noema.Snapshot} {key : Noema.ObjId} {o : Noema.SemObject} {bs : Noema.Canon.Bytes} {rest : List (Noema.ObjId × Noema.SemObject)}, Noema.Canon.encObject o = bs → Option.map Noema.Canon.encObject (live.get? key) = some bs → Noema.Ingest.LiveBytes.Pins live rest → Noema.Ingest.LiveBytes.Pins live ((key, o) :: rest)",
   "module": "Noema.Ingest.LiveBytes",
   "intent":
@@ -10884,6 +10895,17 @@
   "depends_on": [],
   "axioms": ["propext", "Classical.choice", "Quot.sound"],
   "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {p : Noema.Program} {env : List Noema.Value} {t : Noema.TypeId} {e : Noema.Expr} {s : String}, Noema.Parallel.Ev p env e (Noema.Value.lit (Noema.Lit.str s)) → ∀ (rows : List (String × List String)) (fallback : List String), Noema.Parallel.Ev p env (Noema.Ingest.StringCases.body t e fallback rows) (Noema.Ingest.listValue t (fun x => Noema.Value.lit (Noema.Lit.str x)) ((List.lookup s rows).getD fallback))",
+  "module": "Noema.Ingest.StringCases",
+  "intent":
+  "The result is the encoded list at the first matching key, or the encoded fallback for an absent key.",
+  "id": "Noema.Ingest.StringCases.ev_body",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The scrutinee must evaluate to the stated string. The list encoding is fixed and the first matching key takes precedence."]},
  {"status": "proven",
   "statement":
   "∀ {α : Type} {encode : α → Noema.DataVal} {read : Noema.DataVal → Option α}, (∀ (x : α), read (encode x) = some x) → ∀ (d : Noema.DataVal) (x : α), Noema.Ingest.TypePackage.decode encode read d = some x ↔ encode x = d",
