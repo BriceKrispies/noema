@@ -4605,7 +4605,7 @@
    "modules":
    ["Codegen.Code", "Codegen.Kernel", "Codegen.Target", "Codegen.Rust"],
    "limitations":
-   ["The Rust runtime retains its checked i128 integer and allocation limits. Buffer creation rejects sizes above 2^30 bytes.",
+   ["Integer arithmetic uses a small representation with a multiprecision fallback. Bulk allocation and copy guards charge one fuel unit per complete 64 bytes. Buffer creation rejects sizes above 2^30 bytes.",
     "Agreement tests cover selected executions. There is no general proof of the Rust translation or raw pointer support."],
    "capability":
    "Lower kernel byte buffers to Rust with value semantics, byte lengths, construction, concatenation, slicing, little-endian scalar reads and writes, strict UTF-8 conversion and hexadecimal result encoding."},
@@ -4613,12 +4613,21 @@
    "source": "WG-7262.json",
    "modules": ["LeanElab.Grammar", "NoemaShell.Ingest"],
    "limitations":
-   ["Requires trusted tools and independent pins. Only unambiguous single-name declarations can anchor changes. Replacement commands are supplied by the caller.",
+   ["Requires trusted tools and independent pins. Callers supply complete named declarations or whole mutual groups with all members in order. Quoted declarations and anonymous commands cannot own edits.",
+    "Capture pins grammar worker requests and transitive project sources declaring syntax, macros or elaborators. Requested sources must resolve uniquely. Stage grammar changes separately from consumers. Installed libraries and semantic import resolution remain trusted.",
     "The isolated candidate store records parsed syntax. Elaboration, behavioral verification and promotion require separate checks."],
    "capability":
-   "Stage named Lean declaration edits over a pinned compiler syntax projection, persist typed candidates and change links, print the stored models and compare them with a fresh ingest using scripts/lean_author.py."}],
+   "Stage named Lean declaration edits over a pinned compiler syntax projection, persist typed candidates and change links, print the stored models and compare them with a fresh ingest using scripts/lean_author.py."},
+  {"status": "implemented",
+   "source": "WG-7267.json",
+   "modules": ["NoemaTests.RustAgree", "NoemaTests.StoreAgree"],
+   "limitations":
+   ["A scan without --run checks lowering only. The explicit diagnostic mode permits unsupported cases and runtime traps. Only an independently supplied expected set detects omissions from a nonempty store.",
+    "Agreement compares the executions selected by the caller and does not prove all-input equivalence."],
+   "capability":
+   "Check Rust agreement directly against selected store definitions. Reject empty selections and incomplete store results by default. Repeated --expect ID arguments pin the complete case set for --run, and --debug adds the second build mode."}],
  "audit":
  {"violation_count": 0,
   "modules_audited": 515,
   "exported_theorems": 2579,
-  "constants_audited": 70927}}
+  "constants_audited": 70945}}

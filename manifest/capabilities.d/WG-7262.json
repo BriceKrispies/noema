@@ -14,7 +14,7 @@
     "modules": ["LeanElab.Grammar", "NoemaShell.Ingest"],
     "limitations": [
       "Requires trusted tools and independent pins. Callers supply complete named declarations or whole mutual groups with all members in order. Quoted declarations and anonymous commands cannot own edits.",
-      "Imported grammar sources are pinned during capture. An edited grammar dependency and a consumer that uses it must be staged separately. Missing or ambiguous modules are refused.",
+      "Capture pins grammar worker requests and transitive project sources declaring syntax, macros or elaborators. Requested sources must resolve uniquely. Stage grammar changes separately from consumers. Installed libraries and semantic import resolution remain trusted.",
       "The isolated candidate store records parsed syntax. Elaboration, behavioral verification and promotion require separate checks."
     ]
   }
