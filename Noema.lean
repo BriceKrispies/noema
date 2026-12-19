@@ -41,10 +41,12 @@ import Noema.Meta.Examples
 import Noema.Ingest.IR
 import Noema.Ingest.FormalCoverage
 import Noema.Ingest.ObligationGraph
+import Noema.Ingest.JointEvidence
 import Noema.Ingest.UnitCensus
 import Noema.Ingest.CallOccurrences
 import Noema.Ingest.CallArguments
 import Noema.Ingest.Steps
+import Noema.Ingest.ReaderObservations
 import Noema.Api.Ownership
 import Noema.Ingest.CallSemantics
 import Noema.Ingest.ConstructorSemantics
@@ -59,6 +61,7 @@ import Noema.Ingest.FieldSemantics
 import Noema.Ingest.LinkedProgram
 import Noema.Ingest.LiveLink
 import Noema.Ingest.PairedLedger
+import Noema.Ingest.ExecutableContract
 import Noema.Ingest.LiveBytes
 import Noema.Ingest.TypePackage
 import Noema.KernelMirror.Type
