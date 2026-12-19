@@ -89,6 +89,27 @@ def candidates (e : Expr) : List (Step × Expr) :=
     | some r => (r.applyAt p e).map fun e' => ((n, p), e')
     | none => none
 
+/-- Resolve names once, preserving registry order and the certificate checker's
+first-match semantics even if a name occurs more than once. -/
+private def resolvedRules : List (String × RewriteRule) :=
+  ruleNames.filterMap fun n => (findRule? n).map (n, ·)
+
+/-- Compiled search shares the resolved rules across all positions and bodies. -/
+def candidatesResolved (e : Expr) : List (Step × Expr) :=
+  (paths e).flatMap fun p => resolvedRules.filterMap fun (n, r) =>
+    (r.applyAt p e).map fun e' => ((n, p), e')
+
+/-- The full ordered list agrees, including every step and rewritten body. -/
+@[csimp] theorem candidates_eq_candidatesResolved : candidates = candidatesResolved := by
+  funext e
+  unfold candidates candidatesResolved resolvedRules
+  apply congrArg (fun f => (paths e).flatMap f)
+  funext p
+  rw [List.filterMap_filterMap]
+  apply congrArg (fun f => ruleNames.filterMap f)
+  funext n
+  cases findRule? n <;> rfl
+
 theorem mem_candidates {e : Expr} {x : Step × Expr} (h : x ∈ candidates e) :
     replay e [x.1] = some x.2 := by
   obtain ⟨⟨n, p⟩, e'⟩ := x
