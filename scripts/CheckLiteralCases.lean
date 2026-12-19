@@ -36,7 +36,10 @@ private def checkLowering : MetaM Unit := do
     throwError "literal match extraction failed: {extracted.unsupported.map (·.reason)}"
   let .ok entries := translate "check" extracted.decls
     | throwError "could not lower literal matches"
-  for (n, expected) in [(``select, selected), (``mark, marked)] do
+  let helper : Noema.DefDecl :=
+    ⟨0, .arrow .str [] (.arrow .str [] .str),
+      .fn .str [] (.arrow .str [] .str) (.fn .str [] .str (.var 0))⟩
+  for (n, expected) in [(``select, selected), (``mark, marked), (``retain, helper)] do
     let some (.defn actual) := entries.lookup ("check." ++ irName n)
       | throwError "missing lowered definition {n}"
     unless actual = expected do

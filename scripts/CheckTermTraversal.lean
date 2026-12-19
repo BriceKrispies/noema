@@ -79,6 +79,32 @@ elab "extractTerms%" : term => do
 def entries : List (ObjId × SemObject) := extractTerms%
 def snapshot := Snapshot.ofList entries
 
+-- Check the ordering, field types and nested list instantiations used by
+-- the input encoders independently of the reference computations.
+def termLayout : TypeDecl :=
+  let term := Ty.adt t []
+  let ty := Ty.adt Traversal.t []
+  let list (x : Ty) := Ty.adt l [x]
+  let ctor (name : String) (fields : List Ty) : CtorDecl :=
+    ⟨"Noema.Ingest.IngestTerm." ++ name, fields⟩
+  ⟨0, [ctor "var" [.str], ctor "natLit" [.int], ctor "intLit" [.int],
+    ctor "boolLit" [.bool], ctor "strLit" [.str], ctor "charLit" [.char], ctor "unitLit" [],
+    ctor "prim" [.str, list term], ctor "lam" [.str, ty, ty, term],
+    ctor "app" [term, list term], ctor "letE" [.str, term, term],
+    ctor "call" [.str, list ty, list term], ctor "con" [.str, list ty, .str, list term],
+    ctor "matchE" [.str, term, list (.adt a [])], ctor "ite" [term, term, term],
+    ctor "arr" [.str, ty, list term]]⟩
+
+def altLayout : TypeDecl :=
+  ⟨0, [⟨"Noema.Ingest.IngestAlt.mk", [.str, .adt l [.str], .adt t []]⟩]⟩
+
+theorem layouts :
+    snapshot.toProgram.type? t = some termLayout ∧
+    snapshot.toProgram.type? a = some altLayout ∧
+    snapshot.toProgram.type? Traversal.t = some Traversal.layout ∧
+    snapshot.toProgram.type? l = some (listDefinition l) :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
 -- Check the complete calling convention before selecting an open body.
 def payload (i : Input) : Option Expr := do
   let .defn ⟨0, .arrow x [] y, .fn x' [] y' b⟩ ← entries.lookup (target i) | none
@@ -209,7 +235,20 @@ theorem verified (i : Input) : Correct snapshot.toProgram i := by
   rw [Snapshot.get?_eq_lookup]
   exact (lookup_eq_some_iff_mem snapshot.wf).2 (by rw [listing]; exact h)
 
+-- Every matching key is fixed, even for same-signature replacements that
+-- retain the call graph or change only an unsampled branch.
+theorem reject_substitution (s : Snapshot) {id : ObjId} {obj : SemObject}
+    (present : snapshot.get? id = some obj) (changed : s.get? id ≠ some obj) :
+    ¬ ∀ row ∈ entries, s.get? row.1 = some row.2 := by
+  intro live
+  have row := Snapshot.mem_of_get? present
+  have listing : snapshot.entries = entries := rfl
+  rw [listing] at row
+  exact changed (live (id, obj) row)
+
 #print axioms ArrayRefCases.ev_refs
+#print axioms layouts
+#print axioms reject_substitution
 #print axioms complete
 #print axioms linked
 #print axioms inLargerStore
