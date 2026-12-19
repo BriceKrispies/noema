@@ -459,6 +459,34 @@ def changedIds (old new : Std.HashMap Nat (Callee × Flags)) : Std.HashSet Nat :
     | none => s.insert k) {}
   old.fold (fun (s : Std.HashSet Nat) k _ => if new.contains k then s else s.insert k) s
 
+/-- After a deterministic transition, `inputs` contains the inputs so far in
+order, including the round just executed. If its successor was seen before,
+return the period and the input of the last scheduled round. Never infer
+convergence from a cycle. The caller must still execute that last round. -/
+private def cyclePhase? {α : Type} (same : α → α → Bool) (inputs : Array α)
+    (next : α) (remaining : Nat) : Option (Nat × α) := do
+  guard (remaining > 1)
+  let start ← inputs.findIdx? (same next)
+  let period := inputs.size - start
+  let target ← inputs[start + (remaining - 1) % period]?
+  return (period, target)
+
+-- Transient prefix, fixed cycle, alternating and longer cycles with different
+-- final phases. No early decision before the first exact repeat.
+#guard cyclePhase? (· == ·) #[0,1,2] 3 10 == none
+#guard cyclePhase? (· == ·) #[0,1,2] 2 10 == some (1,2)
+#guard cyclePhase? (· == ·) #[0,1,2] 1 10 == some (2,2)
+#guard cyclePhase? (· == ·) #[0,1,2] 1 9 == some (2,1)
+#guard cyclePhase? (· == ·) #[0,1,2,3] 1 8 == some (3,2)
+#guard cyclePhase? (· == ·) #[0,1] 0 1 == none
+
+private abbrev RoundInfo := Std.HashMap Nat (Callee × Flags)
+
+/-- The initial callee can have a different heap convention from the assumed
+flags. Compare both, including all callee fields, for cycle detection. -/
+private def sameState (a b : RoundInfo) : Bool :=
+  a.size == b.size && a.fold (fun ok k v => ok && b.get? k == some v) true
+
 /-- The fixpoint of the rounds: the callable functions, with the flags of their translations.
 
 The first round translates every construct. A later round re-translates only the constructs a change of the previous
@@ -560,7 +588,7 @@ def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List 
   -- the piece is); simultaneous (Jacobi) rounds oscillate forever on such a cycle once one member settles a round
   -- late under the initial guesses, where the sequential round settles at the greatest fixpoint the initial
   -- all-present information names. The round is confirmed by a full simultaneous round under its information.
-  let seqInfo (info : Std.HashMap Nat (Callee × Flags)) : Std.HashMap Nat (Callee × Flags) :=
+  let referenceSeq (info : RoundInfo) : RoundInfo :=
     (cs.foldl (fun (acc : Std.HashMap Nat (Callee × Flags)) cn =>
       let callees := acc.fold (fun (m : Std.HashMap Nat Callee) k (v : Callee × Flags) =>
         if t.closureFns.contains k then m else m.insert k v.1) {}
@@ -570,10 +598,37 @@ def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List 
       match (translateConstructR c cn).1 with
       | .ok (_, fl') => acc.insert cn.node.id (calleeOf t cn.key cn.node fl', fl')
       | .error _ => acc.erase cn.node.id) info)
+  -- Project the callable entries once. A sequential step changes just its
+  -- own entry. Reach depends only on the host set, including closures.
+  -- Rebuild on membership changes so shared properties and escapes survive
+  -- removal of one contributor. The cold path rebuilds both at every step.
+  let seqInfo (info : RoundInfo) : RoundInfo := Id.run do
+    if P.fullRounds then return referenceSeq info
+    let mut acc := info
+    let mut callees := info.fold (fun (m : Std.HashMap Nat Callee) k v =>
+      if t.closureFns.contains k then m else m.insert k v.1) {}
+    let mut reach := reachOf info
+    for cn in cs do
+      let id := cn.node.id
+      let fl := (acc.get? id).map (·.2) |>.getD {}
+      let c : Ctx := { t := t, eff := effOf fl, callees := callees, consts := consts, decls := decls,
+                       heap := fl.heap, cls := tb, boxed := boxed, hostB := hb, reach := reach }
+      let result := (translateConstructR c cn).1
+      match result with
+      | .ok (_, fl') =>
+        let callee := calleeOf t cn.key cn.node fl'
+        acc := acc.insert id (callee, fl')
+        if !t.closureFns.contains id then callees := callees.insert id callee
+        if fl.host != fl'.host then reach := reachOf acc
+      | .error _ =>
+        acc := acc.erase id
+        callees := callees.erase id
+        if fl.host then reach := reachOf acc
+    return acc
   -- the rounds in full from `info` (the translation before WG-6735), used after a missed dependency
   -- each answers the rounds' translation, the information it was made under, and the constructs still changing when
   -- the round limit was reached (empty at a fixpoint)
-  let rec goFull (k : Nat) (fuel : Nat) (info : Std.HashMap Nat (Callee × Flags)) : m (List (Construct × Except Refusal (DefDecl × Flags)) × Std.HashMap Nat (Callee × Flags) × Std.HashSet Nat) := do
+  let rec goFull (k : Nat) (fuel : Nat) (info : RoundInfo) (history : Array RoundInfo) : m (List (Construct × Except Refusal (DefDecl × Flags)) × Std.HashMap Nat (Callee × Flags) × Std.HashSet Nat) := do
     let infoS ← P.span "js.fixpoint.seqround" (fun _ => [("round", .n k)]) fun _ => seqInfo info
     let rs ← full 99 infoS
     let (same, info') ← P.span "js.fixpoint.compare" (fun _ =>
@@ -592,7 +647,17 @@ def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List 
     if same then pure (rs, infoS, {})
     else match fuel with
       | 0 => pure (rs, infoS, changedIds infoS info')
-      | fuel + 1 => goFull (k + 1) fuel info'
+      | fuel + 1 => do
+        -- Only this fallback is a pure transition of the callee map. Partial
+        -- rounds also depend on the previous results and read sets.
+        if P.fullRounds then return ← goFull (k + 1) fuel info' #[]
+        let inputs := history.push info
+        match cyclePhase? sameState inputs info' (fuel + 1) with
+        | none => goFull (k + 1) fuel info' inputs
+        | some (period, target) =>
+          let _ ← P.span "js.fixpoint.cycle" (fun _ =>
+            [("round", .n k), ("period", .n period), ("skipped", .n fuel)]) fun _ => ()
+          goFull (k + 1 + fuel) 0 target #[]
   -- `rs` is the translation under `prev`; the next round is under `info`
   let rec go (k : Nat) (fuel : Nat) (prev info : Std.HashMap Nat (Callee × Flags))
       (rs : List (Construct × Except Refusal (DefDecl × Flags))) (reads : Std.HashMap Nat Reads)
@@ -641,7 +706,7 @@ def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List 
     if !unsI.isEmpty then
       -- the partial rounds reached the round limit: the rounds in full decide, and what still changes there is refused
       let _ ← P.span "js.fixpoint.limit" (fun _ => [("constructs", .n unsI.size)]) fun _ => ()
-      goFull 0 12 init
+      goFull 0 12 init #[]
     else
     -- the check: the fixpoint round in full must reproduce the same outcomes and flags
     let rsC ← full 99 infoI
@@ -654,7 +719,7 @@ def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List 
       let named := (cs.filter fun cn => diff.contains cn.node.id).take 8
       let _ ← P.span "js.fixpoint.missed" (fun _ => [("constructs", .n diff.size)] ++
         named.map fun cn => (cn.key, .s s!"{cn.node.kind} {t.fileName cn.node.file}:{cn.node.line}")) fun _ => ()
-      goFull 0 12 init
+      goFull 0 12 init #[]
   -- a construct still changing at the round limit has no settled translation: it is refused by name (WG-6745)
   let _ ← P.span "js.fixpoint.unsettled" (fun _ => [("constructs", .n unsettled.size)]) fun _ => ()
   pure <| rs.map fun (p : Construct × Except Refusal (DefDecl × Flags)) =>

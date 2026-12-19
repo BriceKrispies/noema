@@ -129,14 +129,25 @@ try {
   const project = path.join(root,"tsconfig.json");
   // Cross the compact NODE/TEXT block boundary, then emit more rows.
   fs.writeFileSync(path.join(root,"wide.ts"),'export const s="'+"x".repeat(34000)+'"; export const tail=42;');
-  const config = {compilerOptions:{strict:true,noLib:true,types:[]},files:["source.ts","bad.ts","globals.d.ts","wide.ts"]};
+  // A recursive callback can alternate between a refused declaration and a
+  // callable one. A caller and a separate, stable recursion distinguish the
+  // refusal from a wholesale rejection of the component or program.
+  fs.writeFileSync(path.join(root,"cycle.ts"),`interface Branch { children: Branch[]; }
+export function flatten(tree: Branch): Branch[] {
+  const all = tree.children.map(child => flatten(child)).flat();
+  return [tree, ...all];
+}
+export function size(tree: Branch): number {return flatten(tree).length;}
+export function count(n: number): number {return n===0?0:1+count(n-1);}`);
+  const config = {compilerOptions:{strict:true,noLib:true,types:[]},files:["source.ts","bad.ts","globals.d.ts","wide.ts","cycle.ts"]};
   for (const [name,type] of [["tsconfig","number"],["other","string"]]) {
     const decl = name+".d.ts";
     fs.writeFileSync(path.join(root,decl),"declare const ambient: "+type+";");
     fs.writeFileSync(path.join(root,name+".json"),JSON.stringify({...config,files:[...config.files,decl]}));
   }
   fs.writeFileSync(path.join(root,"globals.d.ts"),
-    "interface Object {} interface Array<T> {} interface Boolean {} interface Function {} "+
+    "interface Object {} interface Array<T> { length:number; map<U>(cb:(item:T)=>U):U[]; flat<U>(this:U[][]):U[]; } "+
+    "interface Boolean {} interface Function {} "+
     "interface IArguments {} interface Number {} interface RegExp {} interface String {}");
   fs.writeFileSync(path.join(root,"dep.ts"),Buffer.from("\ufeffexport const x = 4;\r\n","utf16le"));
   fs.writeFileSync(path.join(root,"source.ts"),"import {x} from './dep'; export const y = x + 1; export const a = ambient; export function g(x:number){return x+1;} export function f(){return g(1);}\r\n");
@@ -144,9 +155,10 @@ try {
   const units = ["tsconfig.json","other.json"].map((name,i)=>({name,programs:[i]}));
   const programs = units.map(({name},i)=>({unit:name,unitIndex:i,group:i,rank:0,ranks:1,
     aliasOf:null,files:["source.ts","bad.ts"]}));
-  units[0].programs.push(2,3);
+  units[0].programs.push(2,3,4);
   programs.push({...programs[0],group:2,files:["source.ts"]});
   programs.push({...programs[0],group:3,files:["wide.ts"]});
+  programs.push({...programs[0],group:4,files:["cycle.ts"]});
   const plan = path.join(root,"plan.json");
   fs.writeFileSync(plan,JSON.stringify({base:".",units,programs}));
   function compile(mode) {
@@ -188,6 +200,24 @@ try {
         assert(events.some(r=>r.n==="compute.validated."+key));
         assert(events.some(r=>r.n==="compute.hit."+key));
       }
+      // Validation compares the full run, including definition bodies,
+      // refusal locations and verdicts, with the unaccelerated scheduler.
+      const cycle = path.join(root,"cycle.jsonl");
+      run(exe,["census-both",path.join(dir,"export-4.tsx1"),root,up,"--telemetry="+cycle],mode);
+      const rows=fs.readFileSync(up,"utf8");
+      assert.match(rows,/\tcycle\.ts:flatten\trefused\t[^\t]+\tjs\.refused\.fixpoint-limit\r?$/m);
+      assert.match(rows,/\tcycle\.ts:size\trefused\t[^\t]+\tjs\.refused\.callee-refused\r?$/m);
+      assert.match(rows,/\tcycle\.ts:count\tdefined\t/);
+      const trace=fs.readFileSync(cycle,"utf8").trim().split("\n").map(JSON.parse);
+      const attrs=(name,key)=>trace.filter(r=>r.k==="b" && r.n===name)
+        .map(s=>trace.find(r=>r.k==="a" && r.id===s.id && r.n===key).v);
+      assert.deepEqual(attrs("js.fixpoint.cycle","period"),[1]);
+      const rounds=attrs("js.fixpoint.seqround","round");
+      assert.equal(rounds.at(-1),12);
+      assert.equal(rounds.length+attrs("js.fixpoint.cycle","skipped")[0],13);
+      assert(rounds.length<13);
+      assert.deepEqual(attrs("js.fixpoint.unsettled","constructs"),[1]);
+      assert(trace.some(r=>r.n==="compute.validated.ts.translate"));
       fs.writeFileSync(input,"TSX1\nbroken\n");
       assert.throws(()=>invoke("census-both",up),e=>e.status===1);
     }

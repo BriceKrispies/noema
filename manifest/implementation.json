@@ -3923,9 +3923,16 @@
    "limitations":
    ["An explicit scope restricts the observation universe. Open partition variables and relations without a declared key require every selected partition. Closed providers answer only from materialized blocks. Observations remain separate from verified revisions."],
    "capability":
-   "Plan Datalog fact requests by relation and partition, validate complete blocks and reuse them within one provider snapshot"}],
+   "Plan Datalog fact requests by relation and partition, validate complete blocks and reuse them within one provider snapshot"},
+  {"status": "implemented",
+   "source": "WG-7246.json",
+   "modules": ["TypeScriptPlugin.JsCensus", "TypeScriptPlugin.JsTranslate"],
+   "limitations":
+   ["Only full fallback rounds with identical callee maps and flags can be skipped. The reference path runs every scheduled round. Constructs still changing at the original limit retain their refusal."],
+   "capability":
+   "Detect exact cycles in full TypeScript translation rounds and replay the original final phase with its simultaneous confirmation"}],
  "audit":
  {"violation_count": 0,
   "modules_audited": 477,
   "exported_theorems": 2290,
-  "constants_audited": 67011}}
+  "constants_audited": 67042}}

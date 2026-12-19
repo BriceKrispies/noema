@@ -168,7 +168,7 @@ structure Callee where
   heap : Bool := false
   /-- The callee's last parameter is a rest parameter: its kernel parameter is the array of the remaining arguments. -/
   restParam : Bool := false
-  deriving Inhabited
+  deriving Inhabited, BEq
 
 /-- A module binding with a constant initializer: its definition and its shape. -/
 structure ConstInfo where
