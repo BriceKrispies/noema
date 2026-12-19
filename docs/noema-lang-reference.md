@@ -204,7 +204,7 @@ Parameter values, written as atoms: IntWidth: `u8` `u16` `u32` `u64` `i32` `i64`
 The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 
 <!-- generated:std -->
-55 types and 232 definitions.
+55 types and 238 definitions.
 
 | type | constructors |
 | --- | --- |
@@ -338,6 +338,12 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.cmp.u64` | `arrow(u64, [], arrow(u64, [], ordering))` |
 | `std.cmp.u8` | `arrow(u8, [], arrow(u8, [], ordering))` |
 | `std.cmp.unit` | `arrow(unit, [], arrow(unit, [], ordering))` |
+| `std.crypto.sha256` | `arrow(array(u8), [], array(u8))` |
+| `std.crypto.sha256_block` | `arrow(array(u32), [], arrow(array(u8), [], arrow(int, [], array(u32))))` |
+| `std.crypto.sha256_hex` | `arrow(array(u8), [], str)` |
+| `std.crypto.sha256_k` | `array(u32)` |
+| `std.crypto.sha256_pad` | `arrow(array(u8), [], array(u8))` |
+| `std.crypto.sha256_schedule` | `arrow(array(u8), [], arrow(int, [], array(u32)))` |
 | `std.eq.array` | `arrow(arrow(A, [], arrow(A, [], bool)), [], arrow(array(A), [], arrow(array(A), [], bool)))` |
 | `std.eq.bool` | `arrow(bool, [], arrow(bool, [], bool))` |
 | `std.eq.char` | `arrow(char, [], arrow(char, [], bool))` |

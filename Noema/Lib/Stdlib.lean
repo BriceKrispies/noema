@@ -5,11 +5,12 @@ import Noema.Lib.Stdlib.Float
 import Noema.Lib.Stdlib.Text
 import Noema.Lib.Stdlib.Unicode
 import Noema.Lib.Stdlib.Ui
+import Noema.Lib.Stdlib.Crypto
 /-!
 # The standard library of the Noema language (WG-6706)
 
 Every object of the library (`std.*` types and definitions), in one list, and the snapshot that holds them. The parts:
-`Noema.Stdlib.Core` (ordering, options, tuples, arrays, maps, sets, equality and order); `Noema.Stdlib.Ui` (the
+`Noema.Stdlib.Core` (ordering, options, tuples, arrays, maps, sets, equality and order); `Noema.Stdlib.Crypto` (SHA-256); `Noema.Stdlib.Ui` (the
 application and frame types a host draws and reports with).
 -/
 namespace Noema.Stdlib
@@ -17,7 +18,7 @@ namespace Noema.Stdlib
 open Noema
 
 /-- Every object of the standard library. -/
-def objects : Objs := coreObjects ++ uiObjects ++ defs (intDefs ++ randDefs ++ floatDefs ++ textDefs ++ unicodeDefs)
+def objects : Objs := coreObjects ++ uiObjects ++ defs (intDefs ++ randDefs ++ floatDefs ++ textDefs ++ unicodeDefs ++ cryptoDefs)
 
 /-- The snapshot of the standard library alone. -/
 def snapshot : Snapshot := Snapshot.ofList objects

@@ -47,6 +47,15 @@ def f64Of (d : String) (args : List B) : Option UInt64 :=
 -- SplitMix64 of seed + index * 0x9E3779B97F4A7C15
 #guard lit? (run (callT "std.rand.draw_u64" [] [u64B 1, u64B 2])) == some (.u64 13757245211066428519)
 
+/-! ## SHA-256 (FIPS 180-4 examples; the last from Python's hashlib) -/
+
+#guard hex (callT "std.crypto.sha256" [] [arrEmptyB .u8]) == some "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+#guard hex (callT "std.crypto.sha256" [] [callT "std.str.bytes" [] [strB "abc"]]) == some "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+-- 56 bytes: the length no longer fits the first block, so the padding takes a second one
+#guard hex (callT "std.crypto.sha256" [] [callT "std.str.bytes" [] [strB "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"]]) == some "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+#guard hex (callT "std.crypto.sha256" [] [callT "std.array.tabulate" [.u8] [intB 1000, fnB .int .u8 fun j => ofIntB .u8 (modB j (intB 251))]]) == some "4e4c294b331f7a2099a379bec34b9f9fc03dc46ab465d998f4d683da53487e6d"
+#guard lit? (run (callT "std.crypto.sha256_hex" [] [callT "std.str.bytes" [] [strB "abc"]])) == some (.str "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+
 /-! ## int -/
 
 #guard lit? (run (callT "std.int.and" [] [intB (-12345678901234567890123), intB 98765432109876543210])) == some (.int 1729664867975313952)
