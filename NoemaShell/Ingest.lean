@@ -425,6 +425,45 @@ partial def trConst (tv : TV) (e : Expr) (n : Name) (us : List Level) (args : Ar
     let some (.defnInfo ci) := env.find? n | fail' n.toString "unknown matcher"
     unless ci.safety == .safe do fail' n.toString "unsafe or partial matcher"
     return ← tr tv ((ci.value.instantiateLevelParams ci.levelParams us).beta args)
+  if let some info := getSparseCasesOnInfoCore env n then
+    -- Specialize the registered recursor itself at each constructor. Never
+    -- guess which arms a wildcard covers, or erase a proof used by an arm.
+    let some (.defnInfo ci) := env.find? n | fail' n.toString "unknown sparse matcher"
+    let some (.inductInfo iv) := env.find? info.indName | fail' n.toString "unknown sparse family"
+    unless ci.safety == .safe && iv.numIndices == 0 && !builtinRepr info.indName &&
+        info.majorPos == iv.numParams + 1 && args.size == info.arity do
+      fail' n.toString "unsupported sparse matcher shape"
+    let .lam _ _ result _ := args[iv.numParams]!.headBeta
+      | fail' n.toString "expected a sparse matcher motive"
+    if result.headBeta.hasLooseBVar 0 then fail' n.toString "dependent sparse motive"
+    let .lam _ _ fallback bi := args[info.arity - 1]!.headBeta
+      | fail' n.toString "expected a sparse fallback lambda"
+    if fallback.hasLooseBVar 0 then fail' n.toString "proof-dependent sparse fallback"
+    let major := args[info.majorPos]!
+    let .const family levels := (← whnf (← inferType major)).getAppFn
+      | fail' n.toString "unknown sparse major type"
+    unless family == info.indName do fail' n.toString "sparse family mismatch"
+    need info.indName
+    let mut alts := #[]
+    for c in iv.ctors do
+      let some (.ctorInfo cv) := env.find? c | fail' n.toString "unknown sparse constructor"
+      let ctor := mkAppN (mkConst c levels) (args.extract 0 iv.numParams)
+      let alt ← forallBoundedTelescope (← inferType ctor) (some cv.numFields) fun xs _ => do
+        let names ← xs.toList.mapM fun x => varName x.fvarId!
+        let specialized := (args.extract 0 (info.arity - 1)).set! info.majorPos (mkAppN ctor xs)
+        let partialApp := mkAppN (mkConst n us) specialized
+        let .forallE _ (.forallE _ proof _ _) _ _ ← whnf (← inferType partialApp)
+          | fail' n.toString "missing sparse fallback"
+        let arm := mkApp partialApp (.lam .anonymous proof fallback bi)
+        -- Reduce only the pattern match. In particular, do not unfold a
+        -- user function called by an arm or discard an unused argument.
+        let branch := match info.insterestingCtors.findIdx? (· == c) with
+          | some j => (mkAppN args[info.majorPos + 1 + j]! xs).headBeta
+          | none => fallback.headBeta
+        unless ← isDefEq arm branch do fail' n.toString "sparse branch differs from recursor"
+        return IngestAlt.mk c.toString names (← tr tv branch)
+      alts := alts.push alt
+    return .matchE (irName info.indName) (← tr tv major) alts.toList
   -- class projections: unfold through the instance
   if let some { fromClass := true, .. } ← getProjectionFnInfo? n then
     match ← unfoldProjInst? e with
