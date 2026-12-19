@@ -1,0 +1,4 @@
+[{"capability":"Reuse request-local computations against exact dependencies in query planning, compiler batches and native reports",
+  "status":"partial",
+  "modules":["NoemaShell.Computation","Noema.Query.Datalog.Base","NoemaShell.QueryMain","TypeScriptMain"],
+  "limitations":["Sequential, request-local reuse only. Checker results stay with the owning checker. Authorization, mutable input revalidation, diagnostics and publication remain outside the cache."]}]

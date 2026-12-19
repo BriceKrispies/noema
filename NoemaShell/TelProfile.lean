@@ -1,4 +1,5 @@
 import Std.Data.HashMap
+import Std.Data.HashSet
 import NoemaShell.Telemetry
 /-!
 # The profile of a run (WG-6711): `noema telemetry profile TRACE...`
@@ -48,6 +49,13 @@ structure Span where
 def Span.attr? (s : Span) (k : String) : Option V := (s.attrs.find? (·.1 == k)).map (·.2)
 def Span.num? (s : Span) (k : String) : Option Nat := match s.attr? k with | some (.n v) => some v | _ => none
 
+structure StackSample where
+  kind : String
+  tid : Nat
+  time : Nat
+  weight : Nat
+  frames : List V
+
 structure Proc where
   file : String
   name : String
@@ -66,6 +74,7 @@ structure Proc where
   samples : Array (Nat × Nat × Nat) := #[]
   symbols : Std.HashMap Nat String := {}
   hasHeader : Bool := false
+  stacks : Array StackSample := #[]
 
 def fNat (j : J) (k : String) : Option Nat := (j.get? k).bind J.getNat?
 def fStr (j : J) (k : String) : Option String := (j.get? k).bind J.getStr?
@@ -132,6 +141,17 @@ def readTrace (path : String) (procIx : Nat) : IO (Proc × Array Span × Std.Has
           if n == "proc.private_bytes" || (n == "proc.ws_bytes" && !p.gaugeMax.contains "proc.private_bytes") then
             p := { p with memSeries := p.memSeries.push (t, v) }
         | _, _ => pure ()
+      | some "stack" =>
+        match fNat j "t", fNat j "tid", fStr j "n", j.get? "frames" >>= J.getArr? with
+        | some time, some tid, some kind, some fs =>
+          let frames := fs.take 64 |>.map fun v =>
+            match v.getNat? with
+            | some rva => V.n rva
+            | none => V.s (v.getStr?.getD "[unknown]")
+          let weight := (fNat j "v").getD 0
+          if frames.isEmpty || fs.length > 64 then p := { p with badLines := p.badLines + 1 }
+          else p := { p with stacks := p.stacks.push { time, tid, kind, weight, frames } }
+        | _, _, _, _ => p := { p with badLines := p.badLines + 1 }
       | some "sample" =>
         match fNat j "t", fNat j "tid", fNat j "rva" with
         | some atNs, some tid, some rva => p := { p with samples := p.samples.push (atNs, tid, rva) }
@@ -174,6 +194,64 @@ def label (s : Span) : String :=
   | _, _, some v => v.str
   | _, _, _ => s!"#{s.id}"
 
+/-- Shared wall-clock bounds are meaningful only for writers that supply
+an epoch. Use unions across processes as well as threads. Never sum CPU
+samples or a parent's wait with a child's work. -/
+structure Attribution where
+  first : Option Nat := none
+  last : Nat := 0
+  missingClocks : Nat := 0
+  operations : Array (Nat × Nat) := #[]
+  leaves : Array (Nat × Nat) := #[]
+  waits : Array (Nat × Nat) := #[]
+
+def unionNs (ranges : Array (Nat × Nat)) : Nat := Id.run do
+  let mut total := 0
+  let mut stop := 0
+  for (a,b) in ranges.qsort (·.1 < ·.1) do
+    total := total + (b - max a stop)
+    stop := max b stop
+  return total
+
+def waitKind (name : String) : Option String :=
+  if name.startsWith "wait." then some (name.drop 5).toString
+  else if name.endsWith ".read" || name.endsWith ".write" then some "io-call"
+  else none
+
+def Attribution.includeTrace (a : Attribution) (p : Proc) (spans : Array Span) : Attribution := Id.run do
+  if p.epoch == 0 then return { a with missingClocks := a.missingClocks + 1 }
+  let mut parents : Std.HashSet Nat := {}
+  for d in spans do
+    if d.parent != 0 then parents := parents.insert d.parent
+  let mut result := { a with
+    first := some (min p.epoch (a.first.getD p.epoch))
+    last := max a.last (p.epoch + p.tmax) }
+  for d in spans do
+    if d.truncated || d.dur == 0 then continue
+    let interval := (p.epoch + d.t0, p.epoch + d.t0 + d.dur)
+    if d.name.startsWith "wait." then
+      result := { result with waits := result.waits.push interval }
+      continue
+    let leaf := !parents.contains d.id
+    if d.name == "process.main" || d.name.startsWith "stage." || d.name.startsWith "phase." ||
+        ["sandbox.run","sandbox.launch","sandbox.child","test"].contains d.name ||
+        (!leaf && d.parent == 0) then continue
+    result := { result with operations := result.operations.push interval }
+    if leaf then result := { result with leaves := result.leaves.push interval }
+  return result
+
+def Attribution.totals (a : Attribution) : Nat × Nat × Nat × Nat × Nat := Id.run do
+  let wall := a.last - a.first.getD 0
+  let ops := unionNs a.operations
+  let waitsOnly := unionNs (a.operations ++ a.waits) - ops
+  return (wall, ops, unionNs a.leaves, waitsOnly, wall - ops - waitsOnly)
+
+def frameName (p : Proc) : V → String
+  | .s name => name
+  | .n 0 => "[outside-image]"
+  | .n 1 => "[unknown]"
+  | .n addr => p.symbols.getD addr s!"[unresolved +{addr}]"
+
 def profile (args : List String) : IO UInt32 := do
   let top := match args.dropWhile (· != "--top") with | _ :: v :: _ => v.toNat?.getD 25 | _ => 25
   let minCalls := match args.dropWhile (· != "--min-calls") with | _ :: v :: _ => v.toNat?.getD 20 | _ => 20
@@ -189,8 +267,10 @@ def profile (args : List String) : IO UInt32 := do
   let mut procs : Array Proc := #[]
   let mut spans : Array Span := #[]
   let mut counters : Std.HashMap String Nat := {}
+  let mut account : Attribution := {}
   for f in files do
     let (p, ss, cs) ← readTrace f procs.size
+    account := account.includeTrace p ss
     procs := procs.push p
     spans := spans ++ ss
     for (k, v) in cs.toList do counters := counters.insert k (counters.getD k 0 + v)
@@ -221,6 +301,14 @@ def profile (args : List String) : IO UInt32 := do
     let peakPv := max (p.gaugeMax.getD "proc.private_bytes" 0) (p.gaugeMax.getD "proc.peak_private_bytes" 0)
     let fin := if p.truncated > 0 then s!"TRUNCATED ({p.truncated} spans open: killed or stopped inside them)" else "clean"
     IO.println s!"  {padR (p.name.take 34).toString 34} {padL (toString p.pid) 6} {padL (sec start) 10} {padL (sec p.tmax) 10} {padL (sec (p.gaugeLast.getD "proc.cpu_ns" 0)) 10} {padL (gib peakWs) 10} {padL (gib peakPv) 10} {padL (toString p.spans) 8}  {fin}{if p.drops > 0 then s!", {p.drops} dropped" else ""}{if p.badLines > 0 then s!", {p.badLines} bad lines" else ""}"
+  let (wall,ops,leaves,waits,gap) := account.totals
+  IO.println s!"\nobserved timeline {sec wall}, named operations {sec ops} (leaf calls {sec leaves}), wait only {sec waits}, unaccounted {sec gap}, missing clocks {account.missingClocks}"
+  for p in procs do
+    let alloc := p.gaugeLast.get? "alloc.requested_bytes"
+    if p.stacks.isEmpty && alloc.isNone then continue
+    let sampled := p.stacks.foldl (fun n x => if x.kind == "allocation" then n + x.weight else n) 0
+    let requested := (alloc.map toString).getD "unavailable"
+    IO.println s!"  {p.name}: {p.stacks.size} stack records, requested bytes {requested}, sampled allocation estimate {sampled} B"
   -- 2. jobs
   let jobs := spans.filter (·.name == "sandbox.run")
   if !jobs.isEmpty then

@@ -28,7 +28,7 @@ open TypeScriptPlugin.Export TypeScriptPlugin.JsTree
 
 
 /-- The kinds of node an identifier's symbol can declare when the symbol is an alias of another module's binding. -/
-def aliasKinds : List String := ["ImportSpecifier", "ImportClause", "NamespaceImport", "NamespaceExport", "ExportSpecifier"]
+def aliasKinds : List String := moduleAliasKinds
 
 def isAlias (kind : String) : Bool := aliasKinds.contains kind
 

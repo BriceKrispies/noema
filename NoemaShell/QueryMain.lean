@@ -1,3 +1,5 @@
+import NoemaShell.Computation
+import NoemaShell.Demand
 import NoemaShell.FactStore
 import NoemaShell.TelemetryQuery
 import Noema.Query.Branches
@@ -60,6 +62,10 @@ structure Cfg where
   baseDb : String := ""
   headDb : String := ""
   runs : List String := []
+  previews : List String := []
+  demand : List String := []
+  scopes : List String := []
+  waitMs : Nat := 180000
   rest : List String := []
 
 def parseArgs : List String → Cfg → Cfg
@@ -68,6 +74,10 @@ def parseArgs : List String → Cfg → Cfg
   | "--rules" :: v :: r, c => parseArgs r { c with rules := v }
   | "--check" :: r, c => parseArgs r { c with check := true }
   | "--write-expected" :: r, c => parseArgs r { c with write := true }
+  | "--demand" :: v :: r, c => parseArgs r { c with demand := v :: c.demand }
+  | "--scope" :: v :: r, c => parseArgs r { c with scopes := v :: c.scopes }
+  | "--wait-ms" :: v :: r, c => parseArgs r { c with waitMs := v.toNat?.getD 0 }
+  | "--preview" :: v :: r, c => parseArgs r { c with previews := c.previews ++ [v] }
   | "--run" :: v :: r, c => parseArgs r { c with runs := c.runs ++ [v] }
   | "--stats" :: r, c => parseArgs r { c with stats := true }
   | "--base" :: v :: r, c => parseArgs r { c with base := v }
@@ -327,16 +337,68 @@ private def semanticQuery (cfg : Cfg) (args : List String) : IO UInt32 := do
     IO.eprintln s!"semantic comparison: {err}"
     return 1
 
+/-- A producer may publish immutable observations before it has a checked
+revision. Never merge snapshots, allow a preview to shadow a store relation,
+or infer absence outside the explicitly requested scopes. -/
+private def readPreviews (files : List String) : IO (List (String × Datalog.Rel)) := do
+  let mut owner := none
+  let mut scopes : Std.HashSet String := {}
+  let mut relations : Std.HashMap String (Nat × Datalog.Rel) := {}
+  let mut batches : Datalog.Rel := #[]
+  for file in files do
+    let doc ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile file))
+    let field := fun name => IO.ofExcept (doc.getObjValAs? String name)
+    unless (← field "schema") == "noema.preview.v1" do throw (IO.userError "unknown preview schema")
+    let run ← field "snapshot"
+    let producer ← field "producer"
+    let scope ← field "scope"
+    let state ← field "state"
+    if [run,producer,scope,state].any (·.isEmpty) || scopes.contains scope then
+      throw (IO.userError "empty preview metadata or duplicate scope")
+    if owner.isSome && owner != some (run, producer) then throw (IO.userError "mixed preview snapshots")
+    owner := some (run, producer)
+    scopes := scopes.insert scope
+    batches := batches.push [.str run,.str producer,.str scope,.str state]
+    let data ← IO.ofExcept (doc.getObjValAs? (Array Lean.Json) "relations")
+    for entry in data do
+      let name ← IO.ofExcept (entry.getObjValAs? String "name")
+      let arity ← IO.ofExcept (entry.getObjValAs? Nat "arity")
+      unless name.startsWith "preview_" && name != "preview_batch" && arity > 0 do
+        throw (IO.userError "invalid preview relation")
+      let (k, prior) := relations.getD name (arity, #[])
+      if arity != k then throw (IO.userError s!"inconsistent preview arity for {name}")
+      let mut rows := prior
+      for row in (← IO.ofExcept (entry.getObjValAs? (Array (Array Lean.Json)) "rows")) do
+        unless row.size == k do throw (IO.userError s!"invalid preview row for {name}")
+        let tuple ← row.toList.mapM fun v => do
+          match v with
+          | .str s => pure (Datalog.Val.str s)
+          | _ => pure (Datalog.Val.nat (← IO.ofExcept v.getNat?))
+        rows := rows.push tuple
+      relations := relations.insert name (k, rows)
+    IO.eprintln s!"preview only / {producer} / {run} / {state} / {scope}"
+  return ("preview_batch",batches) :: relations.toList.map fun (name, _, rows) => (name, rows)
+
 def main (args : List String) : IO UInt32 := do
   let c := parseArgs args {}
+  if (!c.scopes.isEmpty && c.demand.isEmpty) || c.demand.length > 1 ||
+      (!c.demand.isEmpty && (!c.previews.isEmpty || c.waitMs == 0 || c.waitMs > 595000)) then
+    IO.eprintln "expected one --demand DIR [--scope KEY ...] [--wait-ms 1..595000]"
+    return 2
+  if (!c.previews.isEmpty || !c.demand.isEmpty) && (c.rest.head? != some "datalog" || !c.db.isEmpty || !c.runs.isEmpty ||
+      !c.baseDb.isEmpty || !c.headDb.isEmpty || !c.base.isEmpty || !c.head.isEmpty || !c.repo.isEmpty) then
+    IO.eprintln "--preview or --demand takes datalog and only reads one observation source"
+    return 2
   let c := match c.rest with
     | "telemetry" :: run :: rest =>
-      let src := if rest.isEmpty then ["-e", "? telemetry_run(R,S,E). ? telemetry_phase(R,P,Ms). ? telemetry_test(R,L,T,Ms,E)."] else rest
+      let src := if rest.isEmpty then ["-e", "? telemetry_run(R,S,E). ? telemetry_accounting(R,Wall,Ops,Leaves,Wait,Gap,Missing). ? telemetry_phase(R,P,Ms). ? telemetry_test(R,L,T,Ms,E)."] else rest
       { c with runs := run :: c.runs, rest := "datalog" :: src }
     | _ => c
   match c.rest with
   | ["--help"] | ["-h"] =>
     IO.println "noema-query --db DB (callers|references|types|users|readers|effects) NAME"
+    IO.println "noema-query --demand DIR [--scope KEY ...] [--wait-ms N] datalog -e PROGRAM"
+    IO.println "noema-query --preview FILE [--preview FILE...] datalog -e PROGRAM   read observations from one snapshot"
     IO.println "Other commands: unknowns, stats, check, constructs, file-census, literals, datalog, batch, commit-facts, report, commit-report."
     IO.println "noema-query telemetry RUN [-e PROGRAM | FILE]  or  [--db DB] datalog --run RUN... -e PROGRAM"
     IO.println branchUsage
@@ -397,9 +459,20 @@ def main (args : List String) : IO UInt32 := do
       | [] => do IO.eprintln "usage: datalog FILE... | -e TEXT"; return 2
       | fs => pure ("\n".intercalate (← fs.mapM fun (f : String) => IO.FS.readFile (System.FilePath.mk f)))
     let t0 ← IO.monoMsNow
+    let input ← Computation.source text
+    let parsed ← input.node.derive "query.parse" fun s => pure (Datalog.prepareProgram s)
     let obs ← try TelemetryQuery.load c.runs catch e => do IO.eprintln e; return 1
     let mut base : List (String × Datalog.Rel) := [("fact", #[]), ("derived", #[]), ("construct", #[])]
-    if !c.db.isEmpty || c.runs.isEmpty then
+    if let [dir] := c.demand then
+      match ← parsed.get with
+      | .error e => IO.eprintln e; return 1
+      | .ok p =>
+        try base ← Telemetry.stage "query.demand" (Demand.load dir p c.scopes c.waitMs)
+        catch e => IO.eprintln e; return 1
+    else if !c.previews.isEmpty then
+      try base ← Telemetry.stage "query.preview" (readPreviews c.previews)
+      catch e => IO.eprintln e; return 1
+    else if !c.db.isEmpty || c.runs.isEmpty then
       let (db, sv) ← openServer c.db
       let repo := if c.repo.isEmpty then "quarry" else c.repo
       let some (snap, es, ix) := QuerySource.headOf sv repo | do IO.eprintln "no head revision"; Sqlite.close db; return 1
@@ -407,7 +480,7 @@ def main (args : List String) : IO UInt32 := do
       let t1 ← IO.monoMsNow
       if c.stats then IO.eprintln s!"store opened in {t1 - t0} ms"
       let src := QuerySource.sourceOf snap es ix repo (wide := true)
-      let rules ← match Datalog.parse (Datalog.prelude ++ "\n" ++ text) with
+      let rules ← match ← parsed.get with
         | .ok p => pure (p.rules ++ p.queries.map fun q => { head := ⟨"?", []⟩, body := [.simple (.pos q.atom)], line := q.line })
         | .error e => do IO.eprintln e; return 1
       let (stored, badTrees) := Datalog.baseFor src rules
@@ -422,7 +495,13 @@ def main (args : List String) : IO UInt32 := do
         if k > 0 then IO.eprintln s!"base {n}: {k} rows, {b} bytes"
       IO.eprintln s!"base ready in {(← IO.monoMsNow) - t0} ms"
     let t2 ← IO.monoMsNow
-    match Datalog.run base text with
+    let program ← if ← Computation.validationEnabled then
+        parsed.validate "query.parse" fun a b => match a, b with
+          | .ok x, .ok y => x == y
+          | .error x, .error y => x == y
+          | _, _ => false
+      else parsed.get
+    match program.bind (Datalog.runProgram base) with
       | .error e => do IO.eprintln e; return 1
       | .ok answers =>
         if c.stats then IO.eprintln s!"answered in {(← IO.monoMsNow) - t2} ms"

@@ -1044,6 +1044,16 @@ tested and measured stays a set value; one handed to a function that does not th
   (`js.fixpoint.seqround`) therefore translates sequentially, updating callee entries within the round, and a
   simultaneous round under the result confirms it; constructs still changing at the limit are refused
   `js.refused.fixpoint-limit` as before.
+* **Exact cycles in the fallback (WG-7246).** A sequential pass updates its callable map one entry at
+  a time and recomputes host reachability when a function enters or leaves the host set. The subsequent
+  simultaneous pass still translates every construct. If its output repeats a previous fallback input
+  exactly (all node IDs, callee fields and effect flags), the remaining sequence is periodic. Noema
+  selects the input at the original final round by position within the period and executes that round,
+  including its full simultaneous check. Repetition alone never qualifies as convergence. The
+  `js.fixpoint.cycle` span records the period and the number of redundant rounds skipped. Partial
+  rounds also depend on read sets and prior translations, so this rule applies only to the full
+  fallback. The `--validate-reuse` reference reconstructs both maps per construct and runs the
+  original schedule without skipping cycles.
 * **Dynamic import is a host module-load effect.** `import(specifier)` (ECMA-262 16.2.1.5.2) evaluates its one
   argument in order, then performs the host request `[loadModule, specifier]` (`js.host.loadModuleV` /
   `loadModuleH`, evidence host-relative): the host loads the recorded module source for the specifier and

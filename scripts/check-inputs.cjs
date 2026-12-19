@@ -1,0 +1,231 @@
+"use strict";
+// Exercise the read boundary independently of any one compiler.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const os = require("node:os");
+const {execFileSync} = require("node:child_process");
+const io = require("../runtime/inputs/node.cjs");
+const root = fs.mkdtempSync(path.join(os.tmpdir(),"noema-inputs-"));
+const counts = new Map();
+const tel = {span:(_,f)=>f(), attr:()=>{}, count:(n,v)=>counts.set(n,(counts.get(n)||0)+v)};
+function run(exe,args,mode) {
+  const env = {...process.env,NOEMA_VALIDATE_REUSE:mode==="on"?"1":"0",NOEMA_INPUTS:mode,NOEMA_COMPUTE:mode,NOEMA_JOURNAL:"off"};
+  return execFileSync(exe,args,{env,timeout:30000,encoding:"utf8",windowsHide:true});
+}
+try {
+  const {memo} = require("../runtime/compute/node.cjs");
+  const cache = memo(tel,"example",{maxEntries:2,maxWeight:4});
+  let calls = 0;
+  const calc = () => ++calls;
+  const deps = ["text",{}];
+  assert.equal(cache.get("key",deps,calc,2),1);
+  assert.equal(cache.get("key",deps,calc,2),1);
+  deps[1] = {};
+  assert.equal(cache.get("key",deps,calc,2),2);
+  deps[0] = "changed";
+  assert.throws(()=>cache.get("key",deps,()=>{throw Error("retry");}),/retry/);
+  assert.equal(cache.get("key",deps,calc,2),3);
+  cache.get("large",[],calc,4,1);
+  assert.equal(cache.size,1);
+  cache.get("oversize",[],calc,5,2);
+  assert.equal(cache.size,1);
+  cache.expire(1);
+  assert.equal(cache.size,0);
+  cache.flush();
+  assert.equal(counts.get("compute.hit.example"),1);
+  assert.equal(counts.get("compute.invalidate.example"),2);
+  assert.equal(counts.get("compute.evict.example"),2);
+  // Two scans longer than the cache must retain a useful working set.
+  const scan = memo(tel,"scan",{maxEntries:3});
+  let seen = 0;
+  for (const gen of [1,2]) for (let i=0;i<8;i++)
+    assert.equal(scan.get(i,[],()=>{seen++;return i;},1,gen),i);
+  assert.equal(seen,13);
+  scan.expire(2);
+  assert.equal(scan.size,0);
+  // Exercise eviction across Map compaction and explicit invalidation.
+  for (let i=0;i<1000;i++) {
+    assert.equal(scan.get(i,[],()=>i),i);
+    if (i%10===0) scan.invalidate(i);
+    assert(scan.size<=3);
+  }
+  const file = path.join(root,"shared.txt");
+  const original = Buffer.from([0xff,0xfe,65,0,13,0,10,0]);
+  fs.writeFileSync(file,original);
+  const initial = fs.readFileSync;
+  const view = io.batch(tel);
+  const decode = view.wrap(f=>fs.readFileSync(f).subarray(2).toString("utf16le"));
+  assert.equal(decode(file),"A\r\n");
+  view.read(file).fill(0);
+  assert.deepEqual(view.read(file),original);
+  assert.equal(counts.get("input.hits"),2);
+  assert.throws(view.wrap(()=>{ throw Error("unwind"); }),/unwind/);
+  assert.equal(initial,fs.readFileSync);
+  view.finish();
+  assert.equal(counts.get("input.rechecks"),1);
+  assert.throws(()=>view.read(file),/closed/);
+  const tiny = io.batch(tel,{bytes:1});
+  tiny.read(file);
+  fs.writeFileSync(file,"one");
+  assert.throws(()=>tiny.read(file,"utf8"),/input changed/);
+  assert.throws(()=>tiny.finish(),/input changed/);
+
+  // Same size, restored mtime, an atomic replacement and a swallowed
+  // missing-file error must all prevent publication.
+  for (const kind of ["overwrite","replace","remove"]) {
+    fs.writeFileSync(file,"old");
+    const stat = fs.statSync(file);
+    const next = io.batch(tel), pending = io.outputs(root);
+    assert.equal(next.read(file,"utf8"),"old");
+    next.read(file);
+    fs.writeFileSync(pending.output("result"),"unverified");
+    if (kind === "remove") {
+      fs.unlinkSync(file);
+      try { next.read(file); } catch {}
+      fs.writeFileSync(file,"old");
+    } else {
+      if (kind === "replace") {
+        fs.writeFileSync(file+".new","new");
+        fs.renameSync(file+".new",file);
+      } else fs.writeFileSync(file,"new");
+      fs.utimesSync(file,stat.atime,stat.mtime);
+    }
+    assert.throws(()=>pending.publish(next),/input changed/);
+    assert(!fs.existsSync(path.join(root,"result")));
+  }
+  // Identical metadata is insufficient, even if the platform rounds all times.
+  const stat = fs.statSync;
+  const fixed = stat(file,{bigint:true});
+  fs.statSync = () => fixed;
+  try {
+    const mutable = io.batch(tel);
+    mutable.read(file);
+    mutable.read(file);
+    fs.writeFileSync(file,"new");
+    assert.throws(()=>mutable.finish(),/input changed/);
+  } finally { fs.statSync = stat; }
+
+  // Same exact mixed-language bundle, refusal stream and counts, with the
+  // read-ahead disabled and enabled. Check the large-file continuation too.
+  const nsyn = process.env.NSYN || path.resolve(".lake/build/bin/nsyn-export.exe");
+  const files = {"a.py":"print('ok')\n","b.ts":"const x = ;\n","c.cs":"class C {}\n",
+    "d.rs":"//"+"x".repeat(4194304)+"\nfn main() {}\n"};
+  for (const [name,text] of Object.entries(files)) fs.writeFileSync(path.join(root,name),text);
+  const list = path.join(root,"list");
+  fs.writeFileSync(list,"d.rs\nb.ts\nc.cs\na.py\nb.ts\n");
+  function bundle(mode) {
+    const dest = path.join(root,mode);
+    const summary = run(nsyn,["bundle","--base",root,"--out",dest,"--refusals",dest+".txt","--list",list],mode);
+    return [summary,fs.readFileSync(dest),fs.readFileSync(dest+".txt","utf8")];
+  }
+  const baseline = bundle("off");
+  assert.match(baseline[2],/b\.ts/);
+  assert.deepEqual(bundle("on"),baseline);
+  // Two independent compiler programs share a BOM-encoded dependency. Keep
+  // a type error so the comparison covers negative evidence as well as bytes.
+  const lib = process.env.TSLIB || path.join(process.env.APPDATA,"npm/node_modules/typescript/lib");
+  const compiler = path.resolve("plugins/typescript/export/tsexport.cjs");
+  const project = path.join(root,"tsconfig.json");
+  // Cross the compact NODE/TEXT block boundary, then emit more rows.
+  fs.writeFileSync(path.join(root,"wide.ts"),'export const s="'+"x".repeat(34000)+'"; export const tail=42;');
+  // A recursive callback can alternate between a refused declaration and a
+  // callable one. A caller and a separate, stable recursion distinguish the
+  // refusal from a wholesale rejection of the component or program.
+  fs.writeFileSync(path.join(root,"cycle.ts"),`interface Branch { children: Branch[]; }
+export function flatten(tree: Branch): Branch[] {
+  const all = tree.children.map(child => flatten(child)).flat();
+  return [tree, ...all];
+}
+export function size(tree: Branch): number {return flatten(tree).length;}
+export function count(n: number): number {return n===0?0:1+count(n-1);}`);
+  const config = {compilerOptions:{strict:true,noLib:true,types:[]},files:["source.ts","bad.ts","globals.d.ts","wide.ts","cycle.ts"]};
+  for (const [name,type] of [["tsconfig","number"],["other","string"]]) {
+    const decl = name+".d.ts";
+    fs.writeFileSync(path.join(root,decl),"declare const ambient: "+type+";");
+    fs.writeFileSync(path.join(root,name+".json"),JSON.stringify({...config,files:[...config.files,decl]}));
+  }
+  fs.writeFileSync(path.join(root,"globals.d.ts"),
+    "interface Object {} interface Array<T> { length:number; map<U>(cb:(item:T)=>U):U[]; flat<U>(this:U[][]):U[]; } "+
+    "interface Boolean {} interface Function {} "+
+    "interface IArguments {} interface Number {} interface RegExp {} interface String {}");
+  fs.writeFileSync(path.join(root,"dep.ts"),Buffer.from("\ufeffexport const x = 4;\r\n","utf16le"));
+  fs.writeFileSync(path.join(root,"source.ts"),"import {x} from './dep'; export const y = x + 1; export const a = ambient; export function g(x:number){return x+1;} export function f(){return g(1);}\r\n");
+  fs.writeFileSync(path.join(root,"bad.ts"),"export const z: number = 'error';\n");
+  const units = ["tsconfig.json","other.json"].map((name,i)=>({name,programs:[i]}));
+  const programs = units.map(({name},i)=>({unit:name,unitIndex:i,group:i,rank:0,ranks:1,
+    aliasOf:null,files:["source.ts","bad.ts"]}));
+  units[0].programs.push(2,3,4);
+  programs.push({...programs[0],group:2,files:["source.ts"]});
+  programs.push({...programs[0],group:3,files:["wide.ts"]});
+  programs.push({...programs[0],group:4,files:["cycle.ts"]});
+  const plan = path.join(root,"plan.json");
+  fs.writeFileSync(plan,JSON.stringify({base:".",units,programs}));
+  function compile(mode) {
+    const dir = fs.mkdtempSync(path.join(root,"exports-"));
+    const trace = path.join(root,mode+".jsonl");
+    run(process.execPath,[compiler,"--project",project,"--tslib",lib,"--plan",plan,
+      "--unit","0,1","--share-sources","--out-dir",dir,"--telemetry="+trace],mode);
+    const records = fs.readFileSync(trace,"utf8").trim().split("\n").map(JSON.parse);
+    assert.equal(records.some(r=>r.n==="compute.validated.ts.export"),mode==="on");
+    assert.equal(records.some(r=>r.n==="input.hits"), mode==="on");
+    assert.equal(records.some(r=>r.n==="input.rechecks"), mode==="on");
+    for (const key of ["ts.parse","ts.render","utf16"])
+      assert.equal(records.some(r=>r.n==="compute.hit."+key && r.v>0),mode==="on",key);
+    const files = Object.fromEntries(fs.readdirSync(dir).map(n=>[n,fs.readFileSync(path.join(dir,n))]));
+    const wide = files["export-3.tsx1"].toString();
+    assert.match(wide,/^TEXT .*\nNODE .*\n/m);
+    assert(wide.length>256*1024);
+    assert(records.some(r=>r.k==="a" && r.n==="lines" && r.v===wide.split("\n").length-1));
+    if (mode==="on") assert(records.some(r=>r.n==="input.lookup_observations" && r.v>0));
+    assert.match(files["export-1.tsx1.refused.tsv"].toString(),/TS2322/);
+    assert.match(files["export-1.tsx1"].toString(),/^FILE /m);
+    const types = i=>files["export-"+i+".tsx1"].toString().match(/^TYPE .*$/gm);
+    assert.notDeepEqual(types(0),types(1),"changed ambient type must reach the second checker");
+    if (mode === "on") {
+      const exe = path.resolve(process.env.NOEMA_BIN_DIR || ".lake/build/bin","noema-ts.exe");
+      const input = path.join(dir,"export-0.tsx1");
+      const up = path.join(root,"up.tsv");
+      const log = path.join(root,"both.jsonl");
+      const invoke = (cmd,...args)=>run(exe,[cmd,input,root,...args],mode).replace(/\r\n/g,"\n");
+      const syntax = invoke("census");
+      const js = invoke("js-census",up);
+      const original = fs.readFileSync(up);
+      fs.unlinkSync(up);
+      assert.equal(invoke("census-both",up,"--telemetry="+log),syntax+"NOEMA-JS-CENSUS-BEGIN\n"+js);
+      assert.deepEqual(fs.readFileSync(up),original);
+      const events = fs.readFileSync(log,"utf8").trim().split("\n").map(JSON.parse);
+      for (const key of ["ts.translate","ts.verdicts"]) {
+        assert.equal(events.filter(r=>r.n==="compute.miss."+key).length,1);
+        assert(events.some(r=>r.n==="compute.validated."+key));
+        assert(events.some(r=>r.n==="compute.hit."+key));
+      }
+      // Validation compares the full run, including definition bodies,
+      // refusal locations and verdicts, with the unaccelerated scheduler.
+      const cycle = path.join(root,"cycle.jsonl");
+      run(exe,["census-both",path.join(dir,"export-4.tsx1"),root,up,"--telemetry="+cycle],mode);
+      const rows=fs.readFileSync(up,"utf8");
+      assert.match(rows,/\tcycle\.ts:flatten\trefused\t[^\t]+\tjs\.refused\.fixpoint-limit\r?$/m);
+      assert.match(rows,/\tcycle\.ts:size\trefused\t[^\t]+\tjs\.refused\.callee-refused\r?$/m);
+      assert.match(rows,/\tcycle\.ts:count\tdefined\t/);
+      const trace=fs.readFileSync(cycle,"utf8").trim().split("\n").map(JSON.parse);
+      const attrs=(name,key)=>trace.filter(r=>r.k==="b" && r.n===name)
+        .map(s=>trace.find(r=>r.k==="a" && r.id===s.id && r.n===key).v);
+      assert.deepEqual(attrs("js.fixpoint.cycle","period"),[1]);
+      const rounds=attrs("js.fixpoint.seqround","round");
+      assert.equal(rounds.at(-1),12);
+      assert.equal(rounds.length+attrs("js.fixpoint.cycle","skipped")[0],13);
+      assert(rounds.length<13);
+      assert.deepEqual(attrs("js.fixpoint.unsettled","constructs"),[1]);
+      assert(trace.some(r=>r.n==="compute.validated.ts.translate"));
+      fs.writeFileSync(input,"TSX1\nbroken\n");
+      assert.throws(()=>invoke("census-both",up),e=>e.status===1);
+    }
+    return files;
+  }
+  assert.deepEqual(compile("on"),compile("off"));
+  require("./check-reuse.cjs");
+  console.log("input isolation, mutation refusal, ordered bundle and compiler output equivalence passed");
+} finally {
+  fs.rmSync(root,{recursive:true,force:true});
+}

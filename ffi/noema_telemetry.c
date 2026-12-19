@@ -281,7 +281,55 @@ static uint64_t ft_ns(FILETIME f) { return ((((uint64_t)f.dwHighDateTime) << 32)
 
 /* The process gauges (`g` records, the value at time t): working set, private bytes and CPU time (user + kernel).
    With `final`, also the peaks.  Written by the drain thread every TEL_FLUSH_MS, so a killed process keeps them. */
+/* Cumulative requested bytes at the linked Lean allocation boundaries.
+   Each writer owns its counters. Readers take relaxed snapshots; no global
+   atomic increment or recorder allocation on the allocation hot path. */
+typedef struct { uint64_t bytes, calls, pad[6]; } alloc_totals;
+static alloc_totals allocs[TEL_MAX_RINGS];
+static __thread alloc_totals *local_allocs;
+static unsigned nallocs;
+static inline void allocated(size_t size) {
+  if (!__atomic_load_n(&g_on, __ATOMIC_RELAXED)) return;
+  alloc_totals *a = local_allocs;
+  if (!a) {
+    unsigned j = __atomic_fetch_add(&nallocs, 1, __ATOMIC_RELAXED);
+    a = local_allocs = j < TEL_MAX_RINGS ? &allocs[j] : (alloc_totals *)1;
+  }
+  if (a == (alloc_totals *)1) return;
+  __atomic_store_n(&a->bytes,__atomic_load_n(&a->bytes,__ATOMIC_RELAXED)+size,__ATOMIC_RELAXED);
+  __atomic_store_n(&a->calls,__atomic_load_n(&a->calls,__ATOMIC_RELAXED)+1,__ATOMIC_RELAXED);
+}
+extern lean_object *__real_lean_alloc_object(size_t);
+extern lean_object *__real_lean_alloc_small_object_core(unsigned);
+lean_object *__wrap_lean_alloc_object(size_t sz) {
+  allocated(sz); return __real_lean_alloc_object(sz);
+}
+lean_object *__wrap_lean_alloc_small_object_core(unsigned sz) {
+  allocated(sz); return __real_lean_alloc_small_object_core(sz);
+}
+static void gauge(const char *name, uint64_t v, uint64_t t) {
+  ob_str("{\"k\":\"g\",\"n\":\""); ob_str(name); ob_str("\",\"v\":"); ob_u64(v);
+  ob_str(",\"t\":"); ob_u64(t); ob_str("}\n");
+}
+static void profile_gauges(uint64_t t) {
+  IO_COUNTERS io;
+  if (GetProcessIoCounters(GetCurrentProcess(), &io)) {
+    gauge("proc.read_bytes",io.ReadTransferCount,t);
+    gauge("proc.write_bytes",io.WriteTransferCount,t);
+  }
+  unsigned n = __atomic_load_n(&nallocs,__ATOMIC_RELAXED);
+  uint64_t bytes = 0, calls = 0;
+  for (unsigned j = 0; j < n && j < TEL_MAX_RINGS; j++) {
+    bytes += __atomic_load_n(&allocs[j].bytes,__ATOMIC_RELAXED);
+    calls += __atomic_load_n(&allocs[j].calls,__ATOMIC_RELAXED);
+  }
+  gauge("alloc.requested_bytes",bytes,t);
+  gauge("alloc.calls",calls,t);
+  if (n > TEL_MAX_RINGS) gauge("alloc.omitted_threads",n-TEL_MAX_RINGS,t);
+}
+
 static void write_gauges(int final) {
+  profile_gauges(now_ns());
   PROCESS_MEMORY_COUNTERS_EX pm;
   memset(&pm, 0, sizeof pm);
   pm.cb = sizeof pm;
@@ -361,42 +409,142 @@ static unsigned slot_of(DWORD rva) {
   return SYMBOL_SLOTS;
 }
 
+/* Only unwind static x64 function tables in the executable and the runtimes
+   the process already loaded. Keep module references until sampling stops.
+   No loader queries, symbol lookups, IO or heap operations while suspended. */
+#define DEPTH 16
+typedef struct {
+  HMODULE base;
+  DWORD size;
+  PRUNTIME_FUNCTION table;
+  DWORD count;
+  const char *name;
+  const char **exports;
+} image_info;
+static image_info images[8];
+static unsigned nimages;
+typedef struct { unsigned module; DWORD rva; } frame;
+
+static void load_images(void) {
+  const char *libs[] = {NULL,"ntdll.dll","kernelbase.dll","kernel32.dll","libleanshared.dll",
+                         "libleanshared_1.dll","libleanshared_2.dll","libInit_shared.dll"};
+  for (unsigned i = 0; i < sizeof libs / sizeof *libs; ++i) {
+    HMODULE h;
+    if (!GetModuleHandleExA(0, libs[i], &h)) continue;
+    const unsigned char *base = (const unsigned char *)h;
+    const IMAGE_NT_HEADERS *nt = (const IMAGE_NT_HEADERS *)(base + ((IMAGE_DOS_HEADER *)base)->e_lfanew);
+    const IMAGE_DATA_DIRECTORY *dirs = nt->OptionalHeader.DataDirectory;
+    IMAGE_DATA_DIRECTORY ex = dirs[IMAGE_DIRECTORY_ENTRY_EXCEPTION];
+    image_info *m = &images[nimages++];
+    *m = (image_info){h,nt->OptionalHeader.SizeOfImage,(PRUNTIME_FUNCTION)(base + ex.VirtualAddress),
+                      ex.Size / sizeof(RUNTIME_FUNCTION),libs[i],NULL};
+    /* Exact exported entry points only. Names remain in the loaded image. */
+    IMAGE_DATA_DIRECTORY exp = dirs[IMAGE_DIRECTORY_ENTRY_EXPORT];
+    if (!i || !exp.Size || !m->count) continue;
+    m->exports = calloc(m->count, sizeof(char *));
+    if (!m->exports) continue;
+    const IMAGE_EXPORT_DIRECTORY *e = (const IMAGE_EXPORT_DIRECTORY *)(base + exp.VirtualAddress);
+    const DWORD *names = (const DWORD *)(base + e->AddressOfNames);
+    const DWORD *functions = (const DWORD *)(base + e->AddressOfFunctions);
+    const WORD *ord = (const WORD *)(base + e->AddressOfNameOrdinals);
+    for (DWORD k = 0; k < e->NumberOfNames; k++) {
+      DWORD addr = functions[ord[k]], lo = 0, hi = m->count;
+      while (lo < hi) {
+        DWORD j = lo + (hi - lo) / 2;
+        if (m->table[j].BeginAddress < addr) lo = j + 1; else hi = j;
+      }
+      if (lo < m->count && m->table[lo].BeginAddress == addr)
+        m->exports[lo] = (const char *)(base + names[k]);
+    }
+  }
+}
+
+static unsigned capture(CONTEXT *c, frame *stack) {
+  unsigned depth = 0;
+  while (depth < DEPTH && c->Rip) {
+    unsigned i = 0;
+    while (i < nimages && c->Rip - (DWORD64)images[i].base >= images[i].size) i++;
+    if (i == nimages) { stack[depth++] = (frame){i,0}; break; }
+    image_info *m = &images[i];
+    DWORD rva = (DWORD)(c->Rip - (DWORD64)m->base);
+    DWORD lo = 0, hi = m->count;
+    while (lo < hi) {
+      DWORD j = lo + (hi - lo) / 2;
+      if (m->table[j].EndAddress <= rva) lo = j + 1; else hi = j;
+    }
+    if (lo == m->count || m->table[lo].BeginAddress > rva) {
+      /* No unwind info: preserve the leaf as unknown, never guess a caller. */
+      stack[depth++] = (frame){i,0}; break;
+    }
+    stack[depth++] = (frame){i,lo + 1};
+    if (depth == DEPTH) break;
+    DWORD64 old = c->Rsp, establisher;
+    PVOID handler;
+    RtlVirtualUnwind(UNW_FLAG_NHANDLER,(DWORD64)m->base,c->Rip,&m->table[lo],
+                     c,&handler,&establisher,NULL);
+    if (c->Rsp <= old) break;
+  }
+  return depth;
+}
+
+static DWORD primary(frame f) {
+  return f.module ? 0 : f.rva ? images[0].table[f.rva-1].BeginAddress : 1;
+}
+
+static void write_frame(frame f) {
+  if (!f.module) {
+    DWORD rva = primary(f);
+    if (rva > 1) {
+      unsigned s = slot_of(rva);
+      if (s < SYMBOL_SLOTS) rvas[s] = rva;
+      else { ++missed; rva = 1; }
+    }
+    ob_u64(rva);
+  } else if (f.module < nimages) {
+    image_info *m = &images[f.module];
+    const char *s = f.rva && m->exports ? m->exports[f.rva-1] : NULL;
+    char label[512];
+    snprintf(label, sizeof label, "%s!%s",m->name,s ? s : "[unknown]");
+    write_json_str(label,strlen(label));
+  } else ob_u64(0);
+}
+
 static void sample_active(ULONGLONG now) {
   if (!sample_period || now < sample_at) return;
   sample_at = now + sample_period;
-  if (now >= refresh_at) { refresh_threads(); refresh_at = now + 500; }
-  uintptr_t base = (uintptr_t)GetModuleHandleW(NULL);
-  IMAGE_NT_HEADERS *pe = (IMAGE_NT_HEADERS *)(base + ((IMAGE_DOS_HEADER *)base)->e_lfanew);
+  if (!nimages) load_images();
+  if (!nimages) return;
+  int refresh = now >= refresh_at;
+  if (refresh) { refresh_threads(); refresh_at = now + 500; }
   for (unsigned i = 0; i < nwatch; ++i) {
     watch *w = &watched[i];
     FILETIME c, e, k, u;
     if (!GetThreadTimes(w->h, &c, &e, &k, &u)) continue;
     uint64_t cpu = ft_ns(k) + ft_ns(u);
-    if (cpu == w->cpu) continue;
+    int active = cpu != w->cpu;
+    if (!active && !refresh) continue;
     w->cpu = cpu;
     CONTEXT ctx = {0};
-    ctx.ContextFlags = CONTEXT_CONTROL;
+    ctx.ContextFlags = CONTEXT_FULL;
+    frame stack[DEPTH];
     if (SuspendThread(w->h) == (DWORD)-1) { ++missed; continue; }
-    BOOL got = GetThreadContext(w->h, &ctx);
+    unsigned n = GetThreadContext(w->h,&ctx) ? capture(&ctx,stack) : 0;
     ResumeThread(w->h);
-    if (!got) { ++missed; continue; }
-    DWORD rva = 0;
-    if (ctx.Rip >= base && ctx.Rip - base < pe->OptionalHeader.SizeOfImage) {
-      DWORD64 image = 0;
-      PRUNTIME_FUNCTION fn = RtlLookupFunctionEntry(ctx.Rip, &image, NULL);
-      rva = (fn && image == base) ? fn->BeginAddress : 1;
-      if (rva > 1) {
-        unsigned s = slot_of(rva);
-        if (s < SYMBOL_SLOTS) rvas[s] = rva;
-        else { ++missed; rva = 1; }
-      }
+    if (!n) { ++missed; continue; }
+    uint64_t t = now_ns();
+    if (active) {
+      ob_str("{\"k\":\"sample\",\"rva\":"); ob_u64(primary(stack[0]));
+      ob_str(",\"tid\":"); ob_u64(w->tid);
+      ob_str(",\"t\":"); ob_u64(t); ob_str("}\n");
     }
-    ob_str("{\"k\":\"sample\",\"rva\":"); ob_u64(rva);
+    ob_str("{\"k\":\"stack\",\"n\":"); ob_str(active ? "\"cpu\"" : "\"idle\"");
     ob_str(",\"tid\":"); ob_u64(w->tid);
-    ob_str(",\"t\":"); ob_u64(now_ns()); ob_str("}\n");
+    ob_str(",\"t\":"); ob_u64(t);
+    ob_str(",\"frames\":[");
+    for (unsigned j = 0; j < n; ++j) { if (j) ob_chr(','); write_frame(stack[j]); }
+    ob_str("]}\n");
   }
 }
-
 /* Resolve only exact function starts against this build's COFF table.
    Keep the dictionary in the trace so replacing the binary cannot relabel it. */
 static void symbols(const unsigned char *data, size_t size) {
@@ -432,6 +580,10 @@ static void symbols(const unsigned char *data, size_t size) {
 }
 
 static void finish_samples(void) {
+  for (unsigned i = 0; i < nimages; i++) {
+    free(images[i].exports);
+    if (images[i].name) FreeLibrary(images[i].base);
+  }
   for (unsigned i = 0; i < nwatch; ++i) CloseHandle(watched[i].h);
   if (missed) {
     ob_str("{\"k\":\"c\",\"n\":\"sampling.missed\",\"v\":");

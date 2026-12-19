@@ -1,0 +1,8 @@
+[{"capability":"Query runtime stack samples, allocation observations, wait intervals, repeated work and wall coverage across a recorded run",
+  "status":"partial",
+  "modules":["NoemaShell.TelProfile","NoemaShell.TelemetryQuery","NoemaShell.QueryMain","NoemaShell.TelSchema"],
+  "limitations":[
+    "Sampled stacks and allocations are observations of instrumented runtimes, with no guarantee of observing short operations or resolving every frame.",
+    "A repeated operation on the same labelled input is a candidate for investigation. Configuration, state and effects may differ.",
+    "Time attribution uses timestamped closed spans and the observed trace window. Missing clocks and incomplete spans cannot certify coverage."
+  ]}]

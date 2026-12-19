@@ -11,6 +11,42 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+// Requested bytes and calls through Rust's allocator. Never allocate, lock or
+// format output from inside these callbacks. Foreign C heaps are separate.
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::sync::atomic::AtomicU64;
+struct Meter;
+#[global_allocator]
+static METER: Meter = Meter;
+static BYTES: AtomicU64 = AtomicU64::new(0);
+static CALLS: AtomicU64 = AtomicU64::new(0);
+
+fn record_size(n: usize) {
+    if ON.load(Ordering::Relaxed) {
+        BYTES.fetch_add(n as u64, Ordering::Relaxed);
+        CALLS.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+// SAFETY: forward every operation to System with the original layout and pointer.
+unsafe impl GlobalAlloc for Meter {
+    unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+        record_size(l.size());
+        unsafe { System.alloc(l) }
+    }
+    unsafe fn alloc_zeroed(&self, l: Layout) -> *mut u8 {
+        record_size(l.size());
+        unsafe { System.alloc_zeroed(l) }
+    }
+    unsafe fn realloc(&self, p: *mut u8, l: Layout, n: usize) -> *mut u8 {
+        record_size(n);
+        unsafe { System.realloc(p, l, n) }
+    }
+    unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+        unsafe { System.dealloc(p, l) }
+    }
+}
+
 const PERIOD: Duration = Duration::from_millis(100);
 
 struct Tel {
@@ -18,6 +54,7 @@ struct Tel {
     buf: String,
     t0: Instant,
     next: u64,
+    sample_at: u128,
     stack: Vec<u64>,
 }
 
@@ -125,6 +162,12 @@ impl Tel {
         self.buf.push_str(&format!(
             "{{\"k\":\"g\",\"n\":\"proc.cpu_ns\",\"v\":{cpu},\"t\":{t}}}\n"
         ));
+        for (name, total) in [("alloc.requested_bytes", &BYTES), ("alloc.calls", &CALLS)] {
+            let v = total.load(Ordering::Relaxed);
+            self.buf.push_str(&format!(
+                "{{\"k\":\"g\",\"n\":\"{name}\",\"v\":{v},\"t\":{t}}}\n"
+            ));
+        }
         if peaks {
             self.buf.push_str(&format!(
                 "{{\"k\":\"g\",\"n\":\"proc.peak_ws_bytes\",\"v\":{pws},\"t\":{t}}}\n"
@@ -184,7 +227,10 @@ fn journal_file(run: &mut Option<String>) -> Option<String> {
                 *run = dir.file_name().map(|n| n.to_string_lossy().into_owned());
             }
             // the start line of this process in the run's peaks.log (its stop line is not written: the owner reads the trace)
-            let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let name = p
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
             if let Ok(mut log) = std::fs::OpenOptions::new()
                 .create(true)
                 .append(true)
@@ -235,6 +281,11 @@ pub fn init(args: Vec<String>) -> Vec<String> {
             buf: String::new(),
             t0: Instant::now(),
             next: 1,
+            sample_at: if std::env::var("NOEMA_SAMPLE_MS").as_deref() == Ok("0") {
+                u128::MAX
+            } else {
+                0
+            },
             stack: Vec::new(),
         };
         t.gauges(false);
@@ -275,6 +326,27 @@ pub fn begin(name: &str) -> u64 {
     }
     let mut g = TEL.lock().unwrap();
     let Some(t) = g.as_mut() else { return 0 };
+    if t.t() >= t.sample_at {
+        let at = t.t();
+        t.sample_at = at + 500_000_000;
+        // Cooperative samples are biased to boundaries. Do not add to CPU samples.
+        let trace = std::backtrace::Backtrace::force_capture().to_string();
+        let frames: Vec<_> = trace
+            .lines()
+            .filter_map(|line| {
+                let (index, label) = line.trim().split_once(": ")?;
+                index.parse::<u32>().ok()?;
+                Some(esc(label))
+            })
+            .take(16)
+            .collect();
+        if !frames.is_empty() {
+            t.buf.push_str(&format!(
+                "{{\"k\":\"stack\",\"n\":\"boundary\",\"tid\":1,\"t\":{at},\"frames\":[{}]}}\n",
+                frames.join(",")
+            ));
+        }
+    }
     let id = t.next;
     t.next += 1;
     let p = t.stack.last().copied().unwrap_or(0);
@@ -300,6 +372,35 @@ pub fn end(id: u64) {
     t.buf.push_str(&format!(
         "{{\"k\":\"e\",\"id\":{id},\"t\":{tt},\"tid\":1}}\n"
     ));
+}
+
+/// A reader is independent of the parser's foreground span stack. Record
+/// actual start and end on its lane, without holding the mutex across IO.
+pub fn reader<T>(tid: usize, path: &str, f: impl FnOnce() -> T) -> T {
+    if !ON.load(Ordering::Relaxed) {
+        return f();
+    }
+    let id = {
+        let mut g = TEL.lock().unwrap();
+        let t = g.as_mut().unwrap();
+        let id = t.next;
+        t.next += 1;
+        let at = t.t();
+        t.buf.push_str(&format!(
+            "{{\"k\":\"b\",\"id\":{id},\"p\":0,\"n\":\"nsyn.read\",\"t\":{at},\"tid\":{tid}}}\n\
+             {{\"k\":\"a\",\"id\":{id},\"n\":\"path\",\"s\":{},\"tid\":{tid}}}\n",
+            esc(path)
+        ));
+        id
+    };
+    let result = f();
+    if let Some(t) = TEL.lock().unwrap().as_mut() {
+        let at = t.t();
+        t.buf.push_str(&format!(
+            "{{\"k\":\"e\",\"id\":{id},\"t\":{at},\"tid\":{tid}}}\n"
+        ));
+    }
+    result
 }
 
 /// A stage: a span with the memory gauges at its begin and end.

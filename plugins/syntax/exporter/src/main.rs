@@ -18,6 +18,7 @@
 //!                                                            a nested region (a byte range of a host file)
 use std::fs;
 use std::path::{Path, PathBuf};
+mod inputs;
 mod tel;
 mod serve;
 mod embedded;
@@ -1198,10 +1199,9 @@ fn run(args: &[String]) -> i32 {
             let mut entries = 0u64;
             let mut refusals: Vec<String> = Vec::new();
             let all = tel::begin("nsyn.files");
-            for (rel, path) in &files {
+            inputs::ordered(&files, |rel, src| {
                 let fspan = tel::begin("nsyn.file");
                 tel::attr_str("path", rel);
-                let src = tel::stage_quiet("nsyn.read", || fs::read(path).unwrap_or_else(|e| panic!("{}: {}", rel, e)));
                 let plugin = claim(rel).expect("claimed");
                 tel::attr_num("bytes", src.len() as u64);
                 tel::attr_str("grammar", plugin.name);
@@ -1224,7 +1224,7 @@ fn run(args: &[String]) -> i32 {
                     }
                 }
                 tel::end(fspan);
-            }
+            });
             tel::end(all);
             // the entry count sits after the version: rewrite it now that refusals are known
             let mut head = Vec::new();

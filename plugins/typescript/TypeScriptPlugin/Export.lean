@@ -238,7 +238,7 @@ structure NodeRec where
   flags : Nat
   sym : Nat
   ty : Nat
-  deriving Repr
+  deriving Repr, BEq
 
 structure ImportRec where
   file : Nat

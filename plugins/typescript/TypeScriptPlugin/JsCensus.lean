@@ -99,6 +99,7 @@ def coveredKinds : List String :=
 structure Construct where
   key : String
   node : NodeRec
+  deriving BEq
 
 def constructs (t : Tree) : List Construct :=
   t.nodes.toList.filterMap fun n =>
@@ -122,12 +123,10 @@ def constructs (t : Tree) : List Construct :=
 
 /-- The index of the declarations of the program: `(file, start)` of a declaration to its node. -/
 def declIndex (t : Tree) : Std.HashMap (Nat × Nat) Nat :=
-  t.nodes.foldl (fun m n =>
-    if n.kind == "FunctionDeclaration" || n.kind == "VariableDeclaration" || n.kind == "EnumDeclaration"
-        || n.kind == "ClassDeclaration" || n.kind == "ModuleDeclaration"
-        || n.kind == "MethodDeclaration" || n.kind == "PropertyAssignment"
-        -- an import or export alias: the checker's symbol of an imported name declares here (JsModules.resolveAlias)
-        || JsModules.isAlias n.kind then m.insert (n.file, n.start) n.id else m) {}
+  match t.semantics with
+  | some ix => ix.get.byLocation
+  | none => t.nodes.foldl (fun m n =>
+      if bindingKind n.kind then m.insert (n.file, n.start) n.id else m) {}
 
 /-- The names of the namespaces around a node (outermost first, joined by `.`), when every enclosing declaration up to the
 source file is a namespace; `none` when something else (a function, a class) encloses it. -/
@@ -290,7 +289,17 @@ inductive AttrV where
   | n (v : Nat)
 
 /-- Runs a pure piece of the translation, named and with attributes; the result is the piece's value. -/
+private def sameOutcome (same : α → α → Bool) : Except Refusal α → Except Refusal α → Bool
+  | .ok a, .ok b => same a b
+  | .error a, .error b => a == b
+  | _, _ => false
+
+private def sameRound (a b : List (Construct × Except Refusal (DefDecl × Flags))) : Bool :=
+  a.isEqv b fun x y => x.1 == y.1 &&
+    sameOutcome (fun l r => decide (l.1 = r.1) && l.2 == r.2) x.2 y.2
+
 structure Probe (m : Type → Type) where
+  fullRounds : Bool := false
   span : {α : Type} → String → (Unit → List (String × AttrV)) → (Unit → α) → m α
 
 /-- The probe of the pure translation: no timing. -/
@@ -450,6 +459,34 @@ def changedIds (old new : Std.HashMap Nat (Callee × Flags)) : Std.HashSet Nat :
     | none => s.insert k) {}
   old.fold (fun (s : Std.HashSet Nat) k _ => if new.contains k then s else s.insert k) s
 
+/-- After a deterministic transition, `inputs` contains the inputs so far in
+order, including the round just executed. If its successor was seen before,
+return the period and the input of the last scheduled round. Never infer
+convergence from a cycle. The caller must still execute that last round. -/
+private def cyclePhase? {α : Type} (same : α → α → Bool) (inputs : Array α)
+    (next : α) (remaining : Nat) : Option (Nat × α) := do
+  guard (remaining > 1)
+  let start ← inputs.findIdx? (same next)
+  let period := inputs.size - start
+  let target ← inputs[start + (remaining - 1) % period]?
+  return (period, target)
+
+-- Transient prefix, fixed cycle, alternating and longer cycles with different
+-- final phases. No early decision before the first exact repeat.
+#guard cyclePhase? (· == ·) #[0,1,2] 3 10 == none
+#guard cyclePhase? (· == ·) #[0,1,2] 2 10 == some (1,2)
+#guard cyclePhase? (· == ·) #[0,1,2] 1 10 == some (2,2)
+#guard cyclePhase? (· == ·) #[0,1,2] 1 9 == some (2,1)
+#guard cyclePhase? (· == ·) #[0,1,2,3] 1 8 == some (3,2)
+#guard cyclePhase? (· == ·) #[0,1] 0 1 == none
+
+private abbrev RoundInfo := Std.HashMap Nat (Callee × Flags)
+
+/-- The initial callee can have a different heap convention from the assumed
+flags. Compare both, including all callee fields, for cycle detection. -/
+private def sameState (a b : RoundInfo) : Bool :=
+  a.size == b.size && a.fold (fun ok k v => ok && b.get? k == some v) true
+
 /-- The fixpoint of the rounds: the callable functions, with the flags of their translations.
 
 The first round translates every construct. A later round re-translates only the constructs a change of the previous
@@ -551,7 +588,7 @@ def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List 
   -- the piece is); simultaneous (Jacobi) rounds oscillate forever on such a cycle once one member settles a round
   -- late under the initial guesses, where the sequential round settles at the greatest fixpoint the initial
   -- all-present information names. The round is confirmed by a full simultaneous round under its information.
-  let seqInfo (info : Std.HashMap Nat (Callee × Flags)) : Std.HashMap Nat (Callee × Flags) :=
+  let referenceSeq (info : RoundInfo) : RoundInfo :=
     (cs.foldl (fun (acc : Std.HashMap Nat (Callee × Flags)) cn =>
       let callees := acc.fold (fun (m : Std.HashMap Nat Callee) k (v : Callee × Flags) =>
         if t.closureFns.contains k then m else m.insert k v.1) {}
@@ -561,10 +598,37 @@ def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List 
       match (translateConstructR c cn).1 with
       | .ok (_, fl') => acc.insert cn.node.id (calleeOf t cn.key cn.node fl', fl')
       | .error _ => acc.erase cn.node.id) info)
+  -- Project the callable entries once. A sequential step changes just its
+  -- own entry. Reach depends only on the host set, including closures.
+  -- Rebuild on membership changes so shared properties and escapes survive
+  -- removal of one contributor. The cold path rebuilds both at every step.
+  let seqInfo (info : RoundInfo) : RoundInfo := Id.run do
+    if P.fullRounds then return referenceSeq info
+    let mut acc := info
+    let mut callees := info.fold (fun (m : Std.HashMap Nat Callee) k v =>
+      if t.closureFns.contains k then m else m.insert k v.1) {}
+    let mut reach := reachOf info
+    for cn in cs do
+      let id := cn.node.id
+      let fl := (acc.get? id).map (·.2) |>.getD {}
+      let c : Ctx := { t := t, eff := effOf fl, callees := callees, consts := consts, decls := decls,
+                       heap := fl.heap, cls := tb, boxed := boxed, hostB := hb, reach := reach }
+      let result := (translateConstructR c cn).1
+      match result with
+      | .ok (_, fl') =>
+        let callee := calleeOf t cn.key cn.node fl'
+        acc := acc.insert id (callee, fl')
+        if !t.closureFns.contains id then callees := callees.insert id callee
+        if fl.host != fl'.host then reach := reachOf acc
+      | .error _ =>
+        acc := acc.erase id
+        callees := callees.erase id
+        if fl.host then reach := reachOf acc
+    return acc
   -- the rounds in full from `info` (the translation before WG-6735), used after a missed dependency
   -- each answers the rounds' translation, the information it was made under, and the constructs still changing when
   -- the round limit was reached (empty at a fixpoint)
-  let rec goFull (k : Nat) (fuel : Nat) (info : Std.HashMap Nat (Callee × Flags)) : m (List (Construct × Except Refusal (DefDecl × Flags)) × Std.HashMap Nat (Callee × Flags) × Std.HashSet Nat) := do
+  let rec goFull (k : Nat) (fuel : Nat) (info : RoundInfo) (history : Array RoundInfo) : m (List (Construct × Except Refusal (DefDecl × Flags)) × Std.HashMap Nat (Callee × Flags) × Std.HashSet Nat) := do
     let infoS ← P.span "js.fixpoint.seqround" (fun _ => [("round", .n k)]) fun _ => seqInfo info
     let rs ← full 99 infoS
     let (same, info') ← P.span "js.fixpoint.compare" (fun _ =>
@@ -583,12 +647,22 @@ def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List 
     if same then pure (rs, infoS, {})
     else match fuel with
       | 0 => pure (rs, infoS, changedIds infoS info')
-      | fuel + 1 => goFull (k + 1) fuel info'
+      | fuel + 1 => do
+        -- Only this fallback is a pure transition of the callee map. Partial
+        -- rounds also depend on the previous results and read sets.
+        if P.fullRounds then return ← goFull (k + 1) fuel info' #[]
+        let inputs := history.push info
+        match cyclePhase? sameState inputs info' (fuel + 1) with
+        | none => goFull (k + 1) fuel info' inputs
+        | some (period, target) =>
+          let _ ← P.span "js.fixpoint.cycle" (fun _ =>
+            [("round", .n k), ("period", .n period), ("skipped", .n fuel)]) fun _ => ()
+          goFull (k + 1 + fuel) 0 target #[]
   -- `rs` is the translation under `prev`; the next round is under `info`
   let rec go (k : Nat) (fuel : Nat) (prev info : Std.HashMap Nat (Callee × Flags))
       (rs : List (Construct × Except Refusal (DefDecl × Flags))) (reads : Std.HashMap Nat Reads)
       : m (List (Construct × Except Refusal (DefDecl × Flags)) × Std.HashMap Nat (Callee × Flags) × Std.HashSet Nat) := do
-    let (why, dirty?) := dirtyOf prev info reads
+    let (why, dirty?) := if P.fullRounds then ("reference", none) else dirtyOf prev info reads
     let (rs', reads') ← match dirty? with
       | none => do
         let _ ← P.span "js.fixpoint.full" (fun _ => [("round", .n k), ("reason", .s why)]) fun _ => ()
@@ -632,19 +706,20 @@ def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List 
     if !unsI.isEmpty then
       -- the partial rounds reached the round limit: the rounds in full decide, and what still changes there is refused
       let _ ← P.span "js.fixpoint.limit" (fun _ => [("constructs", .n unsI.size)]) fun _ => ()
-      goFull 0 12 init
+      goFull 0 12 init #[]
     else
     -- the check: the fixpoint round in full must reproduce the same outcomes and flags
     let rsC ← full 99 infoI
-    let ok ← P.span "js.fixpoint.check" (fun _ => []) fun _ => sameInfo (infoOf rsC) (infoOf rsI)
+    let ok ← P.span "js.fixpoint.check" (fun _ => []) fun _ => sameRound rsC rsI
     if ok then pure (rsC, infoI, {})
     else do
       -- the constructs the partial rounds left different: how many, and the first few, to name the missed dependency
-      let diff := changedIds (infoOf rsI) (infoOf rsC)
+      let diff := (rsI.zip rsC).foldl (fun (acc : Std.HashSet Nat) p =>
+        if sameRound [p.1] [p.2] then acc else acc.insert p.1.1.node.id) {}
       let named := (cs.filter fun cn => diff.contains cn.node.id).take 8
       let _ ← P.span "js.fixpoint.missed" (fun _ => [("constructs", .n diff.size)] ++
         named.map fun cn => (cn.key, .s s!"{cn.node.kind} {t.fileName cn.node.file}:{cn.node.line}")) fun _ => ()
-      goFull 0 12 init
+      goFull 0 12 init #[]
   -- a construct still changing at the round limit has no settled translation: it is refused by name (WG-6745)
   let _ ← P.span "js.fixpoint.unsettled" (fun _ => [("constructs", .n unsettled.size)]) fun _ => ()
   pure <| rs.map fun (p : Construct × Except Refusal (DefDecl × Flags)) =>
@@ -891,7 +966,7 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) : m Run := do
              effectful := (cls.decorators ++ cls.members.flatMap (·.decorators)).any (fun d => effectfulNode t d.id) } : JsClasses.InitInfo)).toArray,
       reach := reachMap, entryOrd := entryOrders }
   -- the table is final here: index it, so the lookups of the translation do not scan it (WG-6734)
-  let tb ← P.span "js.run.tableIndex" (fun _ => []) fun _ => tb.withIndex t
+  let tb ← P.span "js.run.tableIndex" (fun _ => []) fun _ => if P.fullRounds then tb else tb.withIndex t
   let all ← P.span "js.run.constructs" (fun _ => []) fun _ => constructs t ++ memberConstructs tb ++ closureConstructs t ++ inits
   let boxed ← P.span "js.run.boxedSyms" (fun _ => []) fun _ => boxedSyms t
   let rows0 ← fixpointM P t all infos tb boxed
@@ -1029,6 +1104,26 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) : m Run := do
 
 /-- Every construct of the program, translated (the module constants first, then the functions to a fixpoint). -/
 def run (t : Tree) : Run := Id.run (runM Probe.none t)
+
+/-- Use the same fuel and schedule but no dirty sets or carried lookup tables. -/
+def referenceTree (t : Tree) : Tree :=
+  { t with aliasMemo := {}, nonNullTexts := none, identMin := none, semantics := none }
+
+def runFresh (t : Tree) : Run := Id.run (runM { Probe.none with fullRounds := true } (referenceTree t))
+
+def sameRun (a b : Run) : Bool :=
+  a.rows.isEqv b.rows (fun x y => x.1 == y.1 && sameOutcome (fun l r => decide (l = r)) x.2 y.2) &&
+  decide (a.consts = b.consts) && decide (a.extra = b.extra) &&
+  a.constRows.isEqv b.constRows (fun x y => x.1 == y.1 && sameOutcome (fun _ _ => true) x.2 y.2)
+
+#guard (let c : Construct := ⟨"a", ⟨1,2,0,"f",0,3,1,0,0,0,0⟩⟩
+        let row := fun n => (c, Except.ok (({ params := 0, ty := .int, body := .var n } : DefDecl), ({} : Flags)))
+        let err := fun n => (c, Except.error (⟨"refused", n⟩ : Refusal))
+        sameRound [row 0] [row 0] && !sameRound [row 0] [row 1] &&
+        !sameRound [err 0] [err 1] &&
+        !sameRound [err 0] [(c, .error ⟨"different",0⟩)] &&
+        !sameRound [row 0] [({ c with node := { c.node with sym := 3 } }, (row 0).2)] &&
+        !sameRound [row 0] [(c, .ok (⟨0,.int,.var 0⟩,{host := true}))] && !sameRound [row 0, err 0] [err 0, row 0])
 
 /-- The translated definitions of a run, by definition id. -/
 def defsOf (r : Run) : List (DefId × DefDecl) :=
@@ -1349,6 +1444,50 @@ def upRows (rows : List (Construct × Except Refusal DefDecl)) : List String :=
       | [.refused r why] => ("refused", s!"{r}\t{why}")
       | _ => ("?", "?")
     s!"{(Translation.object up).1}\t{up.key}\t{status}\t{what}"
+
+-- Compare against the scan path on a hand-built tree. Two interfaces with
+-- the same spelling contribute different members. A nested signature still
+-- counts, but a property, an unnamed signature and a class method do not.
+private def checkSemanticIndex : Bool := Id.run do
+  let node := fun (id parent : Nat) (kind : String) (sym : Nat) =>
+    (⟨1, id, parent, kind, id, id + 1, 1, id, 0, sym, 0⟩ : NodeRec)
+  let ns := #[node 1 0 "SourceFile" 0, node 2 1 "InterfaceDeclaration" 0, node 3 2 "Identifier" 1,
+    node 4 2 "TypeLiteral" 0, node 5 4 "MethodSignature" 0, node 6 5 "Identifier" 2,
+    node 7 1 "InterfaceDeclaration" 0, node 8 7 "Identifier" 3, node 9 7 "MethodSignature" 0,
+    node 10 9 "Identifier" 4, node 11 7 "PropertySignature" 0, node 12 11 "Identifier" 5,
+    node 13 1 "ClassDeclaration" 0, node 14 13 "Identifier" 6, node 15 13 "MethodDeclaration" 0,
+    node 16 15 "Identifier" 2, node 17 15 "Parameter" 0, node 18 17 "Identifier" 7,
+    node 19 7 "MethodSignature" 0, node 20 19 "Identifier" 0, node 21 1 "ImportSpecifier" 0,
+    { (node 22 1 "VariableDeclaration" 0) with start := 21 }]
+  let kids := ns.foldl (fun (a : Array (Array Nat)) n =>
+    if n.parent == 0 then a else a.modify (n.parent - 1) (·.push n.id)) (Array.replicate ns.size #[])
+  let symbols := #["A", "first", "A", "second", "prop", "B", "p"].mapIdx fun i s =>
+    (⟨i+1, utf16Units s, 0, 1, 0⟩ : SymRec)
+  let types := #["A", "B", "C", "A<T>"].mapIdx fun i s => (⟨i+1, utf16Units s, 0⟩ : TypeRec)
+  let scan : Tree := { nodes := ns, kids, syms := symbols, types, files := #[], texts := {} }
+  let indexed := scan.withSemanticIndex
+  let some th := indexed.semantics | return false
+  let ix := th.get
+  unless ix.named "InterfaceDeclaration" "A" == #[2,7] &&
+      ix.membersOf 2 "MethodSignature" "first" == #[5] &&
+      (ix.membersOf 7 "MethodSignature" "first").isEmpty &&
+      ix.declarations 2 == #[5,15] do return false
+  for ty in [0,1,2,3,4] do
+    let recv := { (node 23 1 "Identifier" 0) with ty }
+    for key in ["first", "second", "prop", "", "missing"] do
+      let expected := ty == 1 && (key == "first" || key == "second")
+      unless ifaceMethod { t := indexed } recv key == expected &&
+          ifaceMethod { t := scan } recv key == expected do return false
+  for name in ["A","B","C",""] do
+    unless indexed.declaresTypeNamed name == scan.declaresTypeNamed name do return false
+  for (f,p,s) in [(1,17,7),(1,17,2),(2,17,7),(1,18,7)] do
+    unless indexed.hasParameter f p s == scan.hasParameter f p s do return false
+  let changed := { indexed with syms := symbols.modify 1 fun s => { s with name := utf16Units "renamed" } }
+  return indexed.hasParameter 1 17 7 && (declIndex indexed).get? (1,21) == some 22 &&
+    (declIndex scan).get? (1,21) == some 22 &&
+    !ifaceMethod { t := changed.withSemanticIndex } { (node 23 1 "Identifier" 0) with ty := 1 } "first"
+
+#guard checkSemanticIndex
 
 end TypeScriptPlugin.JsCensus
 
