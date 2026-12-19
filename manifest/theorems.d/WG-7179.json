@@ -9,5 +9,14 @@
       "The guarantee concerns the supplied traces. Other calls require independent evidence."
     ],
     "status": "proven"
+  },
+  {
+    "id": "Noema.Optimize.candidates_eq_candidatesResolved",
+    "statement": "Noema.Optimize.candidates = Noema.Optimize.candidatesResolved",
+    "intent": "Resolving the ordered rule names once preserves every candidate, step, path and resulting expression in order for every input.",
+    "module": "Noema.Optimize.Search",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
   }
 ]

@@ -44,5 +44,13 @@
     "limitations": [
       "Specialization is restricted to a single static instance layer and retains the supplied dictionary. Nested and dynamic instances are refused."
     ]
+  },
+  {
+    "capability": "Share resolved registry lookups across expression positions in compiled optimizer searches while preserving the full ordered list of candidates.",
+    "status": "implemented",
+    "modules": ["Noema.Optimize.Search"],
+    "limitations": [
+      "The equality covers candidate generation. Performance depends on the workload and compiler."
+    ]
   }
 ]
