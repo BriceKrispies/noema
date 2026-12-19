@@ -1,0 +1,11 @@
+[
+  {
+    "capability": "Evaluate named monomorphic unit functions against a file and optional existing store with noema-lang eval. Check reachable definitions, apply a step budget and report effect requests without performing them.",
+    "status": "implemented",
+    "modules": ["NoemaShell.LangMain"],
+    "limitations": [
+      "The SQLite connection is read-only. In WAL mode SQLite can manage its own shared-memory files.",
+      "A successful evaluation is one execution. It grants no proof, commit or deployment authority."
+    ]
+  }
+]

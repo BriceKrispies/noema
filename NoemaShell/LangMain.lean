@@ -348,6 +348,9 @@ def doEval (c : Cfg) : IO UInt32 := do
     for id in merged.closure [r] do
       if checked.contains id then continue
       let some obj := merged.get? id | invalid := true; break
+      unless (Check.wfObject P obj).isEmpty do
+        invalid := true
+        break
       if let .error _ := Check.checkObject P id obj then
         invalid := true
         break

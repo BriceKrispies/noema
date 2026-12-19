@@ -18,6 +18,8 @@ def $wrong :: arrow(int, [], bool).
 $wrong(X) := lit(bool(true)).
 object(probe.generic, defn(defDecl(1, arrow(unit, [], bool),
     fn(unit, [], bool, lit(bool(true)))))).
+object(probe.open, defn(defDecl(0, arrow(unit, [], array(tvar(0))),
+    fn(unit, [], array(tvar(0)), prim(arrEmpty(tvar(0)), []))))).
 object(probe.ask, effect(effDecl(unit, bool))).
 object(probe.wait, defn(defDecl(0, arrow(unit, [probe.ask], bool),
     fn(unit, [probe.ask], bool, perform(probe.ask, var(0)))))).
@@ -49,10 +51,19 @@ class LangEval(unittest.TestCase):
                          ["probe.absent MISSING: no such definition", "probe.ok = Noema.Lit.bool true"])
 
     def test_invalid_signatures(self):
-        for root in ("probe.wrong", "probe.generic"):
+        for root in ("probe.wrong", "probe.generic", "probe.open"):
             with self.subTest(root=root):
                 line, = self.cli("eval", "--root", root, rc=1)
                 self.assertTrue(line.startswith(root + " INVALID:"), line)
+
+    def test_failure_does_not_add_an_output_record(self):
+        self.source.write_text(r'''module probe.
+def $failed :: arrow(unit, [], bool).
+$failed(X) := fail(bool, "line one\nline two").
+''', encoding="utf8")
+        line, = self.cli("eval", "--root", "probe.failed", rc=1)
+        self.assertTrue(line.startswith("probe.failed FAILED"), line)
+        self.assertIn(r"line one\nline two", line)
 
     def test_effect_stops_at_request(self):
         line, = self.cli("eval", "--root", "probe.wait", rc=1)
