@@ -1,11 +1,70 @@
 """Regression checks for declaration ownership, candidate readback and successor matching."""
 from copy import deepcopy
+import os
 from pathlib import Path
+import subprocess
 from tempfile import TemporaryDirectory
-from unittest import TestCase, main
+from unittest import SkipTest, TestCase, main
 from unittest.mock import patch
 
 import lean_author as author
+
+
+class CompilerTests(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        root = Path(__file__).resolve().parents[1]
+        worker = root / ".lake/build/bin" / ("noema-lean-index.exe" if os.name == "nt" else "noema-lean-index")
+        if not worker.is_file():
+            raise SkipTest("build noema-lean-index for compiler tree checks")
+        system = os.environ.get("LEAN_SYSROOT") or subprocess.check_output(
+            ["lean", "--print-prefix"], cwd=root, text=True).strip()
+        env = dict(os.environ, LEAN_SYSROOT=system,
+                   PATH=str(Path(system) / "bin") + os.pathsep + os.environ["PATH"])
+        cls.worker = subprocess.Popen([worker, "--lean-grammar-worker"], env=env,
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        cls.addClassCleanup(cls.worker.communicate)
+
+    def parse(self, src):
+        return author.parse(self.worker, "A.lean", src)
+
+    def test_outer_declaration_names(self):
+        src = b"""example := `(command| def quotedOnly := 0)
+@[simp] def foo.{u,v} (x : Type u) := `(command| def nested := 0)
+instance named : Inhabited Nat := default
+instance : Inhabited Nat := default
+mutual
+  def left.{u} := `(command| def hidden := 0)
+  def right := 2
+end
+mutual
+  def alone := 1
+  example := 2
+end
+mutual
+  def dup := 1
+  def dup := 2
+end
+def twice := 1
+def twice := 2
+"""
+        data, spans = author.commands(self.parse(src))
+        self.assertEqual(data, src)
+        self.assertEqual([s["names"] for s in spans],
+                         [[], ["foo"], ["named"], [], ["left", "right"], [], [], ["twice"], ["twice"]])
+        for i, name in [(0, "quotedOnly"), (1, "nested"), (1, "u"), (4, "left"), (4, "hidden"),
+                        (5, "alone"), (6, "dup"), (7, "twice")]:
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                author.edit_commands(src, spans, [dict(name=name, old=spans[i]["sha256"], new=[])])
+
+        change = dict(name="foo", old=spans[1]["sha256"])
+        good = dict(name="foo", command="def foo.{u} (x : Type u) := x")
+        new, wanted = author.edit_commands(src, spans, [dict(change, new=[good])])
+        author.check_commands("A.lean", self.parse(new), new, wanted)
+        bad = dict(name="quotedOnly", command="example := `(command| def quotedOnly := 0)")
+        new, wanted = author.edit_commands(src, spans, [dict(change, new=[bad])])
+        with self.assertRaisesRegex(ValueError, "unapproved"):
+            author.check_commands("A.lean", self.parse(new), new, wanted)
 
 
 class AuthorTests(TestCase):

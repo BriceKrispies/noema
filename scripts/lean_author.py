@@ -28,6 +28,12 @@ MODEL = "lean.grammar.Syntax"
 WRITER = "elaborator:lean-compiler-syntax"
 SEQ = "source.model.Sequence"
 PREFIX = b"\x0e\x07" + string(MODEL) + nat(0)
+COMMAND = "Lean.Parser.Command."
+DECLARATION = COMMAND + "declaration"
+MUTUAL = COMMAND + "mutual"
+DECL_ID = COMMAND + "declId"
+NAMED_FORMS = {COMMAND + k for k in ("abbrev", "definition", "theorem", "opaque", "axiom",
+                                      "inductive", "coinductive", "classInductive", "structure")}
 
 
 def capture(a):
@@ -82,20 +88,42 @@ def commands(model):
         return s.number()
 
     def walk(count, top=None):
-        stack, first, last, names = [(count, False)], None, None, []
+        # Follow only the name slots of Command.declaration and direct mutual
+        # members. An unselected subtree still contributes all its source bytes.
+        owner = top if (top, count) in ((DECLARATION, 2), (MUTUAL, 3)) else None
+        stack, first, last, names = [(count, 0, owner)], None, None, []
+        expected = 1
         while stack:
-            n, in_id = stack.pop()
+            n, index, parent = stack.pop()
             if not n:
                 continue
-            stack.append((n - 1, in_id))
+            stack.append((n - 1, index + 1, parent))
             code, form = divmod(s.number(), 4)
             kind = kinds[code]
+            # declId ::= ident optionalUniverses. GrammarWorker wraps a
+            # physical token and its preceding gap in a "leading trivia" node.
+            name_slot = (parent == DECL_ID and index == 0) or (parent == "leading trivia" and index == 1)
             if form == 1:
-                stack.append((s.number(), in_id or kind == "Lean.Parser.Command.declId"))
+                size, role = s.number(), None
+                if parent == MUTUAL and index == 1 and kind == "null":
+                    role, expected = "members", size
+                elif parent == "members" and kind == DECLARATION and size == 2:
+                    role = DECLARATION
+                elif parent == DECLARATION and index == 1:
+                    if kind in NAMED_FORMS or kind == COMMAND + "instance":
+                        role = kind
+                elif parent == COMMAND + "instance" and index == 3 and kind == "null" and size == 1:
+                    role = "instance name"
+                elif kind == DECL_ID and size == 2 and (
+                        (parent in NAMED_FORMS and index == 1) or (parent == "instance name" and index == 0)):
+                    role = DECL_ID
+                elif parent == DECL_ID and index == 0 and kind == "leading trivia" and size == 2:
+                    role = kind
+                stack.append((size, 0, role))
             elif form in (0, 2):
                 body = s.blob()
                 if form == 0:
-                    if in_id and kind == "ident":
+                    if name_slot and kind == "ident":
                         names.append(body.decode())
                     if first is None:
                         first = len(source)
@@ -104,6 +132,8 @@ def commands(model):
             else:
                 require(form == 3, "unsupported node")
         if top is not None and first is not None and last > first:
+            if len(names) != expected or len(set(names)) != expected:
+                names = []  # Never expose a partial or ambiguous group.
             spans.append(dict(names=names, kind=top, start=first, end=last,
                               sha256=digest(source[first:last])))
 
