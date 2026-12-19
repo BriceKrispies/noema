@@ -6,6 +6,14 @@ Read these before any change:
 2. `docs/agents/BRIEF.md` — the working laws for agents.
 3. `docs/SPEC.md` — the architecture; the Lean definitions are the formal version of it.
 
+## Self-ingestion goal
+
+Read [How Noema improves itself](docs/VISION.md#how-noema-improves-itself) before working on
+self-ingestion (WG-7179). Noema must use its stored understanding of itself to produce a measurably
+more efficient successor that retains every fundamental capability, including the ability to repeat
+the process. When choosing work, explain which part of that cycle it enables and how to test it.
+File counts and individual proofs measure progress toward that goal. They cannot establish it alone.
+
 ## The Noema language
 
 **Read `docs/noema-lang.md` first**: the language card, at most 1,000 words, with every Tier 1 clause form and a checked example

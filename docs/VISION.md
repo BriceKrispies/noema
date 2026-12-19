@@ -7,6 +7,32 @@ The code and the languages themselves can then be queried and changed through No
 This file says what that means and what follows from it. `docs/SPEC.md` fixes the architecture;
 `docs/agents/BRIEF.md` holds the working laws; Workgraph holds the status (outcome tasks are named below).
 
+## How Noema improves itself
+
+**Noema should ingest its own implementation, use what it learns to produce a second generation
+of Noema, and retain every fundamental capability while doing the same work more efficiently.**
+This is the goal of WG-7179, Evolve Noema safely through its own store.
+
+The first generation must be able to explain an improvement from what it knows about itself.
+For example, it might discover that two stages repeat the same analysis. Its store should show
+which inputs determine the result, which callers rely on it and when a change invalidates it.
+That knowledge lets Noema safely reuse the result.
+
+The demonstration must cover the whole cycle.
+
+1. **Understand the original.** Ingest Noema's implementation and build inputs into its store.
+   Reproduce the unchanged system and establish what each capability does, what it depends on
+   and which guarantees a change must preserve.
+2. **Produce the successor.** Use queries over that stored meaning to identify an optimization.
+   Make the change through a checked store transaction and build the second generation from the
+   edited store. Keep the evidence linking the discovery to the change.
+3. **Verify the improvement.** Independently check both generations against the same behavioral
+   contracts and proof obligations. Measure them on the same workload under comparable conditions.
+   Show a reproducible gain, such as less CPU work or lower peak memory, with no dropped capability,
+   reduced workload or weakened check.
+4. **Repeat the process.** The second generation must be able to ingest and understand its own
+   implementation, including the optimization, and use that knowledge to improve itself again.
+
 ## What Noema is for
 
 1. **Ingest anything.** Given a repository in any mix of languages (Rust, C, C++, TypeScript, Lean, nyn,
