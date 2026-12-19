@@ -91,6 +91,16 @@ def arrayBody : B :=
     callT "std.array.bsearch" [.int, .int] [refT "std.cmp.int" [], fnB .int .int fun x => x, ints [1, 4, 9, 16], intB 9],
     callT "std.array.bsearch" [.int, .int] [refT "std.cmp.int" [], fnB .int .int fun x => x, ints [1, 4, 9, 16], intB 5]]
 
+/-- Stable sort: pairs `(key, position)` sorted by key alone; equal keys must keep their positions in order. -/
+def sortBody : B :=
+  let P := tup2T .int .int
+  let byKey : B := lam2 P P ordT fun x y => unpair x fun kx _ => unpair y fun ky _ => appsB (refT "std.cmp.int" []) [kx, ky]
+  let pairs := arrOfB P ([2, 1, 2, 1, 0, 2, 1].zipIdx.map fun (k, i) => pairB .int .int (intB k) (intB (Int.ofNat i)))
+  joinI ((List.range 7).map (fun i => unpair (arrGetB P (callT "std.array.sort" [P] [byKey, pairs]) (intB (Int.ofNat i))) fun _ pos => pos) ++
+    [arrLenB .int (callT "std.array.sort" [.int] [refT "std.cmp.int" [], arrEmptyB .int]),
+     sumArr (callT "std.array.sort" [.int] [refT "std.cmp.int" [], ints [5, -3, 9, 0, -3]]),
+     arrGetB .int (callT "std.array.sort" [.int] [refT "std.cmp.int" [], ints [5, -3, 9, 0, -3]]) (intB 4)])
+
 def i2 (d : String) (x y : Int) : B := callT d [] [intB x, intB y]
 def intBody : B :=
   joinI [i2 "std.int.and" (-12345678901234567890123) 98765432109876543210, i2 "std.int.or" (-6) 3,
@@ -192,6 +202,7 @@ def cases : List Case := [
   std "phantom type parameter" .str phantomBody phantomObjs,
   std "uninhabited type" .str voidBody voidObjs,
   std "array range and tabulate" .str arrayBody,
+  std "array sort is stable" .str sortBody,
   std "int bitwise and division" .str intBody,
   std "prng and seed derivation" (.array .u64) randBody,
   std "blake3" .str blakeBody,
