@@ -76,11 +76,12 @@ build_start=$(date +%s%N)
 # noemacli (noema.exe) is the executable the ingest test runs on its fixture (WG-7042)
 # noemaleanbatch is the batch checker that ProofCheck.checkMany launches (one Lean process for all proofs);
 # without it the primitive and evidence tests fall back to one Lean process per proof
-# The coordinator probes import these two modules directly. Building the
+# The coordinator probes import these modules directly. Building the
 # executables alone leaves their oleans missing in a clean checkout.
 targets=$(echo "$TESTS" | awk 'NF && $1 != "typescript-rename-golden" && $1 != "native-branches" && $1 != "native-revisions" && $1 != "auto-telemetry" {print $1}' | tr -d '-' | sed 's/^noemarusttargettest$/noemaruststarget/')
 if ! lake build $targets noemats noemaquery noemaleanbatch noemaleanindex noemalang noemacli \
-    Noema:static NoemaShell:static LeanElab.SharedTheorems LeanElab.CommandOrigins > out-test-build.log 2>&1; then
+    Noema:static NoemaShell:static LeanElab.SharedTheorems LeanElab.CommandOrigins \
+    LeanElab.MutualExtract LeanElab.QuoteProgram > out-test-build.log 2>&1; then
   grep -E "^error" out-test-build.log | head -20
   echo "build failed (see out-test-build.log)"
   exit 1
