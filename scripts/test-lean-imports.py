@@ -27,20 +27,28 @@ class GrammarImports(unittest.TestCase):
             git = ["git", "-C", repo, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
                    "-c", "core.autocrlf=false", "-c", "commit.gpgsign=false"]
             subprocess.run([*git, "init", "-q"], check=True)
-            (repo / "lib").mkdir()
+            (repo / "Lib").mkdir()
             vocab = 'macro "finishHere" : tactic => `(tactic| trivial)\n'
-            (repo / "lib/Vocabulary.lean").write_bytes(vocab.encode())
-            (repo / "lib/Wrapper.lean").write_bytes(b"import Vocabulary\n")
+            (repo / "Lib.V.lean").write_bytes(vocab.encode())
+            other = 'macro "finishOther" : tactic => `(tactic| trivial)\n'
+            (repo / "Lib/V.lean").write_bytes(other.encode())
+            wrapper = "src/Pkg/A.B/C D.lean"
+            (repo / wrapper).parent.mkdir(parents=True)
+            (repo / wrapper).write_bytes(b"import Lib.V\n")
             (repo / "Word.lean").write_bytes(b'macro "fortyTwo" : term => `(42)\n')
             (repo / "Plain.lean").write_bytes(b"import Word\n")
             (repo / "term.lean").write_bytes(b"import Plain\ndef y := fortyTwo\n")
-            source = b"import Wrapper\nexample : True := by finishHere\ndef x := 1\n"
+            source = ("import «Lib.V»\nimport Pkg.«A.B».«C D»\n"
+                      "example : True := by finishHere\nexample : True := by finishOther\ndef x := 1\n").encode()
             (repo / "use.lean").write_bytes(source)
 
-            def capture(label):
+            def commit(label):
                 subprocess.run([*git, "add", "."], check=True)
                 subprocess.run([*git, "commit", "-qm", label], check=True)
-                rev = subprocess.check_output([*git, "rev-parse", "HEAD"]).decode().strip()
+                return subprocess.check_output([*git, "rev-parse", "HEAD"]).decode().strip()
+
+            def capture(label):
+                rev = commit(label)
                 db, plan = work / (label + ".db"), work / (label + ".json")
                 params = dict(root=str(repo), rev=rev)
                 result, = author.rpc(EXE, db, [("ingest.plan", params)])
@@ -53,8 +61,14 @@ class GrammarImports(unittest.TestCase):
                                                       foundation=genesis["snapshot"], path=["use.lean", "term.lean"]))
 
             parent = capture("before")
-            self.assertEqual(parent["imports"]["lib/Vocabulary.lean"], vocab)
-            self.assertEqual(set(parent["files"]["use.lean"]["dependencies"]), {"Wrapper", "Vocabulary"})
+            self.assertEqual(parent["imports"], {"Lib.V.lean": vocab, "Lib/V.lean": other,
+                                                 wrapper: "import Lib.V\n"})
+            use = parent["files"]["use.lean"]
+            self.assertEqual(set(use["grammarModules"]), {"Lib.V.lean", "Lib/V.lean"})
+            self.assertEqual({k: (d["path"], d["components"]) for k, d in use["dependencies"].items()},
+                             {"«Lib.V»": ("Lib.V.lean", ["Lib.V"]),
+                              "Lib.V": ("Lib/V.lean", ["Lib", "V"]),
+                              "Pkg.«A.B».«C D»": (wrapper, ["Pkg", "A.B", "C D"])})
             term = parent["files"]["term.lean"]
             self.assertFalse(term.get("dependencies"))
             self.assertEqual(set(term["grammarModules"]), {"Word.lean"})
@@ -74,31 +88,31 @@ class GrammarImports(unittest.TestCase):
                                    exe=EXE, parser_sha256=author.digest(WORKER.read_bytes()),
                                    out=out, receipt=work / "receipt")
             # The checkout cannot supply the import at stage time.
-            (repo / "lib/Vocabulary.lean").write_bytes(b"-- unrelated working-tree edit\n")
+            (repo / "Lib.V.lean").write_bytes(b"-- unrelated working-tree edit\n")
             receipt = author.stage(args)
             emitted = (out / "use.lean").read_bytes()
             self.assertEqual(emitted, source.replace(b":= 1", b":= 2"))
             (repo / "use.lean").write_bytes(emitted)
             (repo / "term.lean").write_bytes((out / "term.lean").read_bytes())
-            (repo / "lib/Vocabulary.lean").write_bytes(vocab.encode())
+            (repo / "Lib.V.lean").write_bytes(vocab.encode())
             child = capture("after")
             author.verify(receipt, child)
             (repo / "Word.lean").write_bytes(b'macro "fortyTwo" : term => `(77)\n')
             with self.assertRaisesRegex(ValueError, "grammar dependencies"):
                 author.verify(receipt, capture("term-drift"))
             (repo / "Word.lean").write_bytes(b'macro "fortyTwo" : term => `(42)\n')
-            (repo / "lib/Vocabulary.lean").write_bytes(vocab.encode() + b"-- changed dependency\n")
+            (repo / "Lib.V.lean").write_bytes(vocab.encode() + b"-- changed dependency\n")
             with self.assertRaisesRegex(ValueError, "grammar dependencies"):
                 author.verify(receipt, capture("changed"))
             for problem in ("edited", "missing", "changed"):
                 bad = deepcopy(parent)
                 changed = {"use.lean"}
                 if problem == "edited":
-                    changed.add("lib/Vocabulary.lean")
+                    changed.add("Lib.V.lean")
                 elif problem == "missing":
-                    del bad["imports"]["lib/Vocabulary.lean"]
+                    del bad["imports"]["Lib.V.lean"]
                 else:
-                    bad["imports"]["lib/Vocabulary.lean"] += "-- different\n"
+                    bad["imports"]["Lib.V.lean"] += "-- different\n"
                 with subprocess.Popen([WORKER, "--lean-grammar-worker"], stdin=subprocess.PIPE,
                                       stdout=subprocess.PIPE) as proc:
                     try:
@@ -106,6 +120,24 @@ class GrammarImports(unittest.TestCase):
                             author.parse_candidate(proc, "use.lean", emitted, bad, changed)
                     finally:
                         proc.kill()
+
+            # Even a root match cannot win over a second suffix. An ordinary
+            # module and an untracked local file cannot supply a missing one.
+            (repo / "src/Lib.V.lean").write_bytes(vocab.encode())
+            (repo / "Gone").mkdir()
+            (repo / "Gone/V.lean").write_bytes(vocab.encode())
+            (repo / "missing.lean").write_bytes("import «Gone.V»\nexample : True := by finishHere\n".encode())
+            rev = commit("ambiguous and missing")
+            (repo / "Gone.V.lean").write_bytes(vocab.encode())
+            command = [EXE, "--db", work / "refused.db", "ingest", repo, "--rev", rev, "--json"]
+            subprocess.run(command, check=True, stdout=subprocess.PIPE)
+            checked = subprocess.run([*command, "--verify", "--depth", "syntax"], capture_output=True)
+            self.assertEqual(checked.returncode, 1, checked.stderr)
+            below = json.loads(checked.stdout)["result"]["belowDepth"]
+            self.assertEqual({row["path"] for row in below}, {"use.lean", "missing.lean"})
+            for row in below:
+                self.assertFalse(row["exactWrite"])
+                self.assertIn("unresolved grammar import", row["reason"])
 
 
 if __name__ == "__main__":

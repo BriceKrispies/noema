@@ -65,8 +65,9 @@ def capture(a):
         worker = a.exe.resolve().with_name("noema-lean-index" + a.exe.suffix)
         parser = digest(worker.read_bytes())
         require(parser in plan["toolHashes"], "grammar worker outside ingest plan")
-        imports = capture_imports(worker, files, sources, rows)
-        bind_grammar_modules(rows, files, get)
+        modules = module_index(files)
+        imports = capture_imports(worker, files, sources, rows, modules)
+        bind_grammar_modules(rows, files, get, modules)
         result = dict(base=a.base, snapshot=a.snapshot, root=root, selection=selection,
                       reader=plan["toolHashes"][0], parser=parser, imports=imports, files=rows)
     return result
@@ -84,25 +85,44 @@ def grammar_stream(raw):
     return kinds, s, length
 
 
+def checked_parts(parts):
+    require(isinstance(parts, list) and parts and
+            all(isinstance(p, str) and p not in ("", ".", "..") and not re.search(r"[/\\:\x00]", p)
+                for p in parts), "invalid grammar import components")
+    return tuple(parts)
+
+
 def module_parts(name):
-    """Separate module path components without splitting a quoted dot."""
-    return tuple(part[1:-1] if part.startswith("«") and part.endswith("»") else part
-                 for part in re.findall(r"«[^»]*»|[^.]+", name))
+    """Read a stored header identifier or a pinned legacy worker's display name."""
+    parts = re.findall(r"«[^»]*»|[^.«»]+", name)
+    require(".".join(parts) == name, "invalid grammar import " + name)
+    return checked_parts([part[1:-1] if part.startswith("«") else part for part in parts])
 
 
-def bind_grammar_modules(rows, files, get):
-    """Pin transitively imported project grammars, even on a parser fast path.
+def import_parts(mod, row):
+    # The compiler's Name components are authoritative. Only older pinned
+    # workers and their captures have a display string alone.
+    return checked_parts(row["components"]) if "components" in row else module_parts(mod)
 
-    A term macro can parse as an identifier without a worker import request.
-    Walk the stored Lean headers and record any source defining a grammar
-    form recognized by GrammarWorker.extend. This is still a syntax check.
-    """
+
+def module_index(files):
+    """Index every project suffix by whole components for both import paths."""
     modules = {}
     for p in files:
         if p.endswith(".lean"):
             parts = p[:-5].split("/")
             for i in range(len(parts)):
                 modules.setdefault(tuple(parts[i:]), []).append(p)
+    return modules
+
+
+def bind_grammar_modules(rows, files, get, modules):
+    """Pin transitively imported project grammars, even on a parser fast path.
+
+    A term macro can parse as an identifier without a worker import request.
+    Walk the stored Lean headers and record any source defining a grammar
+    form recognized by GrammarWorker.extend. This is still a syntax check.
+    """
     cache = {}
 
     def module_info(path):
@@ -354,17 +374,18 @@ def parse(worker, path, text, resolve=None):
         worker.stdin.write(json.dumps(request, ensure_ascii=False).encode() + b"\n")
         worker.stdin.flush()
         row = json.loads(worker.stdout.readline())
-        if set(row) != {"import"}:
+        require(isinstance(row, dict), "invalid grammar worker response")
+        if set(row) not in ({"import"}, {"import", "components"}):
             require(set(row) == {"tree"}, "compiler refused " + path + ": " + str(row)[:500])
             return row["tree"]["value"]["hex"]
         mod = row["import"]
         require(resolve is not None and isinstance(mod, str) and mod and mod not in seen,
                 "unexpected grammar import " + str(mod))
         seen.add(mod)
-        request = resolve(mod)
+        request = resolve(mod, import_parts(mod, row))
 
 
-def capture_imports(worker, files, sources, rows):
+def capture_imports(worker, files, sources, rows, modules):
     """Replay the original parse and retain only the imported bytes it requested.
 
     Resolve module names against the *whole* authenticated census, just like
@@ -377,13 +398,12 @@ def capture_imports(worker, files, sources, rows):
             for path, data in sources.items():
                 deps = {}
 
-                def resolve(mod):
-                    suffix = mod.replace(".", "/") + ".lean"
-                    matches = [p for p in files if p == suffix or p.endswith("/" + suffix)]
+                def resolve(mod, parts):
+                    matches = modules.get(parts, [])
                     require(len(matches) == 1, "missing or ambiguous grammar module " + mod)
                     p, = matches
                     raw = files[p][2]
-                    deps[mod] = dict(path=p, source=digest(raw))
+                    deps[mod] = dict(path=p, source=digest(raw), components=list(parts))
                     imports[p] = raw.decode()
                     return [p, imports[p]]
 
@@ -405,14 +425,28 @@ def grammar_pins(row):
     return pins
 
 
+def grammar_dependencies(row):
+    """Validate each path and normalize pins from string-only workers."""
+    deps = {}
+    for mod, dep in row.get("dependencies", {}).items():
+        parts = import_parts(mod, dep)
+        path = dep.get("path")
+        require(isinstance(path, str) and path.endswith(".lean") and
+                tuple(path[:-5].split("/")[-len(parts):]) == parts,
+                "wrong grammar dependency path for " + mod)
+        deps[mod] = dict(dep, components=list(parts))
+    return deps
+
+
 def parse_candidate(proc, path, data, parent, edited):
-    deps = parent["files"][path].get("dependencies", {})
+    deps = grammar_dependencies(parent["files"][path])
     require(not set(edited).intersection(grammar_pins(parent["files"][path])),
             "edited grammar dependency for " + path)
     used = set()
 
-    def resolve(mod):
+    def resolve(mod, parts):
         require(mod in deps, "uncaptured grammar import " + mod)
+        require(list(parts) == deps[mod]["components"], "changed grammar import components " + mod)
         p = deps[mod]["path"]
         require(p not in edited, "edited grammar dependency " + p)
         text = parent.get("imports", {}).get(p)
@@ -461,7 +495,7 @@ def stage(a):
                                    declarations=[anchor(e) for e in edits])
                 writes.append(["lean.author.candidate:" + p, value(MODEL, hexval)])
                 if old.get("dependencies"):
-                    expected[p]["dependencies"] = old["dependencies"]
+                    expected[p]["dependencies"] = grammar_dependencies(old)
                 expected[p]["grammarModules"] = grammar_pins(old)
                 for edit in edits:
                     fields = [parent["root"], parent["snapshot"], p, old["content"], anchor(edit),
@@ -518,7 +552,7 @@ def verify(receipt, successor):
         current = successor["files"][path]
         require(grammar_pins(row) == grammar_pins(current),
                 "changed successor grammar dependencies " + path)
-        require(row.get("dependencies", {}) == current.get("dependencies", {}),
+        require(grammar_dependencies(row) == grammar_dependencies(current),
                 "changed successor grammar dependencies " + path)
         require(row["content"] == current["content"] and row["source"] == current["source"],
                 "changed successor model or source " + path)

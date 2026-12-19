@@ -1,9 +1,11 @@
 """Regression checks for declaration ownership, candidate readback and successor matching."""
 from copy import deepcopy
+from io import BytesIO
 import os
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest import SkipTest, TestCase, main
 from unittest.mock import patch
 
@@ -99,6 +101,38 @@ class AuthorTests(TestCase):
         self.assertEqual(author.module_parts("Lib.«V.X»"), ("Lib", "V.X"))
         self.assertEqual(author.module_parts("«Lib.V»"), ("Lib.V",))
         self.assertEqual(author.module_parts("Lib.V"), ("Lib", "V"))
+        self.assertEqual(author.module_parts("«if».«two words».«A.B»"), ("if", "two words", "A.B"))
+        for name in ("A..B", "«A.B", "«A»B", "A.«»", "«A/B»"):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "invalid grammar import"):
+                author.module_parts(name)
+
+    def test_worker_import_identity(self):
+        name, path = "«Lib.V»", "src/Lib.V.lean"
+        dependency = dict(path=path, source=author.digest(b"grammar"))
+        row = dict(grammarModules={}, dependencies={name: dependency})
+        parent = dict(files={"A.lean": row}, imports={path: "grammar"})
+
+        def replay(*requests):
+            tree = dict(tree=author.value(author.MODEL, "ab"))
+            stream = b"".join(author.encode(r) + b"\n" for r in [*requests, tree])
+            worker = SimpleNamespace(stdin=BytesIO(), stdout=BytesIO(stream))
+            return author.parse_candidate(worker, "A.lean", b"", parent, set())
+
+        legacy = {"import": name}
+        current = dict(legacy, components=["Lib.V"])
+        self.assertEqual(replay(legacy), "ab")
+        self.assertEqual(replay(current), "ab")
+        dependency["components"] = ["Lib.V"]
+        with self.assertRaisesRegex(ValueError, "unexpected grammar import"):
+            replay(current, dict(legacy, components=["Lib", "V"]))
+        with self.assertRaisesRegex(ValueError, "changed grammar import components"):
+            replay(dict(legacy, components=["src", "Lib.V"]))
+        for parts in (None, "Lib.V", [], [None], [""], ["."], [".."], ["a/b"], ["a\\b"], ["a:b"], ["\0"]):
+            with self.subTest(parts=parts), self.assertRaisesRegex(ValueError, "invalid grammar import components"):
+                replay(dict(legacy, components=parts))
+        dependency["path"] = "src/Lib/V.lean"
+        with self.assertRaisesRegex(ValueError, "wrong grammar dependency path"):
+            replay(current)
 
     def setUp(self):
         self.cmd = "def x := 1"
