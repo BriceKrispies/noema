@@ -29,19 +29,27 @@ def safe(path):
                 "unsafe source path " + path)
 
 
+def check_paths(names):
+    paths, directories = set(), {}
+    for path in names:
+        safe(path)
+        parts = path.split("/")
+        for i in range(1, len(parts)):
+            parent = "/".join(parts[:i])
+            key = parent.casefold()
+            require(key not in paths and directories.setdefault(key, parent) == parent,
+                    "path collision " + path)
+        require(path.casefold() not in paths and path.casefold() not in directories,
+                "path collision " + path)
+        paths.add(path.casefold())
+
+
 def read_tree(get, repo, tree, census):
     owner, key, entries = Reader(get(census)).census()
     require((owner, key) == (repo, tree) and entries, "wrong or empty census")
-    paths, directories, files = set(), set(), {}
+    check_paths(row[0] for row in entries)
+    files = {}
     for path, source, _, _ in entries:
-        safe(path)
-        parts = path.casefold().split("/")
-        parents = {"/".join(parts[:i]) for i in range(1, len(parts))}
-        require(path.casefold() not in paths and path.casefold() not in directories and
-                not paths.intersection(parents),
-                "path collision " + path)
-        paths.add(path.casefold())
-        directories.update(parents)
         r = Reader(get(source))
         require(r.number() == 15, "expected source")
         who, name, mode, blob, sha = (r.text() for _ in range(5))
@@ -72,6 +80,7 @@ def insert(original, proposal):
 def stage(a):
     base_tree, base, _, _ = git_sources(a.git, a.base, a.exclude)
     tree, target, edits, _ = git_sources(a.git, a.target, a.exclude)
+    check_paths(target)
     changed = sorted(p for p in base.keys() | target.keys() if base.get(p) != target.get(p))
     require(changed and changed == sorted(a.change), "unexpected change set " + repr(changed))
     require(set(a.insert) <= set(changed) & base.keys() & target.keys(), "invalid insertion paths")
@@ -85,7 +94,6 @@ def stage(a):
         require({p: row[:2] for p, row in files.items()} == base, "base tree mismatch")
     ops, expected, rows = [], dict(ids), []
     for path, (mode, blob) in sorted(target.items()):
-        safe(path)
         require(mode in REGULAR_MODES, "unsupported source mode")
         if path in changed:
             data = insert(files[path][2], edits[path]) if path in a.insert else edits[path]
@@ -125,6 +133,8 @@ def emit(a):
     raw = a.receipt.read_bytes()
     require(digest(raw) == a.sha256, "wrong receipt digest")
     r = json.loads(raw)
+    require(r["revision"] == 3 and isinstance(r["parent"], str) and
+            re.fullmatch("[0-9a-f]{64}", r["parent"]), "invalid successor revision or parent")
     with snapshot_view(a.db, r["revision"], r["snapshot"], r["foundation"],
                        parent_pin=r["parent"]) as (ids, get, _):
         require(r["census"] == "census:" + r["repo"] + ":" + ids[r["census"]], "wrong census")
