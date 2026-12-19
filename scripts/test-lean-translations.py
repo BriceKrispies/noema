@@ -1406,12 +1406,15 @@ end Expected_x
         canonical[root] = (raw[:20] + bytes([3, 3, 5]) + string(key) +
                            bytes([0, 3, 5]) + string(unary) + bytes([0, 0, 2, 8, 2, 2, 0, 0, 1, 0, 0, 2]))
         mixed = dict(tasks=[t, bump, outer])
-        proof, names = tr.render_verification(mixed, records, True, canonical)
+        with self.assertRaisesRegex(ValueError, "catalog calls"):
+            tr.render_verification(mixed, records, True, canonical, signed_nat=True)
+        proof, names = tr.render_linked(mixed, records, canonical, signed_nat=True)
         for label in ("binaryCalls", "binaryHead", "helperSource1", "helperSource2",
                       "orderedArguments", "invocation", "boundForAll"):
             self.assertIn("Expected_c." + label, names)
         for task in mixed["tasks"]:
-            self.assertIn("Expected_" + task["id"] + ".natCoverage", names)
+            for label in ("natCoverage", "signedIR0", "signedMachine", "signedAgreement"):
+                self.assertIn("Expected_" + task["id"] + "." + label, names)
         for target, arg in ((key, first), (unary, second)):
             changed = deepcopy(records)
             changed_fn = changed[root]["defn"]["body"]["fn"]["body"]["fn"]
@@ -1426,6 +1429,10 @@ end Expected_x
                               b"open Noema Noema.Ingest Noema.Parallel")
         proof += """
 namespace Expected_c
+example : signedFn0 (-4) (-3) = 5 := by decide
+example : signedFn0 (-4) 3 = 0 := by decide
+example : signedFn0 4 (-3) = 13 := by decide
+example : signedFn0 (-3) (-4) ≠ signedFn0 (-4) (-3) := by decide
 example (live : Snapshot) (h0 : (live.get? key0).map Canon.encObject = some raw0)
     (h1 : (live.get? key1).map Canon.encObject = some raw1)
     (h2 : (live.get? key2).map Canon.encObject = some raw2) :
@@ -1437,6 +1444,8 @@ example (live : Snapshot) (h0 : (live.get? key0).map Canon.encObject = some raw0
   exact (by decide : (1 : Nat) ≠ 0) (congrFun (congrFun eq 4) 3)
 end Expected_c
 namespace Expected_x
+example : signedFn0 (-1) (-3) = 2 := by decide
+example : signedFn0 (-3) (-1) = 0 := by decide
 example (live : Snapshot) (h : (live.get? key0).map Canon.encObject = some raw0) :
     ¬ ApplicationTransport.Head (headSide live) "Probe.difference"
       (.arrow .nat (.arrow .nat .nat)) (fun x y => y - x) := by

@@ -462,7 +462,7 @@ def _graph(path, doc, ids, rpc, sources=None, get=None, expected=None):
 
 
 @contextmanager
-def authenticated_inventory(folder, doc, role_pin):
+def authenticated_inventory(folder, doc, role_pin, *, copy_to=None):
     """Authenticate the census and source objects of a pinned capture.
 
     Callers checking obligations or ownership must still verify those artifacts.
@@ -486,7 +486,7 @@ def authenticated_inventory(folder, doc, role_pin):
             encode(skipped) == encode(policy["excludedCounts"]), "Git cohort differs from policy")
     check_roles(policy, files, sources, role_pin)
     with snapshot(folder / "store.db", 2, doc["snapshot"], policy["foundation"],
-                  history_pin=capture_history(doc)) as (ids, get):
+                  history_pin=capture_history(doc), copy_to=copy_to) as (ids, get):
         authenticate(rpc, repo=policy["repo"], commit=policy["commit"], tree=tree, files=files,
                      sources=sources, exclusions=policy["exclusions"], tool_hashes=policy["toolHashes"],
                      ids=ids, get=get)

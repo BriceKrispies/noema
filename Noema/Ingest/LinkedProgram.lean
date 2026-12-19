@@ -60,6 +60,18 @@ private theorem translated_rows {pre : String} {sg : Sig} {ds : List IngestDecl}
     simp only [List.map_cons, h, List.filterMap_cons, Except.toOption]
     exact ⟨ih.1, congrArg _ ih.2⟩
 
+/-- The sorted translator output is precisely the listing of the linked rows.
+This identity avoids evaluating an entire balanced snapshot in a certificate. -/
+theorem translate_entries {pre : String} {ds : List IngestDecl}
+    {objects : List (ObjId × SemObject)}
+    (lowered : Forall2 (fun (d : IngestDecl) o => d.toObject pre (Sig.ofDecls ds) = .ok o) ds objects) :
+    translate pre ds = .ok (Snapshot.ofList (StrBytes.link objects ++ objects)).entries := by
+  obtain ⟨noErrors, results⟩ := translated_rows lowered
+  unfold translate
+  simp only [results]
+  refine (ite_eq_left ?_).trans (congrArg Except.ok (entries_fold _))
+  exact congrArg List.isEmpty noErrors
+
 /-- Successful lowering against the whole program signature gives a single
 linked snapshot containing every declaration at its original id. -/
 theorem translate_program {pre : String} {ds : List IngestDecl}
@@ -69,11 +81,7 @@ theorem translate_program {pre : String} {ds : List IngestDecl}
     ∃ entries, translate pre ds = .ok entries ∧
       ∀ {id o}, (id, o) ∈ objects → (Snapshot.ofList entries).get? id = some o := by
   refine ⟨(Snapshot.ofList (StrBytes.link objects ++ objects)).entries, ?_, ?_⟩
-  · obtain ⟨noErrors, results⟩ := translated_rows lowered
-    unfold translate
-    simp only [results]
-    refine (ite_eq_left ?_).trans (congrArg Except.ok (entries_fold _))
-    exact congrArg List.isEmpty noErrors
+  · exact translate_entries lowered
   · intro id o mem
     rw [Snapshot.ofList_entries_self, Snapshot.get?_eq_lookup, ← entries_fold, List.foldl_append]
     exact lookup_fold_mem distinct mem _

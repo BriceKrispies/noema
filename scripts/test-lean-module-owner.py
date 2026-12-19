@@ -1,8 +1,13 @@
 """Focused controls for the complete Nat owner boundary, without a compiler launch."""
+from pathlib import Path
+import runpy
+from tempfile import TemporaryDirectory
 from unittest import TestCase, main
 from unittest.mock import patch
 
 from inventory_lean import command_spans
+from inventory_audit import encode
+from inventory_evidence import key_of, declaration_id
 from inventory_receipts import CALL, GRAPH, PROOF, SOURCE, _data_hash, _data_parts
 from inventory_store import digest, string
 import lean_module_owner as owner
@@ -71,6 +76,39 @@ def fixture(*, definition="def", extra_use=None, covered=True, span=True, assump
 
 
 class CompleteOwner(TestCase):
+    def test_all_behavior_rows_and_compiler_graph_must_match(self):
+        tr = runpy.run_path(str(Path(__file__).with_name("prove-lean-translations.py")))
+        task = fixture()[0][0]
+        path, name = task["path"], task["name"]
+        task["id"] = "a"
+        target = tr["base"].eval_prefix(task) + name
+        compiler = dict(name=name, bodyHash=12)
+        member = declaration_id(path, name)
+        key = key_of(path, "allInputs", "behavior " + name)
+        fields = dict(owner=path, objectId="graph", content="g")
+        dec = dict(fields, kind="source", key=member, statement="declaration " + name,
+                   details=dict(compiler=compiler))
+        behavior = dict(fields, kind="allInputs", key=key, statement="behavior " + name, deps=[member])
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+
+            def verify(rows, graph="graph", decl=compiler):
+                data = b"".join(encode(row) + b"\n" for row in rows)
+                (folder / "obligations.jsonl").write_bytes(data)
+                doc = dict(graphSha256=digest(data), paths={path: dict(agreements=[name])},
+                           obligationsByKind=dict(allInputs=sum(r["kind"] == "allInputs" for r in rows)))
+                return tr["inventory_targets"](dict(tasks=[task]), folder / "report.json", "pin", doc,
+                                               {"graph": "g", target: "e"}, complete_owner=(path, graph, [decl]))
+
+            rows = [dec, behavior]
+            self.assertEqual(verify(rows)["naturalBindings"][0]["key"], key)
+            with self.assertRaises(ValueError):
+                verify(rows, graph="other")
+            with self.assertRaises(ValueError):
+                verify(rows, decl=dict(compiler, bodyHash=13))
+            with self.assertRaises(ValueError):
+                verify(rows + [dict(behavior, key="extra", statement="behavior N.hidden")])
+
     def test_coverage(self):
         tasks, check = fixture()
         tasks.reverse()

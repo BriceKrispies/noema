@@ -120,7 +120,7 @@ def observer_tools(lean, subject=DEFAULT):
 def observer_scripts(subject):
     files = [Path(__file__), HERE / "InventoryLean.lean", HERE / "InventoryArtifacts.lean", *HERE.glob("inventory_*.py")]
     if subject.pin:
-        files.extend((HERE / "formal_replay.py", HERE / "FormalReplay.lean"))
+        files.extend((HERE / "formal_replay.py", HERE / "FormalReplay.lean", HERE / "LeanSourceReplay.lean"))
     return files
 
 

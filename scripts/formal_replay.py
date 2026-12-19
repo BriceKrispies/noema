@@ -20,6 +20,7 @@ SYNTAX = BUILD / "bin" / ("nsyn-export.exe" if os.name == "nt" else "nsyn-export
 PROGRAM = "elaborator:noema-program"
 TEXT = "elaborator:data"
 COMPILER = "elaborator:lean-toolchain"
+LEAN_GRAMMAR = "elaborator:lean-compiler-syntax"
 PROFILES = {"literalExclusions": "elaborator:repository-ignore", "stableLean": COMPILER,
             "unicodeText": TEXT, "guardedDecimal": PROGRAM}
 
@@ -96,6 +97,51 @@ def _worker(requests):
     return [answer for _, answer in rows]
 
 
+def lean_writer_request(entry, source, compiler, ids, get):
+    """Use the actual authenticated writer step. Its schema outputs can repeat."""
+    path, sha = entry["path"], digest(source)
+    require(path.endswith(".lean") and entry["writer"] == LEAN_GRAMMAR and
+            entry["sha256"] == sha and entry["exactWrite"] is True and
+            ids[entry["source"]] == entry["sourceContent"], "unbound Lean writer source")
+    steps = [s for s in entry["steps"] if s["plugin"] == LEAN_GRAMMAR]
+    require(len(steps) == 1 and steps[0]["level"] != "bytes", "ambiguous Lean writer step")
+    step = steps[0]
+    require(ids[step["id"]] == step["content"] == digest(get(step["id"])), "changed writer step")
+    outputs, objects = [], {}
+    for row in step["outputs"]:
+        key, content = row["id"], row["content"]
+        require(ids[key] == content, "changed Lean output")
+        if key not in objects:
+            raw = get(key, content)
+            require(digest(raw) == content, "changed Lean output bytes")
+            objects[key] = raw.hex()
+        outputs.append(key)
+    require([k for k in outputs if k.startswith("lean.grammar.source:")] ==
+            ["lean.grammar.source:" + sha], "wrong compiler tree")
+    return dict(path=path, source=source.hex(), compiler=compiler,
+                outputs=outputs, objects=list(objects.items()))
+
+
+def lean_writer_proofs(entries, sources, report, ids, get, paths):
+    """Prove Git-byte agreement and reconstruction only. Do not discharge reader dependencies."""
+    requests = [lean_writer_request(entries[p], sources[p], report["leanVersion"], ids, get)
+                for p in sorted(paths)]
+    if not requests:
+        return {}
+    answers = run_worker(requests, "LeanSourceReplay.lean")
+    proofs = {}
+    for req, answer in zip(requests, answers, strict=True):
+        path = req["path"]
+        require(encode(answer) == encode([path, True]), "Lean reconstruction refused for " + path)
+        entry = entries[path]
+        certificate = dict(rule="LeanElab.Grammar.replayExact_sound",
+                           requestSha256=digest(encode(req)), snapshot=report["snapshot"])
+        statement = f"Git source [0,{len(sources[path])}) {entry['sha256']}"
+        proofs[path] = {key_of(path, "source", statement): certificate,
+                        key_of(path, "reconstruction", "exact writer"): certificate}
+    return proofs
+
+
 def _proofs(request, answer, entry, contract):
     path, plugin = request["path"], request["plugin"]
     sha = entry["sha256"]
@@ -123,7 +169,11 @@ def _proofs(request, answer, entry, contract):
 def replay_files(report, sources, ids, get, *, claims):
     require(type(claims) is dict and claims and claims.keys() <= sources.keys(), "invalid replay scope")
     entries = {e["path"]: e for e in report["entries"]}
-    requests = [_request(entries[p], sources[p], report, ids, get, claims[p], []) for p in sorted(claims)]
-    answers = _worker(requests)
-    return {r["path"]: _proofs(r, answer, entries[r["path"]], claims[r["path"]])
-            for r, answer in zip(requests, answers, strict=True)}
+    writers = {p for p, claim in claims.items() if claim == {"model": "leanGrammarWriter"}}
+    proofs = lean_writer_proofs(entries, sources, report, ids, get, writers)
+    requests = [_request(entries[p], sources[p], report, ids, get, claims[p], [])
+                for p in sorted(claims.keys() - writers)]
+    if requests:
+        for r, answer in zip(requests, _worker(requests), strict=True):
+            proofs[r["path"]] = _proofs(r, answer, entries[r["path"]], claims[r["path"]])
+    return proofs

@@ -1,0 +1,33 @@
+[
+  {
+    "id": "Noema.Ingest.translate_entries",
+    "statement": "∀ {pre : String} {ds : List Noema.Ingest.IngestDecl} {objects : List (Noema.ObjId × Noema.SemObject)}, Noema.Forall2 (fun d o => Noema.Ingest.IngestDecl.toObject pre (Noema.Ingest.Sig.ofDecls ds) d = Except.ok o) ds objects → Noema.Ingest.translate pre ds = Except.ok (Noema.Snapshot.ofList (Noema.Ingest.StrBytes.link objects ++ objects)).entries",
+    "intent": "Derive the precise sorted snapshot listing of a successfully lowered declaration sequence, including injected helpers.",
+    "module": "Noema.Ingest.LinkedProgram",
+    "depends_on": [],
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LiveLink.check_of_translation",
+    "statement": "∀ {id : Noema.ObjId} {pre : String} {ds : List Noema.Ingest.IngestDecl} {rows objects : List (Noema.ObjId × Noema.SemObject)}, Noema.Ingest.LiveLink.lowerRows pre (Noema.Ingest.Sig.ofDecls ds) ds = some rows → Noema.Ingest.translate pre ds = Except.ok objects → Noema.SortedL objects → id ∈ List.map Prod.fst rows → (List.map Prod.fst (Noema.Ingest.StrBytes.link rows ++ rows)).Nodup → Noema.Ingest.LiveLink.checkLowering pre ds (Noema.Snapshot.ofList objects) (Noema.Snapshot.ofList objects) id = true",
+    "intent": "Derive the live lowering check directly from ordered rows, sorted translator output, membership and distinct keys.",
+    "module": "Noema.Ingest.LiveLink",
+    "depends_on": [
+      "Noema.Ingest.translate_entries",
+      "Noema.Ingest.LiveLink.check_of_rows"
+    ],
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  }
+]
