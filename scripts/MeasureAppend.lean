@@ -4,7 +4,7 @@ import Noema.Core.Check
 import Noema.Ingest.CallSemantics
 
 /-!
-WG-7179. Run `lean --run scripts/MeasureAppend.lean [--baseline] ROWS.json CALLS.json`
+WG-7179. Run `lean --run scripts/MeasureAppend.lean [--baseline|--encoded] ROWS.json CALLS.json`
 with the Noema library on LEAN_PATH. Rows are [id, Api.encObject] pairs and
 calls are [id, [Api.encValue, ...]] pairs in workload order. Each proposal
 runs alone against the same immutable baseline. No transaction is submitted.
@@ -69,22 +69,26 @@ private def measureCall (p : Program) (id : ObjId) (args : List Value) : Except 
   | .failed msg => throw s!"{id} failed: {msg}"
   | .stuck msg => throw s!"{id} stuck: {msg}"
 
-private def measure (s : Snapshot) (calls : List Call) : Except String (List (String × J)) := do
+private def measure (s : Snapshot) (calls : List Call) (encoded := false) :
+    Except String (List (String × J)) := do
   if let .error ds := Check.checkSnapshot s then throw s!"type errors: {repr ds}"
   let ds := Check.wfSnapshot s
   unless ds.isEmpty do throw s!"ill-formed objects: {repr ds}"
   let p := s.toProgram
   let results ← calls.mapM fun (id, args) => measureCall p id args
   let (steps, outputs) := results.unzip
-  return [("steps", .arr steps), ("outputs", .arr outputs)]
+  -- Keep deep constructor lists out of the consumer's JSON call stack.
+  -- Compare complete canonical bytes, without truncating or hashing.
+  return [("steps", .arr steps),
+          ("outputs", .arr (if encoded then outputs.map fun x => .str x.render else outputs))]
 
-def report (rows calls : String) (baselineOnly : Bool) : Except String J := do
+def report (rows calls : String) (baselineOnly encoded : Bool) : Except String J := do
   let s ← readRows rows
   let workload ← readCalls calls
-  let baseline ← measure s workload
+  let baseline ← measure s workload encoded
   let proposals := if baselineOnly then [] else Optimize.Append.candidates s
   let candidates ← proposals.mapM fun (id, path, obj) => do
-    let observed ← measure (s.insert id obj) workload
+    let observed ← measure (s.insert id obj) workload encoded
     return J.obj ([("id", .str id), ("path", .arr (path.map fun i => .num (.ofNat i))),
       ("object", Api.encObject obj)] ++ observed)
   return .obj [("baseline", .obj baseline), ("candidates", .arr candidates)]
@@ -92,10 +96,11 @@ def report (rows calls : String) (baselineOnly : Bool) : Except String J := do
 end MeasureAppend
 
 def main (args : List String) : IO Unit := do
-  let (rows, calls, baselineOnly) ← match args with
-    | [r, c] => pure (r, c, false)
-    | ["--baseline", r, c] => pure (r, c, true)
-    | _ => throw (IO.userError "usage: MeasureAppend.lean [--baseline] ROWS.json CALLS.json")
+  let (rows, calls, baselineOnly, encoded) ← match args with
+    | [r, c] => pure (r, c, false, false)
+    | ["--baseline", r, c] => pure (r, c, true, false)
+    | ["--encoded", r, c] => pure (r, c, true, true)
+    | _ => throw (IO.userError "usage: MeasureAppend.lean [--baseline|--encoded] ROWS.json CALLS.json")
   let result ← IO.ofExcept (MeasureAppend.report (← IO.FS.readFile rows)
-    (← IO.FS.readFile calls) baselineOnly)
+    (← IO.FS.readFile calls) baselineOnly encoded)
   IO.println result.render

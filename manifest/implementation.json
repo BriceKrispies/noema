@@ -4103,6 +4103,14 @@
     "The reader retains the original packs and the latest refreshed set in memory."],
    "capability":
    "Read Git objects moved from loose storage to a new pack after the repository was opened. Verify the object name and isolate refreshed pack offsets from the original cache."},
+  {"status": "implemented",
+   "source": "WG-7179.json",
+   "modules": ["Noema.Optimize.Append", "Noema.Api.Optimize"],
+   "limitations":
+   ["Discovery requires the exact linked generic append definition and list layout, with both append calls using the same operator and element type.",
+    "The query is read-only. Candidates are uncertified and carry no cost guarantee, evidence or authorization to commit an edit."],
+   "capability":
+   "Query a revision for single-site list append reassociations in one eligible definition through optimize.appendCandidates."},
   {"status": "partial",
    "source": "WG-7188.json",
    "modules":
@@ -4554,6 +4562,6 @@
    "Check every definition of an isolated Lean natural arithmetic module against its stored executable, including helper calls and signed machine arguments."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 512,
+  "modules_audited": 513,
   "exported_theorems": 2577,
-  "constants_audited": 70768}}
+  "constants_audited": 70821}}

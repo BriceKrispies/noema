@@ -1855,6 +1855,7 @@ run_meta do
                 # proof from a previous run or add these fixtures to the library.
                 modules = {
                     "CheckMutualTraversal": self.traversal_axioms,
+                    "CheckTermContract": [],
                     "CheckArrayRefCases": [],
                     "CheckTermTraversal": [
                         "ArrayRefCases.ev_refs", "TermTraversal.layouts",
@@ -1899,19 +1900,13 @@ run_meta do
             env["NOEMA_MUTUAL_ROWS"] = str(path)
             proof = ("import " + proof_module if namespace == "TermTraversal" else
                      (repo / f"scripts/{proof_module}.lean").read_text(encoding="utf8"))
-            readback = "import Noema.Api.Codec\n" + proof + """
-open Lean.Elab.Term in
-elab "readback%" : term => do
-  let some path ← IO.getEnv "NOEMA_MUTUAL_ROWS" | throwError "missing readback"
-  let .ok (.arr rows) := Noema.Json.parse (← IO.FS.readFile path)
-    | throwError "invalid readback"
-  let mut es := #[]
-  for row in rows do
-    let .arr [.str key, raw] := row | throwError "invalid entry"
-    let .ok obj := Noema.Api.decObject raw | throwError "invalid object"
-    es := es.push (key, obj)
-  LeanElab.quoteProgram es.toList
-
+            reader = subprocess.run(
+                ["lean", "-DwarningAsError=true", "-R", "scripts", "-o",
+                 Path(temp) / "ReadbackProgram.olean", "scripts/ReadbackProgram.lean"],
+                cwd=repo, env=env, capture_output=True, encoding="utf8",
+            )
+            self.assertEqual(reader.returncode, 0, reader.stdout + reader.stderr)
+            readback = "import ReadbackProgram\n" + proof + """
 def retrieved : List (Noema.ObjId × Noema.SemObject) := readback%
 theorem readback_exact : retrieved = GROUP.entries := rfl
 theorem readback_correct (s : Noema.Snapshot)
