@@ -206,7 +206,8 @@ tsc -b). A reader per build system can replace them if they assign files wrongly
   * every tracked `tsconfig*.json` under the project's directory, outside `node_modules` (WG-7273).
     The planner requires `--tracked files.txt`, the same UTF-8 list the syntax bundle reads, with one checkout-relative
     path per line. This finds nested packages even when no workspace pattern names them. Untracked configurations
-    are excluded from discovery;
+    are excluded from discovery. A missing tracked configuration or an unreadable configuration stops the plan
+    before a partial unit list can be published.
   * explicit project references inside the project. References and the root configuration are read directly, even
     when their names do not match the discovery list.
 

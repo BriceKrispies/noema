@@ -23,7 +23,7 @@ def config(include, **options):
 
 
 def main():
-    lib = os.environ["TSLIB"]
+    lib = os.environ.get("TSLIB") or str(Path(os.environ["APPDATA"]) / "npm/node_modules/typescript/lib")
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp) / "checkout"
         proj = root / "web"
@@ -79,7 +79,14 @@ def main():
             raise ValueError(f"packages/b files {files.get('packages/b/tsconfig.json')}")
         if files.get("café/tsconfig.json") != {"café/entrée.ts"}:
             raise ValueError(f"Unicode files {files.get('café/tsconfig.json')}")
-        print(f"ok: {len(found)} units, untracked, node_modules and out-of-project configurations left out")
+        # A tracked path that has disappeared from the checkout cannot be silently dropped.
+        (proj / "packages/b/tsconfig.json").unlink()
+        missing = Path(tmp) / "missing.tsv"
+        refused = subprocess.run(base + ["--tracked", str(tracked), "--units-out", str(missing)],
+                                 capture_output=True)
+        if refused.returncode == 0 or b"missing project configuration" not in refused.stderr or missing.exists():
+            raise ValueError(("expected refusal for missing tracked config", refused.stdout, refused.stderr))
+        print(f"ok: {len(found)} units, missing tracked config refused, unrelated configs excluded")
 
 
 if __name__ == "__main__":

@@ -86,6 +86,14 @@ heap_for() { echo "--max-old-space-size=$(( $1 / 8 * 7 / 1048576 ))"; }
 S=plugins/syntax/scripts/sandboxed.sh
 m() { cygpath -m "$1"; }
 w() { cygpath -w "$1"; }
+# When journaling is enabled, the trace directory is outside the output tree.
+# Grant only this run's directory, just as the preview does.
+trace_node=()
+trace_stage=()
+if [ -n "${RUNDIR_WIN:-}" ]; then
+  trace_node=(--grant-v "$(w "$T")")
+  trace_stage=(--rw "$T")
+fi
 
 # the driver's own trace: one span per stage, on the run's timeline
 T0=$(date +%s%N); DRV="$T/00-driver.jsonl"; SPAN=0
@@ -179,7 +187,7 @@ tb plan
 plan_mem=2000000000
 NOEMA_WALL_MS=120000 NOEMA_LAUNCHER_TELEMETRY="" .lake/build/bin/noema-sandbox-demo.exe "$NODE" \
   --grant-tree-r "$(w "$ROOT")" --grant-r "$(w "$PWD/plugins/typescript/export")" --grant-r "$(w "$PWD/runtime/telemetry")" --grant-r "$(w "$PWD/runtime/compute")" --grant-r "${TSUSE%\\lib}" --grant-w "$(w "$OUT")" \
-  --mem "$plan_mem" --cpu 120000 --wall 120000 -- "$(heap_for "$plan_mem")" --preserve-symlinks --preserve-symlinks-main \
+  "${trace_node[@]}" --mem "$plan_mem" --cpu 120000 --wall 120000 -- "$(heap_for "$plan_mem")" --preserve-symlinks --preserve-symlinks-main \
   "$(w "$PWD/plugins/typescript/export/tsexport.cjs")" --tslib "$TSUSE" --project "$(w "$PROJECT/tsconfig.json")" \
   --repo "$(w "$ROOT")" --tracked "$(w "$OUT/files.txt")" --units-out "$(w "$OUT/units.tsv")" $(tel 00-plan) | tr -d '\r' | grep -v '^EXIT' > "$OUT/units.txt"
 "$NOEMA_CLI" units plan "$(w "$OUT/units.tsv")" "$(w "$OUT/plan.json")" | tr -d '\r' | tee "$OUT/plan.txt"
@@ -190,7 +198,7 @@ NUNITS=$(( $(sed -n 's/.* unit \([0-9]*\)\( alias [0-9]*\)\?$/\1/p' "$OUT/plan.t
 # the budget covers the stages over the codebase; the file list, the kind tables and the toolchain come before it
 B0=$(date +%s%N)
 
-stage 01 bundle bash "$S" nsyn --ro-tree "$ROOT" --rw "$OUT" -- bundle --base "$(m "$ROOT")" --out "$(m "$OUT/l1.nsyb")" \
+stage 01 bundle bash "$S" nsyn --ro-tree "$ROOT" --rw "$OUT" "${trace_stage[@]}" -- bundle --base "$(m "$ROOT")" --out "$(m "$OUT/l1.nsyb")" \
   --refusals "$(m "$OUT/refusals.tsv")" --list "$(m "$OUT/files.txt")" $(tel 01-bundle)
 
 # node under the launcher directly (the limits and the launcher's trace are read when the stage runs); the units $1 (a comma
@@ -201,7 +209,7 @@ node_export() {
   local units="$1" tsl="$2" export_mem=8000000000
   .lake/build/bin/noema-sandbox-demo.exe "$NODE" --telemetry="$NOEMA_LAUNCHER_TELEMETRY" \
     --grant-tree-r "$(w "$ROOT")" --grant-r "$(w "$PWD/plugins/typescript/export")" --grant-r "$(w "$PWD/runtime/telemetry")" --grant-r "$(w "$PWD/runtime/compute")" --grant-r "$(w "$PWD/runtime/inputs")" --grant-r "${tsl%\\lib}" --grant-w "$(w "$OUT")" \
-    --mem "$export_mem" --cpu 1800000 --wall "$NOEMA_WALL_MS" -- "$(heap_for "$export_mem")" --expose-gc --preserve-symlinks --preserve-symlinks-main \
+    "${trace_node[@]}" --mem "$export_mem" --cpu 1800000 --wall "$NOEMA_WALL_MS" -- "$(heap_for "$export_mem")" --expose-gc --preserve-symlinks --preserve-symlinks-main \
     "$(w "$PWD/plugins/typescript/export/tsexport.cjs")" --tslib "$tsl" --project "$(w "$PROJECT/tsconfig.json")" \
     --plan "$(w "$OUT/plan.json")" --unit "$units" --out-dir "$(w "$OUT")" --toolchain-dir "$(w "$OUT")" $([ "${NOEMA_SHARE_SOURCES:-1}" = 1 ] && echo --share-sources) --share-window "${NOEMA_SHARE_WINDOW:-2}" $([ "${NOEMA_COMPUTE:-on}" = off ] && echo --no-compute) \
     "${reuse_args[@]}" $(tel "02-export-$BATCH")
@@ -223,10 +231,10 @@ flush_batch() {
       if [ "${NOEMA_COMPUTE:-on}" = off ]; then
         stage 04 "census-$i" bash "$S" noema-ts --ro "$OUT" --ro-tree "$PROJECT" --rw "$T" -- census "$(m "$OUT/export-$i.tsx1")" \
           "$(m "$PROJECT")" "${reuse_args[@]}" $(tel "04-census-$i")
-        stage 05 "jscensus-$i" bash "$S" noema-ts --ro "$OUT" --ro-tree "$PROJECT" --rw "$OUT" -- js-census "$(m "$OUT/export-$i.tsx1")" \
+        stage 05 "jscensus-$i" bash "$S" noema-ts --ro "$OUT" --ro-tree "$PROJECT" --rw "$OUT" "${trace_stage[@]}" -- js-census "$(m "$OUT/export-$i.tsx1")" \
           "$(m "$PROJECT")" "$(m "$OUT/up-$i.tsv")" "${reuse_args[@]}" $(tel "05-jscensus-$i")
       else
-        stage 04 "both-$i" bash "$S" noema-ts --ro "$OUT" --ro-tree "$PROJECT" --rw "$OUT" -- census-both "$(m "$OUT/export-$i.tsx1")" \
+        stage 04 "both-$i" bash "$S" noema-ts --ro "$OUT" --ro-tree "$PROJECT" --rw "$OUT" "${trace_stage[@]}" -- census-both "$(m "$OUT/export-$i.tsx1")" \
           "$(m "$PROJECT")" "$(m "$OUT/up-$i.tsv")" "${reuse_args[@]}" $(tel "04-both-$i")
         # Keep the two report files. Only the real launcher owns an EXIT record.
         awk -v a="$OUT/04-census-$i.out" -v b="$OUT/05-jscensus-$i.out" '
@@ -268,13 +276,13 @@ done
 flush_batch
 
 join_preview
-stage 03 commit bash "$S" noema-syntax --ro-tree "$ROOT" --ro "$OUT" --rw "$OUT" -- commit --db "$(m "$OUT/store.db")" \
+stage 03 commit bash "$S" noema-syntax --ro-tree "$ROOT" --ro "$OUT" --rw "$OUT" "${trace_stage[@]}" -- commit --db "$(m "$OUT/store.db")" \
   --repo "$REPO" --commit "$REV" --base "$(m "$ROOT")" --files "$(m "$OUT/lsfiles.bin")" --bundle "$(m "$OUT/l1.nsyb")" \
   --refusals "$(m "$OUT/refusals.tsv")" --kinds "$(m "$OUT/kinds")" --batch 50 $(tel 03-commit)
 
 for i in $(seq 0 $((NPROG - 1))); do
   [ -f "$OUT/export-$i.tsx1" ] || continue
-  stage 06 "l2-$i" bash "$S" noema-ts --ro "$OUT" --rw "$OUT" -- query-l2 --db "$(m "$OUT/store.db")" --repo "$REPO" \
+  stage 06 "l2-$i" bash "$S" noema-ts --ro "$OUT" --rw "$OUT" "${trace_stage[@]}" -- query-l2 --db "$(m "$OUT/store.db")" --repo "$REPO" \
     --export "$(m "$OUT/export-$i.tsx1")" --prefix "${REL:+$REL/}" $(tel "06-l2-$i")
 done
 

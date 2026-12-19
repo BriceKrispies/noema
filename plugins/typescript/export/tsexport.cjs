@@ -109,30 +109,34 @@ function trackedConfigs(repo, listFile) {
 function plan(repo, listFile, outFile) {
   const configs = [];
   const seen = new Set();
-  const add = (f) => {
-    if (seen.has(key(f)) || !fs.existsSync(f) || !fs.statSync(f).isFile()) return;
+  const add = (f, required = false) => {
+    if (seen.has(key(f))) return;
     if (!(inBase(f) || path.dirname(path.resolve(f)) === baseDir)) return;
-    seen.add(key(f)); configs.push(path.resolve(f));
+    if (!fs.existsSync(f) || !fs.statSync(f).isFile()) {
+      if (required) throw new Error("missing project configuration: " + f);
+      return;
+    }
     const pc = readConfig(f);
-    for (const r of (pc && pc.projectReferences) || []) {
+    if (!pc) throw new Error("unreadable project configuration: " + f);
+    seen.add(key(f)); configs.push([path.resolve(f), pc]);
+    for (const r of pc.projectReferences || []) {
       let g = path.resolve(r.path);
       if (fs.existsSync(g) && fs.statSync(g).isDirectory()) g = path.join(g, "tsconfig.json");
       add(g);
     }
   };
   // Keep the explicit root and recursive references. Discover additional configurations only from the tracked list.
-  add(rootProject);
-  for (const f of trackedConfigs(repo, listFile)) add(f);
+  add(rootProject, true);
+  for (const f of trackedConfigs(repo, listFile)) add(f, true);
   const rel = (f) => path.relative(baseDir, f).split(path.sep).join("/");
   // the units manifest of `noema units plan` (WG-6772, docs/design/build-units.md): this plugin reports its units (a
   // configuration, the directory it lives in, the fingerprint of its verdicts) and the files each includes; which unit owns
   // which file is decided there, for every language
   const spelled = new Map();
   const lines = [];
-  for (const f of configs) {
-    const pc = readConfig(f);
-    const files = ((pc && pc.fileNames) || []).map((x) => path.resolve(x)).filter(inBase);
-    lines.push(["unit", rel(f), rel(path.dirname(f)), pc ? fingerprintOf(pc, f) : ""].join("\t"));
+  for (const [f, pc] of configs) {
+    const files = pc.fileNames.map((x) => path.resolve(x)).filter(inBase);
+    lines.push(["unit", rel(f), rel(path.dirname(f)), fingerprintOf(pc, f)].join("\t"));
     for (const abs of files) {
       const k = key(abs);
       if (!spelled.has(k)) spelled.set(k, rel(abs));
