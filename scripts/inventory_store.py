@@ -116,7 +116,8 @@ def snapshot(path, revision, expected, foundation, *, copy_to=None, history_pin=
 
 
 @contextmanager
-def snapshot_view(path, revision, expected, foundation, *, copy_to=None, history_pin=None):
+def snapshot_view(path, revision, expected, foundation, *, copy_to=None, history_pin=None,
+                  parent_pin=None):
     """Expose the same read transaction for additional checks on the authenticated backup view."""
     with closing(sqlite3.connect(path.resolve(strict=True).as_uri() + "?mode=ro", uri=True)) as db:
         db.execute("PRAGMA trusted_schema=OFF")
@@ -125,7 +126,8 @@ def snapshot_view(path, revision, expected, foundation, *, copy_to=None, history
         sql = db.execute
         require(sql("SELECT value FROM meta WHERE key='schema_version'").fetchall() == [("3",)],
                 "unsupported database layout")
-        require(type(revision) is int and revision == 2 and
+        require(type(revision) is int and
+                (revision == 2 if parent_pin is None else revision > 2 and history_pin is None) and
                 sql("SELECT name,rev FROM branches").fetchall() == [("main", revision)],
                 "expected pinned main head in a fresh store")
         if history_pin is not None:
@@ -144,6 +146,8 @@ def snapshot_view(path, revision, expected, foundation, *, copy_to=None, history
                                      "WHERE rev=? ORDER BY seq", (i,)))
             require(snapshot_hash(pairs) == sid, "different snapshot membership")
         require(headers[-1][2] == expected, "wrong pinned snapshot")
+        if parent_pin is not None:
+            require(headers[-2][2] == parent_pin, "wrong pinned parent snapshot")
         ids = dict(pairs)
 
         def read(cid):
