@@ -4,6 +4,7 @@ import NoemaShell.Store
 import Noema.KernelMirror.Type
 import Noema.Api.Candidate
 import NoemaShell.Shell
+import NoemaShell.FactStore
 /-!
 # Store persistence test (WG-6223)
 
@@ -356,6 +357,28 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
   let dir ← IO.FS.createTempDir
   let p (n : String) : String := (dir / n).toString
   IO.println s!"temp dir: {dir}"
+  c.report "canonical string preserves arbitrary suffix"
+    (Canon.decStr (Canon.encStr "✓" ++ [255, 0]) == some ("✓", [255, 0]))
+  c.report "canonical string refuses truncated, invalid and oversized fields"
+    ((Canon.decStr (Canon.encNat 2 ++ [65])).isNone &&
+     (Canon.decStr (Canon.encNat 1 ++ [255])).isNone &&
+     (Canon.decStr (Canon.encNat (2^100) ++ [65])).isNone)
+  let batchDb := p "derive.db"
+  let published ← IO.mkRef false
+  let rejectStep := fun (label reason : String) (act : IO Unit) (key : String) => do
+    try
+      NoemaShell.FactStore.deriveBatch batchDb "test" (·.startsWith "input.") pure [label] id fun _ _ => do
+        act
+        pure { objects := [(key, .note key "derived")], publish := published.set true }
+      c.report label false "unexpected success"
+    catch e =>
+      c.report label (e.toString.contains reason && !(← published.get)) e.toString
+  rejectStep "protect absent projection keys" "overlaps" (pure ()) "input.absent"
+  rejectStep "reject external change even with the same revision count" "another connection" (do
+    let db ← orFail (openStore batchDb)
+    try
+      discard <| orFail (sql db "CREATE TABLE external_change (id INTEGER)")
+    finally close db) "output.a"
   -- ---- build the store -------------------------------------------------
   let s0 := Store.initial
   let snap1 := snapOf [("app.a", .note "app.a" "first note"), ("app.k", .defn ⟨0, .int, .lit (.int 42)⟩)]

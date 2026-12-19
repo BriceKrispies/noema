@@ -22,14 +22,14 @@
 #   census   the TypeScript census (noema-ts census)
 #   jscensus the layer-3 translation of every function and class (noema-ts js-census)
 #   commit   layer 1 into a fresh store OUT/store.db (noema-syntax commit)
-#   l2       for each program: the ts-checked constructs and their links into the store (noema-ts query-l2)
+#   l2       ordered program commits on one checked store (noema-ts query-batch --commit-only)
 # The exports, census and translation run before the store commit: they need no store; l2 needs both.
 # Every program runs under the sandbox launcher with an 8 GB memory cap and a wall limit; the launcher writes its own
 # trace (the job's CPU, peak memory, wall, limits hit). The checkout and PROJECT are read through tree grants (WG-6713):
 # granted on first use, kept and reused by later launches and runs (`noema-sandbox-demo --tree-list`, `--tree-revoke
 # DIR`), so no launch rewrites the ACLs of the whole checkout. BUDGET_MS (default: none) is the wall budget of the stages:
 # each stage gets what is left, and the run stops at the first stage killed at a limit or when the budget is spent (a
-# stage that fails is recorded and the run goes on; a later stage whose input is missing fails by name).
+# failed export or indexing batch stops the run. Other failures are recorded and later stages run).
 # Telemetry (WG-6760): the run is a folder of the run journal, printed by `noema runs begin` (its path is the first line of
 # the driver's header in the profile). Every stage writes its NN-STAGE*.jsonl there; this script writes 00-driver.jsonl (one
 # span per stage); `noema telemetry profile` of that folder merges them (OUT/profile.txt). `noema runs list` shows the run.
@@ -114,7 +114,7 @@ stage() {
     "EXIT 0 "*) ;;
     *) echo "stage $name did not succeed (see $OUT/$nn-$name.out, .err)" | tee -a "$OUT/stages.tsv"
        # No census or commit may consume outputs from a failed input batch.
-       if [[ "$name" == export-b* ]]; then exit 1; fi;;
+       if [[ "$name" == export-b* || "$name" == l2-batch ]]; then exit 1; fi;;
   esac
 }
 finish() {
@@ -268,10 +268,14 @@ stage 03 commit bash "$S" noema-syntax --ro-tree "$ROOT" --ro "$OUT" --rw "$OUT"
   --repo "$REPO" --commit "$REV" --base "$(m "$ROOT")" --files "$(m "$OUT/lsfiles.bin")" --bundle "$(m "$OUT/l1.nsyb")" \
   --refusals "$(m "$OUT/refusals.tsv")" --kinds "$(m "$OUT/kinds")" --batch 50 $(tel 03-commit)
 
+: > "$OUT/l2-list.tsv"
 for i in $(seq 0 $((NPROG - 1))); do
   [ -f "$OUT/export-$i.tsx1" ] || continue
-  stage 06 "l2-$i" bash "$S" noema-ts --ro "$OUT" --rw "$OUT" -- query-l2 --db "$(m "$OUT/store.db")" --repo "$REPO" \
-    --export "$(m "$OUT/export-$i.tsx1")" --prefix "${REL:+$REL/}" $(tel "06-l2-$i")
+  printf 'l2-%s\t%s\t%s\n' "$i" "$(m "$OUT/export-$i.tsx1")" "${REL:+$REL/}" >> "$OUT/l2-list.tsv"
 done
+if [ -s "$OUT/l2-list.tsv" ]; then
+  stage 06 l2-batch bash "$S" noema-ts --ro "$OUT" --rw "$OUT" -- query-batch --db "$(m "$OUT/store.db")" \
+    --repo "$REPO" --list "$(m "$OUT/l2-list.tsv")" --commit-only $(tel 06-l2-batch)
+fi
 
 finish

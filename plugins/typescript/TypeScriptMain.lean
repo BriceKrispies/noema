@@ -438,104 +438,105 @@ def flagOf (args : List String) (name : String) : Option String :=
   | _ => none
 
 /-- The stored files of the repository whose grammar is TypeScript or TSX. -/
-def loadFiles (snap : Snapshot) (repo : String) : List TypeScriptPlugin.Query.File := Id.run do
+def loadFiles (entries : List (ObjId × SemObject)) (repo : String) : List TypeScriptPlugin.Query.File := Id.run do
   let pre := "syn.file:" ++ repo ++ ":"
   let mut out : List TypeScriptPlugin.Query.File := []
   let mut kindsOf : Std.HashMap String (Array String) := {}
   for g in ["typescript", "tsx", "javascript"] do
-    match snap.get? (kindsId g) with
+    match entries.lookup (kindsId g) with
     | some (.value vd) =>
       match namesOf (vd.val.size + 1) vd.val [] with
       | some ns => kindsOf := kindsOf.insert g ns.toArray
       | none => pure ()
     | _ => pure ()
-  for (id, o) in snap.entries do
+  for (id, o) in entries do
     if id.startsWith pre then
       match o with
       | .value vd =>
         match dataToTree vd.val with
         | some t =>
           if t.grammar == "typescript" || t.grammar == "tsx" || t.grammar == "javascript" then
-            out := out ++ [TypeScriptPlugin.Query.File.ofTree (kindsOf.getD t.grammar #[]) (id.drop pre.length).toString t]
+            out := TypeScriptPlugin.Query.File.ofTree (kindsOf.getD t.grammar #[]) (id.drop pre.length).toString t :: out
         | none => pure ()
       | _ => pure ()
-  return out
+  return out.reverse
+
+structure Item where
+  name : String
+  path : Option String
+  pre : String
+
+private def process (db repo : String) (items : List Item) (commit : Bool) (out : Option String) : IO UInt32 := do
+  let reads := fun id => (id : String).startsWith (fileId repo "") ||
+    ["typescript", "tsx", "javascript"].any (fun g => id == kindsId g)
+  let prepare := fun entries => Telemetry.stagePure "ts.l2.files" fun _ =>
+    (loadFiles entries repo, Std.HashMap.ofList entries)
+  try
+    deriveBatch db "WG-6596: TypeScript constructs and links" reads prepare items Item.name fun (files, index) item => do
+      let t0 ← IO.monoMsNow
+      if let some dir := out then
+        let marker := s!"{dir}/{item.name}.done"
+        if ← System.FilePath.pathExists marker then IO.FS.removeFile marker
+      let checker ← match item.path with
+        | none => pure none
+        | some ep => do
+          match ← loadDoc ep with
+          | .ok d =>
+            let problems ← Telemetry.stagePure "ts.export.check" fun _ => d.check
+            if let e :: _ := problems then throw (IO.userError s!"export: {e}")
+            Telemetry.stagePure "ts.l2.checker" fun _ => some (TypeScriptPlugin.Query.Checker.ofDoc d item.pre)
+          | .error e => throw (IO.userError s!"export: {e}")
+      let (specs, lines) ← Telemetry.stagePure "ts.l2.analyse" fun _ => TypeScriptPlugin.Query.analyse files checker
+      let count := specs.length
+      Telemetry.count "ts.l2.constructs" count
+      Telemetry.attrNat "constructs" fun _ => count
+      let objects ← if commit then do
+          let fetch (id : ObjId) : Option DataVal := match index[id]? with | some (.value vd) => some vd.val | _ => none
+          let objs ← Telemetry.stagePure "ts.l2.objects" fun _ => Noema.Query.Spec.objects fetch (fileId repo) specs
+          pure (Noema.Layer2.typeObjects ++ TypeScriptPlugin.Query.typeObjects ++ objs)
+        else pure []
+      let publish : IO Unit := do
+        if let some dir := out then
+          let dest := s!"{dir}/{item.name}.tsv"
+          IO.FS.writeFile (dest ++ ".tmp") (String.join (lines.map (· ++ "\n")))
+          IO.FS.rename (dest ++ ".tmp") dest
+          IO.FS.writeFile s!"{dir}/{item.name}.done" "committed\n"
+        if commit then
+          IO.println s!"{item.name}: committed {count} constructs of {files.length} files in {(← IO.monoMsNow) - t0} ms"
+        else
+          for l in lines do IO.println l
+      pure { objects, publish }
+    return 0
+  catch e =>
+    IO.eprintln e.toString
+    return 1
 
 def run (args : List String) (commit : Bool) : IO UInt32 := do
   let some db := flagOf args "--db" | do IO.eprintln "--db DB"; return 2
-  let repo := (flagOf args "--repo").getD "quarry"
-  let (dbh, sv) ← Telemetry.stage "ts.l2.store.open" (openServer db)
-  let some snap := head? sv | do IO.eprintln "no head revision"; return 1
-  let files ← Telemetry.stagePure "ts.l2.files" fun _ => loadFiles snap repo
-  -- the checker's export of the project (`--export FILE`, with `--prefix` the project's directory in the repository)
-  let checker ← match flagOf args "--export" with
-    | none => pure none
-    | some ep =>
-      match ← loadDoc ep with
-      | .ok d => Telemetry.stagePure "ts.l2.checker" fun _ => some (TypeScriptPlugin.Query.Checker.ofDoc d ((flagOf args "--prefix").getD ""))
-      | .error e => do IO.eprintln s!"export: {e}"; return 1
-  let (specs, lines) ← Telemetry.stagePure "ts.l2.analyse" fun _ => TypeScriptPlugin.Query.analyse files checker
-  Telemetry.count "ts.l2.constructs" specs.length
-  if commit then
-    let fetch (id : ObjId) : Option DataVal := match snap.get? id with | some (.value vd) => some vd.val | _ => none
-    let objs ← Telemetry.stagePure "ts.l2.objects" fun _ => Noema.Query.Spec.objects fetch (Noema.Layer1.fileId repo) specs
-    let all := Noema.Layer2.typeObjects ++ TypeScriptPlugin.Query.typeObjects ++ objs
-    match ← Telemetry.stage "ts.l2.commit" (commitObjects (dbHooks dbh) sv all "WG-6596: TypeScript constructs and links") with
-    | .error e => do IO.eprintln e; Sqlite.close dbh; return 1
-    | .ok _ => pure ()
-    IO.println s!"committed {specs.length} constructs of {files.length} files"
-  else
-    for l in lines do IO.println l
-  Sqlite.close dbh
-  return 0
+  process db ((flagOf args "--repo").getD "quarry")
+    [⟨"program", flagOf args "--export", (flagOf args "--prefix").getD ""⟩] commit none
 
-/-- What marks an export as done: its prefix, size and modification time. A changed export is redone. -/
-def stamp (path prefix_ : String) : IO String := do
-  let m ← System.FilePath.metadata path
-  return s!"{prefix_}\t{m.byteSize}\t{m.modified.sec}.{m.modified.nsec}"
-
-/-- `query-batch --db DB --repo R --list LIST --out DIR`: `query-l2` and `query-facts` for every line of LIST
-(`name TAB export TAB prefix`), the stored files read once. Each export commits its constructs, then writes
-`DIR/<name>.tsv` (its facts) and `DIR/<name>.done`; a rerun skips the exports whose `.done` still matches. -/
+/-- A .done file reports publication only. Neither it nor file metadata
+authorizes skipping a decode, a store check, or a transaction. -/
 def batch (args : List String) : IO UInt32 := do
   let some db := flagOf args "--db" | do IO.eprintln "--db DB"; return 2
   let some list := flagOf args "--list" | do IO.eprintln "--list LIST"; return 2
-  let some out := flagOf args "--out" | do IO.eprintln "--out DIR"; return 2
-  let repo := (flagOf args "--repo").getD "quarry"
-  let items := ((← IO.FS.readFile list).splitOn "\n").filterMap fun l =>
-    match ((l.replace "\r" "").splitOn "\t") with
-    | [n, e, p] => some (n, e, p)
-    | _ => none
-  IO.FS.createDirAll out
-  let mut todo : List (String × String × String) := []
-  for (n, e, p) in items do
-    let done := s!"{out}/{n}.done"
-    let finished ← if ← System.FilePath.pathExists done then pure ((← IO.FS.readFile done) == (← stamp e p)) else pure false
-    if finished then IO.println s!"skip {n}: done" else todo := todo ++ [(n, e, p)]
-  if todo.isEmpty then do IO.println "nothing to do"; return 0
-  let (dbh, sv0) ← openServer db
-  let some snap := head? sv0 | do IO.eprintln "no head revision"; return 1
-  let files := loadFiles snap repo
-  let fetch (id : ObjId) : Option DataVal := match snap.get? id with | some (.value vd) => some vd.val | _ => none
-  IO.println s!"loaded {files.length} files; {todo.length} of {items.length} exports to do"
-  let mut sv := sv0
-  for (n, e, p) in todo do
-    let t0 ← IO.monoMsNow
-    let d ← match TypeScriptPlugin.Export.decode (← IO.FS.readFile e) with
-      | .ok d => pure d
-      | .error err => do IO.eprintln s!"{n}: export: {err}"; Sqlite.close dbh; return 1
-    let (specs, lines) := TypeScriptPlugin.Query.analyse files (some (TypeScriptPlugin.Query.Checker.ofDoc d p))
-    let objs := Noema.Query.Spec.objects fetch (Noema.Layer1.fileId repo) specs
-    let all := Noema.Layer2.typeObjects ++ TypeScriptPlugin.Query.typeObjects ++ objs
-    match ← commitObjects (dbHooks dbh) sv all "WG-6596: TypeScript constructs and links" with
-    | .error err => do IO.eprintln s!"{n}: {err}"; Sqlite.close dbh; return 1
-    | .ok sv' => sv := sv'
-    IO.FS.writeFile s!"{out}/{n}.tsv.tmp" (String.join (lines.map (· ++ "\n")))
-    IO.FS.rename s!"{out}/{n}.tsv.tmp" s!"{out}/{n}.tsv"
-    IO.FS.writeFile s!"{out}/{n}.done" (← stamp e p)
-    IO.println s!"{n}: {specs.length} constructs, {lines.length} facts, {(← IO.monoMsNow) - t0} ms"
-  Sqlite.close dbh
-  return 0
+  let out := flagOf args "--out"
+  if out.isSome == args.contains "--commit-only" then
+    IO.eprintln "specify either --out DIR or --commit-only"
+    return 2
+  let mut items := #[]
+  for line in (← IO.FS.readFile list).splitOn "\n" do
+    match (line.replace "\r" "").splitOn "\t" with
+    | [""] => continue
+    | [n, e, p] =>
+      if n.isEmpty || e.isEmpty || n.contains '/' || n.contains '\\' || n.contains ':' then
+        IO.eprintln "invalid program name or export path"
+        return 2
+      items := items.push (Item.mk n (some e) p)
+    | _ => IO.eprintln "expected name TAB export TAB prefix"; return 2
+  if let some dir := out then IO.FS.createDirAll dir
+  process db ((flagOf args "--repo").getD "quarry") items.toList true out
 
 end TsQueryCmd
 
@@ -676,7 +677,7 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
   match args with
   | ["--help"] | ["-h"] => do
     IO.println "noema-ts project --help   read, query and edit a stored TypeScript project"
-    IO.println "noema-ts roundtrip EXPORT | census EXPORT PROJECT | census-both EXPORT PROJECT UP.tsv | query-batch --db DB --repo R --list LIST --out DIR"
+    IO.println "noema-ts roundtrip EXPORT | census EXPORT PROJECT | census-both EXPORT PROJECT UP.tsv | query-batch --db DB --repo R --list LIST (--out DIR | --commit-only)"
     IO.println projectHelp
     return 0
   | ["project"] | ["project","--help"] | ["project","-h"] => do
@@ -819,5 +820,5 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
   | "query-facts" :: r => TsQueryCmd.run r false
   | "query-batch" :: r => TsQueryCmd.batch r
   | _ =>
-    IO.eprintln "usage: noema-ts --help | project --help | project-commit/project-verify --db DB FILE | project-read --db DB --repo NAME | roundtrip EXPORT | census EXPORT PROJECT | numbers FIXTURE | js-census EXPORT PROJECT OUT.tsv | js-agree EXPORT PROJECT CASES EXPECTED | host-boundary EXPORT PROJECT OUT | js-literals NODE.tsv | query-l2/query-facts --db DB --repo R --export E --prefix P | query-batch --db DB --repo R --list LIST --out DIR"
+    IO.eprintln "usage: noema-ts --help | project --help | project-commit/project-verify --db DB FILE | project-read --db DB --repo NAME | roundtrip EXPORT | census EXPORT PROJECT | numbers FIXTURE | js-census EXPORT PROJECT OUT.tsv | js-agree EXPORT PROJECT CASES EXPECTED | host-boundary EXPORT PROJECT OUT | js-literals NODE.tsv | query-l2/query-facts --db DB --repo R --export E --prefix P | query-batch --db DB --repo R --list LIST (--out DIR | --commit-only)"
     pure 2

@@ -1,0 +1,4 @@
+[{"capability": "Derive and commit multiple programs from one version-checked store projection, keeping each program's transaction boundaries and telemetry",
+  "status": "implemented",
+  "modules": ["NoemaShell.Shell", "NoemaShell.FactStore", "TypeScriptMain"],
+  "limitations": ["A concurrent writer invalidates the session. Earlier successful transactions remain committed. Cached inputs and output keys must be disjoint."]}]

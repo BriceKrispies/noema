@@ -2955,6 +2955,13 @@
    "capability":
    "Input scripts for the egui host (WG-6781): `noema-app record <trace> <transcript> --script FILE` runs a script of actions by widget id (screen, click, menu entry, text into a field, number into a number field, canvas pixel click, canvas stroke through pixels, hold and release of the primary button, key with modifiers, wait, frames; runtime/noema-host-egui/src/script.rs) through real egui frames, so the recorded trace is ordinary input that replays identically; the trace format gains `key NAME PRESSED MODS`. `noema-app window --drive TRACE` feeds a trace as the window's own input frame by frame once the window has its size, with the program clock of the trace, so a pointer held at the end of the trace stays held for a shot. `record --canvas ID:PNG` writes the pixels of a canvas node of the last frame, one image pixel per canvas pixel. Nothing in these knows an application"},
   {"status": "implemented",
+   "source": "WG-6855.json",
+   "modules": ["Noema.Graph.Canon"],
+   "limitations":
+   ["The field and its UTF-8 conversion still require space proportional to the bytes consumed."],
+   "capability":
+   "Decode each length-prefixed canonical string without traversing the remaining fields"},
+  {"status": "implemented",
    "source": "WG-6906.json",
    "modules":
    ["Noema.Lib.Stdlib.Unicode",
@@ -4626,9 +4633,16 @@
    "limitations":
    ["Only full fallback rounds with identical callee maps and flags can be skipped. The reference path runs every scheduled round. Constructs still changing at the original limit retain their refusal."],
    "capability":
-   "Detect exact cycles in full TypeScript translation rounds and replay the original final phase with its simultaneous confirmation"}],
+   "Detect exact cycles in full TypeScript translation rounds and replay the original final phase with its simultaneous confirmation"},
+  {"status": "implemented",
+   "source": "WG-7263.json",
+   "modules": ["NoemaShell.Shell", "NoemaShell.FactStore", "TypeScriptMain"],
+   "limitations":
+   ["A concurrent writer invalidates the session. Earlier successful transactions remain committed. Cached inputs and output keys must be disjoint."],
+   "capability":
+   "Derive and commit multiple programs from one version-checked store projection, keeping each program's transaction boundaries and telemetry"}],
  "audit":
  {"violation_count": 0,
   "modules_audited": 512,
-  "exported_theorems": 2577,
-  "constants_audited": 70917}}
+  "exported_theorems": 2578,
+  "constants_audited": 70922}}

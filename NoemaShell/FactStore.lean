@@ -54,6 +54,39 @@ def commitObjects (h : Rpc.Hooks) (sv : Server) (objs : List (ObjId × SemObject
     | none => st := st'
   return .ok st
 
+/-- A derived output is published only after all its transactions succeed. -/
+structure BatchStep where
+  objects : List (ObjId × SemObject)
+  publish : IO Unit := pure ()
+
+/-- Materialize a projection of the checked head once. The producer sees only
+that projection and may write only outside its domain (including absent keys).
+Carry forward each actual committed server, retaining the normal transaction
+boundaries and checks. Even a step with no writes must check the session. -/
+def deriveBatch (path message : String) (reads : ObjId → Bool)
+    (prepare : List (ObjId × SemObject) → IO α) (items : List ι)
+    (name : ι → String) (derive : α → ι → IO BatchStep) : IO Unit := do
+  if items.isEmpty then return
+  withCheckedServer path fun h sv => do
+    let some snap := head? sv | throw (IO.userError "no head revision")
+    let input ← prepare (snap.entries.filter fun p => reads p.1)
+    let mut state := sv
+    for item in items do
+      let current := state
+      state ← Telemetry.stage "facts.program" do
+        Telemetry.attr "program" fun _ => name item
+        try
+          if let some e ← h.checkSession then throw (IO.userError e)
+          let step ← derive input item
+          if step.objects.any (fun p => reads p.1) then
+            throw (IO.userError "output overlaps the cached input domain")
+          let result ← Telemetry.stage "facts.commit" (commitObjects h current step.objects message)
+          let next ← IO.ofExcept result
+          if let some e ← h.checkSession then throw (IO.userError e)
+          step.publish
+          pure next
+        catch e => throw (IO.userError s!"{name item}: {e}")
+
 /-- Commits `puts`, then removes `removes`, in transactions of `batch` operations. A change or removal of a stored
 value needs an equivalence unless the transaction authorizes it: `authorize` names the objects whose change or removal
 is intended. Returns the server after the last commit, or the first error. -/
