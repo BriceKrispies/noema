@@ -1710,6 +1710,9 @@ def lowerRoot (root : DefId) : M Unit := do
     match isFn, ty with
     | true, .arrow .unit _ _ => emit (.set r (.call name [k8 0]))
     | true, _ => throw "the root takes an argument other than unit"
+    | false, .arrow .unit _ _ =>
+      -- A value definition can compute a closure, including an alias of another case.
+      emit (.set r (.callClo (← ctyM ty) (.call name []) [k8 0]))
     | false, _ => emit (.set r (.call name []))
     emit (.ret (catAll [lit "{\"outcome\":\"value\",\"value\":", .call sn [vx r], lit "}"])))
   pushDecl (.func (.mk entryName entryName .str [] fs.locals.reverse [] "entry" [Block.mk "entry" fs.stmts.reverse]))
