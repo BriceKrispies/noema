@@ -4714,9 +4714,25 @@
    ["A scan without --run checks lowering only. The explicit diagnostic mode permits unsupported cases and runtime traps. Only an independently supplied expected set detects omissions from a nonempty store.",
     "Agreement compares the executions selected by the caller and does not prove all-input equivalence."],
    "capability":
-   "Check Rust agreement directly against selected store definitions. Reject empty selections and incomplete store results by default. Repeated --expect ID arguments pin the complete case set for --run, and --debug adds the second build mode."}],
+   "Check Rust agreement directly against selected store definitions. Reject empty selections and incomplete store results by default. Repeated --expect ID arguments pin the complete case set for --run, and --debug adds the second build mode."},
+  {"status": "implemented",
+   "source": "WG-7269.json",
+   "modules": ["LeanElab.Grammar", "LeanElab.GrammarWorker"],
+   "limitations":
+   ["Only a unique tracked suffix can supply a requested project grammar. Ambiguous or unsafe paths and lossy legacy import names require a fresh unambiguous input.",
+    "The resolver supplies syntax for the grammar worker. Lean elaboration and execution remain separate checks."],
+   "capability":
+   "Resolve imported Lean grammars from compiler-provided module components against a pinned source census, preserving quoted dots, spaces and distinct escaped module names during capture and replay."},
+  {"status": "implemented",
+   "source": "WG-7273.json",
+   "modules": ["NoemaShell.LangMain"],
+   "limitations":
+   ["The SQLite connection is read-only. In WAL mode SQLite can manage its own shared-memory files.",
+    "A successful evaluation is one execution. It grants no proof, commit or deployment authority."],
+   "capability":
+   "Evaluate named monomorphic unit functions against a file and optional existing store with noema-lang eval. Check reachable definitions, apply a step budget and report effect requests without performing them."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 515,
-  "exported_theorems": 2579,
-  "constants_audited": 70945}}
+  "modules_audited": 522,
+  "exported_theorems": 2581,
+  "constants_audited": 71414}}
