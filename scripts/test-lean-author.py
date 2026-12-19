@@ -45,6 +45,16 @@ class CompilerTests(TestCase):
         with self.assertRaisesRegex(ValueError, "unapproved"):
             author.check_commands("A.lean", self.parse(changed), changed, wanted)
 
+    def test_ambiguous_results_and_blocked_members(self):
+        for first in ["def a := 0", "def «a» := 0", "mutual\n  def a := 1\n  example := 0\nend",
+                      "mutual\n  def a := 1\n  def a := 2\nend"]:
+            for name in ("a", "other"):
+                data, spans = author.commands(self.parse(f"{first}\ndef {name} := 2\n".encode()))
+                change = dict(name=name, old=spans[-1]["sha256"],
+                              new=[dict(name="a", command="def a := 3")])
+                with self.subTest(first=first, name=name), self.assertRaisesRegex(ValueError, "ambiguous"):
+                    author.edit_commands(data, spans, [change])
+
     def test_outer_declaration_names(self):
         src = b"""example := `(command| def quotedOnly := 0)
 @[simp] def foo.{u,v} (x : Type u) := `(command| def nested := 0)

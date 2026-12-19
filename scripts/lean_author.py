@@ -17,6 +17,7 @@ list in place of "name" on both sides, with all member names in source order.
 """
 import argparse
 import json
+import re
 from pathlib import Path
 import subprocess
 from types import SimpleNamespace
@@ -65,14 +66,14 @@ def capture(a):
         parser = digest(worker.read_bytes())
         require(parser in plan["toolHashes"], "grammar worker outside ingest plan")
         imports = capture_imports(worker, files, sources, rows)
+        bind_grammar_modules(rows, files, get)
         result = dict(base=a.base, snapshot=a.snapshot, root=root, selection=selection,
                       reader=plan["toolHashes"][0], parser=parser, imports=imports, files=rows)
     return result
 
 
-def commands(model):
-    """Recover named command boundaries from the compiler's preorder syntax tree."""
-    r = Reader(bytes.fromhex(model))
+def grammar_stream(raw):
+    r = Reader(raw)
     kinds, packed = fields_of(r.node_value(), MODEL)
     r.end()
     s = _Stream(packed)
@@ -80,6 +81,68 @@ def commands(model):
             and s.text().startswith("leanprover/lean4:v") and s.number() == 1
             and s.number() == len(kinds) and s.number() == 0, "invalid grammar")
     length = s.number()
+    return kinds, s, length
+
+
+def bind_grammar_modules(rows, files, get):
+    """Pin transitively imported project grammars, even on a parser fast path.
+
+    A term macro can parse as an identifier without a worker import request.
+    Walk the stored Lean headers and record any source defining a grammar
+    form recognized by GrammarWorker.extend. This is still a syntax check.
+    """
+    modules = {}
+    for p in files:
+        if p.endswith(".lean"):
+            parts = p[:-5].split("/")
+            for i in range(len(parts)):
+                modules.setdefault(".".join(parts[i:]), []).append(p)
+    cache = {}
+
+    def module_info(path):
+        if path in cache:
+            return cache[path]
+        sha = digest(files[path][2])
+        model = get("lean.grammar.source:" + sha)
+        require(model.startswith(PREFIX), "missing compiler grammar for " + path)
+        kinds, stream, _ = grammar_stream(model[len(PREFIX):])
+        code, form = divmod(stream.number(), 4)
+        require(form == 1 and kinds[code] == "Lean.Parser.Module.module" and stream.number() == 2,
+                "wrong compiler module")
+        pending, deps = 1, []
+        while pending:
+            pending -= 1
+            code, form = divmod(stream.number(), 4)
+            if form == 1:
+                pending += stream.number()
+            elif form in (0, 2):
+                token = stream.blob()
+                if form == 0 and kinds[code] == "ident":
+                    name = name_key(token.decode())
+                    matches = modules.get(name, [])
+                    require(len(matches) <= 1, "ambiguous project import " + name)
+                    deps.extend(matches)
+        extends = any(COMMAND + form in kinds for form in ("macro", "syntax", "elab"))
+        cache[path] = deps, sha if extends else None
+        return cache[path]
+
+    for path, row in rows.items():
+        seen, todo, pins = {path}, list(module_info(path)[0]), {}
+        while todo:
+            p = todo.pop()
+            if p in seen:
+                continue
+            seen.add(p)
+            deps, grammar = module_info(p)
+            if grammar:
+                pins[p] = grammar
+            todo.extend(deps)
+        row["grammarModules"] = pins
+
+
+def commands(model):
+    """Recover named command boundaries from the compiler's preorder syntax tree."""
+    kinds, s, length = grammar_stream(bytes.fromhex(model))
     source, spans = bytearray(), []
 
     def branch(name):
@@ -132,10 +195,14 @@ def commands(model):
             else:
                 require(form == 3, "unsupported node")
         if top is not None and first is not None and last > first:
-            if len(names) != expected or len(set(names)) != expected:
-                names = []  # Never expose a partial or ambiguous group.
-            spans.append(dict(names=names, kind=top, start=first, end=last,
-                              sha256=digest(source[first:last])))
+            span = dict(names=names, kind=top, start=first, end=last, sha256=digest(source[first:last]))
+            if len(names) != expected or len({name_key(n) for n in names}) != expected:
+                # A mixed group is uneditable, but its named members still
+                # participate in ambiguity checks on the rest of the file.
+                if names:
+                    span["blocked"] = names
+                span["names"] = []
+            spans.append(span)
 
     require(branch("Lean.Parser.Module.module") == 2, "wrong module")
     walk(1)
@@ -154,13 +221,21 @@ def pinned(path, sha):
     return json.loads(raw)
 
 
+def name_key(name):
+    """Compare surface names, including escapes around single components.
+
+    Keep quoted dots intact. Resolving namespaces is left to elaboration.
+    """
+    return re.sub(r"«([^«».]+)»", r"\1", name)
+
+
 def selector(edit, keys):
     if set(edit) == keys | {"name"} and isinstance(edit["name"], str) and edit["name"]:
         return DECLARATION, [edit["name"]]
     require(set(edit) == keys | {"group"}, "invalid declaration selector")
     group = edit["group"]
     require(isinstance(group, list) and group and all(isinstance(n, str) and n for n in group)
-            and len(set(group)) == len(group), "invalid mutual group")
+            and len({name_key(n) for n in group}) == len(group), "invalid mutual group")
     return MUTUAL, group
 
 
@@ -172,9 +247,13 @@ def edit_commands(source, spans, changes):
     """Replace, remove or expand complete named commands. Reject ambiguous origins."""
     output, cursor, expected = bytearray(), 0, []
     by_index = {}
+    owners = {}
+    for i, s in enumerate(spans):
+        for name in s.get("blocked", s["names"]):
+            owners.setdefault(name_key(name), set()).add(i)
     for change in changes:
         kind, names = selector(change, {"old", "new"})
-        matches = [i for i, s in enumerate(spans) if any(n in s["names"] for n in names)]
+        matches = set().union(*(owners.get(name_key(n), set()) for n in names))
         require(len(matches) == 1, "missing or ambiguous declaration " + anchor(change))
         i, = matches
         old = spans[i]
@@ -185,6 +264,7 @@ def edit_commands(source, spans, changes):
             require(len(change["new"]) == 1 and selector(change["new"][0], {"command"}) == (kind, names),
                     "mutual replacement must preserve every member in order")
         by_index[i] = change["new"]
+    retained = {key for key, indices in owners.items() if indices.difference(by_index)}
     for i, s in enumerate(spans):
         if i not in by_index:
             expected.append((s["kind"], s["names"], s["sha256"]))
@@ -195,6 +275,10 @@ def edit_commands(source, spans, changes):
         for item in by_index[i]:
             kind, names = selector(item, {"command"})
             require(kind == s["kind"], "changed declaration kind")
+            for name in names:
+                key = name_key(name)
+                require(key not in retained, "ambiguous replacement " + name)
+                retained.add(key)
             raw = item["command"].encode()
             parts.append(raw)
             expected.append((kind, names, digest(raw)))
@@ -311,6 +395,8 @@ def capture_imports(worker, files, sources, rows):
 
 def parse_candidate(proc, path, data, parent, edited):
     deps = parent["files"][path].get("dependencies", {})
+    require(not set(edited).intersection(parent["files"][path].get("grammarModules", {})),
+            "edited grammar dependency for " + path)
     used = set()
 
     def resolve(mod):
@@ -363,6 +449,8 @@ def stage(a):
                 writes.append(["lean.author.candidate:" + p, value(MODEL, hexval)])
                 if old.get("dependencies"):
                     expected[p]["dependencies"] = old["dependencies"]
+                if "grammarModules" in old:
+                    expected[p]["grammarModules"] = old["grammarModules"]
                 for edit in edits:
                     fields = [parent["root"], parent["snapshot"], p, old["content"], anchor(edit),
                               edit["old"], expected[p]["content"], a.edits_sha256]
@@ -416,6 +504,9 @@ def verify(receipt, successor):
             receipt["files"].keys() == successor["files"].keys(), "expected fresh, complete ingest")
     for path, row in receipt["files"].items():
         current = successor["files"][path]
+        if "grammarModules" in row:
+            require(row["grammarModules"] == current.get("grammarModules"),
+                    "changed successor grammar dependencies " + path)
         require(row.get("dependencies", {}) == current.get("dependencies", {}),
                 "changed successor grammar dependencies " + path)
         require(row["content"] == current["content"] and row["source"] == current["source"],

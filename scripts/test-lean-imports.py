@@ -31,6 +31,9 @@ class GrammarImports(unittest.TestCase):
             vocab = 'macro "finishHere" : tactic => `(tactic| trivial)\n'
             (repo / "lib/Vocabulary.lean").write_bytes(vocab.encode())
             (repo / "lib/Wrapper.lean").write_bytes(b"import Vocabulary\n")
+            (repo / "Word.lean").write_bytes(b'macro "fortyTwo" : term => `(42)\n')
+            (repo / "Plain.lean").write_bytes(b"import Word\n")
+            (repo / "term.lean").write_bytes(b"import Plain\ndef y := fortyTwo\n")
             source = b"import Wrapper\nexample : True := by finishHere\ndef x := 1\n"
             (repo / "use.lean").write_bytes(source)
 
@@ -47,17 +50,24 @@ class GrammarImports(unittest.TestCase):
                     [EXE, "--db", db, "ingest", repo, "--rev", rev, "--json"]))["result"]
                 snapshot = ingest["commit"]["revision"]["snapshot"]
                 return author.capture(SimpleNamespace(db=db, plan=plan, exe=EXE, base=rev, snapshot=snapshot,
-                                                      foundation=genesis["snapshot"], path=["use.lean"]))
+                                                      foundation=genesis["snapshot"], path=["use.lean", "term.lean"]))
 
             parent = capture("before")
             self.assertEqual(parent["imports"]["lib/Vocabulary.lean"], vocab)
             self.assertEqual(set(parent["files"]["use.lean"]["dependencies"]), {"Wrapper", "Vocabulary"})
+            term = parent["files"]["term.lean"]
+            self.assertFalse(term.get("dependencies"))
+            self.assertEqual(set(term["grammarModules"]), {"Word.lean"})
+            with self.assertRaisesRegex(ValueError, "edited grammar dependency"):
+                author.parse_candidate(None, "term.lean", b"", parent, {"term.lean", "Word.lean"})
             old, = [s for s in parent["files"]["use.lean"]["declarations"] if s["names"] == ["x"]]
             cap, edits = work / "capture", work / "edits"
             cap.write_bytes(author.encode(parent))
             pin = author.digest(cap.read_bytes())
             changes = [dict(name="x", old=old["sha256"], new=[dict(name="x", command="def x := 2")])]
-            edits.write_bytes(author.encode(dict(capture=pin, files={"use.lean": changes})))
+            original, = [s for s in term["declarations"] if s["names"] == ["y"]]
+            extra = [dict(name="y", old=original["sha256"], new=[dict(name="y", command="def y := fortyTwo + 1")])]
+            edits.write_bytes(author.encode(dict(capture=pin, files={"use.lean": changes, "term.lean": extra})))
             out = work / "writer"
             args = SimpleNamespace(capture=cap, capture_sha256=pin, edits=edits,
                                    edits_sha256=author.digest(edits.read_bytes()), db=work / "candidate.db",
@@ -69,9 +79,14 @@ class GrammarImports(unittest.TestCase):
             emitted = (out / "use.lean").read_bytes()
             self.assertEqual(emitted, source.replace(b":= 1", b":= 2"))
             (repo / "use.lean").write_bytes(emitted)
+            (repo / "term.lean").write_bytes((out / "term.lean").read_bytes())
             (repo / "lib/Vocabulary.lean").write_bytes(vocab.encode())
             child = capture("after")
             author.verify(receipt, child)
+            (repo / "Word.lean").write_bytes(b'macro "fortyTwo" : term => `(77)\n')
+            with self.assertRaisesRegex(ValueError, "grammar dependencies"):
+                author.verify(receipt, capture("term-drift"))
+            (repo / "Word.lean").write_bytes(b'macro "fortyTwo" : term => `(42)\n')
             (repo / "lib/Vocabulary.lean").write_bytes(vocab.encode() + b"-- changed dependency\n")
             with self.assertRaisesRegex(ValueError, "grammar dependencies"):
                 author.verify(receipt, capture("changed"))
