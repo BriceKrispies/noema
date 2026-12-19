@@ -59,14 +59,14 @@ inductive Lit where
   | simple (s : Simple)
   /-- `res = op vars : body` -/
   | agg (res : String) (op : AggOp) (vars : List String) (body : List Simple)
-  deriving Repr, Inhabited
+  deriving BEq, Repr, Inhabited
 
 structure Rule where
   head : Atom
   body : List Lit
   /-- the line it starts on, for messages -/
   line : Nat
-  deriving Repr, Inhabited
+  deriving BEq, Repr, Inhabited
 
 structure Query where
   atom : Atom
@@ -74,12 +74,12 @@ structure Query where
   order : List (String × Bool)
   limit : Option Nat
   line : Nat
-  deriving Repr, Inhabited
+  deriving BEq, Repr, Inhabited
 
 structure Program where
   rules : List Rule := []
   queries : List Query := []
-  deriving Repr, Inhabited
+  deriving BEq, Repr, Inhabited
 
 /-! ## Lexer -/
 

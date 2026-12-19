@@ -81,6 +81,7 @@ import Noema.Api.Deploy
 import Noema.Api.Server
 import Noema.Incr.Local
 import Noema.Incr.Cache
+import Noema.Incr.Validation
 import Noema.Incr.Plan
 import Noema.Incr.Dirty
 import Noema.Incr.Index

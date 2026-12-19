@@ -52,7 +52,7 @@ noema-host-test B
 noema-docs A
 typescript-rename-golden B
 noema-ingest-test A
-native-branches A
+native-branches B
 native-revisions A
 auto-telemetry A
 "
@@ -185,7 +185,7 @@ run_one() {
   local -x NOEMA_TEST_GROUP="$exe"
   test_clock_us; s=$clock_us
   if [ "$exe" = typescript-rename-golden ]; then
-    python scripts/check-typescript-store-edit.py --compiler-golden > "out/test/$exe.log" 2>&1
+    NOEMA_VALIDATE_REUSE=1 python scripts/check-typescript-store-edit.py --compiler-golden > "out/test/$exe.log" 2>&1
   elif [ "$exe" = auto-telemetry ]; then
     (python scripts/check-auto-telemetry.py && node scripts/check-inputs.cjs) > "out/test/$exe.log" 2>&1
   elif [ "$exe" = native-branches ]; then

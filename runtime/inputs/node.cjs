@@ -11,7 +11,23 @@ function stamp(file) {
 }
 
 function batch(tel, {bytes = 128 * 1024 * 1024, entries = 32768} = {}) {
-  const saved = new Map();
+  const saved = new Map(), missing = new Map(), overflow = new Map(), observations = [];
+  const digest = data => require("node:crypto").createHash("sha256").update(data).digest("hex");
+  const same = require("node:util").isDeepStrictEqual;
+  // Track lookups independently of byte caching, including false and empty
+  // answers. Only synchronous read-only queries may be replayed.
+  function observe(name, lookup) {
+    if (closed) throw new Error("closed input batch");
+    try {
+      const value = lookup();
+      observations.push([name,lookup,typeof value === "object" ? structuredClone(value) : value]);
+      return value;
+    } catch (err) {
+      // A consumer can catch an exception and turn it into a negative answer.
+      failure ??= new Error("input lookup failed: "+name,{cause:err});
+      throw err;
+    }
+  }
   const physical = fs.readFileSync;
   let used = 0, failure, closed = false;
 
@@ -24,11 +40,10 @@ function batch(tel, {bytes = 128 * 1024 * 1024, entries = 32768} = {}) {
   // its path, permission and sharing checks. Metadata alone never certifies bytes.
   function fresh(file) {
     const e = saved.get(file);
-    if (!e) return physical(file);
+    if (!e) return read(file);
     try {
       const data = physical(file);
       if (stamp(file) !== e.stamp || !data.equals(e.data)) changed(file);
-      e.pending = false;
       return data;
     } catch (err) { changed(file,err); }
   }
@@ -45,25 +60,32 @@ function batch(tel, {bytes = 128 * 1024 * 1024, entries = 32768} = {}) {
         fs.accessSync(file, fs.constants.R_OK);
         if (stamp(file) !== e.stamp) changed(file);
       } catch (err) { changed(file,err); }
-      e.pending = true;
       tel.count("input.hits",1);
       tel.count("input.bytes_reused",e.data.length);
       return options === "utf8" ? e.data.toString("utf8") : Buffer.from(e.data);
     });
 
-    // Failure, special files, oversized entries and cache pressure fall back
-    // to normal reads. Never cache an absence or evict pending evidence.
-    if (saved.size >= entries || used >= bytes) return physical(file,options);
-    let before;
-    try { before = stamp(file); } catch (_) { return physical(file,options); }
-    if (!before) return physical(file,options);
-    const data = physical(file);
-    if (used + data.length <= bytes) {
-      try { if (stamp(file) !== before) changed(file); }
-      catch (err) { changed(file,err); }
-      saved.set(file,{data:Buffer.from(data), stamp:before, pending:false});
+    let before, data;
+    try { before = stamp(file); } catch (_) { /* physical read decides */ }
+    try { data = physical(file); }
+    catch (err) {
+      if (overflow.has(file) || (missing.has(file) && missing.get(file) !== err.code)) changed(file,err);
+      if (err.code) missing.set(file,err.code);
+      else changed(file,err);
+      throw err;
+    }
+    if (missing.has(file)) changed(file);
+    try { if (stamp(file) !== before) changed(file); }
+    catch (err) { changed(file,err); }
+    if (before && !overflow.has(file) && saved.size < entries && used + data.length <= bytes) {
+      saved.set(file,{data:Buffer.from(data), stamp:before});
       used += data.length;
       tel.count("input.fills",1);
+    } else {
+      // No bytes are reused here. Keep a bounded-size witness per lookup.
+      const signature = [before,digest(data)];
+      if (overflow.has(file) && !same(overflow.get(file),signature)) changed(file);
+      overflow.set(file,signature);
     }
     return options === "utf8" ? data.toString("utf8") : data;
   }
@@ -84,14 +106,33 @@ function batch(tel, {bytes = 128 * 1024 * 1024, entries = 32768} = {}) {
     closed = true;
     if (failure) throw failure;
     tel.span("input.validate", () => {
-      for (const [file,e] of saved) if (e.pending) {
+      for (const [name,lookup,expected] of observations) {
+        try { if (!same(lookup(),expected)) changed(name); }
+        catch (err) { changed(name,err); }
+        tel.count("input.lookup_rechecks",1);
+      }
+      for (const [file,code] of missing) {
+        try { physical(file); }
+        catch (err) {
+          if (err.code !== code) changed(file,err);
+          tel.count("input.negative_rechecks",1);
+          continue;
+        }
+        changed(file);
+      }
+      for (const [file,signature] of overflow) {
+        tel.count("input.overflow_rechecks",1);
+        try { if (!same(signature,[stamp(file),digest(physical(file))])) changed(file); }
+        catch (err) { changed(file,err); }
+      }
+      for (const file of saved.keys()) {
         fresh(file);
         tel.count("input.rechecks",1);
       }
     });
-    saved.clear();
+    saved.clear(); missing.clear(); overflow.clear(); observations.length = 0;
   }
-  return {read, fresh, wrap, finish};
+  return {read, fresh, wrap, observe, finish};
 }
 
 // A consumer may need intermediate results from earlier units in the batch.
@@ -116,6 +157,14 @@ function outputs(root) {
       if (fs.existsSync(file)) fs.renameSync(file,target);
     fs.rmdirSync(dir);
   }
-  return {output,visible,publish};
+  function compare(other) {
+    const names = fs.readdirSync(dir).sort();
+    if (!require("node:util").isDeepStrictEqual(names,fs.readdirSync(other.dir).sort()))
+      throw new Error("reuse mismatch: output names");
+    for (const name of names)
+      if (!fs.readFileSync(path.join(dir,name)).equals(fs.readFileSync(path.join(other.dir,name))))
+        throw new Error("reuse mismatch: "+name);
+  }
+  return {output,visible,publish,compare,dir};
 }
 module.exports = {batch, outputs};

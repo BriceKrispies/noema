@@ -10,7 +10,7 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(),"noema-inputs-"));
 const counts = new Map();
 const tel = {span:(_,f)=>f(), attr:()=>{}, count:(n,v)=>counts.set(n,(counts.get(n)||0)+v)};
 function run(exe,args,mode) {
-  const env = {...process.env,NOEMA_INPUTS:mode,NOEMA_COMPUTE:mode,NOEMA_JOURNAL:"off"};
+  const env = {...process.env,NOEMA_VALIDATE_REUSE:mode==="on"?"1":"0",NOEMA_INPUTS:mode,NOEMA_COMPUTE:mode,NOEMA_JOURNAL:"off"};
   return execFileSync(exe,args,{env,timeout:30000,encoding:"utf8",windowsHide:true});
 }
 try {
@@ -68,8 +68,8 @@ try {
   const tiny = io.batch(tel,{bytes:1});
   tiny.read(file);
   fs.writeFileSync(file,"one");
-  assert.equal(tiny.read(file,"utf8"),"one");
-  tiny.finish();
+  assert.throws(()=>tiny.read(file,"utf8"),/input changed/);
+  assert.throws(()=>tiny.finish(),/input changed/);
 
   // Same size, restored mtime, an atomic replacement and a swallowed
   // missing-file error must all prevent publication.
@@ -137,7 +137,7 @@ try {
     "interface Object {} interface Array<T> {} interface Boolean {} interface Function {} "+
     "interface IArguments {} interface Number {} interface RegExp {} interface String {}");
   fs.writeFileSync(path.join(root,"dep.ts"),Buffer.from("\ufeffexport const x = 4;\r\n","utf16le"));
-  fs.writeFileSync(path.join(root,"source.ts"),"import {x} from './dep'; export const y = x + 1; export const a = ambient;\r\n");
+  fs.writeFileSync(path.join(root,"source.ts"),"import {x} from './dep'; export const y = x + 1; export const a = ambient; export function g(x:number){return x+1;} export function f(){return g(1);}\r\n");
   fs.writeFileSync(path.join(root,"bad.ts"),"export const z: number = 'error';\n");
   const units = ["tsconfig.json","other.json"].map((name,i)=>({name,programs:[i]}));
   const programs = units.map(({name},i)=>({unit:name,unitIndex:i,group:i,rank:0,ranks:1,
@@ -152,6 +152,7 @@ try {
     run(process.execPath,[compiler,"--project",project,"--tslib",lib,"--plan",plan,
       "--unit","0,1","--share-sources","--out-dir",dir,"--telemetry="+trace],mode);
     const records = fs.readFileSync(trace,"utf8").trim().split("\n").map(JSON.parse);
+    assert.equal(records.some(r=>r.n==="compute.validated.ts.export"),mode==="on");
     assert.equal(records.some(r=>r.n==="input.hits"), mode==="on");
     assert.equal(records.some(r=>r.n==="input.rechecks"), mode==="on");
     for (const key of ["ts.parse","ts.render","utf16"])
@@ -176,6 +177,7 @@ try {
       const events = fs.readFileSync(log,"utf8").trim().split("\n").map(JSON.parse);
       for (const key of ["ts.translate","ts.verdicts"]) {
         assert.equal(events.filter(r=>r.n==="compute.miss."+key).length,1);
+        assert(events.some(r=>r.n==="compute.validated."+key));
         assert(events.some(r=>r.n==="compute.hit."+key));
       }
       fs.writeFileSync(input,"TSX1\nbroken\n");
@@ -184,6 +186,7 @@ try {
     return files;
   }
   assert.deepEqual(compile("on"),compile("off"));
+  require("./check-reuse.cjs");
   console.log("input isolation, mutation refusal, ordered bundle and compiler output equivalence passed");
 } finally {
   fs.rmSync(root,{recursive:true,force:true});

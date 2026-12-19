@@ -79,7 +79,29 @@ private def checkComputation : IO Bool := do
     let _ ← retry.get
     return false
   catch _ => pure ()
-  return (← retry.get) == 4 && (← calls.get) == 4
+  unless (← retry.get) == 4 && (← calls.get) == 4 do return false
+  for (n, k) in [(4, 7), (0, 7), (0, 0), (4, 7)] do
+    input.replace n
+    scale.replace k
+    unless (← pair.validate "test.graph" (· == ·)) == 2*n*k do return false
+  -- Deliberately violate the purity contract. Detect a hidden input even
+  -- when the source revision did not change, then recover downstream.
+  let hidden ← IO.mkRef 1
+  let stale ← input.node.derive "test.hidden" fun n => do return n + (← hidden.get)
+  let child ← stale.derive "test.child" fun n => pure (n * 2)
+  unless (← child.get) == 10 do return false
+  hidden.set 2
+  try
+    let _ ← stale.validate "test.hidden" (· == ·)
+    return false
+  catch _ => pure ()
+  unless (← child.get) == 12 do return false
+  try
+    let _ ← child.validate "test.child" (· == ·) (some (throw (IO.userError "bad reference")))
+    return false
+  catch _ => pure ()
+  hidden.set 3
+  return (← child.validate "test.child" (· == ·)) == 14
 
 def main : IO UInt32 := do
   let repo ← IO.currentDir
@@ -110,6 +132,15 @@ def main : IO UInt32 := do
     let (st', resp) ← Rpc.step hooks st l0
     st := st'
     resps := resps.push (l0, resp)
+  let checkReplay : Bool := Id.run do
+    let some (.ok (warm, _)) := incrCall st "incr.check" (.obj []) | return false
+    let request := J.obj [("validate", .bool true)]
+    let some (.ok (_, j)) := incrCall warm "incr.check" request | return false
+    let some (.bool true) := j.get? "matchedFresh" | return false
+    let some (.arr []) := j.get? "recomputed" | return false
+    let some (.error _) := incrCall warm "incr.check" (.obj [("validate", .str "true")]) | return false
+    return true
+  bad := bad + tally (← report checkReplay "incr.check validated cache hit and invalid parameter")
   let stAfter := st
   let tasks ← lines.tail.mapM fun l => do
     let t ← IO.asTask (do let (_, resp) ← Rpc.step hooks stAfter l; pure resp) .dedicated

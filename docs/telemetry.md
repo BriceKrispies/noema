@@ -145,6 +145,39 @@ by entries and weight. Use immutable inputs, one sequential owner, and a fixed
 derivation for each key. Keep authorization, validation of live inputs,
 side effects and publication outside the derivation.
 
+### Checking reuse (WG-7241)
+
+Set `NOEMA_VALIDATE_REUSE=1` in the process running a check. The TypeScript
+ingestion script forwards `--validate-reuse` across its sandbox boundary.
+The reference costs extra work. Leave the switch unset when measuring throughput.
+Use the same source snapshot, toolchain and limits on both paths.
+
+| Boundary | Comparison |
+|---|---|
+| Repository ingestion | Replay reused steps, including negative reads, directory walks, ordered objects, levels and refusals. Rebuild stored sources and check intact roots against the reconstructed census and step list. |
+| Query | Reparse the Datalog program and rewalk cached syntax trees with the same repository, snapshot and grammar tables. Include errors. |
+| Evidence | Recheck conclusive hits in the sandbox and compare the proof outcome, statement, axioms, checker identity and refusal details. |
+| TypeScript export plan | Build new programs without shared source trees, verdict aliases or render caches. Compare all staged file names and bytes before publication. |
+| TypeScript census and checked project edits | Run full translation rounds with scan lookups. Compare ordered native declarations, refusals and verdicts at census. Rebuild the edited runtime inventory with no prior effect summaries. |
+
+The pure `incr.check` RPC takes `{"validate":true}` independently of the
+environment. It returns `matchedFresh` and replaces a disputed result and cache
+with fresh per-object checking. The shell rejects disputed answers. Look for
+`compute.reference.NAME` spans and `compute.validated.NAME`,
+`compute.mismatch.NAME` or `compute.validation_failed.NAME` counters.
+A missing counter does not certify a hit.
+
+For a new adapter, choose an immutable input and an independent reference.
+Record absent lookups as well as present ones. Include context such as fuel
+and toolchain identity. Compare the full answer before any repair, including
+order, errors and effects. Use `Noema.Incr.Validation.firstMismatch` to replay
+edits and `Computation.verify` for an IO reference. Node memo validation
+defaults to `Object.is`. Supply an exact comparator for structured results.
+The Lean equality proofs assume an accurate record of inputs and a correct
+previous derivation for direct reuse. A differential test cannot detect a
+bug shared by both paths. Arbitrary tool executions and external plugin
+internals do not participate automatically.
+
 ### Input batches (WG-7236)
 
 `scripts/profile-runtime.dl` reports `input.hits` for reused byte buffers,
@@ -155,8 +188,13 @@ The OS may satisfy that call from memory. A logical cache hit has an
 `input.reuse` span including its access and metadata checks.
 
 The shared Node reader is scoped to synchronous input loading. It retains
-at most 128 MiB and 32,768 entries. A reused input must match an independent
-byte read before publication. Verification and edits use live reads.
+at most 128 MiB and 32,768 cached byte buffers. Every retained file must
+match an independent byte read before publication, including single reads.
+Overflow reads keep metadata and a SHA-256 digest. Missing reads must still
+fail with the original code. File and directory probes must return their
+original answers. Evidence for these checks scales with the lookups.
+These checks cannot provide filesystem-wide atomicity. Verification and edits
+use live reads.
 Interrupted batches may leave a private `.pending-*` directory. Its files
 have no validation status and must never be taken as completed exports.
 

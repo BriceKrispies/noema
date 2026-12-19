@@ -2,10 +2,19 @@
 // One owner per immutable request or checker. Keys locate candidates. The full
 // dependency tuple must match before reuse. Only synchronous derivations belong
 // here. Never memoize authorization, input validation or publication.
-function memo(tel, name, {maxEntries, maxWeight = Infinity, enabled = true} = {}) {
+function memo(tel, name, {maxEntries, maxWeight = Infinity, enabled = true, validate = false,
+    same = Object.is} = {}) {
   if (!Number.isSafeInteger(maxEntries) || maxEntries < 1 || !(maxWeight > 0))
     throw new RangeError("invalid computation bounds");
   const entries = new Map();
+  function matches(old,key,deps) {
+    if (!Object.is(key,old.key) || old.deps.length !== deps.length) return false;
+    for (let i=0;i<deps.length;i++) {
+      if (Object.hasOwn(old.deps,i) !== Object.hasOwn(deps,i) ||
+          !Object.is(old.deps[i],deps[i])) return false;
+    }
+    return true;
+  }
   const empty = Object.freeze([]);
   let total = 0;
   // Keep a cursor across evictions. A new keys().next() on every miss
@@ -43,9 +52,21 @@ function memo(tel, name, {maxEntries, maxWeight = Infinity, enabled = true} = {}
       if (!enabled) return derive();
       const old = entries.get(key);
       if (old) {
-        if (old.deps.length === deps.length && old.deps.every((v,i)=>Object.is(v,deps[i]))) {
+        if (matches(old,key,deps)) {
+          if (validate) {
+            try {
+              const expected = tel.span("compute.reference."+name,derive);
+              if (expected && typeof expected.then === "function") throw new TypeError("async derivation");
+              if (!same(old.value,expected)) throw new Error("reuse mismatch: "+name);
+              tel.count("compute.validated."+name,1);
+            } catch (err) {
+              remove(key,"invalidate");
+              tel.count("compute.validation_failed."+name,1);
+              throw err;
+            }
+          }
           counts.hit++;
-          if (old.generation !== generation) {
+          if (old.generation !== generation && entries.get(key) === old) {
             if (oldest === old) oldest = undefined;
             old.generation = generation;
             entries.delete(key);
@@ -61,6 +82,8 @@ function memo(tel, name, {maxEntries, maxWeight = Infinity, enabled = true} = {}
       if (value && typeof value.then === "function") throw new TypeError("async derivation");
       if (typeof weight === "function") weight = weight(value);
       if (!Number.isSafeInteger(weight) || weight < 0) throw new RangeError("invalid weight");
+      // A recursive derivation may have populated the same key.
+      remove(key,"invalidate");
       if (weight <= maxWeight) {
         while (entries.size >= maxEntries || total + weight > maxWeight) {
           const first = front();

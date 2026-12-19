@@ -99,6 +99,7 @@ def coveredKinds : List String :=
 structure Construct where
   key : String
   node : NodeRec
+  deriving BEq
 
 def constructs (t : Tree) : List Construct :=
   t.nodes.toList.filterMap fun n =>
@@ -288,7 +289,17 @@ inductive AttrV where
   | n (v : Nat)
 
 /-- Runs a pure piece of the translation, named and with attributes; the result is the piece's value. -/
+private def sameOutcome (same : α → α → Bool) : Except Refusal α → Except Refusal α → Bool
+  | .ok a, .ok b => same a b
+  | .error a, .error b => a == b
+  | _, _ => false
+
+private def sameRound (a b : List (Construct × Except Refusal (DefDecl × Flags))) : Bool :=
+  a.isEqv b fun x y => x.1 == y.1 &&
+    sameOutcome (fun l r => decide (l.1 = r.1) && l.2 == r.2) x.2 y.2
+
 structure Probe (m : Type → Type) where
+  fullRounds : Bool := false
   span : {α : Type} → String → (Unit → List (String × AttrV)) → (Unit → α) → m α
 
 /-- The probe of the pure translation: no timing. -/
@@ -586,7 +597,7 @@ def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List 
   let rec go (k : Nat) (fuel : Nat) (prev info : Std.HashMap Nat (Callee × Flags))
       (rs : List (Construct × Except Refusal (DefDecl × Flags))) (reads : Std.HashMap Nat Reads)
       : m (List (Construct × Except Refusal (DefDecl × Flags)) × Std.HashMap Nat (Callee × Flags) × Std.HashSet Nat) := do
-    let (why, dirty?) := dirtyOf prev info reads
+    let (why, dirty?) := if P.fullRounds then ("reference", none) else dirtyOf prev info reads
     let (rs', reads') ← match dirty? with
       | none => do
         let _ ← P.span "js.fixpoint.full" (fun _ => [("round", .n k), ("reason", .s why)]) fun _ => ()
@@ -634,11 +645,12 @@ def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List 
     else
     -- the check: the fixpoint round in full must reproduce the same outcomes and flags
     let rsC ← full 99 infoI
-    let ok ← P.span "js.fixpoint.check" (fun _ => []) fun _ => sameInfo (infoOf rsC) (infoOf rsI)
+    let ok ← P.span "js.fixpoint.check" (fun _ => []) fun _ => sameRound rsC rsI
     if ok then pure (rsC, infoI, {})
     else do
       -- the constructs the partial rounds left different: how many, and the first few, to name the missed dependency
-      let diff := changedIds (infoOf rsI) (infoOf rsC)
+      let diff := (rsI.zip rsC).foldl (fun (acc : Std.HashSet Nat) p =>
+        if sameRound [p.1] [p.2] then acc else acc.insert p.1.1.node.id) {}
       let named := (cs.filter fun cn => diff.contains cn.node.id).take 8
       let _ ← P.span "js.fixpoint.missed" (fun _ => [("constructs", .n diff.size)] ++
         named.map fun cn => (cn.key, .s s!"{cn.node.kind} {t.fileName cn.node.file}:{cn.node.line}")) fun _ => ()
@@ -889,7 +901,7 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) : m Run := do
              effectful := (cls.decorators ++ cls.members.flatMap (·.decorators)).any (fun d => effectfulNode t d.id) } : JsClasses.InitInfo)).toArray,
       reach := reachMap, entryOrd := entryOrders }
   -- the table is final here: index it, so the lookups of the translation do not scan it (WG-6734)
-  let tb ← P.span "js.run.tableIndex" (fun _ => []) fun _ => tb.withIndex t
+  let tb ← P.span "js.run.tableIndex" (fun _ => []) fun _ => if P.fullRounds then tb else tb.withIndex t
   let all ← P.span "js.run.constructs" (fun _ => []) fun _ => constructs t ++ memberConstructs tb ++ closureConstructs t ++ inits
   let boxed ← P.span "js.run.boxedSyms" (fun _ => []) fun _ => boxedSyms t
   let rows0 ← fixpointM P t all infos tb boxed
@@ -1027,6 +1039,26 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) : m Run := do
 
 /-- Every construct of the program, translated (the module constants first, then the functions to a fixpoint). -/
 def run (t : Tree) : Run := Id.run (runM Probe.none t)
+
+/-- Use the same fuel and schedule but no dirty sets or carried lookup tables. -/
+def referenceTree (t : Tree) : Tree :=
+  { t with aliasMemo := {}, nonNullTexts := none, identMin := none, semantics := none }
+
+def runFresh (t : Tree) : Run := Id.run (runM { Probe.none with fullRounds := true } (referenceTree t))
+
+def sameRun (a b : Run) : Bool :=
+  a.rows.isEqv b.rows (fun x y => x.1 == y.1 && sameOutcome (fun l r => decide (l = r)) x.2 y.2) &&
+  decide (a.consts = b.consts) && decide (a.extra = b.extra) &&
+  a.constRows.isEqv b.constRows (fun x y => x.1 == y.1 && sameOutcome (fun _ _ => true) x.2 y.2)
+
+#guard (let c : Construct := ⟨"a", ⟨1,2,0,"f",0,3,1,0,0,0,0⟩⟩
+        let row := fun n => (c, Except.ok (({ params := 0, ty := .int, body := .var n } : DefDecl), ({} : Flags)))
+        let err := fun n => (c, Except.error (⟨"refused", n⟩ : Refusal))
+        sameRound [row 0] [row 0] && !sameRound [row 0] [row 1] &&
+        !sameRound [err 0] [err 1] &&
+        !sameRound [err 0] [(c, .error ⟨"different",0⟩)] &&
+        !sameRound [row 0] [({ c with node := { c.node with sym := 3 } }, (row 0).2)] &&
+        !sameRound [row 0] [(c, .ok (⟨0,.int,.var 0⟩,{host := true}))] && !sameRound [row 0, err 0] [err 0, row 0])
 
 /-- The translated definitions of a run, by definition id. -/
 def defsOf (r : Run) : List (DefId × DefDecl) :=

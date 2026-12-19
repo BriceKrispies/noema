@@ -425,7 +425,13 @@ def main (args : List String) : IO UInt32 := do
         if k > 0 then IO.eprintln s!"base {n}: {k} rows, {b} bytes"
       IO.eprintln s!"base ready in {(← IO.monoMsNow) - t0} ms"
     let t2 ← IO.monoMsNow
-    match (← parsed.get).bind (Datalog.runProgram base) with
+    let program ← if ← Computation.validationEnabled then
+        parsed.validate "query.parse" fun a b => match a, b with
+          | .ok x, .ok y => x == y
+          | .error x, .error y => x == y
+          | _, _ => false
+      else parsed.get
+    match program.bind (Datalog.runProgram base) with
       | .error e => do IO.eprintln e; return 1
       | .ok answers =>
         if c.stats then IO.eprintln s!"answered in {(← IO.monoMsNow) - t2} ms"

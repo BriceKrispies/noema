@@ -100,6 +100,8 @@ finish() {
   echo "profile: $OUT/profile.txt"
   exit 0
 }
+reuse_args=()
+if [ "${NOEMA_VALIDATE_REUSE:-0}" = 1 ]; then reuse_args=(--validate-reuse); fi
 tel() { echo "--telemetry=$(m "$T/$1.jsonl")" "--telemetry-run=$RUN"; }
 
 tb files
@@ -152,7 +154,7 @@ node_export() {
     --mem 8000000000 --cpu 1800000 --wall "$NOEMA_WALL_MS" -- --expose-gc --preserve-symlinks --preserve-symlinks-main \
     "$(w "$PWD/plugins/typescript/export/tsexport.cjs")" --tslib "$tsl" --project "$(w "$PROJECT/tsconfig.json")" \
     --plan "$(w "$OUT/plan.json")" --unit "$units" --out-dir "$(w "$OUT")" --toolchain-dir "$(w "$OUT")" $([ "${NOEMA_SHARE_SOURCES:-1}" = 1 ] && echo --share-sources) --share-window "${NOEMA_SHARE_WINDOW:-2}" $([ "${NOEMA_COMPUTE:-on}" = off ] && echo --no-compute) \
-    $(tel "02-export-$BATCH")
+    "${reuse_args[@]}" $(tel "02-export-$BATCH")
 }
 # the programs of unit $1, from the plan
 programs_of() { sed -n "s/^PROGRAM \([0-9]*\) .* unit $1\( alias [0-9]*\)\?$/\1/p" "$OUT/plan.txt"; }
@@ -170,12 +172,12 @@ flush_batch() {
       fi
       if [ "${NOEMA_COMPUTE:-on}" = off ]; then
         stage 04 "census-$i" bash "$S" noema-ts --ro "$OUT" --ro-tree "$PROJECT" --rw "$T" -- census "$(m "$OUT/export-$i.tsx1")" \
-          "$(m "$PROJECT")" $(tel "04-census-$i")
+          "$(m "$PROJECT")" "${reuse_args[@]}" $(tel "04-census-$i")
         stage 05 "jscensus-$i" bash "$S" noema-ts --ro "$OUT" --ro-tree "$PROJECT" --rw "$OUT" -- js-census "$(m "$OUT/export-$i.tsx1")" \
-          "$(m "$PROJECT")" "$(m "$OUT/up-$i.tsv")" $(tel "05-jscensus-$i")
+          "$(m "$PROJECT")" "$(m "$OUT/up-$i.tsv")" "${reuse_args[@]}" $(tel "05-jscensus-$i")
       else
         stage 04 "both-$i" bash "$S" noema-ts --ro "$OUT" --ro-tree "$PROJECT" --rw "$OUT" -- census-both "$(m "$OUT/export-$i.tsx1")" \
-          "$(m "$PROJECT")" "$(m "$OUT/up-$i.tsv")" $(tel "04-both-$i")
+          "$(m "$PROJECT")" "$(m "$OUT/up-$i.tsv")" "${reuse_args[@]}" $(tel "04-both-$i")
         # Keep the two report files. Only the real launcher owns an EXIT record.
         awk -v a="$OUT/04-census-$i.out" -v b="$OUT/05-jscensus-$i.out" '
           /^NOEMA-JS-CENSUS-BEGIN\r?$/ { splitAt++; next }

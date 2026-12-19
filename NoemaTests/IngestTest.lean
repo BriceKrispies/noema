@@ -50,7 +50,7 @@ def write (repo : System.FilePath) (path : String) (text : String) : IO Unit := 
 /-- The last JSON line of an ingest's output. -/
 def ingest (path : String) (db repo : System.FilePath) (rev : String) : IO Noema.Json.J := do
   let out ← run (← dist) #["--db", db.toString, "ingest", repo.toString, "--rev", rev]
-    (env := #[("PATH", some path)])
+    (env := #[("PATH", some path), ("NOEMA_VALIDATE_REUSE", some "1")])
   let line := ((out.splitOn "\n").filter (·.startsWith "{")).getLastD "{}"
   IO.ofExcept (Noema.Json.parse line)
 
@@ -113,6 +113,10 @@ def main : IO UInt32 := do
         (prev : Option String) => IO.asTask (do
       if let some base := prev then discard <| ingest path db root base
       let result ← ingest path db root rev
+      if prev.isSome then
+        let repeated ← ingest path db root rev
+        unless num repeated "written" == 0 && num repeated "stepsReused" > 0 do
+          throw (IO.userError "validated same-root replay must reuse steps without writing")
       pure (result, ← idsMany path db whats)) Task.Priority.dedicated
     let b ← build (tmp / "b.db") repo c1 ["closure", "all", "roots"] (some c0)
     let a ← build (tmp / "a.db") repo c1 ["all", "closure"] none

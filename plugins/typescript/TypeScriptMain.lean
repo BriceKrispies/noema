@@ -56,7 +56,7 @@ private structure Inventory where
   ids : Array ObjId
   reused : Nat
 
-private def inventory (j : Lean.Json) (rev : Revision) (verified : Option String := none) : Except String Inventory := do
+private def inventory (j : Lean.Json) (rev : Revision) (verified : Option String := none) (validate := false) : Except String Inventory := do
   let name ← j.getObjValAs? String "project"
   unless validName name do throw "invalid TypeScript project name"
   let base ← j.getObjValAs? Nat "base"
@@ -68,8 +68,16 @@ private def inventory (j : Lean.Json) (rev : Revision) (verified : Option String
   let query ← j.getObjVal? "query"
   let graph ← objects name source.texts query
   let .ok payload := j.getObjVal? "runtime" | throw "missing checked runtime export"
-  let (runtime,reused) ← ProjectRuntime.build name source.texts query payload
+  let result := ProjectRuntime.build name source.texts query payload
     (if verified == some name then some rev.snapshot else none)
+  if validate then
+    let expected := ProjectRuntime.build name source.texts query payload none true
+    let same := match result, expected with
+      | .ok (a,_), .ok (b,_) => a == b
+      | .error a, .error b => a == b
+      | _, _ => false
+    unless same do throw "reuse mismatch: ts.project.runtime"
+  let (runtime,reused) ← result
   let mut contents : Std.HashMap ObjId SemObject := {}
   let mut ids := #[]
   let anchors := source.texts.toList.map fun (path,_) => QuerySources.object (fileKey name path) path
@@ -227,8 +235,9 @@ private def checkOrCommit (db file : String) (verify : Bool) (checked := false)
       if line.isEmpty then return
       unless line.endsWith "\n" do throw (IO.userError "truncated checked edit candidate")
       let j ← IO.ofExcept (Lean.Json.parse line)
+      let validate ← NoemaShell.Computation.validationEnabled
       candidate ← IO.ofExcept (← Telemetry.spanPure (fun _ => "ts.project.candidate") fun _ =>
-        inventory j rev (some first.name))
+        inventory j rev (some first.name) validate)
       Telemetry.attrNat "ts.runtime.reused-effect-summaries" (fun _ => candidate.reused)
     let original := if checked then some first else none
     let txn ← IO.ofExcept (← Telemetry.spanPure (fun _ => "ts.project.prepare") fun _ => prepare rev original candidate)
@@ -344,8 +353,10 @@ namespace TsTel
 open NoemaShell
 
 /-- The probe that records the translation's phases as telemetry spans (WG-6711); off, the pure value alone. -/
-def ioProbe : Probe IO where
+def ioProbe (strict : Bool) : Probe IO where
   span := fun name attrs f => do
+    if strict && name == "js.fixpoint.missed" then
+      throw (IO.userError "reuse mismatch: js.fixpoint")
     if Telemetry.enabledRaw () then
       let id ← Telemetry.beginRaw name
       for (k, v) in attrs () do
@@ -358,8 +369,8 @@ def ioProbe : Probe IO where
     else pure (f ())
 
 /-- The translation of a tree, timed; the refusals counted by name (`ts.refusal <name>` counters). -/
-def runTimed (t : Tree) : IO Run := do
-  let r ← Telemetry.stage "ts.translate" (runM ioProbe t)
+def runTimed (t : Tree) (strict := false) : IO Run := do
+  let r ← Telemetry.stage "ts.translate" (runM (ioProbe strict) t)
   if Telemetry.enabledRaw () then
     Telemetry.count "ts.constructs" r.rows.length
     for (_, o) in r.rows do
@@ -607,7 +618,7 @@ select the pinned TypeScript lib directory."#
 
 /-- One immutable tree owns the dependency graph for both reports. Output and
     validation are consumers, never cache entries. -/
-private def censusReports (path proj : String) (syntaxReport : Bool) (up : Option String) : IO UInt32 := do
+private def censusReports (path proj : String) (syntaxReport : Bool) (up : Option String) (audit := false) : IO UInt32 := do
   let result ← loadDoc path
   let .ok d := result | do
     if let .error e := result then
@@ -621,22 +632,33 @@ private def censusReports (path proj : String) (syntaxReport : Bool) (up : Optio
       return 1
   let src ← NoemaShell.Computation.source (← treeOf d proj)
   let tree := src.node
-  let translated ← tree.derive "ts.translate" TsTel.runTimed
+  let validate := audit || (← NoemaShell.Computation.validationEnabled)
+  let translated ← tree.derive "ts.translate" fun t => TsTel.runTimed t validate
   let verdicts ← tree.zipWith translated "ts.verdicts" fun t r =>
     NoemaShell.Telemetry.stagePure "ts.verdicts" fun _ => verdictMap t r
+  let checked ← if validate then do
+    let _ ← verdicts.get
+    let t ← tree.fresh
+    let expected ← NoemaShell.Telemetry.stagePure "ts.translate.full" fun _ => runFresh t
+    let r ← translated.validate "ts.translate" sameRun (some (pure expected))
+    let vs ← verdicts.validate "ts.verdicts"
+      (fun a b => a.size == b.size && a.toList.all fun (k,v) => b[k]? == some v)
+      (some (do return verdictMap (referenceTree t) expected))
+    pure (some (r, vs))
+  else pure none
   if syntaxReport then
-    let vmap ← verdicts.get
+    let vmap ← match checked with | some (_, vs) => pure vs | none => verdicts.get
     let verdictOf (n : NodeRec) : Verdict := (vmap.get? n.id).getD { cls := .lexical }
     let lines ← NoemaShell.Telemetry.stagePure "ts.census.report" fun _ => TypeScriptPlugin.Census.report path d verdictOf
     for l in lines do IO.println l
   if let some out := up then
     if syntaxReport then IO.println "NOEMA-JS-CENSUS-BEGIN"
     let t ← tree.get
-    let r ← translated.get
+    let r ← match checked with | some (r, _) => pure r | none => translated.get
     let rows := r.rows
     let defs := defsOf r
     let P := program defs
-    let vmap ← verdicts.get
+    let vmap ← match checked with | some (_, vs) => pure vs | none => verdicts.get
     let lines ← NoemaShell.Telemetry.stagePure "ts.jscensus.report" fun _ => TypeScriptPlugin.JsCensus.report path t rows vmap
     for l in lines do IO.println l
     let unty ← NoemaShell.Telemetry.stagePure "ts.typecheck" fun _ => untyped P defs
@@ -688,6 +710,9 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
         else
           IO.eprintln "ROUNDTRIP-FAIL re-encoding differs from the input"
           pure 1
+  | ["census", path, proj, "--validate-reuse"] => censusReports path proj true none true
+  | ["js-census", path, proj, out, "--validate-reuse"] => censusReports path proj false (some out) true
+  | ["census-both", path, proj, out, "--validate-reuse"] => censusReports path proj true (some out) true
   | ["census", path, proj] => censusReports path proj true none
   | ["census-both", path, proj, out] => censusReports path proj true (some out)
   | ["numbers", path] =>

@@ -3883,9 +3883,27 @@
    "limitations":
    ["Adapters supply local identities and ownership rules. The TypeScript adapter preserves the existing lookup semantics, including same-name declarations and signatures nested in interface descendants. The index does not resolve new types or cross program boundaries."],
    "capability":
-   "Index declarations, symbols, source locations and member relationships within one immutable program"}],
+   "Index declarations, symbols, source locations and member relationships within one immutable program"},
+  {"status": "implemented",
+   "source": "WG-7241.json",
+   "modules":
+   ["Noema.Incr.Validation",
+    "Noema.Incr.Demo",
+    "Noema.Api.Server",
+    "NoemaShell.Computation",
+    "NoemaShell.Repo",
+    "NoemaShell.QuerySource",
+    "NoemaShell.QueryMain",
+    "NoemaShell.ProofCheck",
+    "TypeScriptPlugin.JsCensus",
+    "TypeScriptPlugin.ProjectRuntime",
+    "TypeScriptMain"],
+   "limitations":
+   ["Reference replay is opt-in. Each adapter must expose all semantic inputs and supply a faithful comparison. The generic equality proofs do not establish completeness of plugin dependency capture or correctness of the underlying compiler."],
+   "capability":
+   "Validate reused results against a fresh derivation, including failed lookups, negative results, and edit histories"}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 476,
-  "exported_theorems": 2288,
-  "constants_audited": 66923}}
+  "modules_audited": 477,
+  "exported_theorems": 2290,
+  "constants_audited": 67011}}

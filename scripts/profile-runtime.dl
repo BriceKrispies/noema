@@ -17,6 +17,9 @@ inputs(F,N,V) :- telemetry_count(_,F,N,V), N = "input.hits".
 inputs(F,N,V) :- telemetry_count(_,F,N,V), N = "input.blob_hits".
 inputs(F,N,V) :- telemetry_count(_,F,N,V), N = "input.fills".
 inputs(F,N,V) :- telemetry_count(_,F,N,V), N = "input.rechecks".
+inputs(F,N,V) :- telemetry_count(_,F,N,V), N = "input.negative_rechecks".
+inputs(F,N,V) :- telemetry_count(_,F,N,V), N = "input.overflow_rechecks".
+inputs(F,N,V) :- telemetry_count(_,F,N,V), N = "input.lookup_rechecks".
 inputs(F,N,V) :- telemetry_count(_,F,N,V), N = "input.bytes_reused".
 
 computation(F,Event,V) :- telemetry_count(_,F,N,V), strip_prefix(N,"compute.",Event).
