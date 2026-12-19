@@ -142,6 +142,38 @@ pub fn __nm_stack(d: &'static str) { let here = 0u8; let a = std::ptr::addr_of!(
 #[inline]
 pub fn __nm_grow(d: &'static str, n: usize) { if n > (1usize << 30) { __nm_fail(d, "alloc.size") } let t = __NM_ALLOC.with(|a| { let t = a.get().saturating_add(n as u64); a.set(t); t }); if t > (1u64 << 32) { __nm_fail(d, "alloc.total") } let u = (n as u64) / 64; if u > 0 { __NM_FUEL.with(|f| { let v = f.get(); if v < u { __nm_fail(d, "loop.fuel") } f.set(v - u) }) } }
 #[inline]
+pub fn __nm_arr_make<T: Clone>(d: &'static str, n: u64, v: T) -> Arc<Vec<T>> {
+    let n = __nm_ix(n);
+    __nm_grow(d, n.saturating_mul(std::mem::size_of::<T>().max(1)));
+    Arc::new(vec![v; n])
+}
+#[inline]
+pub fn __nm_arr_slice<T: Clone>(d: &'static str, a: Arc<Vec<T>>, off: u64, n: u64) -> Arc<Vec<T>> {
+    let (off, n) = (__nm_ix(off), __nm_ix(n));
+    let part = off.checked_add(n).and_then(|end| a.get(off..end)).unwrap_or_else(|| __nm_trap());
+    __nm_grow(d, n.saturating_mul(std::mem::size_of::<T>().max(1)));
+    Arc::new(part.to_vec())
+}
+#[inline]
+pub fn __nm_arr_concat<T: Clone>(d: &'static str, mut a: Arc<Vec<T>>, b: Arc<Vec<T>>) -> Arc<Vec<T>> {
+    if b.is_empty() { return a }
+    let sz = std::mem::size_of::<T>().max(1);
+    let len = a.len().saturating_add(b.len());
+    let bytes = len.saturating_mul(sz);
+    if bytes > (1usize << 30) { __nm_fail(d, "alloc.size") }
+    if Arc::strong_count(&a) > 1 {
+        __nm_grow(d, bytes);
+        let mut out = Vec::with_capacity(len);
+        out.extend_from_slice(&a);
+        out.extend_from_slice(&b);
+        Arc::new(out)
+    } else {
+        __nm_grow(d, b.len() * sz);
+        Arc::make_mut(&mut a).extend_from_slice(&b);
+        a
+    }
+}
+#[inline]
 pub fn __nm_push<T: Clone>(d: &'static str, a: &mut Arc<Vec<T>>, v: T) { let sz = std::mem::size_of::<T>().max(1); if (a.len() + 1).saturating_mul(sz) > (1usize << 30) { __nm_fail(d, "alloc.size") } __nm_grow(d, if Arc::strong_count(a) > 1 { (a.len() + 1) * sz } else { sz }); Arc::make_mut(a).push(v) }
 #[inline]
 pub fn __nm_set<T: Clone>(d: &'static str, a: &mut Arc<Vec<T>>, i: usize, v: T) { if Arc::strong_count(a) > 1 { __nm_grow(d, a.len() * std::mem::size_of::<T>().max(1)) } Arc::make_mut(a)[i] = v }
