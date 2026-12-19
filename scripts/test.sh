@@ -27,6 +27,8 @@ fi
 # Two lanes run at once; the total is the longer lane.  Rebalance by re-measuring the wall times.
 # Keep the tool test's parallel staging away from the gcc test's sandbox cleanup.
 # Their overlapping filesystem stalls showed up in telemetry_span (WG-7235).
+# Pair the compiler rename with gcc and evidence. Its checked edit otherwise
+# competes with the concurrent full and incremental ingestion processes (WG-7273).
 # The C backend test, the gcc test and the gate test compile through the pinned gcc tool object; the data copy and
 # the compiled C backend batches (the compile cache out/cbackend-cache) are made in the untimed build step first
 # (`noema-cbackend-test --warm`).
@@ -38,6 +40,7 @@ noema-gate-test A
 noema-filemeta-test A
 noema-store-test A
 noema-primitive-test B
+typescript-rename-golden B
 noema-target-test B
 noema-container-test B
 noema-native-test B
@@ -52,7 +55,6 @@ noema-host-test B
 noema-docs A
 lang-eval A
 typescript-units B
-typescript-rename-golden B
 noema-ingest-test A
 native-branches B
 native-revisions A
