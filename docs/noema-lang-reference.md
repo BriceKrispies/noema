@@ -98,6 +98,7 @@ Types: `int` `bool` `str` `unit` `u64` `u8` `u16` `u32` `i32` `i64` `i8` `i16` `
 | `noema-lang show` | `--db DB --prefix P [--home H] [--out FILE]` | stored objects as Tier 1 text |
 | `noema-lang gates` | `--db DB` | the Datalog gate audit of the whole store |
 | `noema-lang holes` | `--db DB --root ID...` | refuse (exit 1) when a hole or refusal is reachable from a root |
+| `noema-lang eval` | `--in FILE [--db DB] --root ID... [--fuel N]` | read a file against the store and run each root definition, of type `unit -> T`, on the reference machine: `ID = value`; exit 1 when one fails, gets stuck or runs out of fuel |
 | `noema-lang std` | `[--out FILE]` | the standard library as Tier 1 text, checked to read back to the same objects |
 
 | flag | argument | meaning |
@@ -113,6 +114,7 @@ Types: `int` `bool` `str` `unit` `u64` `u8` `u16` `u32` `i32` `i64` `i8` `i16` `
 | `--home` | `H` | the module prefix `$x` is printed against |
 | `--root` | `ID` | a root definition for the emission check (repeatable) |
 | `--batch` | `LIST` | a file listing one input file a line |
+| `--fuel` | `N` | the step budget of `eval` (default 10000000) |
 <!-- end generated -->
 
 ## Primitives
@@ -202,13 +204,14 @@ Parameter values, written as atoms: IntWidth: `u8` `u16` `u32` `u64` `i32` `i64`
 The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 
 <!-- generated:std -->
-55 types and 230 definitions.
+60 types and 313 definitions.
 
 | type | constructors |
 | --- | --- |
 | `std.Map(A, B)` | `Mk(array(tuple(A, B)))` |
 | `std.Option(A)` | `None() \| Some(A)` |
 | `std.Ordering` | `Lt() \| Eq() \| Gt()` |
+| `std.Result(A, B)` | `Ok(A) \| Err(B)` |
 | `std.Set(A)` | `Mk(array(A))` |
 | `std.Tuple2(A, B)` | `Mk(A, B)` |
 | `std.Tuple3(A, B, C)` | `Mk(A, B, C)` |
@@ -224,6 +227,10 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.app.Event` | `Click(u32, adt(std.app.ClickInfo, [])) \| NumberChanged(u32, i64) \| TextChanged(u32, str) \| MenuPick(u32) \| CanvasPointer(u32, u32, u32, bool, u8) \| Tick() \| StoreDone(u64) \| FilePicked(u64, str) \| FilePickCancelled(u64) \| FileWritten(u64) \| HostRefused(u64, str) \| Started(u64) \| FieldCommitted(u32, str) \| NumberCommitted(u32, i64) \| Wheel(i32, i32, i32, i32, i32, i32, u8, u8) \| Key(str, bool, bool, u8) \| Fault(u8, u64, str, str) \| SurfacePointer(u32, i64, i64, u8, u8, u8, u32) \| Toggled(u32, bool) \| Choice(u32, u32)` |
 | `std.app.Mods` | `Mk(bool, bool, bool, bool)` |
 | `std.app.MouseButton` | `Primary() \| Secondary() \| Middle() \| Back() \| Forward()` |
+| `std.json.Error` | `Mk(adt(std.json.ErrorCode, []), int, int)` |
+| `std.json.ErrorCode` | `EofWhileParsingList() \| EofWhileParsingObject() \| EofWhileParsingString() \| EofWhileParsingValue() \| ExpectedColon() \| ExpectedListCommaOrEnd() \| ExpectedObjectCommaOrEnd() \| ExpectedSomeIdent() \| ExpectedSomeValue() \| InvalidEscape() \| InvalidNumber() \| NumberOutOfRange() \| ControlCharacterWhileParsingString() \| KeyMustBeAString() \| LoneLeadingSurrogateInHexEscape() \| TrailingComma() \| TrailingCharacters() \| UnexpectedEndOfHexEscape() \| RecursionLimitExceeded()` |
+| `std.json.Number` | `PosInt(u64, str) \| NegInt(i64, str) \| Float(f64, str)` |
+| `std.json.Value` | `Null() \| Bool(bool) \| Number(adt(std.json.Number, [])) \| String(str) \| Array(array(adt(std.json.Value, []))) \| Object(map(str, adt(std.json.Value, [])))` |
 | `std.ui.Align` | `Start() \| Center() \| End()` |
 | `std.ui.At` | `Mk(adt(std.ui.Name, []), adt(std.ui.Key, []), adt(std.ui.Role, []), u32)` |
 | `std.ui.Backdrop` | `NoBackdrop() \| Checker(adt(std.ui.Color, []), adt(std.ui.Color, []), u32)` |
@@ -270,6 +277,8 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.Option#eq` | `arrow(arrow(A, [], arrow(A, [], bool)), [], arrow(option(A), [], arrow(option(A), [], bool)))` |
 | `std.Ordering#cmp` | `arrow(ordering, [], arrow(ordering, [], ordering))` |
 | `std.Ordering#eq` | `arrow(ordering, [], arrow(ordering, [], bool))` |
+| `std.Result#cmp` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(arrow(B, [], arrow(B, [], ordering)), [], arrow(adt(std.Result, [A, B]), [], arrow(adt(std.Result, [A, B]), [], ordering))))` |
+| `std.Result#eq` | `arrow(arrow(A, [], arrow(A, [], bool)), [], arrow(arrow(B, [], arrow(B, [], bool)), [], arrow(adt(std.Result, [A, B]), [], arrow(adt(std.Result, [A, B]), [], bool))))` |
 | `std.Set#cmp` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(set(A), [], arrow(set(A), [], ordering)))` |
 | `std.Set#eq` | `arrow(arrow(A, [], arrow(A, [], bool)), [], arrow(set(A), [], arrow(set(A), [], bool)))` |
 | `std.Tuple2#cmp` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(arrow(B, [], arrow(B, [], ordering)), [], arrow(tuple(A, B), [], arrow(tuple(A, B), [], ordering))))` |
@@ -293,8 +302,10 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.array.concat` | `arrow(array(A), [], arrow(array(A), [], array(A)))` |
 | `std.array.filter` | `arrow(arrow(A, [], bool), [], arrow(array(A), [], array(A)))` |
 | `std.array.insert_at` | `arrow(array(A), [], arrow(int, [], arrow(A, [], array(A))))` |
+| `std.array.merge` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(array(A), [], arrow(array(A), [], array(A))))` |
 | `std.array.range` | `arrow(int, [], arrow(int, [], array(int)))` |
 | `std.array.remove_at` | `arrow(array(A), [], arrow(int, [], array(A)))` |
+| `std.array.sort` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(array(A), [], array(A)))` |
 | `std.array.tabulate` | `arrow(int, [], arrow(arrow(int, [], A), [], array(A)))` |
 | `std.blake3.chunk` | `arrow(array(u32), [], arrow(array(u8), [], arrow(int, [], arrow(u32, [], arrow(bool, [], arrow(u64, [], array(u32)))))))` |
 | `std.blake3.compress` | `arrow(array(u32), [], arrow(array(u32), [], arrow(u64, [], arrow(u32, [], arrow(u32, [], array(u32))))))` |
@@ -307,6 +318,8 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.blake3.words` | `arrow(array(u8), [], arrow(int, [], arrow(int, [], array(u32))))` |
 | `std.blake3.xof` | `arrow(array(u32), [], arrow(u32, [], arrow(array(u8), [], arrow(int, [], array(u8)))))` |
 | `std.char.code` | `arrow(char, [], int)` |
+| `std.char.is_alphabetic` | `arrow(char, [], bool)` |
+| `std.char.is_alphanumeric` | `arrow(char, [], bool)` |
 | `std.char.is_ascii` | `arrow(char, [], bool)` |
 | `std.char.is_ascii_alnum` | `arrow(char, [], bool)` |
 | `std.char.is_ascii_alpha` | `arrow(char, [], bool)` |
@@ -315,7 +328,17 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.char.is_ascii_printable` | `arrow(char, [], bool)` |
 | `std.char.is_ascii_upper` | `arrow(char, [], bool)` |
 | `std.char.is_control` | `arrow(char, [], bool)` |
+| `std.char.is_emoji` | `arrow(char, [], bool)` |
+| `std.char.is_emoji_component` | `arrow(char, [], bool)` |
+| `std.char.is_emoji_modifier` | `arrow(char, [], bool)` |
+| `std.char.is_emoji_modifier_base` | `arrow(char, [], bool)` |
+| `std.char.is_emoji_presentation` | `arrow(char, [], bool)` |
+| `std.char.is_extended_pictographic` | `arrow(char, [], bool)` |
+| `std.char.is_numeric` | `arrow(char, [], bool)` |
 | `std.char.is_whitespace` | `arrow(char, [], bool)` |
+| `std.char.simple_fold` | `arrow(char, [], char)` |
+| `std.char.to_lowercase` | `arrow(char, [], str)` |
+| `std.char.to_lowercase_chars` | `arrow(char, [], array(char))` |
 | `std.cmp.array` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(array(A), [], arrow(array(A), [], ordering)))` |
 | `std.cmp.bool` | `arrow(bool, [], arrow(bool, [], ordering))` |
 | `std.cmp.char` | `arrow(char, [], arrow(char, [], ordering))` |
@@ -334,6 +357,12 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.cmp.u64` | `arrow(u64, [], arrow(u64, [], ordering))` |
 | `std.cmp.u8` | `arrow(u8, [], arrow(u8, [], ordering))` |
 | `std.cmp.unit` | `arrow(unit, [], arrow(unit, [], ordering))` |
+| `std.crypto.sha256` | `arrow(array(u8), [], array(u8))` |
+| `std.crypto.sha256_block` | `arrow(array(u32), [], arrow(array(u8), [], arrow(int, [], array(u32))))` |
+| `std.crypto.sha256_hex` | `arrow(array(u8), [], str)` |
+| `std.crypto.sha256_k` | `array(u32)` |
+| `std.crypto.sha256_pad` | `arrow(array(u8), [], array(u8))` |
+| `std.crypto.sha256_schedule` | `arrow(array(u8), [], arrow(int, [], array(u32)))` |
 | `std.eq.array` | `arrow(arrow(A, [], arrow(A, [], bool)), [], arrow(array(A), [], arrow(array(A), [], bool)))` |
 | `std.eq.bool` | `arrow(bool, [], arrow(bool, [], bool))` |
 | `std.eq.char` | `arrow(char, [], arrow(char, [], bool))` |
@@ -414,6 +443,51 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.int.shr` | `arrow(int, [], arrow(int, [], int))` |
 | `std.int.xor` | `arrow(int, [], arrow(int, [], int))` |
 | `std.int.xor_go` | `arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
+| `std.json.array` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(bool, [], arrow(array(adt(std.json.Value, [])), [], (adt(std.Result, [tuple(adt(std.json.Value, []), int), tuple(adt(std.json.ErrorCode, []), int)])))))))` |
+| `std.json.as_array` | `arrow(adt(std.json.Value, []), [], option(array(adt(std.json.Value, []))))` |
+| `std.json.as_bool` | `arrow(adt(std.json.Value, []), [], option(bool))` |
+| `std.json.as_f64` | `arrow(adt(std.json.Value, []), [], option(f64))` |
+| `std.json.as_i64` | `arrow(adt(std.json.Value, []), [], option(i64))` |
+| `std.json.as_object` | `arrow(adt(std.json.Value, []), [], option(map(str, adt(std.json.Value, []))))` |
+| `std.json.as_str` | `arrow(adt(std.json.Value, []), [], option(str))` |
+| `std.json.as_u64` | `arrow(adt(std.json.Value, []), [], option(u64))` |
+| `std.json.count_nl` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
+| `std.json.decimal_go` | `arrow(str, [], arrow(int, [], arrow(bool, [], arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], (adt(std.Result, [tuple(adt(std.json.Number, []), int), tuple(adt(std.json.ErrorCode, []), int)])))))))))` |
+| `std.json.error_at` | `arrow(str, [], arrow(adt(std.json.ErrorCode, []), [], arrow(int, [], adt(std.json.Error, []))))` |
+| `std.json.error_message` | `arrow(adt(std.json.ErrorCode, []), [], str)` |
+| `std.json.error_text` | `arrow(adt(std.json.Error, []), [], str)` |
+| `std.json.escape` | `arrow(str, [], arrow(int, [], arrow(str, [], adt(std.Result, [tuple(str, int), tuple(adt(std.json.ErrorCode, []), int)]))))` |
+| `std.json.exp_go` | `arrow(str, [], arrow(int, [], arrow(bool, [], arrow(int, [], arrow(int, [], arrow(bool, [], arrow(int, [], arrow(int, [], (adt(std.Result, [tuple(adt(std.json.Number, []), int), tuple(adt(std.json.ErrorCode, []), int)]))))))))))` |
+| `std.json.exponent` | `arrow(str, [], arrow(int, [], arrow(bool, [], arrow(int, [], arrow(int, [], arrow(int, [], (adt(std.Result, [tuple(adt(std.json.Number, []), int), tuple(adt(std.json.ErrorCode, []), int)]))))))))` |
+| `std.json.get` | `arrow(adt(std.json.Value, []), [], arrow(str, [], option(adt(std.json.Value, []))))` |
+| `std.json.get_index` | `arrow(adt(std.json.Value, []), [], arrow(int, [], option(adt(std.json.Value, []))))` |
+| `std.json.hex4` | `arrow(str, [], arrow(int, [], adt(std.Result, [tuple(int, int), tuple(adt(std.json.ErrorCode, []), int)])))` |
+| `std.json.hex_digit` | `arrow(int, [], int)` |
+| `std.json.ident` | `arrow(str, [], arrow(int, [], arrow(str, [], arrow(int, [], adt(std.Result, [tuple(unit, int), tuple(adt(std.json.ErrorCode, []), int)])))))` |
+| `std.json.int_digits` | `arrow(str, [], arrow(int, [], arrow(bool, [], arrow(int, [], arrow(int, [], (adt(std.Result, [tuple(adt(std.json.Number, []), int), tuple(adt(std.json.ErrorCode, []), int)])))))))` |
+| `std.json.integer` | `arrow(str, [], arrow(int, [], arrow(bool, [], arrow(int, [], (adt(std.Result, [tuple(adt(std.json.Number, []), int), tuple(adt(std.json.ErrorCode, []), int)]))))))` |
+| `std.json.is_f64` | `arrow(adt(std.json.Value, []), [], bool)` |
+| `std.json.is_i64` | `arrow(adt(std.json.Value, []), [], bool)` |
+| `std.json.is_null` | `arrow(adt(std.json.Value, []), [], bool)` |
+| `std.json.is_u64` | `arrow(adt(std.json.Value, []), [], bool)` |
+| `std.json.line_start` | `arrow(str, [], arrow(int, [], int))` |
+| `std.json.long_int` | `arrow(str, [], arrow(int, [], arrow(bool, [], arrow(int, [], arrow(int, [], arrow(int, [], (adt(std.Result, [tuple(adt(std.json.Number, []), int), tuple(adt(std.json.ErrorCode, []), int)]))))))))` |
+| `std.json.member` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(map(str, adt(std.json.Value, [])), [], (adt(std.Result, [tuple(adt(std.json.Value, []), int), tuple(adt(std.json.ErrorCode, []), int)]))))))` |
+| `std.json.number` | `arrow(str, [], arrow(int, [], arrow(bool, [], arrow(int, [], arrow(int, [], (adt(std.Result, [tuple(adt(std.json.Number, []), int), tuple(adt(std.json.ErrorCode, []), int)])))))))` |
+| `std.json.number_as_f64` | `arrow(adt(std.json.Number, []), [], option(f64))` |
+| `std.json.number_as_i64` | `arrow(adt(std.json.Number, []), [], option(i64))` |
+| `std.json.number_as_u64` | `arrow(adt(std.json.Number, []), [], option(u64))` |
+| `std.json.number_text` | `arrow(adt(std.json.Number, []), [], str)` |
+| `std.json.object` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(bool, [], arrow(map(str, adt(std.json.Value, [])), [], (adt(std.Result, [tuple(adt(std.json.Value, []), int), tuple(adt(std.json.ErrorCode, []), int)])))))))` |
+| `std.json.parse` | `arrow(str, [], adt(std.Result, [adt(std.json.Value, []), adt(std.json.Error, [])]))` |
+| `std.json.pow10` | `array(f64)` |
+| `std.json.scale` | `arrow(str, [], arrow(int, [], arrow(bool, [], arrow(f64, [], arrow(int, [], arrow(int, [], (adt(std.Result, [tuple(adt(std.json.Number, []), int), tuple(adt(std.json.ErrorCode, []), int)]))))))))` |
+| `std.json.skip_digits` | `arrow(str, [], arrow(int, [], int))` |
+| `std.json.skip_ws` | `arrow(str, [], arrow(int, [], int))` |
+| `std.json.str_scan` | `arrow(str, [], arrow(int, [], int))` |
+| `std.json.string` | `arrow(str, [], arrow(int, [], arrow(str, [], adt(std.Result, [tuple(str, int), tuple(adt(std.json.ErrorCode, []), int)]))))` |
+| `std.json.unicode` | `arrow(str, [], arrow(int, [], arrow(str, [], adt(std.Result, [tuple(str, int), tuple(adt(std.json.ErrorCode, []), int)]))))` |
+| `std.json.value` | `arrow(str, [], arrow(int, [], arrow(int, [], (adt(std.Result, [tuple(adt(std.json.Value, []), int), tuple(adt(std.json.ErrorCode, []), int)])))))` |
 | `std.map.empty` | `map(A, B)` |
 | `std.map.entries` | `arrow(map(A, B), [], array(tuple(A, B)))` |
 | `std.map.get` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(map(A, B), [], arrow(A, [], option(B))))` |
@@ -459,6 +533,10 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.str.contains` | `arrow(str, [], arrow(str, [], bool))` |
 | `std.str.ends_with` | `arrow(str, [], arrow(str, [], bool))` |
 | `std.str.find` | `arrow(str, [], arrow(str, [], int))` |
+| `std.str.grapheme_count` | `arrow(str, [], int)` |
+| `std.str.grapheme_count_go` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))))))` |
+| `std.str.graphemes` | `arrow(str, [], array(str))` |
+| `std.str.graphemes_go` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], arrow(array(str), [], array(str)))))))))` |
 | `std.str.has_control` | `arrow(str, [], bool)` |
 | `std.str.is_ascii` | `arrow(str, [], bool)` |
 | `std.str.is_nfc` | `arrow(str, [], bool)` |
@@ -470,7 +548,10 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.str.nfd` | `arrow(str, [], str)` |
 | `std.str.prefix_bytes` | `arrow(str, [], arrow(int, [], str))` |
 | `std.str.prefix_chars` | `arrow(str, [], arrow(int, [], str))` |
+| `std.str.prev_char_start` | `arrow(str, [], arrow(int, [], int))` |
 | `std.str.starts_with` | `arrow(str, [], arrow(str, [], bool))` |
+| `std.str.to_lowercase` | `arrow(str, [], str)` |
+| `std.str.to_lowercase_from` | `arrow(str, [], arrow(int, [], arrow(str, [], str)))` |
 | `std.str.trim` | `arrow(str, [], str)` |
 | `std.str.trim_end` | `arrow(str, [], str)` |
 | `std.str.trim_start` | `arrow(str, [], str)` |
@@ -481,6 +562,8 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.ui.lazy` | `arrow(arrow(A, [], B), [], arrow(A, [], B))` |
 | `std.ui.name` | `arrow(str, [], adt(std.ui.Name, []))` |
 | `std.unicode.bytes_of` | `arrow(array(u8), [], bytes)` |
+| `std.unicode.cased_after` | `arrow(str, [], arrow(int, [], bool))` |
+| `std.unicode.cased_before` | `arrow(str, [], arrow(int, [], bool))` |
 | `std.unicode.ccc_find` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
 | `std.unicode.compose_all` | `arrow(array(int), [], array(int))` |
 | `std.unicode.compose_step` | `arrow(tuple(array(int), tuple(int, int)), [], arrow(int, [], tuple(array(int), tuple(int, int))))` |
@@ -489,7 +572,14 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.unicode.decomp_record` | `arrow(int, [], arrow(int, [], array(int)))` |
 | `std.unicode.decompose` | `arrow(array(int), [], array(int))` |
 | `std.unicode.encode` | `arrow(array(int), [], str)` |
+| `std.unicode.fold_find` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
+| `std.unicode.grapheme_break` | `arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], bool)))))` |
+| `std.unicode.grapheme_class` | `arrow(int, [], int)` |
+| `std.unicode.is_case_ignorable` | `arrow(char, [], bool)` |
+| `std.unicode.is_cased` | `arrow(char, [], bool)` |
+| `std.unicode.lower_find` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
 | `std.unicode.pair_find` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
+| `std.unicode.range_find` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], int)))))` |
 | `std.unicode.reorder` | `arrow(array(int), [], array(int))` |
 | `std.unicode.reorder_step` | `arrow(tuple(array(int), array(int)), [], arrow(int, [], tuple(array(int), array(int))))` |
 | `std.unicode.utf8_all` | `arrow(array(int), [], array(u8))` |

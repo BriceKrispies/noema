@@ -55,6 +55,7 @@ structure Cfg where
   home : String := ""
   roots : List String := []
   batch : String := ""
+  fuel : Nat := 10000000
 
 def parseArgs : List String → Cfg → Except String Cfg
   | [], c => .ok c
@@ -69,6 +70,10 @@ def parseArgs : List String → Cfg → Except String Cfg
   | "--home" :: v :: r, c => parseArgs r { c with home := v }
   | "--root" :: v :: r, c => parseArgs r { c with roots := c.roots ++ [v] }
   | "--batch" :: v :: r, c => parseArgs r { c with batch := v }
+  | "--fuel" :: v :: r, c =>
+    match v.toNat? with
+    | some n => parseArgs r { c with fuel := n }
+    | none => .error s!"--fuel takes a number, found {v}"
   | a :: _, _ => .error s!"unknown or incomplete argument `{a}`"
 
 def langUsage : String := NoemaShell.LangCli.usage
@@ -303,6 +308,31 @@ def doCheck (c : Cfg) : IO UInt32 := do
   for b in bad do IO.eprintln s!"REFUSED: {b}"
   return if bad.isEmpty then 0 else 1
 
+/-- `eval`: read the file against the store as `check` does, then run each `--root` definition applied to `unit` on the
+reference machine (`Noema.runFast`, the fuel-bounded machine every evidence check uses) over the merged snapshot.  One
+line per root: `ID = value`, or `ID FAILED: ..`, `ID STUCK: ..`, `ID EXHAUSTED after N steps`, `ID REQUESTED effect ..`.
+It is the evaluation an agreement check needs (a definition that compares a call's result with a recorded result) and
+writes nothing: the kernel check stays `check`'s. -/
+def doEval (c : Cfg) : IO UInt32 := do
+  if c.roots.isEmpty then IO.eprintln "eval needs --root ID"; return 2
+  let some (srv?, _, merged, _, _) ← prepare c | return 1
+  if let some (h, _) := srv? then Sqlite.close h
+  let P := merged.toProgram
+  let mut bad := 0
+  for r in c.roots do
+    if (P.def? r).isNone then
+      IO.println s!"{r} MISSING: no such definition"
+      bad := bad + 1
+      continue
+    let e := Expr.app (.ref r []) (.lit .unit)
+    match ← Telemetry.stagePure "lang.eval" (fun _ => runFast P c.fuel (Config.start e)) with
+    | (.value v, _) => IO.println s!"{r} = {v.fmt}"
+    | (.failed m, n) => IO.println s!"{r} FAILED after {n} steps: {m}"; bad := bad + 1
+    | (.stuck w, n) => IO.println s!"{r} STUCK after {n} steps: {w}"; bad := bad + 1
+    | (.exhausted _, n) => IO.println s!"{r} EXHAUSTED after {n} steps"; bad := bad + 1
+    | (.request op _ _, n) => IO.println s!"{r} REQUESTED effect {op} after {n} steps"; bad := bad + 1
+  return if bad == 0 then 0 else 1
+
 def doCommit (c : Cfg) : IO UInt32 := do
   if c.db.isEmpty then IO.eprintln "commit needs --db"; return 2
   let some (srv?, p, _, g, t) ← prepare c | return 1
@@ -453,6 +483,7 @@ def main (args : List String) : IO UInt32 := Telemetry.withSwitch args fun args 
       | "show" => doShow c
       | "gates" => doGates c
       | "holes" => doHoles c
+      | "eval" => doEval c
       | "std" => doStd c
       | _ => IO.eprintln langUsage; return 2
   | [] => IO.eprintln langUsage; return 2

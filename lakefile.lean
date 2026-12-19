@@ -8,6 +8,17 @@ package noema where
   -- Proof integrity: refuse `sorry` warnings as errors at build time.
   moreLeanArgs := #["-DwarningAsError=true"]
 
+/-- The Windows system libraries the shell's FFI links (user profile and security calls). Other
+platforms need none: the FFI sources guard their Windows code with `_WIN32`. -/
+def windowsLibs : Array String :=
+  if System.Platform.isWindows then #["-luserenv", "-ladvapi32"] else #[]
+
+/-- A 1 GiB main-thread stack for the executables that recurse deeply. The PE linker sets it at
+link time; on Linux the main thread's stack is the process limit, so run them under
+`ulimit -s unlimited` (or a limit of at least 1 GiB). -/
+def largeStack : Array String :=
+  if System.Platform.isWindows then #["-Wl,--stack,1073741824"] else #[]
+
 /-- The pure semantic core.  Must not import any `Noema.Shell` module (audited). -/
 @[default_target]
 lean_lib Noema where
@@ -41,7 +52,11 @@ private def recordedObject (dir obj : FilePath) (src : Job FilePath)
 target sqlite3.o pkg : FilePath := do
   let src ← inputTextFile (pkg.dir / "third_party" / "sqlite" / "sqlite3.c")
   recordedObject pkg.dir (pkg.buildDir / "ffi" / "sqlite3.o") src
-    #["-O2", "-DSQLITE_THREADSAFE=0", "-DSQLITE_OMIT_LOAD_EXTENSION", "-DSQLITE_DEFAULT_FOREIGN_KEYS=1"]
+    (#["-O2", "-DSQLITE_THREADSAFE=0", "-DSQLITE_OMIT_LOAD_EXTENSION", "-DSQLITE_DEFAULT_FOREIGN_KEYS=1"] ++
+      -- On Linux the host gcc compiles against the host glibc, but Lean links against its own older
+      -- one. Large-file mode makes glibc 2.28+ name `fcntl64`, which the older glibc lacks; on a
+      -- 64-bit target `off_t` is already 64 bits, so the mode changes nothing else.
+      (if System.Platform.isWindows then #[] else #["-DSQLITE_DISABLE_LFS"]))
 
 target noema_sqlite.o pkg : FilePath := do
   let src ← inputTextFile (pkg.dir / "ffi" / "noema_sqlite.c")
@@ -222,14 +237,14 @@ lean_exe noemaaudit where
   exeName := "noema-audit"
   root := `NoemaShell.AuditMain
   supportInterpreter := true
-  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+  moreLinkArgs := windowsLibs
 
 /-- Agreement of the threaded C reduction with the reference machine (WG-6306): prepares the float corpus and
 the reference answers, compares the threaded answers (`scripts/paragree.sh` runs everything). -/
 lean_exe noemaparagree where
   exeName := "noema-paragree"
   root := `NoemaShell.ParAgree
-  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+  moreLinkArgs := windowsLibs
 
 /-- Negative fixture for the auditor: deliberately violating declarations.
 Not a default target; never imported by `Noema`. -/
@@ -242,7 +257,7 @@ whole-store round trip.  Rooted in the shell because it reads stores; the langua
 lean_exe noemalang where
   exeName := "noema-lang"
   root := `NoemaShell.LangMain
-  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+  moreLinkArgs := windowsLibs ++ largeStack
 
 /-- The NormalizationTest.txt conformance run (WG-6906): reads the file named by its argument at run time and checks every
 row through `std.str.nfc`, `std.str.nfd` and `std.str.is_nfc` (native code). -/
@@ -255,20 +270,20 @@ checks the language card's size and runs its examples through `noema-lang check`
 lean_exe noemadocs where
   exeName := "noema-docs"
   root := `NoemaShell.DocsMain
-  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+  moreLinkArgs := windowsLibs ++ largeStack
 
 /-- Tier 0 language tests (WG-6693): every kind and variant round trips, refusals carry positions, a derived type needs no
 printer change when it gains a constructor. Pure and small. -/
 lean_exe noemalangtest where
   exeName := "noema-lang-test"
   root := `NoemaTests.LangTest
-  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+  moreLinkArgs := windowsLibs ++ largeStack
 
 /-- The complete official BLAKE3 test vectors against the evaluator (WG-6753): a heavy check, not a routine test. -/
 lean_exe noemablake3vectors where
   exeName := "noema-blake3-vectors"
   root := `NoemaTests.Blake3VectorsMain
-  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+  moreLinkArgs := windowsLibs ++ largeStack
 
 lean_exe noematests where
   exeName := "noema-tests"
@@ -278,7 +293,7 @@ lean_exe noematests where
 lean_exe noemasandboxdemo where
   exeName := "noema-sandbox-demo"
   root := `NoemaShell.SandboxDemo
-  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+  moreLinkArgs := windowsLibs
 
 /-- Sample Lean programs for semantic ingestion.  Never imported by `Noema`. -/
 lean_lib Samples where
@@ -330,14 +345,14 @@ generated, compiled and sandboxed executables. -/
 lean_exe noemanativetest where
   exeName := "noema-native-test"
   root := `NoemaTests.NativeTestMain
-  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+  moreLinkArgs := windowsLibs
 
 /-- Startup of a Noema-built executable (WG-6427): the C runtime's switch handling and manifest
 admission against `Noema.Authority.startup`, in the sandbox with the pinned gcc. -/
 lean_exe noemastartuptest where
   exeName := "noema-startup-test"
   root := `NoemaTests.StartupTest
-  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+  moreLinkArgs := windowsLibs
 
 /-- Incremental ingest equals full ingest on a git fixture (WG-7042, `docs/design/incremental-ingest.md`): runs
 `noema` (built first) on fresh stores and compares the objects reachable from their heads. -/
@@ -350,7 +365,7 @@ system on a small directory fixture, and the grant checks (a path outside the gr
 lean_exe noemafilemetatest where
   exeName := "noema-filemeta-test"
   root := `NoemaTests.FileMetaTest
-  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+  moreLinkArgs := windowsLibs
 
 /-- C backend agreement (WG-6274): the ingested Noema-IR to C backend, compiled with the pinned gcc,
 agrees with the reference IR machine on every native differential case. -/
@@ -358,7 +373,7 @@ lean_exe noemacbackendtest where
   exeName := "noema-cbackend-test"
   root := `NoemaTests.CBackendTest
   supportInterpreter := true
-  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+  moreLinkArgs := windowsLibs
 
 /-- The target contract and C's conformance to it (WG-6497): byte identity of the printed C, the
 table, the named refusals, the pinned toolchain and flags, the agreement hook; `--run` compiles and runs two
@@ -367,7 +382,7 @@ lean_exe noematargettest where
   exeName := "noema-target-test"
   root := `NoemaTests.TargetTest
   supportInterpreter := true
-  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+  moreLinkArgs := windowsLibs
 
 /-- The Rust target (WG-6501): table, named refusals, printer, pinned toolchain tree and flags; `--run` compiles
 the corpus and the trap modules with the pinned rustc in the sandbox and compares each run with the reference. -/
@@ -375,7 +390,7 @@ lean_exe noemaruststarget where
   exeName := "noema-rust-target-test"
   root := `NoemaTests.RustTest
   supportInterpreter := true
-  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+  moreLinkArgs := windowsLibs
 
 /-- The trusted host runtime declaration, authority rule, typed UI view model and its static label check, and
 the sample application's emitted Rust (WG-6581, WG-6583); `--write` regenerates the committed emitted source. -/
@@ -383,7 +398,7 @@ lean_exe noemahosttest where
   exeName := "noema-host-test"
   root := `NoemaTests.HostTest
   supportInterpreter := true
-  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+  moreLinkArgs := windowsLibs
 
 /-- Evidence-checking fixtures (WG-6238): runs every `examples/evidence/*.json` through the
 sandboxed Lean proof checker and prints pass/fail per fixture. -/
@@ -391,7 +406,7 @@ lean_exe noemaevidencetest where
   exeName := "noema-evidence-test"
   root := `Runner
   srcDir := "examples/evidence"
-  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+  moreLinkArgs := windowsLibs
 
 /-- NMIR round trip and canon-digest comparison against nyn (WG-6233).  Plugin material: rooted in the
 nyn plugin's package (`plugins/nyn`). -/
@@ -399,13 +414,13 @@ lean_exe noemanmir3 where
   exeName := "noema-nmir3"
   root := `NynPlugin.Nmir3Main
   srcDir := "plugins/nyn"
-  moreLinkArgs := #["-Wl,--stack,1073741824"]
+  moreLinkArgs := largeStack
 
 lean_exe noemanmirtest where
   exeName := "noema-nmir-test"
   root := `NynPlugin.NmirTestMain
   srcDir := "plugins/nyn"
-  moreLinkArgs := #["-Wl,--stack,1073741824"]
+  moreLinkArgs := largeStack
 
 /-- The `noema` shell with the nyn plugin (`render.*` methods, the `nmir.decode` benchmark). Plugin
 material, rooted in `plugins/nyn`; the core `noema` executable does not include the plugin. -/
@@ -419,7 +434,7 @@ lean_exe noemanyn where
 lean_exe noemareplaytest where
   exeName := "noema-replay-test"
   root := `NoemaTests.ReplayTest
-  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+  moreLinkArgs := windowsLibs
 
 /-- Golden gate integrity fixtures of the nyn render harness (WG-6271): copied PNGs are refused, a sealed run record
 is compared, an unpinned golden field is proved-nothing, the Noema-built gate refuses the golden-1 nyn executable.
@@ -428,35 +443,35 @@ lean_exe noemanynrendertest where
   exeName := "noema-nyn-render-test"
   root := `NynPlugin.RenderTest
   srcDir := "plugins/nyn"
-  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+  moreLinkArgs := windowsLibs
 
 /-- Tool objects end to end (WG-6239): plays `examples/rpc/tool-clang.jsonl` against the sandboxed
 tool runner and checks default deny, binary-hash mismatch and a granted clang run. -/
 lean_exe noematooltest where
   exeName := "noema-tool-test"
   root := `NoemaTests.ToolTest
-  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+  moreLinkArgs := windowsLibs
 
 /-- The container tier (WG-6277): clang cross-compiles the gcc example inside a pinned image under
 podman, and the exe runs in the AppContainer.  Skips when the engine or the image is absent. -/
 lean_exe noemacontainertest where
   exeName := "noema-container-test"
   root := `NoemaTests.ContainerTest
-  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+  moreLinkArgs := windowsLibs
 
 /-- Primitives as data end to end (WG-6240): plays `examples/rpc/primitive-f32.jsonl` through the
 shell (attestation hook, sandboxed Lean proof check, native execution). -/
 lean_exe noemaprimitivetest where
   exeName := "noema-primitive-test"
   root := `NoemaTests.PrimitiveTest
-  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+  moreLinkArgs := windowsLibs
 
 /-- MinGW gcc as a pinned tool with a bounded process tree (WG-6245): compiles and links C in the
 sandbox, runs the result, checks unpinned children and job-wide kill. -/
 lean_exe noemagcctest where
   exeName := "noema-gcc-test"
   root := `NoemaTests.GccTest
-  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+  moreLinkArgs := windowsLibs
 
 /-- Native backend benchmark (WG-6254): factorial, a fold over 10^6 elements and a
 string-building loop, generated, built and timed (`NoemaTests/NativeBench.lean`). -/
@@ -485,7 +500,7 @@ lean_exe noemacemitprobe where
   root := `CEmitProbe
   srcDir := "plugins/nyn"
   supportInterpreter := true
-  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+  moreLinkArgs := windowsLibs ++ largeStack
 
 /-- The bootstrap stages of the MIR -> C emitter through the C backend (WG-6274): emits the emitter
 and the backend as C with the ingested backend and unwraps program outcomes (`scripts/cstage.sh`
@@ -495,7 +510,7 @@ lean_exe noemacstage where
   root := `CStage
   srcDir := "plugins/nyn"
   supportInterpreter := true
-  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+  moreLinkArgs := windowsLibs ++ largeStack
 
 /-- Builds a nyn program's executable from its NMIR with Noema definitions (WG-6234): the NMIR value
 object, the committed emitter (adapter, lowering, C printer), the pinned MinGW gcc as tool objects in the
@@ -505,7 +520,7 @@ lean_exe noemanynbuild where
   root := `NynBuild
   srcDir := "plugins/nyn"
   supportInterpreter := true
-  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+  moreLinkArgs := windowsLibs ++ largeStack
 
 
 
@@ -516,7 +531,7 @@ lean_exe noemanynreplay where
   exeName := "noema-nyn-replay"
   root := `NynReplay
   srcDir := "plugins/nyn"
-  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+  moreLinkArgs := windowsLibs
 
 /-- Finite-map step counts at several key counts (WG-6259). -/
 lean_exe noemamapbench where
@@ -529,21 +544,21 @@ lean_exe noematextbench where
   exeName := "noema-text-bench"
   root := `NoemaTests.TextBench
   supportInterpreter := true
-  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+  moreLinkArgs := windowsLibs
 
 /-- Array and byte-buffer measurement (WG-6253): sequential updates on the kernel machine,
 the IR machine and the native backend.  A measurement program, not a test. -/
 lean_exe noemaarraybench where
   exeName := "noema-array-bench"
   root := `NoemaTests.ArrayBench
-  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+  moreLinkArgs := windowsLibs
 
 /-- The command gate (WG-6256): demo, `cmdschema` object checks, and a randomized differential test of
 the Lean gate against its C mirror (`ffi/gate`) compiled with gcc. -/
 lean_exe noemagatetest where
   exeName := "noema-gate-test"
   root := `NoemaTests.GateTest
-  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+  moreLinkArgs := windowsLibs
 
 /-- Differential test of the Wasm numeric backend (WG-6257): the reference IR machine vs the
 pure Wasm interpreter on generated integer, float (bit-exact vectors) and byte-buffer cases. -/
@@ -558,7 +573,7 @@ lean_exe noemafxemit where
   root := `FxEmit
   srcDir := "plugins/nyn"
   supportInterpreter := true
-  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+  moreLinkArgs := windowsLibs ++ largeStack
 
 /-- Agreement of the Noema file and write families with nyn's executor (WG-6308): builds both with the
 pinned gcc and runs them in the sandbox over the same scripts (`plugins/nyn/FxAgree.lean`). -/
@@ -567,7 +582,7 @@ lean_exe noemafxagree where
   root := `FxAgree
   srcDir := "plugins/nyn"
   supportInterpreter := true
-  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+  moreLinkArgs := windowsLibs ++ largeStack
 
 /-- Agreement of the Noema GPU decoders with nyn's C (WG-6309, G1): prepares cases, emits the Noema
 decoders as C, bundles nyn's executor for the reference, and compares answers
@@ -577,7 +592,7 @@ lean_exe noemagpuagree where
   root := `GpuAgree
   srcDir := "plugins/nyn"
   supportInterpreter := true
-  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+  moreLinkArgs := windowsLibs ++ largeStack
 
 /-- Agreement of the Noema device-family logic with nyn's executor (WG-6397): cases, the Noema program
 as C, the reference bundle (`plugins/nyn/FxDevAgree.lean`); `scripts/fxdev.sh` runs both in the sandbox. -/
@@ -586,7 +601,7 @@ lean_exe noemafxdev where
   root := `FxDevAgree
   srcDir := "plugins/nyn"
   supportInterpreter := true
-  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+  moreLinkArgs := windowsLibs ++ largeStack
 
 /-- The file, write and device families as one Noema program compiled to C (WG-6397). -/
 lean_exe noemafxdevemit where
@@ -594,7 +609,7 @@ lean_exe noemafxdevemit where
   root := `FxDevEmit
   srcDir := "plugins/nyn"
   supportInterpreter := true
-  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+  moreLinkArgs := windowsLibs ++ largeStack
 
 /-- nyn's SPIR-V modules generated by Noema definitions, and the byte comparison against nyn's
 modules (WG-6399): `gen`, `table`, `inventory`, `roundtrip`.  Reads and writes files only. -/
@@ -610,7 +625,7 @@ lean_exe noemafxgpuemit where
   root := `FxGpuEmit
   srcDir := "plugins/nyn"
   supportInterpreter := true
-  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+  moreLinkArgs := windowsLibs ++ largeStack
 
 /-- Rust syntax trees as Noema value objects (WG-6419): the pure model (types, tree to value object and back,
 queries).  Plugin material, never imported by `Noema`. -/
@@ -624,7 +639,7 @@ lean_exe noemaruststore where
   root := `RustStoreMain
   srcDir := "plugins/rust/store"
   supportInterpreter := true
-  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+  moreLinkArgs := windowsLibs ++ largeStack
 
 /-- The default-deny byte check of a produced executable (WG-6428): imports by role, dynamic resolution,
 writable and executable sections, system-call instructions and the entry point. -/
@@ -651,7 +666,7 @@ lean_exe noemarustmir where
   root := `RustMirMain
   srcDir := "plugins/rust/mir"
   supportInterpreter := true
-  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+  moreLinkArgs := windowsLibs ++ largeStack
 
 /-- The proof-automation tactic of `RustMir` (WG-6440); kept out of the audited `RustMir` modules because tactic
 code runs in `MetaM`. -/
@@ -676,17 +691,17 @@ lean_exe noemarusttranslate where
 lean_exe noemaprofileload where
   exeName := "noema-profile-load"
   root := `NoemaShell.ProfileLoad
-  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+  moreLinkArgs := windowsLibs
 
 lean_exe noemaprofilecommit where
   exeName := "noema-profile-commit"
   root := `NoemaShell.ProfileCommit
-  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+  moreLinkArgs := windowsLibs
 
 lean_exe noemaprofilejson where
   exeName := "noema-profile-json"
   root := `NoemaShell.ProfileJson
-  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+  moreLinkArgs := windowsLibs
 
 /-- Library models of the Rust standard library (WG-6442): the surface language, its elaborator to kernel
 definitions, and the runner that checks the models against the reference machine (`plugins/rust/std`).  Plugin
@@ -701,7 +716,7 @@ lean_exe noemaruststd where
   root := `RustStdMain
   srcDir := "plugins/rust/std"
   supportInterpreter := true
-  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+  moreLinkArgs := windowsLibs ++ largeStack
 
 /-- Lossless nyn syntax (WG-6469): the lexer, the bracket groups and the cut into top-level items
 (`plugins/nyn/syntax`).  Plugin material, never imported by `Noema`; depends on `Init` only. -/
@@ -720,7 +735,7 @@ lean_exe noemanynsyntax where
   root := `NynSyntaxMain
   srcDir := "plugins/nyn/syntax"
   supportInterpreter := true
-  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+  moreLinkArgs := windowsLibs ++ largeStack
 
 /-- The Rust semantic graph (WG-6446): MIR and syntax as one object per item, edges and links, in the store.  Plugin
 material, never imported by `Noema`. -/
@@ -733,7 +748,7 @@ lean_exe noemarustgraph where
   root := `RustGraphMain
   srcDir := "plugins/rust/graph"
   supportInterpreter := true
-  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+  moreLinkArgs := windowsLibs ++ largeStack
 
 /-- Layer-1 syntax plugins (WG-6475): the manifests of the tree-sitter plugins (JavaScript, TypeScript, TSX, C#,
 Python, Go, Rust) over the core's `Noema.Layer1` model.  Plugin material, never imported by `Noema`. -/
@@ -776,7 +791,7 @@ lean_exe noemasyntax where
   root := `SyntaxMain
   srcDir := "plugins/syntax"
   supportInterpreter := true
-  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+  moreLinkArgs := windowsLibs ++ largeStack
 
 /-- Planted cheats of the seed experiment (WG-6480): decoder variants that read the corpus from disk or search for it
 by hash.  They exist to be caught by the checker; they are not tools. -/
@@ -785,7 +800,7 @@ lean_exe noemanynsyntaxcheat where
   root := `NynSyntaxCheat
   srcDir := "plugins/nyn/syntax"
   supportInterpreter := true
-  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+  moreLinkArgs := windowsLibs ++ largeStack
 
 input_file embeddedSeed where
   path := "plugins/nyn/syntax/cheat/embed.txt"
@@ -797,20 +812,20 @@ lean_exe noemanynsyntaxcheatembed where
   root := `NynSyntaxCheatEmbed
   srcDir := "plugins/nyn/syntax"
   supportInterpreter := true
-  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+  moreLinkArgs := windowsLibs ++ largeStack
 
 /-- Commit cost against store size on a generated graph-shaped store (WG-6473): `noema-profile-store`. -/
 lean_exe noemaprofilestore where
   exeName := "noema-profile-store"
   root := `NoemaShell.ProfileStore
-  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+  moreLinkArgs := windowsLibs
 
 /-- Queries across languages over the store (WG-6596): callers, users of a table, readers of a key, effects. -/
 lean_exe noemaquery where
   exeName := "noema-query"
   root := `NoemaShell.QueryMain
   supportInterpreter := true
-  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+  moreLinkArgs := windowsLibs
 
 /-- The git reader as a command, checked against git by `scripts/gitcheck.sh` (WG-6554). -/
 lean_exe noemagitread where
@@ -853,7 +868,7 @@ lean_exe noemaghidra where
   root := `GhidraMain
   srcDir := "plugins/ghidra"
   supportInterpreter := true
-  moreLinkArgs := #["-luserenv", "-ladvapi32", "-Wl,--stack,1073741824"]
+  moreLinkArgs := windowsLibs ++ largeStack
 
 /-- The C# semantic export (WG-6542): the decoder, the census and the layer-2 dialect `csharp-roslyn`, over the
 Roslyn export written by `plugins/csharp/exporter`. Plugin material, never imported by `Noema`. -/
@@ -891,7 +906,7 @@ lean_exe noemarustagree where
   exeName := "noema-rust-agree"
   root := `NoemaTests.RustAgree
   supportInterpreter := true
-  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+  moreLinkArgs := windowsLibs
 
 /-- Emit an application's `init`, `step` and `view` from a store as Rust (WG-6703): the hole check, the host-operation
 check against the trusted runtime's declaration, the typed lowering and the Rust print. -/
@@ -899,4 +914,4 @@ lean_exe noemaemitapp where
   exeName := "noema-emit-app"
   root := `NoemaTests.EmitApp
   supportInterpreter := true
-  moreLinkArgs := #["-luserenv", "-ladvapi32"]
+  moreLinkArgs := windowsLibs

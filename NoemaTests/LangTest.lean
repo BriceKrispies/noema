@@ -4,6 +4,7 @@ import Noema.Lang.Gate
 import Noema.Core.Machine
 import Noema.Core.Check
 import NoemaTests.Blake3Vectors
+import NoemaTests.JsonCorpus
 /-!
 # Tests of the Noema language, Tier 0 (WG-6693)
 
@@ -22,6 +23,8 @@ Small, pure, no files and no store.  Four groups:
 * six input lengths of the official BLAKE3 test vectors in all three modes (`NoemaTests/Blake3Vectors.lean`): empty,
   one byte, a block, one chunk, a partial second chunk and a three-chunk tree.  The whole file is `noema-blake3-vectors`,
   a heavy check (WG-6888: the 8193-byte length, nine chunks, is left to it).
+* `std.json.parse` on every document of `NoemaTests/fixtures/json/serde_json_corpus.json` gives what serde_json 1.0.154
+  gives (`NoemaTests/JsonCorpus.lean`).
 
 Run: `.lake/build/bin/noema-lang-test.exe` (seconds, most of them the BLAKE3 vectors).
 -/
@@ -680,9 +683,10 @@ def main : IO UInt32 := do
   tier1 log
   emptyType log
   let vectors ← NoemaTests.Blake3Vectors.run log "NoemaTests/fixtures/blake3/test_vectors.json" [0, 1, 64, 1024, 1025, 2049]
+  let json ← NoemaTests.JsonCorpus.run log "NoemaTests/fixtures/json/serde_json_corpus.json"
   let fails ← log.get
   if fails.isEmpty then
-    IO.println s!"noema-lang-test: all passed ({allKinds.length} objects of 17 kinds, 20 refusals, derivation fixture, Tier 1 fixtures, empty type, standard library, {vectors} BLAKE3 official vectors of 6 input lengths)"
+    IO.println s!"noema-lang-test: all passed ({allKinds.length} objects of 17 kinds, 20 refusals, derivation fixture, Tier 1 fixtures, empty type, standard library, {vectors} BLAKE3 official vectors of 6 input lengths, {json} JSON documents as serde_json reads them)"
     return 0
   else
     for f in fails do IO.eprintln f

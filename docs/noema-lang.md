@@ -99,7 +99,7 @@ $f(X) := X.
 Ids are dotted atoms. Binder names are not part of a definition: they live in the sidecar note `D#names`, so renaming a variable keeps the id. Each hole also writes `D#holes`. `check` reads a file and reports holes and gates; with `--db` it adds the kernel check. `commit` makes one transaction through `Txn.commit`; nothing writes the store directly. A refusal carries a code and `line:col` and writes nothing.
 
 <!-- generated:command-names -->
-Commands: `print` `parse` `roundtrip` `check` `fmt` `commit` `show` `gates` `holes` `std`. Flags: `--db` `--in` `--out` `--author` `--message` `--authorize` `--tier0` `--prefix` `--home` `--root` `--batch`.
+Commands: `print` `parse` `roundtrip` `check` `fmt` `commit` `show` `gates` `holes` `eval` `std`. Flags: `--db` `--in` `--out` `--author` `--message` `--authorize` `--tier0` `--prefix` `--home` `--root` `--batch` `--fuel`.
 <!-- end generated -->
 
-Refusal codes and every flag are in the reference.
+Refusal codes and flags are in the reference.

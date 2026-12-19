@@ -69,3 +69,92 @@ decompositions): 1120. Hangul syllables and Hangul composition are algorithmic a
   runs it. Measured: 161.6 s wall, build included, 0 failing rows.
 * The whole file (20171 rows) measured 304.7 s compiled, over the five-minute budget, so it is not the routine check.
   `lake exe noemanormtest <path>` runs any file in the same format.
+
+# Unicode data for std properties, lowercasing and grapheme clusters
+
+`std.char.is_alphabetic`, `is_numeric`, `is_alphanumeric`, the emoji predicates (`is_emoji`, `is_emoji_presentation`,
+`is_emoji_modifier`, `is_emoji_modifier_base`, `is_emoji_component`, `is_extended_pictographic`), `std.char.to_lowercase`,
+`std.char.to_lowercase_chars`, `std.char.simple_fold`, `std.str.to_lowercase`, `std.str.graphemes` and `std.str.grapheme_count`
+(`Noema/Lib/Stdlib/UnicodeProps.lean`) use the same pinned version, **Unicode 18.0.0**. The generated tables are
+`Noema/Lib/Stdlib/UnicodePropTables.lean`, produced by `tools/unicode-normalization/gen_unicode_props.py` (run with
+`python -I`), which refuses any input whose SHA-256 is not the pin below.
+
+## Sources
+
+www.unicode.org was not reachable from the machine that generated the tables, so the files were downloaded from
+unicode-org's own repository of the UCD (`unicode-org/unicodetools`, directory `unicodetools/data/ucd/18.0.0/`), which
+holds the files unicode.org publishes. `UnicodeData.txt` from that mirror has exactly the SHA-256 pinned above from the
+unicode.org download, which ties the mirror to the published files. The mirror's path names the `main` branch, which can
+move; the digests, not the URL, identify the files. The canonical location of each file is the unicode.org URL.
+
+| File | unicode.org URL | Mirror actually used | Size (bytes) | SHA-256 | Version header |
+|---|---|---|---|---|---|
+| `UnicodeData.txt` | `https://www.unicode.org/Public/18.0.0/ucd/UnicodeData.txt` | `https://raw.githubusercontent.com/unicode-org/unicodetools/main/unicodetools/data/ucd/18.0.0/UnicodeData.txt` | 2243593 | `0736451de439ae7baf1425136617da495e09ee5afbe6e394374db7009ea08950` | none in the file |
+| `PropList.txt` | `https://www.unicode.org/Public/18.0.0/ucd/PropList.txt` | `https://raw.githubusercontent.com/unicode-org/unicodetools/main/unicodetools/data/ucd/18.0.0/PropList.txt` | 149040 | `f438f532e8737bb8a2702126cdf9c4af5e357c58c7acf9d9eb2fc7c1a1d955d6` | `# PropList-18.0.0.txt` (Date: 2026-08-07, 16:20:14 GMT) |
+| `DerivedCoreProperties.txt` | `https://www.unicode.org/Public/18.0.0/ucd/DerivedCoreProperties.txt` | `https://raw.githubusercontent.com/unicode-org/unicodetools/main/unicodetools/data/ucd/18.0.0/DerivedCoreProperties.txt` | 1159889 | `09c928886a178fcafd93c29e4bd59073a058e5a100b716d425cb563ab50f68c9` | `# DerivedCoreProperties-18.0.0.txt` (Date: 2026-08-07, 16:19:42 GMT) |
+| `SpecialCasing.txt` | `https://www.unicode.org/Public/18.0.0/ucd/SpecialCasing.txt` | `https://raw.githubusercontent.com/unicode-org/unicodetools/main/unicodetools/data/ucd/18.0.0/SpecialCasing.txt` | 17422 | `8538dea57c184f1ef3783885ea79677b10f6efa06423717157e63712f14d1ad2` | `# SpecialCasing-18.0.0.txt` (Date: 2026-05-19, 02:48:44 GMT) |
+| `CaseFolding.txt` | `https://www.unicode.org/Public/18.0.0/ucd/CaseFolding.txt` | `https://raw.githubusercontent.com/unicode-org/unicodetools/main/unicodetools/data/ucd/18.0.0/CaseFolding.txt` | 88776 | `a004797658a457bec4dc11683e39f69249ea3b595b752dbea6721c4c9f587b0d` | `# CaseFolding-18.0.0.txt` (Date: 2026-02-03, 23:09:45 GMT) |
+| `auxiliary/GraphemeBreakProperty.txt` | `https://www.unicode.org/Public/18.0.0/ucd/auxiliary/GraphemeBreakProperty.txt` | `https://raw.githubusercontent.com/unicode-org/unicodetools/main/unicodetools/data/ucd/18.0.0/auxiliary/GraphemeBreakProperty.txt` | 100009 | `0839dcb79e4ac639ecd538b1abf7c9d22e3f9dd265b7e182d33627aa4d75b45a` | `# GraphemeBreakProperty-18.0.0.txt` (Date: 2026-06-29, 15:25:05 GMT) |
+| `auxiliary/GraphemeBreakTest.txt` | `https://www.unicode.org/Public/18.0.0/ucd/auxiliary/GraphemeBreakTest.txt` | `https://raw.githubusercontent.com/unicode-org/unicodetools/main/unicodetools/data/ucd/18.0.0/auxiliary/GraphemeBreakTest.txt` | 137090 | `b0cf047ee94485bbdc846de2b902f5f8a815f6b674f9d04223cddadd91c9df31` | `# GraphemeBreakTest-18.0.0.txt` (Date: 2026-06-12, 00:44:16 GMT) |
+| `emoji/emoji-data.txt` | `https://www.unicode.org/Public/18.0.0/ucd/emoji/emoji-data.txt` | `https://raw.githubusercontent.com/unicode-org/unicodetools/main/unicodetools/data/ucd/18.0.0/emoji/emoji-data.txt` | 108719 | `80d00f8e616a0ef27fd6b8de3b758c06383b5d917e2977709578e68baf733bf1` | `# emoji-data.txt` (Date: 2026-01-30, 22:30:17 GMT) |
+
+The `--ucd-dir` given to the generator has the layout of the unicode.org directory (`auxiliary/` and `emoji/` beside the
+other files).
+
+## Regenerating
+
+```
+python -I tools/unicode-normalization/gen_unicode_props.py verify --ucd-dir <ucd dir>
+python -I tools/unicode-normalization/gen_unicode_props.py tables \
+    --ucd-dir <ucd dir> --out Noema/Lib/Stdlib/UnicodePropTables.lean
+python -I tools/unicode-normalization/gen_unicode_props.py tests \
+    --ucd-dir <ucd dir> --out Noema/Lib/Stdlib/UnicodePropTest.lean
+```
+
+Two runs of each mode give byte-identical output (checked when the tables were generated). The generator also refuses
+data that breaks an assumption of the std: `White_Space` of `PropList.txt` must be the ranges `std.char.is_whitespace`
+hard-codes (`Noema/Lib/Stdlib/Text.lean`); U+0020..U+007E must have grapheme class 0 and ASCII must lowercase only
+`A`..`Z` (the std's ASCII fast paths).
+
+## Tables (Unicode 18.0.0)
+
+| Table | Records | Content |
+|---|---|---|
+| `alphabeticRanges` | 775 | `Alphabetic` (DerivedCoreProperties.txt) |
+| `numericRanges` | 148 | general category `Nd`, `Nl` or `No` (UnicodeData.txt; Rust's `char::is_numeric`) |
+| `casedRanges`, `caseIgnorableRanges` | 163, 468 | `Cased`, `Case_Ignorable` (DerivedCoreProperties.txt; Final_Sigma) |
+| `emojiRanges`, `emojiPresentationRanges`, `emojiModifierRanges`, `emojiModifierBaseRanges`, `emojiComponentRanges`, `extendedPictographicRanges` | 150, 80, 1, 40, 10, 156 | the properties of `emoji-data.txt` |
+| `graphemeRanges` | 1641 | Grapheme_Cluster_Break, Indic_Conjunct_Break (DerivedCoreProperties.txt) and Extended_Pictographic, one class per range |
+| `lowerData`, `lowerText` | 1508 | full default lowercase mapping: UnicodeData's simple mapping, replaced by the unconditional SpecialCasing entries |
+| `foldData` | 1533 | simple case folding: CaseFolding.txt statuses C and S |
+
+Range tables hold maximal ranges and are searched by binary search (`std.unicode.range_find`).
+
+## Rules and choices
+
+* `std.char.is_whitespace` was already the `White_Space` property (Rust's `char::is_whitespace`); the generator checks
+  it against `PropList.txt` and the tests check it at every boundary.
+* `std.str.to_lowercase` follows Rust's `str::to_lowercase`: every character by its full mapping without context
+  (`char::to_lowercase`), except U+03A3, which becomes U+03C2 when, skipping `Case_Ignorable` characters, a `Cased`
+  character precedes it and none follows it, and U+03C3 otherwise. No other conditional SpecialCasing rule (language
+  or context) applies.
+* GB9c is the rule as Unicode 18.0.0 states it: `Linker [Extend Linker]* × Consonant` (InCB values), with no consonant
+  required before the linker. GraphemeBreakTest-18.0.0.txt line 179 (`÷ 094D × 0915 ÷`) and line 859
+  (`÷ 0061 × 094D × 0924 ÷`) require it; the earlier statement of the rule (`Consonant [Extend Linker]* Linker
+  [Extend Linker]* × Consonant`) fails those lines.
+* The kernel has no primitive that makes a string of a character. `std.char.to_lowercase` (char to str, as asked)
+  therefore builds an unmapped character's string with `std.unicode.encode`, a byte buffer, which the Rust code model
+  refuses (as for `std.str.nfc`). `std.char.to_lowercase_chars` (char to array of char, Rust's `ToLowercase` collected)
+  and `std.str.to_lowercase` need no byte buffer and lower to Rust.
+* A Rust program built with an older Unicode version than 18.0.0 can differ from the std on characters whose properties
+  changed since; the std follows the pinned version.
+
+## Tests
+
+* `Noema/Lib/Stdlib/UnicodePropTest.lean` (generated by the `tests` mode, built by `lake build` like every `Noema`
+  module, about two minutes): every line of `GraphemeBreakTest.txt` (853 rows; `graphemes` and `grapheme_count`), every
+  boolean table and the grapheme class table at every range boundary (first, last and the code points just outside),
+  `std.char.is_whitespace` at every `White_Space` boundary, `std.char.to_lowercase` and `to_lowercase_chars` of all 1508 mapped characters and
+  `std.char.simple_fold` of all 1533 folded ones. All pass.
+* `Noema/Lib/Stdlib/Vectors.lean`: hand-written vectors (ZWJ family, combining mark, flags, Final_Sigma, `İ`,
+  `is_alphanumeric` of `é`, `٣`, `_`).

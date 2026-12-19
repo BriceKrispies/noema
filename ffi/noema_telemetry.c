@@ -674,6 +674,13 @@ static void stop_impl(void) {
 }
 
 static void stop_at_exit(void) { stop_impl(); }
+#else
+/* The journal records only on Windows. Elsewhere the package still links with `--wrap` for the two allocation
+   entry points, so the wrappers pass straight through and nothing is counted. */
+extern lean_object *__real_lean_alloc_object(size_t);
+extern lean_object *__real_lean_alloc_small_object_core(unsigned);
+lean_object *__wrap_lean_alloc_object(size_t sz) { return __real_lean_alloc_object(sz); }
+lean_object *__wrap_lean_alloc_small_object_core(unsigned sz) { return __real_lean_alloc_small_object_core(sz); }
 #endif /* _WIN32 */
 
 /* ---- Lean interface ---- */

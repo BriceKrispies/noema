@@ -2,6 +2,7 @@ import Noema
 import Noema.Lib.Num.Vectors
 import Noema.Lib.Stdlib.Vectors
 import Noema.Lib.Stdlib.UnicodeSample
+import Noema.Lib.Stdlib.UnicodePropTest
 import Noema.Ingest.PluginContract
 import Noema.Ingest.Repo
 import Noema.Lang.Store

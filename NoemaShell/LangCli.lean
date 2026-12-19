@@ -24,6 +24,7 @@ def commands : List Cmd := [
   ⟨"show", "--db DB --prefix P [--home H] [--out FILE]", "stored objects as Tier 1 text"⟩,
   ⟨"gates", "--db DB", "the Datalog gate audit of the whole store"⟩,
   ⟨"holes", "--db DB --root ID...", "refuse (exit 1) when a hole or refusal is reachable from a root"⟩,
+  ⟨"eval", "--in FILE [--db DB] --root ID... [--fuel N]", "read a file against the store and run each root definition, of type `unit -> T`, on the reference machine: `ID = value`; exit 1 when one fails, gets stuck or runs out of fuel"⟩,
   ⟨"std", "[--out FILE]", "the standard library as Tier 1 text, checked to read back to the same objects"⟩]
 
 /-- A flag, its argument placeholder (empty: none), and its meaning. -/
@@ -43,7 +44,8 @@ def flags : List Flag := [
   ⟨"--prefix", "P", "the object-id prefix to show"⟩,
   ⟨"--home", "H", "the module prefix `$x` is printed against"⟩,
   ⟨"--root", "ID", "a root definition for the emission check (repeatable)"⟩,
-  ⟨"--batch", "LIST", "a file listing one input file a line"⟩]
+  ⟨"--batch", "LIST", "a file listing one input file a line"⟩,
+  ⟨"--fuel", "N", "the step budget of `eval` (default 10000000)"⟩]
 
 /-- The usage line. -/
 def usage : String :=
