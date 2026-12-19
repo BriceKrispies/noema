@@ -48,8 +48,8 @@ inductive Lowered where
   | failed (why : String)
   | ok (src : String)
 
-def lowerCase (r : Reference) : Lowered :=
-  match Codegen.Kernel.build Codegen.Rust.spec r.snap.toProgram "main" with
+def lowerCase (r : Reference) (root : String) : Lowered :=
+  match Codegen.Kernel.build Codegen.Rust.spec r.snap.toProgram root with
   | .error rs => if rs.any (·.construct == "lowering.error") then .failed (rs.map (·.reason) |> String.intercalate "; ")
                  else .refused (rs.map (·.construct))
   | .ok m =>
@@ -151,7 +151,7 @@ def runMain (args : List String) : IO UInt32 := do
       | .ok r => pure r
       | .error e => do IO.println s!"FAIL  {name}: reference: {e}"; t := { t with bad := t.bad + 1 }; continue
     let bufferCase := store.isEmpty && name.startsWith "buffer:"
-    match lowerCase r with
+    match lowerCase r (if store.isEmpty then "main" else name) with
     | .refused ids =>
       t := { t with refused := t.refused + 1 }
       if strict || bufferCase then t := { t with bad := t.bad + 1 }
@@ -169,12 +169,15 @@ def runMain (args : List String) : IO UInt32 := do
           | .ok exe =>
             IO.FS.writeBinFile (dir / "program.exe") exe
             let res ← runExe dir
-            if res.exitCode == 101 && !res.timedOut && !bufferCase && !strict then
+            if res.timedOut || res.cpuLimitHit || res.memoryLimitHit then
+              IO.println s!"FAIL  {step} {name}: sandbox limit"
+              t := { t with bad := t.bad + 1 }
+            else if res.exitCode == 101 && !bufferCase && !strict then
               IO.println s!"limit  {step} {name}: trapped"
               t := { t with limit := t.limit + 1 }
             else
               let d := compare Codegen.Rust.spec.agreement r (observe res)
-              if d.isEmpty && !res.timedOut && res.exitCode != 101 then
+              if d.isEmpty && res.exitCode != 101 then
                 t := { t with agree := t.agree + 1 }
                 if !store.isEmpty then IO.println s!"agree  {step} {name}: {r.json.take 200}"
               else
@@ -190,7 +193,7 @@ def runMain (args : List String) : IO UInt32 := do
     IO.println "FAIL  incomplete Rust buffer agreement"
     t := { t with bad := t.bad + 1 }
   let t1 ← IO.monoMsNow
-  IO.println s!"rust agreement: {total} cases, {t.lowered} lowered and printed, {t.refused} refused by the scan, {t.agree} runs agree, {t.limit} trapped at the integer limit, {t.bad} failed ({t1 - t0} ms{if run then ", compiled and run" else ", no compile"})"
+  IO.println s!"rust agreement: {total} cases, {t.lowered} lowered and printed, {t.refused} refused by the scan, {t.agree} runs agree, {t.limit} trapped, {t.bad} failed ({t1 - t0} ms{if run then ", compiled and run" else ", no compile"})"
   pure (if t.bad == 0 then 0 else 1)
 
 end NoemaTests.RustAgree

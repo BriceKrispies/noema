@@ -44,7 +44,7 @@ def caseIds (s : Snapshot) (pre : String := "case.") : List String :=
     | _ => none
   (ids.toArray.qsort (· < ·)).toList
 
-/-- The snapshot of one case: what it reaches, and `main` = the case. -/
+/-- Keep the actual case and its reachable objects without synthesizing a colliding entry name. -/
 def reduced (s : Snapshot) (caseId : String) : Except String Snapshot := do
   let mut r := Snapshot.empty
   for (t, d) in hostTypes do r := r.insert t (.type d)
@@ -56,14 +56,15 @@ def reduced (s : Snapshot) (caseId : String) : Except String Snapshot := do
   match s.get? caseId with
   | some (.defn d) =>
     match d.ty with
-    | .arrow .unit eff cod => pure (r.insert "main" (.defn ⟨0, d.ty, .fn .unit eff cod (.app (.ref caseId []) (.var 0))⟩))
+    | .arrow .unit _ _ => pure r
     | _ => throw s!"{caseId} is not a function of unit"
   | _ => throw s!"{caseId} is not a definition"
 
-/-- The reference machine's answer to a snapshot whose `main : unit -> τ` is run as `main ()`. -/
+/-- The reference machine's answer to a snapshot whose selected root is run directly on unit. -/
 def referenceOf (name : String) (s : Snapshot) (fuel : Nat := 2000000000) : Except String Reference := do
   if let .error _ := Check.checkSnapshot s then throw "ill-typed snapshot"
-  let mainTy := match s.toProgram.def? "main" with
+  let entry := Noema.Expr.app (.ref name []) (.lit .unit)
+  let mainTy := match s.toProgram.def? name with
     | some d => d.ty
     | none => .unit
   let E := latentEffects mainTy

@@ -26,7 +26,11 @@ class AgreementSelection(unittest.TestCase):
         cls.store = Path(tmp.name) / "cases.db"
         good = definition("bytes", {"lit": {"bytes": "0080ff"}})
         refused = definition("f32", {"prim": ["f32.fma", [{"lit": {"f32bits": 0}}] * 3]})
-        ops = [{"put": ["case.valid", good]}, {"put": ["case.unsupported", refused]}]
+        depends = definition("f32", {"if": [{"lit": {"bool": False}},
+                                           {"app": [{"ref": ["main", []]}, {"lit": {"unit": None}}]},
+                                           {"lit": {"f32bits": 0}}]})
+        ops = [{"put": ["case.valid", good]}, {"put": ["case.unsupported", refused]},
+               {"put": ["main", refused]}, {"put": ["other.entry", depends]}]
         req = dict(jsonrpc="2.0", id=1, method="txn.commit", params=dict(base=1, ops=ops))
         raw = subprocess.check_output([BIN / "noema.exe", "--db", cls.store, "rpc"],
                                       input=json.dumps(req).encode() + b"\n")
@@ -41,7 +45,12 @@ class AgreementSelection(unittest.TestCase):
 
     def test_compiled_exact_set(self):
         self.check(["--cases", "case.val", "--expect", "case.valid", "--run", "--debug"],
-                   0, "2 runs agree, 0 trapped at the integer limit, 0 failed")
+                   0, "2 runs agree, 0 trapped, 0 failed")
+
+    def test_real_main_is_preserved(self):
+        for prefix in ["main", "other."]:
+            with self.subTest(prefix=prefix):
+                self.check(["--cases", prefix], 1, "prim.fFma")
 
     def test_empty_and_partial_sets(self):
         self.check(["--cases", "absent.", "--run", "--debug"], 1, "no agreement cases")
