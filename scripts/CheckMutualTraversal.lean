@@ -165,6 +165,28 @@ theorem replayed {rev : Revision} (h : rev.snapshot.entries = entries) (i : Inpu
   rw [eq]
   exact verified i
 
+-- The CLI's store can contain a foundation and unrelated user definitions.
+-- Pin all five entries at their actual keys without assuming a closed database.
+theorem inLargerStore (s : Snapshot)
+    (live : ∀ row ∈ entries, s.get? row.1 = some row.2) (i : Input) :
+    Correct s.toProgram i := by
+  have single := live (one, .defn (decl (.inl .nat))) (by decide +kernel)
+  have group := live (many, .defn (decl (.inr []))) (by decide +kernel)
+  have helper := live (ap, .defn (appendDefinition l ap)) (by decide +kernel)
+  change s.get? one = some _ at single
+  change s.get? many = some _ at group
+  change s.get? ap = some _ at helper
+  apply linked
+  · intro j
+    cases j with
+    | inl x =>
+      change s.toProgram.def? one = some (decl (.inl .nat))
+      simp [Snapshot.toProgram, single]
+    | inr xs =>
+      change s.toProgram.def? many = some (decl (.inr []))
+      simp [Snapshot.toProgram, group]
+  · simp [Snapshot.toProgram, helper]
+
 theorem stored : ∃ rev, store.getRev 1 = some rev ∧ ∀ i, Correct rev.snapshot.toProgram i :=
   ⟨_, rfl, verified⟩
 
@@ -175,9 +197,32 @@ run_meta do
   let some rev := replay.getRev 1 | throwError "missing revision"
   unless rev.snapshot.entries = entries do throwError "persisted closure changed"
 
+-- Both calls still target the same function. A destination multiset or
+-- signature check alone cannot distinguish this edit.
+private def swapped : Expr :=
+  .app (.app (.ref ap [.str]) (call one 0)) (call one 1)
+
+private def changeArms (edit : List Expr → List Expr) : DefDecl :=
+  let d := decl (.inl .nat)
+  match d.body with
+  | .fn a eff b (.case s alts) => { d with body := .fn a eff b (.case s (edit alts)) }
+  | _ => d
+
+example : program.def? one ≠ some (changeArms (fun alts => alts.set 6 swapped)) := by
+  intro same
+  have bad : some (decl (.inl .nat)) = some (changeArms (fun alts => alts.set 6 swapped)) :=
+    same
+  cases bad
+
+example : program.def? one ≠ some (changeArms List.dropLast) := by
+  intro same
+  have bad : some (decl (.inl .nat)) = some (changeArms List.dropLast) := same
+  cases bad
+
 #print axioms verified
 #print axioms stored
 #print axioms layouts
 #print axioms replayed
 #print axioms uniqueOutput
+#print axioms inLargerStore
 end Traversal

@@ -1,6 +1,10 @@
-"""Exercise proof search on fresh identifiers. Run after building noemacli."""
+"""Exercise proof search and live extraction.
+
+Build noemacli, Noema, LeanElab.MutualExtract and LeanElab.QuoteProgram first.
+"""
 from copy import deepcopy
 from importlib.util import module_from_spec, spec_from_file_location
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -1779,6 +1783,102 @@ theorem allInputs :
             tr.audit([], ["t"])
         with self.assertRaisesRegex(ValueError, "symbol"):
             tr.quote({"ref": ['bad"\n#eval 0', []]})
+
+
+class MutualRecursion(unittest.TestCase):
+    traversal_axioms = [
+        "Traversal." + name
+        for name in ("linked", "verified", "stored", "layouts", "replayed", "uniqueOutput", "inLargerStore")
+    ]
+
+    def test_live_traversal(self):
+        checks = {
+            "CheckSparseCases": [],
+            "CheckMutualGroup": [],
+            "CheckMutualCalls": [],
+            "CheckAppendSemantics": [
+                "Noema.Ingest.RecursiveCalls." + name
+                for name in ("append_apply", "ev_list_append", "append_run")
+            ],
+            "CheckMutualTraversal": self.traversal_axioms,
+        }
+        env = dict(os.environ, LEAN_PATH=str(tr.base.REPO / ".lake/build/lib/lean"))
+        for script, names in checks.items():
+            with self.subTest(script=script):
+                p = subprocess.run(
+                    ["lean", "-DwarningAsError=true", f"scripts/{script}.lean"],
+                    env=env, cwd=tr.base.REPO, capture_output=True, encoding="utf8",
+                )
+                self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+                if names:
+                    tr.audit(p.stdout.splitlines(), names)
+
+    def test_sqlite_readback(self):
+        # Lean reifies the returned data. No object text is spliced into proof source.
+        repo = tr.base.REPO
+        env = dict(os.environ, LEAN_PATH=str(repo / ".lake/build/lib/lean"))
+        cli = repo / ".lake/build/bin" / ("noema.exe" if os.name == "nt" else "noema")
+
+        def lean(src):
+            result = subprocess.run(
+                ["lean", "-DwarningAsError=true", "--stdin"], input=src.encode(),
+                cwd=repo, env=env, capture_output=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            return result.stdout.decode()
+
+        exported = json.loads(lean("""
+import Noema.Api.Codec
+import LeanElab.MutualExtract
+open Noema Noema.Ingest
+run_meta do
+  let es ← LeanElab.MutualGroup.extract ``IngestTy.refs "grp"
+  let pairs := es.map fun (k,v) => Json.J.arr [.str k, Api.encObject v]
+  IO.println (Json.J.arr pairs).render
+"""))
+        with tempfile.TemporaryDirectory() as temp:
+            database = Path(temp) / "mutual.db"
+
+            def call(method, **params):
+                p = subprocess.run(
+                    [cli, "--db", database, "call", method, json.dumps(params, separators=(",", ":"))],
+                    cwd=repo, capture_output=True, check=True,
+                )
+                response = json.loads(p.stdout)
+                self.assertIn("result", response)
+                return response["result"]
+
+            base = call("rev.get")["rev"]
+            tx = call("txn.commit", base=base, ops=[{"put": row} for row in exported])
+            self.assertTrue(tx["committed"])
+            rows = [[key, call("object.get", rev=tx["rev"], id=key)["object"]] for key, _ in exported]
+            path = Path(temp) / "readback.json"
+            path.write_text(json.dumps(rows, ensure_ascii=False), encoding="utf8")
+            env["NOEMA_MUTUAL_ROWS"] = str(path)
+            proof = (repo / "scripts/CheckMutualTraversal.lean").read_text(encoding="utf8")
+            report = lean("import Noema.Api.Codec\n" + proof + """
+open Lean.Elab.Term in
+elab "readback%" : term => do
+  let some path ← IO.getEnv "NOEMA_MUTUAL_ROWS" | throwError "missing readback"
+  let .ok (.arr rows) := Noema.Json.parse (← IO.FS.readFile path)
+    | throwError "invalid readback"
+  let mut es := #[]
+  for row in rows do
+    let .arr [.str key, raw] := row | throwError "invalid entry"
+    let .ok obj := Noema.Api.decObject raw | throwError "invalid object"
+    es := es.push (key, obj)
+  LeanElab.quoteProgram es.toList
+
+def retrieved : List (Noema.ObjId × Noema.SemObject) := readback%
+theorem readback_exact : retrieved = Traversal.entries := rfl
+theorem readback_correct (s : Noema.Snapshot)
+    (live : ∀ row ∈ retrieved, s.get? row.1 = some row.2) (i : Traversal.Input) :
+    Traversal.Correct s.toProgram i :=
+  Traversal.inLargerStore s (readback_exact ▸ live) i
+#print axioms readback_exact
+#print axioms readback_correct
+""")
+            tr.audit(report.splitlines(), self.traversal_axioms + ["readback_exact", "readback_correct"])
 
 
 if __name__ == "__main__":
