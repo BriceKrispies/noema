@@ -132,8 +132,12 @@ def checks : IO Nat := do
   bad := bad + (← report (names (Codegen.C.check badCast) == ["model.bitcast.width"]) "C refuses the same bit cast")
   bad := bad + (← report (match Codegen.Rust.emit badFloat with | .refused _ => true | .ok _ => false) "a module with a refusal prints nothing")
   bad := bad + (← report (spec.supports? "ty.sint.128" && spec.supports? "ty.uint.128" && !spec.supports? "ty.sint.48" &&
-      !spec.supports? "ty.ptr" && !spec.supports? "host.fs.read" && spec.supports? "prim.intAdd" && !spec.supports? "prim.fFma.f64" && !spec.supports? "prim.bytesMake")
-    "128-bit integers are native; 48-bit, pointers, host operations, fused multiply-add and byte buffers are refused; integer primitives are listed")
+      !spec.supports? "ty.ptr" && !spec.supports? "host.fs.read" && spec.supports? "prim.intAdd" && !spec.supports? "prim.fFma.f64" &&
+      ["kernel.ty.bytes", "prim.bytesMake", "prim.bytesLen", "prim.bytesSlice", "prim.bytesConcat",
+       "prim.strOfBytes"].all spec.supports? &&
+      ["u8", "i8", "u16", "i16", "u32", "i32", "u64", "i64", "u128", "i128", "f32", "f64"].all
+        (fun w => spec.supports? ("prim.bytesGet." ++ w) && spec.supports? ("prim.bytesSet." ++ w)))
+    "Rust accepts integer and buffer operations and refuses 48-bit integers, pointers, host operations and fused multiply-add")
   -- printer
   let txt := render (Codegen.Rust.unit corpus)
   bad := bad + (← report (txt == render (Codegen.Rust.unit corpus) && Text.render (Codegen.Rust.unit corpus) == txt)
@@ -167,7 +171,7 @@ def checks : IO Nat := do
       disagreements h o { o with exit := 101, outcome := "trap" } == ["outcome", "exit"])
     "the agreement hook names the observable fields that differ")
   let k0 := Codegen.Rust.target.buildKeyInput rawModule
-  let t1 : Target Module := { Codegen.Rust.target with spec := { spec with version := 2 } }
+  let t1 : Target Module := { Codegen.Rust.target with spec := { spec with version := spec.version + 1 } }
   bad := bad + (← report (k0 != t1.buildKeyInput rawModule && k0 != Codegen.Rust.target.buildKeyInput (.mk typeDecls))
     "the build key input changes with the target's version and with the module")
   pure bad

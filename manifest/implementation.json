@@ -4599,9 +4599,26 @@
     "The source and catalog theorems cover natural inputs. The separate signed interpreter specifies the erased machine domain. An all-input kernel result does not guarantee that a bounded catalog call succeeds.",
     "Direct module checks cover body behavior, complete membership and exact reconstruction. Reader dependencies and global file closure require separate proofs."],
    "capability":
-   "Check every definition of an isolated Lean natural arithmetic module against its stored executable, including helper calls and signed machine arguments."}],
+   "Check every definition of an isolated Lean natural arithmetic module against its stored executable, including helper calls and signed machine arguments."},
+  {"status": "implemented",
+   "source": "WG-7262.json",
+   "modules":
+   ["Codegen.Code", "Codegen.Kernel", "Codegen.Target", "Codegen.Rust"],
+   "limitations":
+   ["The Rust runtime retains its checked i128 integer and allocation limits. Buffer creation rejects sizes above 2^30 bytes.",
+    "Agreement tests cover selected executions. There is no general proof of the Rust translation or raw pointer support."],
+   "capability":
+   "Lower kernel byte buffers to Rust with value semantics, byte lengths, construction, concatenation, slicing, little-endian scalar reads and writes, strict UTF-8 conversion and hexadecimal result encoding."},
+  {"status": "implemented",
+   "source": "WG-7262.json",
+   "modules": ["LeanElab.Grammar", "NoemaShell.Ingest"],
+   "limitations":
+   ["Requires trusted tools and independent pins. Only unambiguous single-name declarations can anchor changes. Replacement commands are supplied by the caller.",
+    "The isolated candidate store records parsed syntax. Elaboration, behavioral verification and promotion require separate checks."],
+   "capability":
+   "Stage named Lean declaration edits over a pinned compiler syntax projection, persist typed candidates and change links, print the stored models and compare them with a fresh ingest using scripts/lean_author.py."}],
  "audit":
  {"violation_count": 0,
   "modules_audited": 515,
   "exported_theorems": 2579,
-  "constants_audited": 70916}}
+  "constants_audited": 70927}}

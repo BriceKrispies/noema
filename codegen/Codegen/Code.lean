@@ -75,6 +75,12 @@ inside and both ends are boundaries); `ofSint e` and `ofUint e` are the decimal 
 `quote a` is the JSON string literal of `a` (quotes, backslash, newline, return, tab, other controls as `\u00XX`). -/
 inductive StrOp where
   | cat | eq | lt | len | byteLen | byteAt | boundary | slice | ofSint | ofUint | quote
+  /-- Whether an array of `uint 8` is valid UTF-8, as 0 or 1 at `uint 8`. -/
+  | validUtf8
+  /-- Decode an array of `uint 8` as UTF-8. The caller checks `validUtf8` before decoding. -/
+  | ofBytes
+  /-- Two lowercase hexadecimal digits per byte, in array order, without quotes. -/
+  | hexBytes
 
 /-- Operations on `Ty.big` values.  `lit s` is the integer of the decimal text `s`; `add sub mul neg`; `ediv` and `emod`
 are Euclidean (the remainder is never negative; a zero divisor is the caller's check); `lt le eq` give a `uint 8`;

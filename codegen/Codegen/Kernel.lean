@@ -447,7 +447,7 @@ def cty : Nat → KTy → M Ty
     | .i32 => pure (.sint 32) | .i64 => pure (.sint 64) | .i8 => pure (.sint 8) | .i16 => pure (.sint 16)
     | .u128 => pure (.uint 128) | .i128 => pure (.sint 128) | .char => pure (.uint 32)
     | .f32 => pure (.float 32) | .f64 => pure (.float 64)
-    | .bytes => throw "byte buffers have no code-model type"
+    | .bytes => pure (.array U8)
     | .array e => do pure (.array (← cty f e))
     | .tvar _ => throw "a type variable survived instantiation"
     | .arrow a _ b => do pure (.clo [← cty f a] (← cty f b))
@@ -575,7 +575,7 @@ def litEx : Noema.Lit → M (Ex × KTy)
   | .char c => pure (.int (.uint 32) c.val.toNat, .char)
   | .f32 v => pure (.floatBits 32 v.toNat, .f32)
   | .f64 v => pure (.floatBits 64 v.toNat, .f64)
-  | .bytes _ => throw "byte buffer literal"
+  | .bytes b => pure (.mkArr U8 (b.bytes.map fun v => k8 v.toNat), .bytes)
 
 /-! ## 7. Environments and closures -/
 
@@ -654,6 +654,27 @@ def wMax (w : Noema.IntWidth) : Int := Noema.IntWidth.maxInt w
 
 /-- The bit pattern of the minimum of a width at its own type (`MIN`), for the checks of signed division. -/
 def minPat (w : Noema.IntWidth) : Nat := if w.signed then pow2 (w.bits - 1) else 0
+
+/-- Check the entire byte span in unbounded integers before narrowing the offset.
+An empty span at the end of the buffer is valid. -/
+def bytesOffset (buf off count : Ex) : M Ex := do
+  failIf (anyE [bLt off (kI 0), bLt count (kI 0),
+                bLt (bofU (.arrLen buf)) (.bigOp .add [off, count])]) Noema.bytesOob
+  atom .u64 (toU64 off)
+
+/-- Append a sequence of bytes to a private result local. The initial value may
+share storage with either operand, including the source of the appended bytes. -/
+def buildBytes (initial count : Ex) (byteAt : Ex → Ex) : M (Ex × KTy) := do
+  let r ← newLocal "t" (.array U8)
+  let i ← newLocal "t" U64
+  let n ← atom .u64 count
+  emit (.set r initial)
+  emit (.set i (k64 0))
+  let l ← fresh "L"
+  emit (.loop l [.ite (.cmp .ge U64 (vx i) n) [.brk l] [],
+                 .set r (.arrPush U8 (vx r) (byteAt (vx i))),
+                 .set i (.bin .add U64 (vx i) (k64 1))])
+  pure (vx r, .bytes)
 
 def allOnes (w : Noema.IntWidth) : Nat := pow2 w.bits - 1
 
@@ -944,7 +965,39 @@ def lowerPrim (p : Noema.Prim) (xs : List Ex) : M (Ex × KTy) := do
                    .set r (.arrPush cs (vx r) (.callClo cf b [.arrGet ct a (vx i)])),
                    .set i (.bin .add U64 (vx i) (k64 1))])
     pure (vx r, .array s)
-  | .strOfBytes | .bytesMake | .bytesLen | .bytesGet _ | .bytesSet _ | .bytesSlice | .bytesConcat
+  -- Byte buffers use array value semantics. Only the text boundary interprets UTF-8.
+  | .strOfBytes => do
+    failIf (.cmp .eq U8 (.strOp .validUtf8 [a]) (k8 0)) "str.ofBytes: not valid UTF-8"
+    pure (.strOp .ofBytes [a], .str)
+  | .bytesMake => do
+    failIf (bLt a (kI 0)) "bytes: negative length"
+    -- Check the runtime allocation limit before conversion can truncate the length.
+    failIf (bLt (kI (2 ^ 30)) a) "alloc.size"
+    buildBytes (.mkArr U8 []) (toU64 a) (fun _ => b)
+  | .bytesLen => pure (bofU (.arrLen a), .int)
+  | .bytesGet k => do
+    let off ← bytesOffset a b (kI k.size)
+    let u := Ty.uint (8 * k.size)
+    let mut bits := Ex.int u 0
+    for j in List.range k.size do
+      let byte := Ex.arrGet U8 a (.bin .add U64 off (k64 j))
+      bits := .bin .bor u bits (.bin .shl u (.conv u U8 byte) (.int u (8 * j)))
+    pure (.bitcast (← ctyM k.ty) u bits, k.ty)
+  | .bytesSet k => do
+    let off ← bytesOffset a b (kI k.size)
+    let u := Ty.uint (8 * k.size)
+    let bits ← newLocal "t" u
+    emit (.set bits (.bitcast u (← ctyM k.ty) c))
+    let r ← newLocal "t" (.array U8)
+    emit (.set r a)
+    for j in List.range k.size do
+      let byte := Ex.conv U8 u (.bin .shr u (vx bits) (.int u (8 * j)))
+      emit (.set r (.arrSet U8 (vx r) (.bin .add U64 off (k64 j)) byte))
+    pure (vx r, .bytes)
+  | .bytesSlice => do
+    let off ← bytesOffset a b c
+    buildBytes (.mkArr U8 []) (toU64 c) (fun i => .arrGet U8 a (.bin .add U64 off i))
+  | .bytesConcat => buildBytes a (.arrLen b) (fun i => .arrGet U8 b i)
   | .arrFoldK _ _ | .arrMapK _ _ | .callForeign _ _ _ => throw ("primitive without lowering: " ++ primId p)
 
 /-! ### Self tail calls (WG-6867)
@@ -1582,6 +1635,7 @@ def lowerShow (t : KTy) (name : String) : M Unit := do
     | .bool => emit (.ret (.select a (lit "{\"bool\":true}") (lit "{\"bool\":false}")))
     | .unit => emit (.ret (lit "{\"unit\":null}"))
     | .str => emit (.ret (wrap "str" (.strOp .quote [a])))
+    | .bytes => emit (.ret (wrap "bytes" (.strOp .quote [.strOp .hexBytes [a]])))
     | .char => emit (.ret (wrap "char" (.strOp .ofUint [.conv U128 (.uint 32) a])))
     | .u8 => emit (.ret (wrap "u8" (.strOp .ofUint [.conv U128 (.uint 8) a])))
     | .u16 => emit (.ret (wrap "u16" (.strOp .ofUint [.conv U128 (.uint 16) a])))

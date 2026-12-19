@@ -54,6 +54,55 @@ def defs : List (DefId × Ty × NExpr) :=
       (.case (v "t") [([], s "idle"), (["n"], cat (s "busy:") (ios (v "n"))), (["m", "k"], cat (cat (v "m") (s "=")) (ios (v "k")))]))
   , ("hole", Ty.fn1 .int .int, N.lam "n" .int .int (.fail .int "hole: not yet written")) ]
 
+def bufferCases : List Case :=
+  let ok (name : String) (ty : Ty) (body : NExpr) : Case :=
+    { k ("buffer: " ++ name) ty body with expect := "{\"outcome\":\"value\"," }
+  let err (name : String) (ty : Ty) (body : NExpr) (msg : String := "bytes: out of bounds") : Case :=
+    { k ("buffer: " ++ name) ty body with
+      expect := "{\"outcome\":\"failed\",\"message\":\"" ++ msg ++ "\"}" }
+  let buf (xs : List UInt8) := NExpr.lit (.bytes (.ofBytes xs))
+  let make (n : Int) := NExpr.prim .bytesMake [i n, .lit (.u8 0xaa)]
+  let slice (b : NExpr) (off len : Int) := NExpr.prim .bytesSlice [b, i off, i len]
+  let read (m : MemScalar) (b : NExpr) (off : Int) := NExpr.prim (.bytesGet m) [b, i off]
+  let write (m : MemScalar) (b : NExpr) (off bits : Nat) :=
+    NExpr.prim (.bytesSet m) [b, i off, .lit (m.lit bits)]
+  let widths : List IntWidth := [.u8, .i8, .u16, .i16, .u32, .i32, .u64, .i64, .i128]
+  let word := buf [0, 0x81, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88,
+                      0x89, 0x8a, 0x8b, 0x8c, 0x8d, 0x8e, 0x8f, 0x90]
+  let pair := buf [0x01, 0x02]
+  let high := i 170141183460469231731687303715884105727
+  [ ok "little endian integer reads" (.array .int)
+      (arrOf .int (widths.map fun w => .prim (.iToInt w) [read (.int w) word 1]))
+  , ok "unsigned high bit at exact end" .u128 (read (.int .u128) word 1)
+  , ok "unaligned integer stores with sentinels" (.array .bytes)
+      (arrOf .bytes ((.u128 :: widths).map fun w =>
+        write (.int w) (make 18) 1 0x908f8e8d8c8b8a898887868584838281))
+  , ok "float stores preserve payload and negative zero" (.array .bytes)
+      (arrOf .bytes [write (.float .f32) (make 5) 1 0xffc12345,
+                     write (.float .f64) (make 9) 1 0x8000000000000000])
+  , ok "float32 negative zero" .f32 (read (.float .f32) (buf [1, 0, 0, 0, 0x80]) 1)
+  , ok "float64 NaN payload" .f64 (read (.float .f64) (buf [1, 0x23, 0x01, 0, 0, 0, 0, 0xf8, 0x7f]) 1)
+  , ok "set preserves old alias" .bytes
+      (.letE "old" (buf [0x10, 0x20, 0x30, 0x40])
+        (.letE "new" (write (.int .u16) (v "old") 1 0xbeef)
+          (.prim .bytesConcat [slice (v "new") 1 2, v "old"])))
+  , ok "empty slices and buffers" (.array .bytes)
+      (arrOf .bytes [buf [], make 0, slice pair 2 0, slice pair 0 2, .prim .bytesConcat [buf [], pair]])
+  , ok "length after concatenation" .int (.prim .bytesLen [.prim .bytesConcat [pair, make 3]])
+  , ok "UTF-8 split across buffers" .str
+      (.prim .strOfBytes [.prim .bytesConcat [buf [0x41, 0xc3], buf [0xa9, 0xf0, 0x9f, 0x98, 0x80]]])
+  , err "invalid UTF-8" .str (.prim .strOfBytes [buf [0xc0, 0x80]]) "str.ofBytes: not valid UTF-8"
+  , err "negative allocation" .bytes (make (-1)) "bytes: negative length"
+  , err "negative read" .u8 (read (.int .u8) pair (-1))
+  , err "read crosses end" .u16 (read (.int .u16) pair 1)
+  , err "write crosses end" .bytes (write (.int .i16) pair 1 0x8001)
+  , err "negative write" .bytes (.prim (.bytesSet (.int .u8)) [pair, i (-1), .lit (.u8 0)])
+  , err "negative slice offset" .bytes (slice pair (-1) 1)
+  , err "negative slice length" .bytes (slice pair 1 (-1))
+  , err "empty slice beyond end" .bytes (slice pair 3 0)
+  , err "slice length exceeds remaining range" .bytes (.prim .bytesSlice [pair, i 1, high])
+  , err "read offset wider than machine word" .u8 (read (.int .u8) pair 18446744073709551616) ]
+
 def kernelCases : List Case :=
   let w (n : String) (cod : Ty) (b : NExpr) : Case := withDefs n defs cod b
   let call (f : String) (a : NExpr) : NExpr := .app (.ref f []) a

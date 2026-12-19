@@ -350,6 +350,16 @@ def strOpText (op : StrOp) (ts : List Text) : Text :=
   | .ofSint => j [s "__nm_sofs(", argAt ts 0, s ")"]
   | .ofUint => j [s "__nm_sofu(", argAt ts 0, s ")"]
   | .quote => j [s "__nm_squote(", strRef (argAt ts 0), s ")"]
+  | .validUtf8 => j [s "(std::str::from_utf8(", strRef (argAt ts 0), s ").is_ok() as u8)"]
+  | .ofBytes =>
+      j [s "(match std::str::from_utf8(", strRef (argAt ts 0),
+         s ") { Ok(__nm_s) => { __nm_alloc(__nm_s.len()); Arc::<str>::from(__nm_s) }, Err(_) => __nm_trap() })"]
+  | .hexBytes =>
+      j [s "{ let __nm_bytes: Arc<Vec<u8>> = ", argAt ts 0,
+         s "; let __nm_n = __nm_bytes.len().saturating_mul(2); __nm_alloc(__nm_n); ",
+         s "let mut __nm_out = String::with_capacity(__nm_n); let __nm_hex = b\"0123456789abcdef\"; ",
+         s "for &__nm_b in __nm_bytes.iter() { __nm_out.push(__nm_hex[(__nm_b >> 4) as usize] as char); ",
+         s "__nm_out.push(__nm_hex[(__nm_b & 15) as usize] as char); } Arc::<str>::from(__nm_out) }"]
 
 def bigOpText (op : BigOp) (ts : List Text) : Text :=
   let call (f : String) : Text := j [s f, s "(", commaSep ts, s ")"]
@@ -1063,20 +1073,19 @@ def primNative : List String :=
   ["prim.intAdd", "prim.intSub", "prim.intMul", "prim.intDiv", "prim.intMod", "prim.intNeg", "prim.intLt",
    "prim.intLe", "prim.intEq", "prim.boolNot", "prim.boolAnd", "prim.boolOr", "prim.boolEq", "prim.strAppend",
    "prim.strEq", "prim.strLen", "prim.strOfInt", "prim.strLt", "prim.strByteLen", "prim.strByteAt", "prim.strSlice",
+   "prim.strOfBytes", "prim.bytesMake", "prim.bytesLen", "prim.bytesSlice", "prim.bytesConcat",
    "prim.u64Add", "prim.u64Sub", "prim.u64Mul", "prim.u64AddChecked", "prim.u64SubChecked", "prim.u64MulChecked",
    "prim.u64Lt", "prim.u64Eq", "prim.u64OfInt", "prim.u64ToInt", "prim.charOfU32", "prim.charToU32", "prim.fExt",
    "prim.fTrunc", "prim.arrMake", "prim.arrLen", "prim.arrGet", "prim.arrSet", "prim.arrPush", "prim.arrSlice",
    "prim.arrFold", "prim.arrMap", "prim.arrEmpty", "prim.iBin.*", "prim.iUn.*", "prim.iCmp.*", "prim.iConv.*",
    "prim.iOfInt.*", "prim.iToInt.*", "prim.charCmp.*", "prim.fBin.*", "prim.fUn.*", "prim.fCmp.*", "prim.fUno.*",
-   "prim.fOfInt.*", "prim.fToInt.*", "prim.fToIntSat.*", "prim.fToBits.*", "prim.fOfBits.*"]
+   "prim.fOfInt.*", "prim.fToInt.*", "prim.fToIntSat.*", "prim.fToBits.*", "prim.fOfBits.*"] ++
+  (["u8", "u16", "u32", "u64", "u128", "i8", "i16", "i32", "i64", "i128", "f32", "f64"].flatMap fun w =>
+    ["prim.bytesGet." ++ w, "prim.bytesSet." ++ w])
 
 def primTable : List (String × Support) :=
   (primNative.map fun p => (p, Support.native)) ++
   [ ("prim.fFma.*", .refused "the code model has no fused multiply-add: a multiply and an add are two roundings"),
-    ("prim.strOfBytes", .refused "the code model has no byte buffer"),
-    ("prim.bytesMake", .refused "the code model has no byte buffer"), ("prim.bytesLen", .refused "the code model has no byte buffer"),
-    ("prim.bytesGet.*", .refused "the code model has no byte buffer"), ("prim.bytesSet.*", .refused "the code model has no byte buffer"),
-    ("prim.bytesSlice", .refused "the code model has no byte buffer"), ("prim.bytesConcat", .refused "the code model has no byte buffer"),
     ("prim.arrFoldK", .refused "a resumption point of the reference machine, not a program operation"),
     ("prim.arrMapK", .refused "a resumption point of the reference machine, not a program operation"),
     ("prim.callForeign", .refused "foreign code is not safe Rust; the reference machine does not evaluate it either"),
@@ -1114,6 +1123,8 @@ def supports : List (String × Support) :=
     ("ex.strOp.byteAt", .shim "__nm_sbat"), ("ex.strOp.boundary", .shim "__nm_sbound"),
     ("ex.strOp.slice", .shim "__nm_sslice"), ("ex.strOp.ofSint", .shim "__nm_sofs"),
     ("ex.strOp.ofUint", .shim "__nm_sofu"), ("ex.strOp.quote", .shim "__nm_squote"),
+    ("ex.strOp.validUtf8", .shim "std::str::from_utf8"), ("ex.strOp.ofBytes", .shim "std::str::from_utf8"),
+    ("ex.strOp.hexBytes", .native),
     ("ex.bigOp.lit", .shim "__nm_blit"), ("ex.bigOp.add", .shim "__nm_badd"), ("ex.bigOp.sub", .shim "__nm_bsub"),
     ("ex.bigOp.mul", .shim "__nm_bmul"), ("ex.bigOp.neg", .shim "__nm_bneg"), ("ex.bigOp.ediv", .shim "__nm_bediv"),
     ("ex.bigOp.emod", .shim "__nm_bemod"), ("ex.bigOp.lt", .shim "__nm_blt"), ("ex.bigOp.le", .shim "__nm_ble"),
@@ -1133,7 +1144,7 @@ def supports : List (String × Support) :=
     ("decl.data", .refused memoryWhy),
     ("name.printer-prefix", .refused "identifiers beginning __nm_ are the printer's own"),
     ("host.*", .refused "the Rust target has no host adapter yet (docs/design/writers-and-translation.md)"),
-    ("kernel.ty.bytes", .refused "the code model has no byte buffer"),
+    ("kernel.ty.bytes", .shim "Arc<Vec<u8>>"),
     ("kernel.int", .shim "i128 with an overflow trap: a result beyond 128 bits is a trap, not a wrong value") ] ++ primTable
 
 /-- The flags the printed meaning depends on: the language edition and unwinding panics (a trap is a panic and
@@ -1170,7 +1181,7 @@ def rustcPin : ToolPin :=
               ("lib/rustlib/x86_64-pc-windows-gnu/bin/gcc-ld/ld.exe", "908e752cb05a5f0e91af25bb2a5adb4a191701e36eee74c9e8f65bd77b04a4a3")] }
 
 def spec : TargetSpec :=
-  { id := "rust", version := 1,
+  { id := "rust", version := 2,
     supports := supports, reserved := reservedWords,
     tools := [rustcPin],
     steps := [{ name := "build-release", object := "tool.rustc", flags := releaseFlags, consumes := "source",
@@ -1190,6 +1201,7 @@ def spec : TargetSpec :=
     shapes := [("record", "struct, #[derive(Clone)], one field per aggregate field"),
                ("sum", "enum __nm_<name> (#[derive(Clone)]) behind struct <name> { v: Arc<__nm_<name>> }"),
                ("array", "Arc<Vec<T>>: a read shares, an update copies when shared"),
+               ("bytes", "Arc<Vec<u8>> with copy-on-write updates and little-endian scalar access"),
                ("string", "Arc<str>: text is immutable UTF-8, a clone is a count"),
                ("ident", "the model's name verbatim, a raw identifier for a Rust keyword, one flat module")] }
 

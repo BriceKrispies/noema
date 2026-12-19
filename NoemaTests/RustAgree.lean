@@ -95,7 +95,8 @@ def runMain (args : List String) : IO UInt32 := do
   let mut total := 0
   let mut work : List (String × Except String Reference) := []
   if store.isEmpty then
-    for c in NoemaTests.AgreementCorpus.cases ++ NoemaTests.AgreementCorpus.wideIntCases ++ NoemaTests.StdCorpus.cases do
+    for c in NoemaTests.AgreementCorpus.cases ++ NoemaTests.AgreementCorpus.wideIntCases ++
+        NoemaTests.AgreementCorpus.bufferCases ++ NoemaTests.StdCorpus.cases do
       if !only.isEmpty && !(c.name.splitOn only).length.beq 2 && (c.name.splitOn only).length < 2 then continue
       work := work ++ [(c.name, reference c)]
   else
@@ -108,8 +109,12 @@ def runMain (args : List String) : IO UInt32 := do
     let r ← match rr with
       | .ok r => pure r
       | .error e => do IO.println s!"FAIL  {name}: reference: {e}"; t := { t with bad := t.bad + 1 }; continue
+    let bufferCase := store.isEmpty && name.startsWith "buffer:"
     match lowerCase r with
-    | .refused ids => t := { t with refused := t.refused + 1 }; IO.println s!"refused  {name}: {ids}"
+    | .refused ids =>
+      t := { t with refused := t.refused + 1 }
+      if bufferCase then t := { t with bad := t.bad + 1 }
+      IO.println s!"refused  {name}: {ids}"
     | .failed why => t := { t with bad := t.bad + 1 }; IO.println s!"FAIL  {name}: lowering: {why}"
     | .ok src =>
       t := { t with lowered := t.lowered + 1 }
@@ -123,7 +128,7 @@ def runMain (args : List String) : IO UInt32 := do
           | .ok exe =>
             IO.FS.writeBinFile (dir / "program.exe") exe
             let res ← runExe dir
-            if res.exitCode == 101 && !res.timedOut then
+            if res.exitCode == 101 && !res.timedOut && !bufferCase then
               IO.println s!"limit  {step} {name}: trapped (an integer beyond the code model's)"
               t := { t with limit := t.limit + 1 }
             else
@@ -134,6 +139,11 @@ def runMain (args : List String) : IO UInt32 := do
               else
                 IO.println s!"FAIL  {step} {name}: differs in {d}; reference {r.json.take 300}; rust {(observe res).outcome.take 300} exit {res.exitCode} stderr {res.stderr.take 200}"
                 t := { t with bad := t.bad + 1 }
+  if store.isEmpty && only == "buffer:" &&
+      (total == 0 || total != NoemaTests.AgreementCorpus.bufferCases.length || t.lowered != total ||
+       (run && t.agree != total * steps.length)) then
+    IO.println "FAIL  incomplete Rust buffer agreement"
+    t := { t with bad := t.bad + 1 }
   let t1 ← IO.monoMsNow
   IO.println s!"rust agreement: {total} cases, {t.lowered} lowered and printed, {t.refused} refused by the scan, {t.agree} runs agree, {t.limit} trapped at the integer limit, {t.bad} failed ({t1 - t0} ms{if run then ", compiled and run" else ", no compile"})"
   pure (if t.bad == 0 then 0 else 1)

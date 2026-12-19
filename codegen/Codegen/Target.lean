@@ -66,6 +66,7 @@ def strOpId : StrOp → String
   | .byteLen => "ex.strOp.byteLen" | .byteAt => "ex.strOp.byteAt" | .boundary => "ex.strOp.boundary"
   | .slice => "ex.strOp.slice" | .ofSint => "ex.strOp.ofSint" | .ofUint => "ex.strOp.ofUint"
   | .quote => "ex.strOp.quote"
+  | .validUtf8 => "ex.strOp.validUtf8" | .ofBytes => "ex.strOp.ofBytes" | .hexBytes => "ex.strOp.hexBytes"
 
 def bigOpId : BigOp → String
   | .lit => "ex.bigOp.lit" | .add => "ex.bigOp.add" | .sub => "ex.bigOp.sub" | .mul => "ex.bigOp.mul"
@@ -92,6 +93,7 @@ def allModelIds : List String :=
    "decl.sum",
    "ty.str", "ty.clo", "ex.strLit", "ex.strOp.cat", "ex.strOp.eq", "ex.strOp.lt", "ex.strOp.len", "ex.strOp.byteLen",
    "ex.strOp.byteAt", "ex.strOp.boundary", "ex.strOp.slice", "ex.strOp.ofSint", "ex.strOp.ofUint", "ex.strOp.quote",
+   "ex.strOp.validUtf8", "ex.strOp.ofBytes", "ex.strOp.hexBytes",
    "ex.recUpd", "ex.mkClo", "ex.callClo", "st.fail", "ty.big", "ex.bigOp.lit", "ex.bigOp.add", "ex.bigOp.sub",
    "ex.bigOp.mul", "ex.bigOp.neg", "ex.bigOp.ediv", "ex.bigOp.emod", "ex.bigOp.lt", "ex.bigOp.le", "ex.bigOp.eq",
    "ex.bigOp.ofS", "ex.bigOp.ofU", "ex.bigOp.toS", "ex.bigOp.dec", "ex.bigOp.ofFloat", "ex.bigOp.toF32", "ex.bigOp.toF64",
@@ -111,6 +113,7 @@ update and the structured failure.  C lists none of them, so it refuses them as 
 def kernelIds : List String :=
   ["ty.str", "ty.clo", "ex.strLit", "ex.strOp.cat", "ex.strOp.eq", "ex.strOp.lt", "ex.strOp.len", "ex.strOp.byteLen",
    "ex.strOp.byteAt", "ex.strOp.boundary", "ex.strOp.slice", "ex.strOp.ofSint", "ex.strOp.ofUint", "ex.strOp.quote",
+   "ex.strOp.validUtf8", "ex.strOp.ofBytes", "ex.strOp.hexBytes",
    "ex.recUpd", "ex.mkClo", "ex.callClo", "st.fail", "ty.big", "ex.bigOp.lit", "ex.bigOp.add", "ex.bigOp.sub",
    "ex.bigOp.mul", "ex.bigOp.neg", "ex.bigOp.ediv", "ex.bigOp.emod", "ex.bigOp.lt", "ex.bigOp.le", "ex.bigOp.eq",
    "ex.bigOp.ofS", "ex.bigOp.ofU", "ex.bigOp.toS", "ex.bigOp.dec", "ex.bigOp.ofFloat", "ex.bigOp.toF32", "ex.bigOp.toF64"]

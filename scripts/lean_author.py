@@ -1,0 +1,348 @@
+"""Author a batch of Lean declarations over a pinned Noema grammar projection.
+
+Run in a trusted work area. Capture the exact writer view from a fresh self
+ingest, then pass independently pinned edits to stage. The candidate store
+holds typed compiler trees and their parent links. Printing a candidate does
+not grant it elaboration, behavior, proof, build or deployment authority.
+
+Bind the capture digest in the proposal's "capture" field. Map "files" to
+lists of {"name": ..., "old": <command sha256>, "new": [...]} where each
+replacement is {"name": ..., "command": <complete declaration>}. Use an
+empty list for deletion. Pin the proposal and grammar worker separately.
+Keep the receipt digest outside the candidate store. Use print to recover
+the files without the proposal, then verify against a fresh successor ingest.
+"""
+import argparse
+import json
+from pathlib import Path
+import subprocess
+from types import SimpleNamespace
+from inventory_store import Reader, digest, encode, fields_of, nat, require, snapshot_view, string
+from inventory_regions import _Stream
+from successor_tree import check_paths, render
+
+MODEL = "lean.grammar.Syntax"
+WRITER = "elaborator:lean-compiler-syntax"
+SEQ = "source.model.Sequence"
+PREFIX = b"\x0e\x07" + string(MODEL) + nat(0)
+
+
+def capture(a):
+    check_paths(a.path)
+    require(all(p.endswith(".lean") for p in a.path), "expected Lean files")
+    plan = json.loads(a.plan.read_bytes())["result"]
+    require(digest(a.exe.read_bytes()) == plan["toolHashes"][0], "different generation reader")
+    with snapshot_view(a.db, 2, a.snapshot, a.foundation) as (ids, get, _):
+        root, = Reader(get("ingest.head:" + plan["repo"])).value("ingest.Head")
+        owner, prefix, tree, census, tool, steps = Reader(get(root)).value("ingest.Root")
+        require(root == plan["root"] == f"ingest.root:{owner}:{tree}:{tool.removeprefix('ingest.tool:')}"
+                and prefix == "" and owner == plan["repo"] and census == f"census:{owner}:{ids[census]}",
+                "wrong ingest root")
+        from successor_tree import read_tree
+        files = read_tree(get, owner, tree, census)
+        args = SimpleNamespace(exe=a.exe, plan=a.plan, db=a.db, snapshot=a.snapshot,
+                               insert=a.path, writer=WRITER, base=a.base)
+        sources, selection = render(args, ids, get, root, steps, files, tree)
+        rows = {}
+        for path, data in sources.items():
+            key = "lean.grammar.source:" + digest(data)
+            raw = get(key)
+            require(raw.startswith(PREFIX), "wrong compiler model")
+            model = raw[len(PREFIX):].hex()
+            text, spans = commands(model)
+            require(text == data, "writer and compiler projection differ")
+            rows[path] = dict(model=model, content=ids[key], source=digest(data), declarations=spans)
+        result = dict(base=a.base, snapshot=a.snapshot, root=root, selection=selection,
+                      reader=plan["toolHashes"][0], files=rows)
+    return result
+
+
+def commands(model):
+    """Recover named command boundaries from the compiler's preorder syntax tree."""
+    r = Reader(bytes.fromhex(model))
+    kinds, packed = fields_of(r.node_value(), MODEL)
+    r.end()
+    s = _Stream(packed)
+    require(s.take(4) == b"NSYN" and s.number() == 1 and s.text() == "lean"
+            and s.text().startswith("leanprover/lean4:v") and s.number() == 1
+            and s.number() == len(kinds) and s.number() == 0, "invalid grammar")
+    length = s.number()
+    source, spans = bytearray(), []
+
+    def branch(name):
+        code, form = divmod(s.number(), 4)
+        require(form == 1 and kinds[code] == name, "unexpected grammar node")
+        return s.number()
+
+    def walk(count, top=None):
+        stack, first, last, names = [(count, False)], None, None, []
+        while stack:
+            n, in_id = stack.pop()
+            if not n:
+                continue
+            stack.append((n - 1, in_id))
+            code, form = divmod(s.number(), 4)
+            kind = kinds[code]
+            if form == 1:
+                stack.append((s.number(), in_id or kind == "Lean.Parser.Command.declId"))
+            elif form in (0, 2):
+                body = s.blob()
+                if form == 0:
+                    if in_id and kind == "ident":
+                        names.append(body.decode())
+                    if first is None:
+                        first = len(source)
+                    last = len(source) + len(body)
+                source.extend(body)
+            else:
+                require(form == 3, "unsupported node")
+        if top is not None and first is not None and last > first:
+            spans.append(dict(names=names, kind=top, start=first, end=last,
+                              sha256=digest(source[first:last])))
+
+    require(branch("Lean.Parser.Module.module") == 2, "wrong module")
+    walk(1)
+    for _ in range(branch("null")):
+        code, form = divmod(s.number(), 4)
+        require(form == 1, "missing command")
+        walk(s.number(), kinds[code])
+    s.end()
+    require(length == len(source), "wrong syntax extent")
+    return bytes(source), spans
+
+
+def pinned(path, sha):
+    raw = path.read_bytes()
+    require(digest(raw) == sha, "changed pinned input")
+    return json.loads(raw)
+
+
+def edit_commands(source, spans, changes):
+    """Replace, remove or expand complete named commands. Reject ambiguous origins."""
+    output, cursor, expected = bytearray(), 0, []
+    by_index = {}
+    for change in changes:
+        require(set(change) == {"name", "old", "new"}, "invalid declaration edit")
+        matches = [i for i, s in enumerate(spans) if change["name"] in s["names"]]
+        require(len(matches) == 1, "missing or ambiguous declaration " + change["name"])
+        i, = matches
+        old = spans[i]
+        require(i not in by_index and old["sha256"] == change["old"] and
+                old["kind"] == "Lean.Parser.Command.declaration" and
+                old["names"] == [change["name"]], "stale, duplicate or grouped declaration")
+        require(type(change["new"]) is list, "expected declaration list")
+        by_index[i] = change["new"]
+    for i, s in enumerate(spans):
+        if i not in by_index:
+            expected.append((s["kind"], s["names"], s["sha256"]))
+            continue
+        output.extend(source[cursor:s["start"]])
+        cursor = s["end"]
+        parts = []
+        for item in by_index[i]:
+            require(set(item) == {"name", "command"} and item["name"], "invalid replacement")
+            raw = item["command"].encode()
+            parts.append(raw)
+            expected.append(("Lean.Parser.Command.declaration", [item["name"]], digest(raw)))
+        output.extend(b"\n\n".join(parts))
+    output.extend(source[cursor:])
+    require(output != source, "empty edit")
+    return bytes(output), expected
+
+
+def check_commands(path, model, new, wanted):
+    rendered, after = commands(model)
+    actual = [(s["kind"], s["names"], s["sha256"]) for s in after]
+    require(new == rendered and actual == wanted, "unapproved command changes in " + path)
+
+
+def rpc(exe, db, requests):
+    data = b"".join(json.dumps(dict(jsonrpc="2.0", id=i, method=name, params=p),
+                               separators=(",", ":")).encode() + b"\n"
+                    for i, (name, p) in enumerate(requests))
+    raw = subprocess.check_output([exe, "--db", db, "rpc"], input=data)
+    rows = list(map(json.loads, raw.splitlines()))
+    require(len(rows) == len(requests), "missing RPC response")
+    for i, row in enumerate(rows):
+        require(row.get("id") == i and "result" in row and "error" not in row,
+                str(row.get("error", "invalid response"))[:500])
+    return [row["result"] for row in rows]
+
+
+def commit(exe, db, base, rows):
+    ops = [{"put": pair} for pair in rows]
+    result, = rpc(exe, db, [("txn.commit", dict(base=base, ops=ops))])
+    require(result["committed"] and result["rev"] == base + 1, "refused candidate")
+    # A new process must resolve every key through the persisted revision.
+    actual = rpc(exe, db, [("object.get", dict(rev=base + 1, id=k)) for k, _ in rows])
+    for row, (k, obj) in zip(actual, rows, strict=True):
+        require(row["id"] == k and row["rev"] == base + 1 and row["object"] == obj,
+                "changed readback " + k)
+    return result["revision"]["snapshot"], {r["id"]: r["object"] for r in actual}
+
+
+def schema():
+    t = {"tvar": 0}
+    seq = {"adt": [SEQ, [t]]}
+    def ty(name, n, ctors):
+        return [name, {"type": dict(arity=n, ctors=[dict(name=k, fields=v) for k, v in ctors])}]
+    return [ty(SEQ, 1, [("Empty", []), ("Item", [t]), ("Join", [seq, seq])]),
+            ty(MODEL, 0, [("CompilerTree", [{"adt": [SEQ, ["str"]]}, "bytes"])]),
+            ty("lean.author.Change", 0, [("Change", ["str"] * 8)])]
+
+
+def value(ty, data):
+    return {"value": dict(ty={"adt": [ty, []]}, hex=data)}
+
+
+def link(fields):
+    ty = "lean.author.Change"
+    raw = nat(1) + nat(1) + string(ty) + nat(0) + nat(len(fields)) + nat(14)
+    raw += b"".join(nat(3) + string(s) for s in fields)
+    return value(ty, raw.hex())
+
+
+def parse(worker, path, text):
+    # Use only the trusted installed grammar. Never run the edited project.
+    worker.stdin.write(json.dumps([path, text.decode()], ensure_ascii=False).encode() + b"\n")
+    worker.stdin.flush()
+    row = json.loads(worker.stdout.readline())
+    require("tree" in row, "compiler refused " + path + ": " + str(row)[:500])
+    return row["tree"]["value"]["hex"]
+
+
+def stage(a):
+    parent = pinned(a.capture, a.capture_sha256)
+    plan = pinned(a.edits, a.edits_sha256)
+    require(set(plan) == {"capture", "files"} and plan["capture"] == a.capture_sha256 and
+            plan["files"] and set(plan["files"]) <= set(parent["files"]), "unbound edits")
+    check_paths(plan["files"])
+    exe = a.exe.resolve(strict=True)
+    require(digest(exe.read_bytes()) == parent["reader"], "wrong reader")
+    worker = exe.with_name("noema-lean-index" + exe.suffix)
+    require(digest(worker.read_bytes()) == a.parser_sha256, "wrong grammar worker")
+    require(not a.out.exists() and not a.db.exists() and not a.receipt.exists(),
+            "expected fresh candidate and destination")
+    rows = schema()
+    for p in plan["files"]:
+        src = parent["files"][p]
+        require(digest(PREFIX + bytes.fromhex(src["model"])) == src["content"], "stale compiler value")
+        rows.append(["lean.author.parent:" + p, value(MODEL, src["model"])])
+    base, original = commit(exe, a.db, 1, rows)
+    writes, expected = [], {}
+    with subprocess.Popen([worker, "--lean-grammar-worker"], stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE) as proc:
+        try:
+            for p, edits in plan["files"].items():
+                old = parent["files"][p]
+                data, spans = commands(original["lean.author.parent:" + p]["value"]["hex"])
+                require(digest(data) == old["source"] and spans == old["declarations"], "bad origin")
+                new, wanted = edit_commands(data, spans, edits)
+                hexval = parse(proc, p, new)
+                check_commands(p, hexval, new, wanted)
+                expected[p] = dict(source=digest(new), content=digest(PREFIX + bytes.fromhex(hexval)),
+                                   declarations=[e["name"] for e in edits])
+                writes.append(["lean.author.candidate:" + p, value(MODEL, hexval)])
+                for edit in edits:
+                    fields = [parent["root"], parent["snapshot"], p, old["content"], edit["name"],
+                              edit["old"], expected[p]["content"], a.edits_sha256]
+                    writes.append(["lean.author.change:" + digest(encode(fields)), link(fields)])
+            proc.stdin.close()
+            require(proc.wait() == 0, "compiler worker failed")
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+    snapshot, _ = commit(exe, a.db, 2, writes)
+    receipt = dict(origin=parent["snapshot"], capture=a.capture_sha256, edits=a.edits_sha256,
+                   base=base, snapshot=snapshot, files=expected, revision=3)
+    print_candidate(exe, a.db, a.out, receipt)
+    return receipt
+
+
+def print_candidate(exe, db, out, receipt):
+    expected = receipt["files"]
+    check_paths(expected)
+    require(expected and db.is_file() and not out.exists(), "missing candidate or occupied output")
+    head, = rpc(exe, db, [("rev.get", {})])
+    require(head["rev"] == receipt["revision"] == 3 and head["snapshot"] == receipt["snapshot"],
+            "unexpected candidate revision")
+    keys = ["lean.author.candidate:" + p for p in expected]
+    rows = rpc(exe, db, [("object.get", dict(rev=3, id=k)) for k in keys])
+    # Only readbacks enter the writer. The approved replacement text is never a fallback.
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        args = ["lean", "-DwarningAsError=true", "--run", Path(__file__).with_name("PrintLeanModel.lean")]
+        for i, (p, row) in enumerate(zip(expected, rows, strict=True)):
+            data = row["object"]["value"]["hex"]
+            require(row["id"] == keys[i] and row["rev"] == 3 and row["object"] == value(MODEL, data)
+                    and digest(PREFIX + bytes.fromhex(data)) == expected[p]["content"],
+                    "different stored candidate " + p)
+            src = Path(tmp) / f"{i}.hex"
+            src.write_bytes(data.encode())
+            args.extend([src, Path(tmp) / str(i)])
+        subprocess.run(args, check=True)
+        bodies = {p: (Path(tmp) / str(i)).read_bytes() for i, p in enumerate(expected)}
+        require(all(digest(v) == expected[p]["source"] for p, v in bodies.items()), "wrong writer result")
+        out.mkdir()
+        for p, data in bodies.items():
+            dest = out / p
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with dest.open("xb") as f:
+                f.write(data)
+
+
+def verify(receipt, successor):
+    require(receipt["files"] and receipt["origin"] != successor["snapshot"] and
+            receipt["files"].keys() == successor["files"].keys(), "expected fresh, complete ingest")
+    for path, row in receipt["files"].items():
+        current = successor["files"][path]
+        require(row["content"] == current["content"] and row["source"] == current["source"],
+                "changed successor model or source " + path)
+    return dict(candidate=receipt["snapshot"], successor=successor["snapshot"],
+                root=successor["root"], base=successor["base"], files=sorted(receipt["files"]))
+
+
+def save(path, value):
+    data = encode(value) + b"\n"
+    with path.open("xb") as f:
+        f.write(data)
+    print(digest(data))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="mode", required=True)
+    for mode in ("capture", "verify", "print"):
+        p = sub.add_parser(mode)
+        for key in ("db", "exe", "out"):
+            p.add_argument("--" + key, type=Path, required=True)
+        if mode != "print":
+            p.add_argument("--plan", type=Path, required=True)
+            for key in ("base", "snapshot", "foundation"):
+                p.add_argument("--" + key, required=True)
+        if mode == "capture":
+            p.add_argument("--path", action="append", required=True)
+        else:
+            p.add_argument("--receipt", type=Path, required=True)
+            p.add_argument("--receipt-sha256", required=True)
+    p = sub.add_parser("stage")
+    for key in ("capture", "edits", "db", "exe", "out", "receipt"):
+        p.add_argument("--" + key, type=Path, required=True)
+    for key in ("capture-sha256", "edits-sha256", "parser-sha256"):
+        p.add_argument("--" + key, required=True)
+    a = parser.parse_args()
+    if a.mode == "capture":
+        save(a.out, capture(a))
+    elif a.mode == "stage":
+        save(a.receipt, stage(a))
+    else:
+        receipt = pinned(a.receipt, a.receipt_sha256)
+        if a.mode == "print":
+            print_candidate(a.exe.resolve(strict=True), a.db, a.out, receipt)
+        else:
+            a.path = list(receipt["files"])
+            save(a.out, verify(receipt, capture(a)))
+
+
+if __name__ == "__main__":
+    main()
