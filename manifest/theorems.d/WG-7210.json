@@ -216,5 +216,29 @@
       "A SourceReplay witness for the two tables, approval, source partition, ledger and proofs."
     ],
     "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.ExecutableContract.equivalent_iff",
+    "statement": "∀ {old new : Noema.Ingest.FormalCoverage.Reference} {k l : Noema.ObjId} {b c : Noema.Ingest.FormalCoverage.Subject} {src dst : Noema.SourceDecl} {f : Noema.Ingest.FormalCoverage.FunctionSpec} {d : Noema.DefDecl}, Noema.Ingest.FormalCoverage.Accurate old k b → Noema.Ingest.FormalCoverage.Accurate new l c → b.role = Noema.Ingest.FormalCoverage.Role.executable f → c.role = Noema.Ingest.FormalCoverage.Role.executable { Input := f.Input, Output := f.Output, exampleInput := f.exampleInput, domains := f.domains, codomain := f.codomain, arguments := f.arguments, result := f.result, source := f.source, translation := d } → old.files.get? b.owner = some src → new.files.get? c.owner = some dst → Noema.Ingest.ExecutableContract.Bound old k src f ∧ Noema.Ingest.ExecutableContract.Bound new l dst { Input := f.Input, Output := f.Output, exampleInput := f.exampleInput, domains := f.domains, codomain := f.codomain, arguments := f.arguments, result := f.result, source := f.source, translation := d } ∧ ((∀ (x : f.Input), f.source src x = f.source dst x) ↔ Noema.Ingest.ExecutableContract.SameCalls old.snapshot new.snapshot k l src f)",
+    "intent": "Equality of source meanings is equivalent to agreement of the two live calls on the entire typed domain under the shared specification.",
+    "module": "Noema.Ingest.ExecutableContract",
+    "depends_on": [],
+    "assumptions": [
+      "Requires accurate proofs on both sides and a fixed source interpretation for the pure first-order fragment. The relation alone grants no authorization for a changed body or dependency."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.ExecutableContract.replay_equivalent",
+    "statement": "∀ {a : Noema.Ingest.PairedLedger.Approval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new} {k : String} {b c : Noema.Ingest.FormalCoverage.Graph.Binding} {src dst : Noema.SourceDecl} {f : Noema.Ingest.FormalCoverage.FunctionSpec} {d : Noema.DefDecl}, Noema.Ingest.PairedLedger.Replayed old before a.fuel ledger.original → Noema.Ingest.PairedLedger.Replayed new after a.fuel ledger.candidate → (k, b) ∈ old.rows → ((List.lookup k a.roles).getD k, c) ∈ new.rows → c.objectId = (List.lookup b.objectId a.objects).getD b.objectId → b.subject.role = Noema.Ingest.FormalCoverage.Role.executable f → c.subject.role = Noema.Ingest.FormalCoverage.Role.executable { Input := f.Input, Output := f.Output, exampleInput := f.exampleInput, domains := f.domains, codomain := f.codomain, arguments := f.arguments, result := f.result, source := f.source, translation := d } → old.files.get? b.subject.owner = some src → new.files.get? c.subject.owner = some dst → (∀ (x : f.Input), f.source src x = f.source dst x) → Noema.Ingest.ExecutableContract.Bound old.reference b.objectId src f ∧ Noema.Ingest.ExecutableContract.Bound new.reference ((List.lookup b.objectId a.objects).getD b.objectId) dst { Input := f.Input, Output := f.Output, exampleInput := f.exampleInput, domains := f.domains, codomain := f.codomain, arguments := f.arguments, result := f.result, source := f.source, translation := d } ∧ Noema.Ingest.ExecutableContract.SameCalls old.snapshot new.snapshot b.objectId ((List.lookup b.objectId a.objects).getD b.objectId) src f",
+    "intent": "Source equality at mapped, independently replayed roles establishes exact bindings and agreement at all sufficiently large fuel budgets.",
+    "module": "Noema.Ingest.ExecutableContract",
+    "depends_on": [
+      "Noema.Ingest.ExecutableContract.equivalent_iff"
+    ],
+    "assumptions": [
+      "Requires accurate proofs on both sides and a fixed source interpretation for the pure first-order fragment. The relation alone grants no authorization for a changed body or dependency."
+    ],
+    "status": "proven"
   }
 ]
