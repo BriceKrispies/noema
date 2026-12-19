@@ -150,7 +150,11 @@ export function count(n: number): number {return n===0?0:1+count(n-1);}`);
     "interface Boolean {} interface Function {} "+
     "interface IArguments {} interface Number {} interface RegExp {} interface String {}");
   fs.writeFileSync(path.join(root,"dep.ts"),Buffer.from("\ufeffexport const x = 4;\r\n","utf16le"));
-  fs.writeFileSync(path.join(root,"source.ts"),"import {x} from './dep'; export const y = x + 1; export const a = ambient; export function g(x:number){return x+1;} export function f(){return g(1);}\r\n");
+  fs.writeFileSync(path.join(root,"source.ts"),"import {x} from './dep'; export const y = x + 1; export const a = ambient; export function g(x:number){return x+1;} export function f(){return g(1);}\r\n" +
+    // Exercise nested child views and host-dependent calls in the full-round comparison.
+    "export function chain(x?: {a?: {b?: number}}) {return x?.a?.b ?? 0;}\r\n" +
+    "export function apply(cb: (x:number)=>number) {return cb(g(2));}\r\n" +
+    "export function use(){return apply(g);}\r\n");
   fs.writeFileSync(path.join(root,"bad.ts"),"export const z: number = 'error';\n");
   const units = ["tsconfig.json","other.json"].map((name,i)=>({name,programs:[i]}));
   const programs = units.map(({name},i)=>({unit:name,unitIndex:i,group:i,rank:0,ranks:1,
@@ -195,6 +199,9 @@ export function count(n: number): number {return n===0?0:1+count(n-1);}`);
       assert.equal(invoke("census-both",up,"--telemetry="+log),syntax+"NOEMA-JS-CENSUS-BEGIN\n"+js);
       assert.deepEqual(fs.readFileSync(up),original);
       const events = fs.readFileSync(log,"utf8").trim().split("\n").map(JSON.parse);
+      assert.match(original.toString(), /source\.ts:chain\t/);
+      assert.match(original.toString(), /source\.ts:apply\t/);
+      assert(events.some(r=>r.n==="js.fixpoint.syntax"));
       for (const key of ["ts.translate","ts.verdicts"]) {
         assert.equal(events.filter(r=>r.n==="compute.miss."+key).length,1);
         assert(events.some(r=>r.n==="compute.validated."+key));

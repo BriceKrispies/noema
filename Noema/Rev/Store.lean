@@ -244,6 +244,24 @@ def cmapFor (revs : List Revision) (ps : List RevId) (snap : Snapshot) : { m : C
     | none => cmapOf snap
     | some r => cmapFrom r.snapshot r.cmap.get r.cmap_of snap
 
+/-- The ordered content map already has both columns of the canonical
+listing. Reuse it without traversing the snapshot again or sorting or
+zipping separate columns. Every byte of the listing still gets hashed. -/
+def listingId (cm : CidMap) : Hash.ContentId :=
+  Hash.snapshotIdOfSortedBA (cm.toList.map fun e => (e.1, e.2.hex))
+
+theorem listingId_eq {cm : CidMap} {s : Snapshot} (h : cm.Of s) :
+    listingId cm = Hash.snapshotId s := by
+  unfold listingId Hash.snapshotId
+  rw [Hash.snapshotIdOfSortedBA_eq, CidMap.toList_of h, List.map_map]
+  have sorted := sortedL_map_snd (fun o => (Hash.contentIdOf o).hex) s.wf
+  have hp : List.Pairwise (fun a b : String × String => decide (a.1 ≤ b.1) = true)
+      (s.entries.map fun e => (e.1, (Hash.contentIdOf e.2).hex)) := by
+    unfold SortedL at sorted
+    rw [List.pairwise_map] at sorted
+    exact sorted.imp fun hlt => by simpa using Std.le_of_lt hlt
+  simp only [List.mergeSort_of_pairwise hp, Function.comp_def]
+
 /-- The single write primitive: append a revision and point branch `b` at it.
 Parents that do not exist are dropped, so ids of parents are always smaller. -/
 def newRev (s : Store) (parents : List RevId) (snap : Snapshot)
@@ -251,15 +269,14 @@ def newRev (s : Store) (parents : List RevId) (snap : Snapshot)
   let ps := parents.filter (· < s.revs.length)
   let cm := cmapFor s.revs ps snap
   { id := s.revs.length, parents := ps, snap := Thunk.pure snap, cmap := Thunk.pure cm.1, cmap_of := cm.2,
-    sid := Thunk.mk fun _ => Hash.snapshotIdOfCids (snap.entries.map Prod.fst) (cm.1.toList.map Prod.snd),
+    sid := Thunk.mk fun _ => listingId cm.1,
     info := { author, message, time, txnId := s.clock, summary } }
 
 theorem newRev_snapId (s : Store) (parents : List RevId) (snap : Snapshot) (author message : String)
     (time : Nat) (summary : List (PropId × VStatus)) :
     (s.newRev parents snap author message time summary).snapId = Hash.snapshotId snap := by
   simp only [newRev, Revision.snapId, Thunk.get]
-  rw [CidMap.cids_of (cmapFor s.revs _ snap).2]
-  exact Hash.snapshotIdOfCids_eq snap
+  exact listingId_eq (cmapFor s.revs _ snap).2
 
 /-- `newRev` when the ids at which `snap` can differ from its first parent's snapshot are known: only `touched` are
 written into the content-id map, instead of comparing the two snapshots (`newRevT_eq`). -/
@@ -276,7 +293,7 @@ def newRevT (s : Store) (parents : List RevId) (snap : Snapshot)
       | none => cmapOf snap
       | some r => cmapWith r.snapshot r.cmap.get r.cmap_of snap touched (hu p r hp hr)
   { id := s.revs.length, parents := ps, snap := Thunk.pure snap, cmap := Thunk.pure cm.1, cmap_of := cm.2,
-    sid := Thunk.mk fun _ => Hash.snapshotIdOfCids (snap.entries.map Prod.fst) (cm.1.toList.map Prod.snd),
+    sid := Thunk.mk fun _ => listingId cm.1,
     info := { author, message, time, txnId := s.clock, summary } }
 
 theorem newRevT_eq (s : Store) (parents : List RevId) (snap : Snapshot) (author message : String) (time : Nat)
@@ -289,12 +306,11 @@ theorem newRevT_eq (s : Store) (parents : List RevId) (snap : Snapshot) (author 
   · rw [newRev_snapId]
     simp only [newRevT, Revision.snapId, thunk_get_mk]
     split
-    · rw [CidMap.cids_of (cmapOf snap).2]; exact Hash.snapshotIdOfCids_eq snap
+    · exact listingId_eq (cmapOf snap).2
     · split
-      · rw [CidMap.cids_of (cmapOf snap).2]; exact Hash.snapshotIdOfCids_eq snap
+      · exact listingId_eq (cmapOf snap).2
       · rename_i r _
-        rw [CidMap.cids_of (cmapWith r.snapshot r.cmap.get r.cmap_of snap touched _).2]
-        exact Hash.snapshotIdOfCids_eq snap
+        exact listingId_eq (cmapWith r.snapshot r.cmap.get r.cmap_of snap touched _).2
   · rfl
 
 /-- `commitRev` with the ids the new snapshot can differ at (`commitRevT_eq`). -/

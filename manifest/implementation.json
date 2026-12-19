@@ -4640,9 +4640,31 @@
    "limitations":
    ["A concurrent writer invalidates the session. Earlier successful transactions remain committed. Cached inputs and output keys must be disjoint."],
    "capability":
-   "Derive and commit multiple programs from one version-checked store projection, keeping each program's transaction boundaries and telemetry"}],
+   "Derive and commit multiple programs from one version-checked store projection, keeping each program's transaction boundaries and telemetry"},
+  {"status": "implemented",
+   "source": "WG-7272.json",
+   "modules":
+   ["Noema.Rev.Store",
+    "Noema.Persist.Encode",
+    "NoemaShell.Store",
+    "NoemaShell.StoreProof"],
+   "limitations":
+   ["The full canonical listing remains part of every snapshot hash."],
+   "capability":
+   "Hash revisions directly from the ordered content map and stage parent-relative edits without constructing the expanded row image"},
+  {"status": "implemented",
+   "source": "WG-7272.json",
+   "modules":
+   ["TypeScriptPlugin.JsTree",
+    "TypeScriptPlugin.JsTranslate",
+    "TypeScriptPlugin.JsCensus",
+    "TypeScriptPlugin.Query"],
+   "limitations":
+   ["Full confirmation and the sequential fallback remain in place. Traversal and resolution indexes live only for the current input."],
+   "capability":
+   "Track host dependencies across translation rounds, share immutable syntax and diagnostic edges, and index declarations and exports in source order"}],
  "audit":
  {"violation_count": 0,
   "modules_audited": 512,
-  "exported_theorems": 2578,
-  "constants_audited": 70922}}
+  "exported_theorems": 2579,
+  "constants_audited": 71005}}

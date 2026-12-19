@@ -1,0 +1,8 @@
+[{"capability": "Hash revisions directly from the ordered content map and stage parent-relative edits without constructing the expanded row image",
+  "status": "implemented",
+  "modules": ["Noema.Rev.Store", "Noema.Persist.Encode", "NoemaShell.Store", "NoemaShell.StoreProof"],
+  "limitations": ["The full canonical listing remains part of every snapshot hash."]},
+ {"capability": "Track host dependencies across translation rounds, share immutable syntax and diagnostic edges, and index declarations and exports in source order",
+  "status": "implemented",
+  "modules": ["TypeScriptPlugin.JsTree", "TypeScriptPlugin.JsTranslate", "TypeScriptPlugin.JsCensus", "TypeScriptPlugin.Query"],
+  "limitations": ["Full confirmation and the sequential fallback remain in place. Traversal and resolution indexes live only for the current input."]}]

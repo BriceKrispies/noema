@@ -129,18 +129,26 @@ structure Delta where
   nextProposal : Nat
   deriving Repr, DecidableEq
 
-/-- Rows to write when store `s` grows into `s'` by appending revisions. -/
-def rowsForCommit (s s' : Store) : Delta :=
+/-- Common commit data. A row image needs all entries. The edit-script
+writer consumes the same objects and metadata but represents entries by
+parent-relative edits and never materializes their expanded rows. -/
+def commitDelta (s s' : Store) (expand : List Revision → List EntryRow) : Delta :=
   let new := s'.revs.drop s.revs.length
   { objects := deltaObjs s.revs new
     revisions := new.map revRow
-    entries := new.flatMap entryRows
+    entries := expand new
     branches := if branchRowsFrom 0 s'.branches = branchRowsFrom 0 s.branches then none
                 else some (branchRowsFrom 0 s'.branches)
     proposals := if proposalRowsFrom 0 s'.proposals = proposalRowsFrom 0 s.proposals then none
                  else some (proposalRowsFrom 0 s'.proposals)
     clock := s'.clock
     nextProposal := s'.nextProposal }
+
+def rowsForCommit (s s' : Store) : Delta :=
+  commitDelta s s' (·.flatMap entryRows)
+
+def rowsForEdits (s s' : Store) : Delta :=
+  commitDelta s s' (fun _ => [])
 
 /-- Apply a delta to a database image (what the SQL of `appendCommit` does). -/
 def Rows.merge (r : Rows) (d : Delta) : Rows :=
@@ -247,7 +255,7 @@ theorem merge_rowsForCommit {s s' : Store} {new : List Revision} (h : s'.revs = 
     intro q hq x hx
     unfold objectRows
     exact mem_foldl_addNew_of_mem_list _ _ (List.mem_flatMap.2 ⟨q, hq, hx⟩)
-  simp only [Rows.merge, rowsForCommit, encodeStore, hd, hb, hp, h, List.map_append]
+  simp only [Rows.merge, rowsForCommit, commitDelta, encodeStore, hd, hb, hp, h, List.map_append]
   rw [hdo]
   simp only [objectRows, h, List.flatMap_append, List.foldl_append]
 

@@ -633,7 +633,7 @@ def stageDelta (db : Db) (n : Nat) (s' : Store) (d : Delta) : M Unit := do
 /-- The body run after acquiring the immediate write transaction. -/
 def appendBody (db : Db) (s s' : Store) : M Unit := do
   checkAppendBase db s
-  let d ← liftIO (Telemetry.spanPure (fun _ => "store.persist.delta") (fun _ => rowsForCommit s s'))
+  let d ← liftIO (Telemetry.spanPure (fun _ => "store.persist.delta") (fun _ => rowsForEdits s s'))
   stageDelta db s.revs.length s' d
 
 /-- Persist the step from `s` to `s'` (new revisions appended, branches moved).

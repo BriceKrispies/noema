@@ -20532,6 +20532,16 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
+  "∀ {cm : Noema.CidMap} {s : Noema.Snapshot}, cm.Of s → Noema.Store.listingId cm = Noema.Hash.snapshotId s",
+  "module": "Noema.Rev.Store",
+  "intent":
+  "Hashing the ordered content map gives the same canonical snapshot id as sorting and hashing the snapshot.",
+  "id": "Noema.Store.listingId_eq",
+  "depends_on": ["Noema.CidMap.toList_of"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
   "∀ {b b' : String} (bs : List (String × Noema.RevId)), List.lookup b' (List.filter (fun x => x.fst != b) bs) = if b' = b then none else List.lookup b' bs",
   "module": "Noema.Rev.Store",
   "intent":
@@ -24144,7 +24154,7 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
-  "∀ (db : NoemaShell.Sqlite.Db) (s s' : Noema.Store),\n  NoemaShell.Store.appendBody db s s' = do\n    NoemaShell.Store.checkAppendBase db s\n    let _ ← NoemaShell.Store.liftIO (NoemaShell.Telemetry.spanPure (fun x => \"store.persist.delta\") fun x => Noema.Persist.rowsForCommit s s')\n    NoemaShell.Store.stageDelta db s.revs.length s' (Noema.Persist.rowsForCommit s s')",
+  "∀ (db : NoemaShell.Sqlite.Db) (s s' : Noema.Store),\n  NoemaShell.Store.appendBody db s s' = do\n    NoemaShell.Store.checkAppendBase db s\n    let _ ← NoemaShell.Store.liftIO (NoemaShell.Telemetry.spanPure (fun x => \"store.persist.delta\") fun x => Noema.Persist.rowsForEdits s s')\n    NoemaShell.Store.stageDelta db s.revs.length s' (Noema.Persist.rowsForCommit s s')",
   "module": "NoemaShell.StoreProof",
   "intent":
   "The checked shell action passes rowsForCommit to the actual staging function whenever checks and telemetry succeed.",
@@ -24260,6 +24270,16 @@
    "Noema.Persist.rollback_image",
    "NoemaShell.StoreProof.append_action",
    "NoemaShell.StoreProof.commit_trace"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (db : NoemaShell.Sqlite.Db) (s s' : Noema.Store), NoemaShell.Store.stageDelta db s.revs.length s' (Noema.Persist.rowsForEdits s s') = NoemaShell.Store.stageDelta db s.revs.length s' (Noema.Persist.rowsForCommit s s')",
+  "module": "NoemaShell.StoreProof",
+  "intent":
+  "The edit writer executes exactly the same action with and without the unused expanded entries.",
+  "id": "NoemaShell.StoreProof.stage_edits_eq",
+  "depends_on": [],
   "axioms": ["propext", "Classical.choice", "Quot.sound"],
   "assumptions": []},
  {"status": "proven",

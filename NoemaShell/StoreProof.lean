@@ -171,7 +171,7 @@ theorem appended_edits (hc : commitWith V P approvals s t = .ok (s', id)) :
   have suffix : s'.revs.drop s.revs.length = [r] := by rw [h, List.drop_left]
   refine ⟨r, suffix, ?_⟩
   rw [edit_rows s' r rfl]
-  simp [rowsForCommit, suffix]
+  simp [rowsForCommit, commitDelta, suffix]
 
 /-- Connect the checked append action and the exact logical image of an
 accepted rollback. This equation requires no access to a database handle's
@@ -225,18 +225,25 @@ private theorem measured_bind (name : Unit → String) (f : Unit → α) (k : α
     | error => rfl
     | ok v => rw [measured_value name f w w' v hh]; rfl
 
+/-- Omitting expanded entry rows does not change the SQL program. -/
+theorem stage_edits_eq (db : Db) (s s' : Store) :
+    stageDelta db s.revs.length s' (rowsForEdits s s') =
+    stageDelta db s.revs.length s' (rowsForCommit s s') := by
+  rfl
+
 /-- The action stages the same delta used by the logical row proof. The
 checks and telemetry still run and may short circuit before staging. -/
 theorem append_body_delta (db : Db) (s s' : Store) :
     appendBody db s s' = (do
       checkAppendBase db s
       let _ ← liftIO (Telemetry.spanPure (fun _ => "store.persist.delta")
-        (fun _ => rowsForCommit s s'))
+        (fun _ => rowsForEdits s s'))
       stageDelta db s.revs.length s' (rowsForCommit s s')) := by
   unfold appendBody
   apply congrArg (fun k => checkAppendBase db s >>= k)
   funext _
-  exact measured_bind (fun _ => "store.persist.delta") (fun _ => rowsForCommit s s')
+  rw [← stage_edits_eq]
+  exact measured_bind (fun _ => "store.persist.delta") (fun _ => rowsForEdits s s')
     (stageDelta db s.revs.length s')
 
 /-- The command tree and logical rollback contract have a common witness.

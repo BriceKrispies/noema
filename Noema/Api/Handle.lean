@@ -194,7 +194,7 @@ def encRevWith (id : RevId) (parents : List RevId) (sid : String) (info : RevInf
         ("author", .str info.author), ("message", .str info.message), ("time", .num info.time),
         ("verification", encStatusList info.summary), ("objects", .num n)]
 
-def encRevision (r : Revision) : J := encRevWith r.id r.parents r.snapId.hex r.info r.snapshot.entries.length
+def encRevision (r : Revision) : J := encRevWith r.id r.parents r.snapId.hex r.info r.snapshot.size
 
 def encEvent : Event → J
   | .request op a => .obj [("event", .str "request"), ("op", .str op), ("arg", encValue a)]
