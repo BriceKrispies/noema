@@ -105,4 +105,46 @@ def ins (m : B) (k : String) (v : Int) : B := callT "std.map.insert" mStr [refT 
 #guard lit? (run (callT "std.str.is_nfc" [] [strB "é"])) == some (.bool true)
 #guard lit? (run (callT "std.str.is_nfc" [] [strB "e\u0301"])) == some (.bool false)
 
+/-! ## Unicode properties, lowercasing, grapheme clusters (the full conformance run is `UnicodePropTest`) -/
+
+def chr (c : Char) : B := litB (.char c)
+def strs? : Outcome → Option (List String)
+  | .value (.arr xs) => xs.toList.mapM fun v => match v with | .lit (.str s) => some s | _ => none
+  | _ => none
+
+-- a family ZWJ sequence, a base with a combining mark and a flag (two regional indicators) are one cluster each
+#guard strs? (run (callT "std.str.graphemes" [] [strB "👨‍👩‍👧"])) == some ["👨‍👩‍👧"]
+#guard strs? (run (callT "std.str.graphemes" [] [strB "e\u0301"])) == some ["e\u0301"]
+#guard strs? (run (callT "std.str.graphemes" [] [strB "🇫🇷"])) == some ["🇫🇷"]
+#guard strs? (run (callT "std.str.graphemes" [] [strB "🇫🇷🇩🇪x\r\n"])) == some ["🇫🇷", "🇩🇪", "x", "\r\n"]
+#guard strs? (run (callT "std.str.graphemes" [] [strB ""])) == some []
+#guard lit? (run (callT "std.str.grapheme_count" [] [strB "👨‍👩‍👧e\u0301🇫🇷"])) == some (.int 3)
+-- Devanagari KSSA: KA, VIRAMA, SSA is one cluster (GB9c)
+#guard lit? (run (callT "std.str.grapheme_count" [] [strB "\u0915\u094D\u0937"])) == some (.int 1)
+#guard lit? (run (callT "std.char.is_alphanumeric" [] [chr 'é'])) == some (.bool true)
+#guard lit? (run (callT "std.char.is_alphanumeric" [] [chr '٣'])) == some (.bool true)
+#guard lit? (run (callT "std.char.is_alphanumeric" [] [chr '_'])) == some (.bool false)
+#guard lit? (run (callT "std.char.is_alphabetic" [] [chr '٣'])) == some (.bool false)
+#guard lit? (run (callT "std.char.is_numeric" [] [chr '٣'])) == some (.bool true)
+#guard lit? (run (callT "std.char.is_numeric" [] [chr '½'])) == some (.bool true)
+#guard lit? (run (callT "std.char.is_numeric" [] [chr 'Ⅻ'])) == some (.bool true)
+#guard lit? (run (callT "std.char.is_emoji" [] [chr '#'])) == some (.bool true)
+#guard lit? (run (callT "std.char.is_emoji_presentation" [] [chr '#'])) == some (.bool false)
+#guard lit? (run (callT "std.char.is_emoji_presentation" [] [chr '😀'])) == some (.bool true)
+#guard lit? (run (callT "std.char.is_extended_pictographic" [] [chr '©'])) == some (.bool true)
+#guard lit? (run (callT "std.char.is_emoji_modifier" [] [chr (Char.ofNat 0x1F3FB)])) == some (.bool true)
+-- Final_Sigma as Rust's str::to_lowercase: final after a cased letter, not before one
+#guard lit? (run (callT "std.str.to_lowercase" [] [strB "ΟΔΟΣ"])) == some (.str "οδος")
+#guard lit? (run (callT "std.str.to_lowercase" [] [strB "ΟΔΟΣ ΣΑ Σ"])) == some (.str "οδος σα σ")
+#guard lit? (run (callT "std.str.to_lowercase" [] [strB "AΣ'. HELLO İ"])) == some (.str "aς'. hello i\u0307")
+#guard lit? (run (callT "std.char.to_lowercase" [] [chr 'İ'])) == some (.str "i\u0307")
+#guard (match run (callT "std.char.to_lowercase_chars" [] [chr 'İ']) with
+  | .value (.arr xs) => xs.toList.mapM (fun v => match v with | .lit (.char c) => some c | _ => none) == some ['i', '\u0307']
+  | _ => false)
+#guard lit? (run (callT "std.char.to_lowercase" [] [chr 'Σ'])) == some (.str "σ")
+#guard lit? (run (callT "std.char.to_lowercase" [] [chr '1'])) == some (.str "1")
+#guard lit? (run (callT "std.char.simple_fold" [] [chr '\u212A'])) == some (.char 'k')
+#guard lit? (run (callT "std.char.simple_fold" [] [chr 'ẞ'])) == some (.char 'ß')
+#guard lit? (run (callT "std.char.simple_fold" [] [chr 'ß'])) == some (.char 'ß')
+
 end Noema.Stdlib.Vectors

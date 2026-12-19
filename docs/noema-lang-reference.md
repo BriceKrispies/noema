@@ -204,7 +204,7 @@ Parameter values, written as atoms: IntWidth: `u8` `u16` `u32` `u64` `i32` `i64`
 The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 
 <!-- generated:std -->
-55 types and 238 definitions.
+55 types and 266 definitions.
 
 | type | constructors |
 | --- | --- |
@@ -311,6 +311,8 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.blake3.words` | `arrow(array(u8), [], arrow(int, [], arrow(int, [], array(u32))))` |
 | `std.blake3.xof` | `arrow(array(u32), [], arrow(u32, [], arrow(array(u8), [], arrow(int, [], array(u8)))))` |
 | `std.char.code` | `arrow(char, [], int)` |
+| `std.char.is_alphabetic` | `arrow(char, [], bool)` |
+| `std.char.is_alphanumeric` | `arrow(char, [], bool)` |
 | `std.char.is_ascii` | `arrow(char, [], bool)` |
 | `std.char.is_ascii_alnum` | `arrow(char, [], bool)` |
 | `std.char.is_ascii_alpha` | `arrow(char, [], bool)` |
@@ -319,7 +321,17 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.char.is_ascii_printable` | `arrow(char, [], bool)` |
 | `std.char.is_ascii_upper` | `arrow(char, [], bool)` |
 | `std.char.is_control` | `arrow(char, [], bool)` |
+| `std.char.is_emoji` | `arrow(char, [], bool)` |
+| `std.char.is_emoji_component` | `arrow(char, [], bool)` |
+| `std.char.is_emoji_modifier` | `arrow(char, [], bool)` |
+| `std.char.is_emoji_modifier_base` | `arrow(char, [], bool)` |
+| `std.char.is_emoji_presentation` | `arrow(char, [], bool)` |
+| `std.char.is_extended_pictographic` | `arrow(char, [], bool)` |
+| `std.char.is_numeric` | `arrow(char, [], bool)` |
 | `std.char.is_whitespace` | `arrow(char, [], bool)` |
+| `std.char.simple_fold` | `arrow(char, [], char)` |
+| `std.char.to_lowercase` | `arrow(char, [], str)` |
+| `std.char.to_lowercase_chars` | `arrow(char, [], array(char))` |
 | `std.cmp.array` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(array(A), [], arrow(array(A), [], ordering)))` |
 | `std.cmp.bool` | `arrow(bool, [], arrow(bool, [], ordering))` |
 | `std.cmp.char` | `arrow(char, [], arrow(char, [], ordering))` |
@@ -469,6 +481,10 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.str.contains` | `arrow(str, [], arrow(str, [], bool))` |
 | `std.str.ends_with` | `arrow(str, [], arrow(str, [], bool))` |
 | `std.str.find` | `arrow(str, [], arrow(str, [], int))` |
+| `std.str.grapheme_count` | `arrow(str, [], int)` |
+| `std.str.grapheme_count_go` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))))))` |
+| `std.str.graphemes` | `arrow(str, [], array(str))` |
+| `std.str.graphemes_go` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], arrow(array(str), [], array(str)))))))))` |
 | `std.str.has_control` | `arrow(str, [], bool)` |
 | `std.str.is_ascii` | `arrow(str, [], bool)` |
 | `std.str.is_nfc` | `arrow(str, [], bool)` |
@@ -480,7 +496,10 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.str.nfd` | `arrow(str, [], str)` |
 | `std.str.prefix_bytes` | `arrow(str, [], arrow(int, [], str))` |
 | `std.str.prefix_chars` | `arrow(str, [], arrow(int, [], str))` |
+| `std.str.prev_char_start` | `arrow(str, [], arrow(int, [], int))` |
 | `std.str.starts_with` | `arrow(str, [], arrow(str, [], bool))` |
+| `std.str.to_lowercase` | `arrow(str, [], str)` |
+| `std.str.to_lowercase_from` | `arrow(str, [], arrow(int, [], arrow(str, [], str)))` |
 | `std.str.trim` | `arrow(str, [], str)` |
 | `std.str.trim_end` | `arrow(str, [], str)` |
 | `std.str.trim_start` | `arrow(str, [], str)` |
@@ -491,6 +510,8 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.ui.lazy` | `arrow(arrow(A, [], B), [], arrow(A, [], B))` |
 | `std.ui.name` | `arrow(str, [], adt(std.ui.Name, []))` |
 | `std.unicode.bytes_of` | `arrow(array(u8), [], bytes)` |
+| `std.unicode.cased_after` | `arrow(str, [], arrow(int, [], bool))` |
+| `std.unicode.cased_before` | `arrow(str, [], arrow(int, [], bool))` |
 | `std.unicode.ccc_find` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
 | `std.unicode.compose_all` | `arrow(array(int), [], array(int))` |
 | `std.unicode.compose_step` | `arrow(tuple(array(int), tuple(int, int)), [], arrow(int, [], tuple(array(int), tuple(int, int))))` |
@@ -499,7 +520,14 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.unicode.decomp_record` | `arrow(int, [], arrow(int, [], array(int)))` |
 | `std.unicode.decompose` | `arrow(array(int), [], array(int))` |
 | `std.unicode.encode` | `arrow(array(int), [], str)` |
+| `std.unicode.fold_find` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
+| `std.unicode.grapheme_break` | `arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], bool)))))` |
+| `std.unicode.grapheme_class` | `arrow(int, [], int)` |
+| `std.unicode.is_case_ignorable` | `arrow(char, [], bool)` |
+| `std.unicode.is_cased` | `arrow(char, [], bool)` |
+| `std.unicode.lower_find` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
 | `std.unicode.pair_find` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
+| `std.unicode.range_find` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], int)))))` |
 | `std.unicode.reorder` | `arrow(array(int), [], array(int))` |
 | `std.unicode.reorder_step` | `arrow(tuple(array(int), array(int)), [], arrow(int, [], tuple(array(int), array(int))))` |
 | `std.unicode.utf8_all` | `arrow(array(int), [], array(u8))` |
