@@ -11,6 +11,9 @@ replacement is {"name": ..., "command": <complete declaration>}. Use an
 empty list for deletion. Pin the proposal and grammar worker separately.
 Keep the receipt digest outside the candidate store. Use print to recover
 the files without the proposal, then verify against a fresh successor ingest.
+Grammar imports come solely from the captured project. Stage imported grammar
+changes separately from their consumers. A mutual block requires a "group"
+list in place of "name" on both sides, with all member names in source order.
 """
 import argparse
 import json
@@ -52,8 +55,12 @@ def capture(a):
             text, spans = commands(model)
             require(text == data, "writer and compiler projection differ")
             rows[path] = dict(model=model, content=ids[key], source=digest(data), declarations=spans)
+        worker = a.exe.resolve().with_name("noema-lean-index" + a.exe.suffix)
+        parser = digest(worker.read_bytes())
+        require(parser in plan["toolHashes"], "grammar worker outside ingest plan")
+        imports = capture_imports(worker, files, sources, rows)
         result = dict(base=a.base, snapshot=a.snapshot, root=root, selection=selection,
-                      reader=plan["toolHashes"][0], files=rows)
+                      reader=plan["toolHashes"][0], parser=parser, imports=imports, files=rows)
     return result
 
 
@@ -202,13 +209,76 @@ def link(fields):
     return value(ty, raw.hex())
 
 
-def parse(worker, path, text):
-    # Use only the trusted installed grammar. Never run the edited project.
-    worker.stdin.write(json.dumps([path, text.decode()], ensure_ascii=False).encode() + b"\n")
-    worker.stdin.flush()
-    row = json.loads(worker.stdout.readline())
-    require("tree" in row, "compiler refused " + path + ": " + str(row)[:500])
-    return row["tree"]["value"]["hex"]
+def parse(worker, path, text, resolve=None):
+    """Speak the grammar worker protocol, including nested project imports."""
+    seen = set()
+    request = [path, text.decode()]
+    while True:
+        worker.stdin.write(json.dumps(request, ensure_ascii=False).encode() + b"\n")
+        worker.stdin.flush()
+        row = json.loads(worker.stdout.readline())
+        if set(row) != {"import"}:
+            require(set(row) == {"tree"}, "compiler refused " + path + ": " + str(row)[:500])
+            return row["tree"]["value"]["hex"]
+        mod = row["import"]
+        require(resolve is not None and isinstance(mod, str) and mod and mod not in seen,
+                "unexpected grammar import " + str(mod))
+        seen.add(mod)
+        request = resolve(mod)
+
+
+def capture_imports(worker, files, sources, rows):
+    """Replay the original parse and retain only the imported bytes it requested.
+
+    Resolve module names against the *whole* authenticated census, just like
+    LeanElab.Grammar.sourceOf. Never look them up in the local working tree.
+    """
+    imports = {}
+    with subprocess.Popen([worker, "--lean-grammar-worker"], stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE) as proc:
+        try:
+            for path, data in sources.items():
+                deps = {}
+
+                def resolve(mod):
+                    suffix = mod.replace(".", "/") + ".lean"
+                    matches = [p for p in files if p == suffix or p.endswith("/" + suffix)]
+                    require(len(matches) == 1, "missing or ambiguous grammar module " + mod)
+                    p, = matches
+                    raw = files[p][2]
+                    deps[mod] = dict(path=p, source=digest(raw))
+                    imports[p] = raw.decode()
+                    return [p, imports[p]]
+
+                require(parse(proc, path, data, resolve) == rows[path]["model"],
+                        "different parent grammar " + path)
+                if deps:
+                    rows[path]["dependencies"] = deps
+            proc.stdin.close()
+            require(proc.wait() == 0, "grammar capture failed")
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+    return imports
+
+
+def parse_candidate(proc, path, data, parent, edited):
+    deps = parent["files"][path].get("dependencies", {})
+    used = set()
+
+    def resolve(mod):
+        require(mod in deps, "uncaptured grammar import " + mod)
+        p = deps[mod]["path"]
+        require(p not in edited, "edited grammar dependency " + p)
+        text = parent.get("imports", {}).get(p)
+        require(isinstance(text, str) and digest(text.encode()) == deps[mod]["source"],
+                "missing or changed grammar input " + p)
+        used.add(mod)
+        return [p, text]
+
+    model = parse(proc, path, data, resolve)
+    require(used == deps.keys(), "changed grammar dependencies " + path)
+    return model
 
 
 def stage(a):
@@ -220,7 +290,8 @@ def stage(a):
     exe = a.exe.resolve(strict=True)
     require(digest(exe.read_bytes()) == parent["reader"], "wrong reader")
     worker = exe.with_name("noema-lean-index" + exe.suffix)
-    require(digest(worker.read_bytes()) == a.parser_sha256, "wrong grammar worker")
+    require(digest(worker.read_bytes()) == a.parser_sha256 == parent.get("parser", a.parser_sha256),
+            "wrong grammar worker")
     require(not a.out.exists() and not a.db.exists() and not a.receipt.exists(),
             "expected fresh candidate and destination")
     rows = schema()
@@ -238,11 +309,13 @@ def stage(a):
                 data, spans = commands(original["lean.author.parent:" + p]["value"]["hex"])
                 require(digest(data) == old["source"] and spans == old["declarations"], "bad origin")
                 new, wanted = edit_commands(data, spans, edits)
-                hexval = parse(proc, p, new)
+                hexval = parse_candidate(proc, p, new, parent, plan["files"])
                 check_commands(p, hexval, new, wanted)
                 expected[p] = dict(source=digest(new), content=digest(PREFIX + bytes.fromhex(hexval)),
                                    declarations=[e["name"] for e in edits])
                 writes.append(["lean.author.candidate:" + p, value(MODEL, hexval)])
+                if old.get("dependencies"):
+                    expected[p]["dependencies"] = old["dependencies"]
                 for edit in edits:
                     fields = [parent["root"], parent["snapshot"], p, old["content"], edit["name"],
                               edit["old"], expected[p]["content"], a.edits_sha256]
@@ -296,6 +369,8 @@ def verify(receipt, successor):
             receipt["files"].keys() == successor["files"].keys(), "expected fresh, complete ingest")
     for path, row in receipt["files"].items():
         current = successor["files"][path]
+        require(row.get("dependencies", {}) == current.get("dependencies", {}),
+                "changed successor grammar dependencies " + path)
         require(row["content"] == current["content"] and row["source"] == current["source"],
                 "changed successor model or source " + path)
     return dict(candidate=receipt["snapshot"], successor=successor["snapshot"],
