@@ -1,0 +1,12 @@
+[
+  {
+    "capability": "Project individual obligation witnesses from a jointly proved group and check its exact external premises.",
+    "status": "partial",
+    "modules": [
+      "Noema.Ingest.JointEvidence"
+    ],
+    "limitations": [
+      "The verifier fixes the graph and group. Every external witness and a simultaneous theorem are required. Planning candidate groups supplies neither proof nor coverage."
+    ]
+  }
+]

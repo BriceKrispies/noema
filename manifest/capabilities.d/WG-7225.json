@@ -22,5 +22,15 @@
       "Matching targets by ordinal does not prove argument provenance through normalization. The verifier supplies the compiler observation, unit assignments and base obligations. Each translated declaration needs an all-input or explicit unsupported base obligation.",
       "The live transport requires canonical object pins. Unpinned natural arithmetic replay remains diagnostic. Occurrence correspondence alone gives no unit or execution credit."
     ]
+  },
+  {
+    "capability": "Replay a pure adaptive reader from exact ordered observations, including missing inputs and deterministic errors.",
+    "status": "partial",
+    "modules": [
+      "Noema.Ingest.ReaderObservations"
+    ],
+    "limitations": [
+      "The verifier supplies a unique file tree, fixed non-tree inputs and the reader. Equivalence to shell operations and authentication of outputs remain separate requirements. Stored digests alone cannot establish exact byte equality."
+    ]
   }
 ]

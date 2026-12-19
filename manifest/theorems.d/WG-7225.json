@@ -32,5 +32,96 @@
       "The verifier supplies the original compiler observation and extracted closure. Transfer requires exact object lookups for the entire observed snapshot."
     ],
     "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.ReaderObservations.walk_read",
+    "statement": "∀ (t : Noema.Ingest.ReaderObservations.Tree) (pre : String), (Noema.Ingest.ReaderObservations.Observation.walk pre (t.walk pre)).read = Noema.Ingest.Read.walk pre \"**\" (Noema.Ingest.walkDigest t.entries pre \"**\")",
+    "intent": "An exact listing projects to the walk receipt computed over the complete regular-file tree.",
+    "module": "Noema.Ingest.ReaderObservations",
+    "depends_on": [],
+    "assumptions": [
+      "The verifier supplies a unique file tree, fixed non-tree inputs and the reader. Equivalence to shell operations and authentication of outputs remain separate requirements. Stored digests alone cannot establish exact byte equality."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.ReaderObservations.replay_run",
+    "statement": "∀ {α : Type} (t : Noema.Ingest.ReaderObservations.Tree) (r : Noema.Ingest.ReaderObservations.Reader α), Noema.Ingest.ReaderObservations.replay r (Noema.Ingest.ReaderObservations.run t r).snd = some (Noema.Ingest.ReaderObservations.run t r).fst",
+    "intent": "The recorded branch consumes exactly its own observation sequence and returns the original result.",
+    "module": "Noema.Ingest.ReaderObservations",
+    "depends_on": [],
+    "assumptions": [
+      "The verifier supplies a unique file tree, fixed non-tree inputs and the reader. Equivalence to shell operations and authentication of outputs remain separate requirements. Stored digests alone cannot establish exact byte equality."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.ReaderObservations.replay_sound",
+    "statement": "∀ {α : Type} {t : Noema.Ingest.ReaderObservations.Tree} {r : Noema.Ingest.ReaderObservations.Reader α} {trace : Noema.Ingest.ReaderObservations.Trace} {result : Except String α}, Noema.Ingest.ReaderObservations.replay r trace = some result → List.all trace (Noema.Ingest.ReaderObservations.Observation.holds t) = true → Noema.Ingest.ReaderObservations.run t r = (result, trace)",
+    "intent": "Consumption and agreement with the tree determine both result and trace.",
+    "module": "Noema.Ingest.ReaderObservations",
+    "depends_on": [],
+    "assumptions": [
+      "The verifier supplies a unique file tree, fixed non-tree inputs and the reader. Equivalence to shell operations and authentication of outputs remain separate requirements. Stored digests alone cannot establish exact byte equality."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.ReaderObservations.run_eq_of_agree",
+    "statement": "∀ {α : Type} {old new : Noema.Ingest.ReaderObservations.Tree} {r : Noema.Ingest.ReaderObservations.Reader α}, List.all (Noema.Ingest.ReaderObservations.run old r).snd (Noema.Ingest.ReaderObservations.Observation.holds new) = true → Noema.Ingest.ReaderObservations.run new r = Noema.Ingest.ReaderObservations.run old r",
+    "intent": "Changing only unobserved inputs preserves the entire reader run.",
+    "module": "Noema.Ingest.ReaderObservations",
+    "depends_on": [
+      "Noema.Ingest.ReaderObservations.replay_sound",
+      "Noema.Ingest.ReaderObservations.replay_run"
+    ],
+    "assumptions": [
+      "The verifier supplies a unique file tree, fixed non-tree inputs and the reader. Equivalence to shell operations and authentication of outputs remain separate requirements. Stored digests alone cannot establish exact byte equality."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.ReaderObservations.check_sound",
+    "statement": "∀ {α : Type} {t : Noema.Ingest.ReaderObservations.Tree} {r : Noema.Ingest.ReaderObservations.Reader α} {reads : List Noema.Ingest.Read} {trace : Noema.Ingest.ReaderObservations.Trace} {result : Except String α}, Noema.Ingest.ReaderObservations.check t r reads trace = some result → Noema.Ingest.ReaderObservations.run t r = (result, trace) ∧ List.map Noema.Ingest.ReaderObservations.Observation.read (Noema.Ingest.ReaderObservations.run t r).snd = reads",
+    "intent": "A successful check preserves the result, trace and ordered step reads.",
+    "module": "Noema.Ingest.ReaderObservations",
+    "depends_on": [
+      "Noema.Ingest.ReaderObservations.replay_sound"
+    ],
+    "assumptions": [
+      "The verifier supplies a unique file tree, fixed non-tree inputs and the reader. Equivalence to shell operations and authentication of outputs remain separate requirements. Stored digests alone cannot establish exact byte equality."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.ReaderObservations.check_run",
+    "statement": "∀ {α : Type} (t : Noema.Ingest.ReaderObservations.Tree) (r : Noema.Ingest.ReaderObservations.Reader α), Noema.Ingest.ReaderObservations.check t r (List.map Noema.Ingest.ReaderObservations.Observation.read (Noema.Ingest.ReaderObservations.run t r).snd) (Noema.Ingest.ReaderObservations.run t r).snd = some (Noema.Ingest.ReaderObservations.run t r).fst",
+    "intent": "A direct run supplies a complete replay for its own recorded reads.",
+    "module": "Noema.Ingest.ReaderObservations",
+    "depends_on": [
+      "Noema.Ingest.ReaderObservations.replay_run"
+    ],
+    "assumptions": [
+      "The verifier supplies a unique file tree, fixed non-tree inputs and the reader. Equivalence to shell operations and authentication of outputs remain separate requirements. Stored digests alone cannot establish exact byte equality."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.ReaderObservations.Reader.brecOn.eq",
+    "statement": "∀ {α : Type} {motive : Noema.Ingest.ReaderObservations.Reader α → Sort u} (t : Noema.Ingest.ReaderObservations.Reader α) (F_1 : (t : Noema.Ingest.ReaderObservations.Reader α) → Noema.Ingest.ReaderObservations.Reader.below t → motive t), Noema.Ingest.ReaderObservations.Reader.brecOn t F_1 = F_1 t (Noema.Ingest.ReaderObservations.Reader.brecOn.go t F_1).2",
+    "intent": "Generated recursion equation for a reader branch.",
+    "module": "Noema.Ingest.ReaderObservations",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.ReaderObservations.Tree.unique",
+    "statement": "∀ (self : Noema.Ingest.ReaderObservations.Tree), (List.map Noema.Ingest.FileIn.path self.files).Nodup",
+    "intent": "A reader tree has at most one file for each full path.",
+    "module": "Noema.Ingest.ReaderObservations",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
   }
 ]

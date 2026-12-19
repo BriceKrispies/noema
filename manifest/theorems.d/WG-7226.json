@@ -1,0 +1,26 @@
+[
+  {
+    "id": "Noema.Ingest.FormalCoverage.Graph.Joint.boundary_exact",
+    "statement": "∀ {t : Noema.Ingest.FormalCoverage.Graph.Table} {members supplied : List String}, Noema.Ingest.FormalCoverage.Graph.Joint.Valid t members supplied → ∀ (d : String), d ∈ supplied ↔ Noema.Ingest.FormalCoverage.Graph.Joint.External t members d",
+    "intent": "The supplied keys are exactly the external roles of the explicit, subject and live object dependencies.",
+    "module": "Noema.Ingest.JointEvidence",
+    "depends_on": [],
+    "assumptions": [
+      "The verifier fixes the graph and group. Every external witness and a simultaneous theorem are required. Planning candidate groups supplies neither proof nor coverage."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.FormalCoverage.Graph.Joint.derive_exact",
+    "statement": "∀ (t : Noema.Ingest.FormalCoverage.Graph.Table) (members : List String) (ground : List (Noema.Ingest.FormalCoverage.Graph.Witness t)) (joint : Noema.Ingest.FormalCoverage.Graph.Joint.Simultaneous t members), Option.map (List.map Noema.Ingest.FormalCoverage.Graph.Witness.key) (Noema.Ingest.FormalCoverage.Graph.Joint.derive t members ground joint) = if Noema.Ingest.FormalCoverage.Graph.Joint.Valid t members (List.map Noema.Ingest.FormalCoverage.Graph.Witness.key ground) then some members else none",
+    "intent": "Projection yields exactly the chosen members in order when the external premises check and otherwise yields no witnesses.",
+    "module": "Noema.Ingest.JointEvidence",
+    "depends_on": [
+      "Noema.Ingest.FormalCoverage.Graph.Joint.boundary_exact"
+    ],
+    "assumptions": [
+      "The verifier fixes the graph and group. Every external witness and a simultaneous theorem are required. Planning candidate groups supplies neither proof nor coverage."
+    ],
+    "status": "proven"
+  }
+]

@@ -14,5 +14,15 @@
       "Native replay supports closed first-order results, finite decision evidence and runtime-enforced machine invariants. Unsupported objects and proof forms fail closed. Function roles need Graph witnesses and retained functions must have unchanged live contexts.",
       "Only structurally identical definitions may share a fresh destination. Application proof transport and external source enumeration remain separate obligations."
     ]
+  },
+  {
+    "capability": "Relate two distinct implementations using the same input and output representation and independently checked live calls.",
+    "status": "partial",
+    "modules": [
+      "Noema.Ingest.ExecutableContract"
+    ],
+    "limitations": [
+      "Requires accurate proofs on both sides and a fixed source interpretation for the pure first-order fragment. The relation alone grants no authorization for a changed body or dependency."
+    ]
   }
 ]
