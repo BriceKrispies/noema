@@ -1126,8 +1126,7 @@ def mutableShorthandTarget (c : Ctx) (m nm : NodeRec) : Bool := Id.run do
     return d.kind == "VariableDeclaration" && (t.nameSym? d.id == some nm.sym) &&
       (t.node? d.parent).any (fun ds => ds.kind == "VariableDeclarationList" && ds.flags % 4 != 2) &&
       !(enclosingFnsF 256 t d.parent).isEmpty
-  return t.nodes.any fun p => p.kind == "Parameter" && p.file == s.declFile &&
-    p.start == s.declPos && t.nameSym? p.id == some nm.sym
+  return t.hasParameter s.declFile s.declPos nm.sym
 
 /-- Whether the checker types a node as an array (through its type-only wrappers). -/
 def recvIsArray (c : Ctx) (o : NodeRec) : Bool :=
@@ -1495,10 +1494,12 @@ def ifaceMethod (c : Ctx) (o : NodeRec) (key : String) : Bool :=
   | some ty =>
     let txt := unitsStr ty.text
     !txt.isEmpty && txt.all (fun ch => ch.isAlphanum || ch == '_') &&
-      (c.t.nodes.any fun d => d.kind == "InterfaceDeclaration" &&
-        (c.t.nameSym? d.id).map c.t.symName == some txt &&
-        (descendants c.t d.id).any fun m => m.kind == "MethodSignature" &&
-          (c.t.nameSym? m.id).map c.t.symName == some key)
+      match c.t.semantics with
+      | some ix => ix.get.hasMember "InterfaceDeclaration" txt "MethodSignature" key
+      | none => c.t.nodes.any fun d => d.kind == "InterfaceDeclaration" &&
+          (c.t.nameSym? d.id).map c.t.symName == some txt &&
+          (descendants c.t d.id).any fun m => m.kind == "MethodSignature" &&
+            (c.t.nameSym? m.id).map c.t.symName == some key
   | none => false
 
 /-- A call of `then`, `catch` or `finally` on a receiver typed `Promise<...>` (WG-6976). -/

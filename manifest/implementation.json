@@ -3872,9 +3872,20 @@
    "limitations":
    ["Sequential, request-local reuse only. Checker results stay with the owning checker. Authorization, mutable input revalidation, diagnostics and publication remain outside the cache."],
    "capability":
-   "Reuse request-local computations against exact dependencies in query planning, compiler batches and native reports"}],
+   "Reuse request-local computations against exact dependencies in query planning, compiler batches and native reports"},
+  {"status": "implemented",
+   "source": "WG-7239.json",
+   "modules":
+   ["Noema.Query.SemanticIndex",
+    "TypeScriptPlugin.JsTree",
+    "TypeScriptPlugin.JsCensus",
+    "TypeScriptPlugin.JsTranslate"],
+   "limitations":
+   ["Adapters supply local identities and ownership rules. The TypeScript adapter preserves the existing lookup semantics, including same-name declarations and signatures nested in interface descendants. The index does not resolve new types or cross program boundaries."],
+   "capability":
+   "Index declarations, symbols, source locations and member relationships within one immutable program"}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 475,
+  "modules_audited": 476,
   "exported_theorems": 2288,
-  "constants_audited": 66880}}
+  "constants_audited": 66923}}
