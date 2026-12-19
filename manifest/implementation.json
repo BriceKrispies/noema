@@ -4111,6 +4111,21 @@
     "The query is read-only. Candidates are uncertified and carry no cost guarantee, evidence or authorization to commit an edit."],
    "capability":
    "Query a revision for single-site list append reassociations in one eligible definition through optimize.appendCandidates."},
+  {"status": "implemented",
+   "source": "WG-7179.json",
+   "modules": ["Noema.Optimize.Workload", "Noema.Api.Optimize"],
+   "limitations":
+   ["Only completed first-order observations on the supplied calls are compared. Cost counts reference machine steps.",
+    "Selection is read-only. It supplies no authorization or proof about other inputs."],
+   "capability":
+   "Measure registry rewrites and list append reassociations on ordered calls to a stored revision and select a minimum-cost qualifying alternative with optimize.select."},
+  {"status": "implemented",
+   "source": "WG-7179.json",
+   "modules": ["Noema.Ingest.Refusals", "NoemaShell.Ingest"],
+   "limitations":
+   ["The first refusal in an incomplete declaration can hide further blockers. Counts for different capabilities can overlap."],
+   "capability":
+   "Rank direct extraction refusals by the requested roots that depend on them through complete pre-closure declarations."},
   {"status": "partial",
    "source": "WG-7188.json",
    "modules":
@@ -4562,6 +4577,6 @@
    "Check every definition of an isolated Lean natural arithmetic module against its stored executable, including helper calls and signed machine arguments."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 513,
-  "exported_theorems": 2577,
-  "constants_audited": 70821}}
+  "modules_audited": 515,
+  "exported_theorems": 2578,
+  "constants_audited": 70912}}

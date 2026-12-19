@@ -13709,6 +13709,17 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
+  "∀ {α : Type} {base : Noema.Optimize.Workload.Trace} {xs : List (α × Noema.Optimize.Workload.Trace)} {picked : α × Noema.Optimize.Workload.Trace}, Noema.Optimize.Workload.choose base xs = some picked → picked ∈ xs ∧ List.map Prod.fst picked.snd = List.map Prod.fst base ∧ (∀ (pair : (Noema.ObsVal × Nat) × Noema.ObsVal × Nat), pair ∈ List.zip picked.snd base → pair.fst.snd ≤ pair.snd.snd) ∧ Noema.Optimize.Workload.cost picked.snd < Noema.Optimize.Workload.cost base ∧ ∀ (x : α × Noema.Optimize.Workload.Trace), x ∈ xs → Noema.Optimize.Workload.improves base x.snd = true → Noema.Optimize.Workload.cost picked.snd ≤ Noema.Optimize.Workload.cost x.snd",
+  "module": "Noema.Optimize.Workload",
+  "intent":
+  "A selected trial occurs in the input, agrees on all ordered observations, costs no more on each call and strictly less overall, and minimizes total cost among qualifying trials.",
+  "id": "Noema.Optimize.Workload.choose_spec",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The guarantee concerns the supplied traces. Other calls require independent evidence."]},
+ {"status": "proven",
+  "statement":
   "∀ {e e' : Noema.Expr} {s : Noema.Optimize.Step}, Noema.Optimize.bestStep e = some (s, e') → Noema.Optimize.replay e [s] = some e' ∧ Noema.Optimize.cost e' < Noema.Optimize.cost e",
   "module": "Noema.Optimize.Search",
   "intent":
