@@ -27,5 +27,22 @@
     "limitations": [
       "The first refusal in an incomplete declaration can hide further blockers. Counts for different capabilities can overlap."
     ]
+  },
+  {
+    "capability": "Locate sorts in dependent binders, results and local definitions. Persist safe Lean definitions with their universes, typed dependency records and sort diagnostics. Recheck the stored definitions and whole-type equalities in the pinned Lean environment.",
+    "status": "implemented",
+    "modules": ["NoemaShell.SortAnalysis", "LeanElab.SortReplay", "LeanElab.DefinitionStore"],
+    "limitations": [
+      "Requires trusted compiled imports and the original declarations. Unsupported annotations and unapproved axioms are refused.",
+      "Native equality does not establish an executable Noema translation or authorize an edit."
+    ]
+  },
+  {
+    "capability": "Reduce local sort definitions and specialize closed type and instance arguments of safe wrappers when extracting executable Lean calls.",
+    "status": "implemented",
+    "modules": ["NoemaShell.Ingest"],
+    "limitations": [
+      "Specialization is restricted to a single static instance layer and retains the supplied dictionary. Nested and dynamic instances are refused."
+    ]
   }
 ]
