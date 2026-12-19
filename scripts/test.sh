@@ -29,6 +29,7 @@ fi
 # Their overlapping filesystem stalls showed up in telemetry_span (WG-7235).
 # Pair the compiler rename with gcc and evidence. Its checked edit otherwise
 # competes with the concurrent full and incremental ingestion processes (WG-7273).
+# Keep the store tests away from the compiler edit transaction and readback.
 # The C backend test, the gcc test and the gate test compile through the pinned gcc tool object; the data copy and
 # the compiled C backend batches (the compile cache out/cbackend-cache) are made in the untimed build step first
 # (`noema-cbackend-test --warm`).
@@ -38,7 +39,6 @@ noema-gcc-test A
 noema-evidence-test A
 noema-gate-test A
 noema-filemeta-test A
-noema-store-test A
 noema-primitive-test B
 typescript-rename-golden B
 noema-target-test B
@@ -52,10 +52,11 @@ noema-lang-test B
 noema-tool-test B
 noema-rust-target-test A
 noema-host-test B
-noema-docs A
+noema-docs B
 lang-eval A
 typescript-units B
 noema-ingest-test A
+noema-store-test A
 native-branches B
 native-revisions A
 auto-telemetry A
