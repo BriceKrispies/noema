@@ -1,5 +1,26 @@
 [
   {
+    "id": "Noema.Ingest.ApplicationTransport.binaryNatHeadOfRuns",
+    "statement": "∀ {name : String} {f : Nat → Nat → Nat} {s : Noema.Ingest.ApplicationTransport.Side} {e : Noema.Expr}, s.live.toProgram.def? (Noema.Ingest.objId s.pre name) = some { params := 0, ty := Noema.Ty.int.arrow [] (Noema.Ty.int.arrow [] Noema.Ty.int), body := Noema.Expr.fn Noema.Ty.int [] (Noema.Ty.int.arrow [] Noema.Ty.int) (Noema.Expr.fn Noema.Ty.int [] Noema.Ty.int e) } → Noema.Check.infer s.live.toProgram [] [] (Noema.Expr.fn Noema.Ty.int [] (Noema.Ty.int.arrow [] Noema.Ty.int) (Noema.Expr.fn Noema.Ty.int [] Noema.Ty.int (Noema.Expr.substTy [] e))) = Except.ok (Noema.Ty.int.arrow [] (Noema.Ty.int.arrow [] Noema.Ty.int)) → (∀ (n m : Nat), ∃ fuel, (Noema.run s.live.toProgram fuel (Noema.Ingest.callConfig (Noema.Ingest.objId s.pre name) [Noema.Ingest.natValue n, Noema.Ingest.natValue m])).fst = Noema.Outcome.value (Noema.Ingest.natValue (f n m))) → Noema.Ingest.ApplicationTransport.Head s name (Noema.Ingest.LogicalRelation.Code.nat.arrow (Noema.Ingest.LogicalRelation.Code.nat.arrow Noema.Ingest.LogicalRelation.Code.nat)) f",
+    "intent": "Derive the live curried function, including its partial application, from a typed binary definition and execution on every natural pair.",
+    "module": "Noema.Ingest.ApplicationTransport",
+    "depends_on": [
+      "Noema.Ingest.call_iff",
+      "Noema.Ingest.ev_ref",
+      "Noema.Check.infer_sound",
+      "Noema.Parallel.Halts.unique"
+    ],
+    "assumptions": [
+      "The live lookup is a monomorphic pair of pure integer lambdas. The instantiated definition type-checks and the stored call returns the stated natural result for every natural pair."
+    ],
+    "status": "proven",
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  {
     "id": "Noema.Ingest.CallArguments.replay_sound",
     "statement": "∀ {pre : String} {ds : List Noema.Ingest.IngestDecl} {compiler : Noema.Ingest.CallOccurrences.Compiler} {s live : Noema.Snapshot} {rows : List Noema.Ingest.CallOccurrences.Row} {reports : List (List Noema.Ingest.CallArguments.Application)}, (∀ (k : Noema.ObjId) (o : Noema.SemObject), s.get? k = some o → live.get? k = some o) → Noema.Ingest.CallArguments.replay pre ds compiler s rows reports = true → ds ≠ [] ∧ ds.length = rows.length ∧ Noema.Ingest.CallArguments.Paired (Noema.Ingest.CallArguments.Verified pre ds compiler live) (ds.zip rows) reports",
     "intent": "Bind every extracted scalar call and operand in order to the live application spine, exact lowered expression and operand route, including repeated targets and generated temporary binders.",

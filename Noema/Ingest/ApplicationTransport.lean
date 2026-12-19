@@ -243,6 +243,44 @@ private theorem typedMember {s : Side} {ir : IngestDecl} {d : DefDecl}
 
 variable {u v : String} {term : IngestTerm} {g : Nat → Nat} {f : Nat → Nat → Nat}
 
+/-- Recover the curried head of a checked binary call, including its partial
+application. The all-input execution proof may use other live declarations.
+Determinism fixes both closures before the second argument is supplied. -/
+theorem binaryNatHeadOfRuns {s : Side} {e : Expr}
+    (lookup : s.live.toProgram.def? (objId s.pre name) = some
+      ⟨0, .arrow .int [] (.arrow .int [] .int),
+        .fn .int [] (.arrow .int [] .int) (.fn .int [] .int e)⟩)
+    (typed : Check.infer s.live.toProgram [] []
+      (.fn .int [] (.arrow .int [] .int) (.fn .int [] .int (e.substTy []))) =
+        .ok (.arrow .int [] (.arrow .int [] .int)))
+    (runs : ∀ n m, ∃ fuel, (run s.live.toProgram fuel
+      (callConfig (objId s.pre name) [natValue n, natValue m])).1 = .value (natValue (f n m))) :
+    Head s name (.arrow .nat (.arrow .nat .nat)) f := by
+  let P := s.live.toProgram
+  let first := Expr.fn .int [] .int (e.substTy [])
+  let ty := Ty.arrow .int [] (.arrow .int [] .int)
+  have body : HasType P [.int, .arrow .int [] .int, .int, ty] [] (e.substTy []) .int := by
+    cases Check.infer_sound typed with
+    | fn inner => cases inner with | fn body => exact body
+  have outer : ValTy P (.clo [] first) ty := .clo .nil (.fn body)
+  have nv : Code.nat.Valid P := ⟨0⟩
+  have nt : Code.nat.Total P := fun n => ⟨natValue n, rfl⟩
+  refine ⟨⟨⟨f⟩, nv, ⟨⟨id⟩, nv, nv, nt⟩, nt⟩, Deriv.ref lookup rfl ?_⟩
+  refine .fn outer (fun n a ha => .fn (.clo (.cons (Code.typed ha) (.cons outer .nil)) body) ?_)
+  intro m b hb
+  change a = natValue n at ha
+  change b = natValue m at hb
+  subst a b
+  obtain ⟨head, hh, inner, hi, result, hr, eq⟩ := call_iff.mp (runs n m)
+  have ref : Parallel.Ev P [] (.ref (objId s.pre name) []) (.clo [] first) :=
+    ev_ref lookup Parallel.ev_fn
+  obtain rfl := Parallel.Res.value.inj (Parallel.Halts.unique ref hh)
+  change Parallel.Ev P [natValue n, .clo [] first] first inner at hi
+  obtain rfl := Parallel.Res.value.inj (Parallel.Halts.unique hi Parallel.ev_fn)
+  change result = natValue (f n m) at eq
+  subst result
+  exact .atom hr
+
 /-- Derive a unary live head from the source meaning for every natural input. -/
 theorem unaryNatHead {s : Side}
     (lower : LiveLink.checkLowering s.pre ds s.slice s.live (objId s.pre name) = true)

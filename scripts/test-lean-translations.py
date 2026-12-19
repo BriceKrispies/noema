@@ -1387,9 +1387,55 @@ end Expected_x
                        dict(row, invocation=dict(args=args[::-1], result={"int": 1}))):
             with self.assertRaises(ValueError):
                 tr.catalog_call(t, report, forged, args)
+        # One batch with a unary leaf, a binary leaf and a curried binary
+        # root. The first operand includes a nested call and the second is
+        # arithmetic in the caller's environment.
+        from inventory_store import string
+        bump = dict(t, id="u", name="Probe.increment", domain="Nat", inputs=[4])
+        outer = dict(t, id="c", name="Probe.composed")
+        unary, root = [self.prefix + task["name"] for task in (bump, outer)]
+        inc = {"prim": ["int.add", [{"var": 0}, {"lit": {"int": 3}}]]}
+        records[unary] = {"defn": dict(params=0, ty=arrow, body={"fn": dict(
+            dom="int", eff=[], cod="int", body=inc)})}
+        canonical[unary] = bytes([2, 0, 6, 0, 0, 0, 2, 0, 0, 0, 8, 0, 2, 0, 0, 1, 0, 0, 3])
+        first = {"app": [{"ref": [unary, []]}, {"var": 2}]}
+        second = {"prim": ["int.mul", [{"var": 0}, {"lit": {"int": 2}}]]}
+        records[root] = deepcopy(records[key])
+        root_fn = records[root]["defn"]["body"]["fn"]["body"]["fn"]
+        root_fn["body"] = {"app": [{"app": [{"ref": [key, []]}, first]}, second]}
+        canonical[root] = (raw[:20] + bytes([3, 3, 5]) + string(key) +
+                           bytes([0, 3, 5]) + string(unary) + bytes([0, 0, 2, 8, 2, 2, 0, 0, 1, 0, 0, 2]))
+        mixed = dict(tasks=[t, bump, outer])
+        proof, names = tr.render_verification(mixed, records, True, canonical)
+        for label in ("binaryCalls", "binaryHead", "helperSource1", "helperSource2",
+                      "orderedArguments", "invocation", "boundForAll"):
+            self.assertIn("Expected_c." + label, names)
+        for task in mixed["tasks"]:
+            self.assertIn("Expected_" + task["id"] + ".natCoverage", names)
+        for target, arg in ((key, first), (unary, second)):
+            changed = deepcopy(records)
+            changed_fn = changed[root]["defn"]["body"]["fn"]["body"]["fn"]
+            changed_fn["body"] = ({"app": [{"ref": [target, []]}, arg]} if target == key else
+                                  {"app": [{"app": [{"ref": [target, []]}, first]}, arg]})
+            with self.assertRaisesRegex(ValueError, "wrong natural helper arity"):
+                tr.render_linked(mixed, changed, canonical)
         proof = proof.replace(b"open Noema Noema.Ingest Noema.Parallel",
-                              b"def Probe.difference (x y : Nat) := x - y\nopen Noema Noema.Ingest Noema.Parallel")
+                              b"def Probe.difference (x y : Nat) := x - y\n"
+                              b"def Probe.increment (x : Nat) := x + 3\n"
+                              b"def Probe.composed (x y : Nat) := Probe.difference (Probe.increment x) (y * 2)\n"
+                              b"open Noema Noema.Ingest Noema.Parallel")
         proof += """
+namespace Expected_c
+example (live : Snapshot) (h0 : (live.get? key0).map Canon.encObject = some raw0)
+    (h1 : (live.get? key1).map Canon.encObject = some raw1)
+    (h2 : (live.get? key2).map Canon.encObject = some raw2) :
+    ¬ ApplicationTransport.Head (headSide live) "Probe.composed"
+      (.arrow .nat (.arrow .nat .nat)) (fun x y => Probe.difference (y * 2) (Probe.increment x)) := by
+  intro swapped
+  fail_if_success have := binaryHead live h0 h2 h1
+  have eq := (binaryHead live h0 h1 h2).unique swapped
+  exact (by decide : (1 : Nat) ≠ 0) (congrFun (congrFun eq 4) 3)
+end Expected_c
 namespace Expected_x
 example (live : Snapshot) (h : (live.get? key0).map Canon.encObject = some raw0) :
     ¬ ApplicationTransport.Head (headSide live) "Probe.difference"
