@@ -135,6 +135,15 @@ theorem linked {p : Program}
   have cat {env x y xs ys} (hx : Ev p env x (out xs)) (hy : Ev p env y (out ys)) :
       Ev p env (.app (.app (.ref ap [.str]) x) y) (out (xs ++ ys)) :=
     ev_list_append (a := .str) (enc := stringVal) hd hx hy
+  -- Reassociating two applications changes the stored expression, while
+  -- the original source still specifies a left-associated result. Evaluate
+  -- all three operands in order, using the same live append declaration.
+  have catRight {env x y z xs ys zs} (hx : Ev p env x (out xs)) (hy : Ev p env y (out ys))
+      (hz : Ev p env z (out zs)) :
+      Ev p env (.app (.app (.ref ap [.str]) x) (.app (.app (.ref ap [.str]) y) z))
+        (out ((xs ++ ys) ++ zs)) := by
+    rw [List.append_assoc]
+    exact cat hx (cat hy hz)
   refine MutualCalls.unary_run (measure weight).wf target dom cod body arg out source live ?_ i
   intro j ih
   change (∀ k, weight k < weight j → _) at ih
@@ -159,8 +168,10 @@ theorem linked {p : Program}
   | .term (.lam n d c b) =>
     refine ev_case (t := t) (i := 8)
       (vs := [stringVal n, Traversal.encode d, Traversal.encode c, encode b]) (ev_var rfl) rfl ?_
-    refine cat (cat (ty (.inl d) (ev_var rfl)) (ty (.inl c) (ev_var rfl)))
-      (ih (.term b) (by simp [weight] <;> omega) (ev_var rfl))
+    first | refine cat (cat ?_ ?_) ?_ | refine catRight ?_ ?_ ?_ | refine cat ?_ (cat ?_ ?_)
+    · exact ty (.inl d) (ev_var rfl)
+    · exact ty (.inl c) (ev_var rfl)
+    · exact ih (.term b) (by simp [weight] <;> omega) (ev_var rfl)
   | .term (.app f xs) =>
     refine ev_case (t := t) (i := 9) (vs := [encode f, terms xs]) (ev_var rfl) rfl ?_
     refine cat (ih (.term f) (by simp [weight] <;> omega) (ev_var rfl)) (ih (.terms xs) (by simp [weight] <;> omega) (ev_var rfl))
@@ -183,13 +194,17 @@ theorem linked {p : Program}
       (cat (ih (.term x) (by simp [weight] <;> omega) (ev_var rfl)) (ih (.alts ys) (by simp [weight] <;> omega) (ev_var rfl)))
   | .term (.ite c x y) =>
     refine ev_case (t := t) (i := 14) (vs := [encode c, encode x, encode y]) (ev_var rfl) rfl ?_
-    refine cat (cat (ih (.term c) (by simp [weight] <;> omega) (ev_var rfl)) (ih (.term x) (by simp [weight] <;> omega) (ev_var rfl)))
-      (ih (.term y) (by simp [weight] <;> omega) (ev_var rfl))
+    first | refine cat (cat ?_ ?_) ?_ | refine catRight ?_ ?_ ?_ | refine cat ?_ (cat ?_ ?_)
+    · exact ih (.term c) (by simp [weight] <;> omega) (ev_var rfl)
+    · exact ih (.term x) (by simp [weight] <;> omega) (ev_var rfl)
+    · exact ih (.term y) (by simp [weight] <;> omega) (ev_var rfl)
   | .term (.arr n d xs) =>
     refine ev_case (t := t) (i := 15)
       (vs := [stringVal n, Traversal.encode d, terms xs]) (ev_var rfl) rfl ?_
-    refine cat (cat (ArrayRefCases.ev_refs (s := n) hop (ev_var rfl)) (ty (.inl d) (ev_var rfl)))
-      (ih (.terms xs) (by simp [weight] <;> omega) (ev_var rfl))
+    first | refine cat (cat ?_ ?_) ?_ | refine catRight ?_ ?_ ?_ | refine cat ?_ (cat ?_ ?_)
+    · exact ArrayRefCases.ev_refs (s := n) hop (ev_var rfl)
+    · exact ty (.inl d) (ev_var rfl)
+    · exact ih (.terms xs) (by simp [weight] <;> omega) (ev_var rfl)
   | .terms [] =>
     exact ev_case (t := l) (i := 0) (vs := []) (ev_var rfl) rfl ev_con0
   | .terms (x :: xs) =>
