@@ -135,6 +135,12 @@ inductive Ex where
   | arrSet : Ty → Ex → Ex → Ex → Ex
   /-- `arrPush t a v`: the array `a` with `v` appended; `a` itself is unchanged. -/
   | arrPush : Ty → Ex → Ex → Ex
+  /-- `arrMake t n v` fills an array with `n` copies of `v`. Counts and offsets are uint 64. -/
+  | arrMake : Ty → Ex → Ex → Ex
+  /-- `arrSlice t a off n` copies `n` elements starting at `off`. An invalid range traps. -/
+  | arrSlice : Ty → Ex → Ex → Ex → Ex
+  /-- `arrConcat t a b` appends all of `b` to `a`, preserving both input values. -/
+  | arrConcat : Ty → Ex → Ex → Ex
   /-- A text literal (WG-6697). -/
   | strLit : String → Ex
   /-- An operation on text (WG-6697), see `StrOp`. -/

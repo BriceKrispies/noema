@@ -448,6 +448,12 @@ def ex (c : Fc) : Ex → Text
          s "; __nm_set(\"", s (rustStr c.def_), s "\", &mut __t, __i, __v); __t }"]
   | .arrPush _ a v =>
       j [s "{ let mut __t = ", ex c a, s "; let __v = ", ex c v, s "; __nm_push(\"", s (rustStr c.def_), s "\", &mut __t, __v); __t }"]
+  | .arrMake _ n v =>
+      j [s "__nm_arr_make(\"", s (rustStr c.def_), s "\", ", ex c n, s ", ", ex c v, s ")"]
+  | .arrSlice _ a o n =>
+      j [s "__nm_arr_slice(\"", s (rustStr c.def_), s "\", ", ex c a, s ", ", ex c o, s ", ", ex c n, s ")"]
+  | .arrConcat _ a b =>
+      j [s "__nm_arr_concat(\"", s (rustStr c.def_), s "\", ", ex c a, s ", ", ex c b, s ")"]
   | .strLit x => j [s "Arc::<str>::from(\"", s (rustStr x), s "\")"]
   | .strOp op args => strOpText op (exTexts c args)
   | .bigOp .lit [.strLit x] => bigLitText x
@@ -492,6 +498,7 @@ def isVarNamed (x : String) : Ex → Bool
   | .select _ _ _ => false | .funcRef _ => false | .callInd _ _ _ => false | .mkAgg _ _ => false
   | .field _ _ => false | .mkSum _ _ _ => false | .mkArr _ _ => false | .arrLen _ => false
   | .arrGet _ _ _ => false | .arrSet _ _ _ _ => false | .arrPush _ _ _ => false
+  | .arrMake _ _ _ => false | .arrSlice _ _ _ _ => false | .arrConcat _ _ _ => false
   | .strLit _ => false | .strOp _ _ => false | .bigOp _ _ => false | .recUpd _ _ _ => false | .mkClo _ _ _ => false
   | .callClo _ _ _ => false
 
@@ -567,6 +574,9 @@ def exOcc : Ex → List String
   | .arrGet _ a i => exOcc a ++ exOcc i
   | .arrSet _ a i v => exOcc a ++ exOcc i ++ exOcc v
   | .arrPush _ a v => exOcc a ++ exOcc v
+  | .arrMake _ n v => exOcc n ++ exOcc v
+  | .arrSlice _ a o n => exOcc a ++ exOcc o ++ exOcc n
+  | .arrConcat _ a b => exOcc a ++ exOcc b
   | .strOp _ args => exsOcc args
   | .bigOp _ args => exsOcc args
   | .recUpd _ b fs => exOcc b ++ fieldsOcc fs
@@ -991,6 +1001,35 @@ fn __nm_enter(d: &'static str, k: usize, n: u32) -> __nm_Depth { let here = 0u8;
 fn __nm_guard_left() -> u64 { __NM_FUEL.with(|f| f.get()) }
 fn __nm_stack(d: &'static str) { let here = 0u8; let a = std::ptr::addr_of!(here) as usize; let base = __NM_BASE.with(|b| b.get()); if base != 0 && base.abs_diff(a) > (32usize << 20) { __nm_fail(d, "call.stack") } }
 fn __nm_grow(d: &'static str, n: usize) { if n > (1usize << 30) { __nm_fail(d, "alloc.size") } let t = __NM_ALLOC.with(|a| { let t = a.get().saturating_add(n as u64); a.set(t); t }); if t > (1u64 << 32) { __nm_fail(d, "alloc.total") } let u = (n as u64) / 64; if u > 0 { __NM_FUEL.with(|f| { let v = f.get(); if v < u { __nm_fail(d, "loop.fuel") } f.set(v - u) }) } }
+fn __nm_arr_make<T: Clone>(d: &'static str, n: u64, v: T) -> Arc<Vec<T>> {
+    let n = __nm_ix(n);
+    __nm_grow(d, n.saturating_mul(std::mem::size_of::<T>().max(1)));
+    Arc::new(vec![v; n])
+}
+fn __nm_arr_slice<T: Clone>(d: &'static str, a: Arc<Vec<T>>, off: u64, n: u64) -> Arc<Vec<T>> {
+    let (off, n) = (__nm_ix(off), __nm_ix(n));
+    let part = off.checked_add(n).and_then(|end| a.get(off..end)).unwrap_or_else(|| __nm_trap());
+    __nm_grow(d, n.saturating_mul(std::mem::size_of::<T>().max(1)));
+    Arc::new(part.to_vec())
+}
+fn __nm_arr_concat<T: Clone>(d: &'static str, mut a: Arc<Vec<T>>, b: Arc<Vec<T>>) -> Arc<Vec<T>> {
+    if b.is_empty() { return a }
+    let sz = std::mem::size_of::<T>().max(1);
+    let len = a.len().saturating_add(b.len());
+    let bytes = len.saturating_mul(sz);
+    if bytes > (1usize << 30) { __nm_fail(d, "alloc.size") }
+    if Arc::strong_count(&a) > 1 {
+        __nm_grow(d, bytes);
+        let mut out = Vec::with_capacity(len);
+        out.extend_from_slice(&a);
+        out.extend_from_slice(&b);
+        Arc::new(out)
+    } else {
+        __nm_grow(d, b.len() * sz);
+        Arc::make_mut(&mut a).extend_from_slice(&b);
+        a
+    }
+}
 fn __nm_push<T: Clone>(d: &'static str, a: &mut Arc<Vec<T>>, v: T) { let sz = std::mem::size_of::<T>().max(1); if (a.len() + 1).saturating_mul(sz) > (1usize << 30) { __nm_fail(d, "alloc.size") } __nm_grow(d, if Arc::strong_count(a) > 1 { (a.len() + 1) * sz } else { sz }); Arc::make_mut(a).push(v) }
 fn __nm_set<T: Clone>(d: &'static str, a: &mut Arc<Vec<T>>, i: usize, v: T) { if Arc::strong_count(a) > 1 { __nm_grow(d, a.len() * std::mem::size_of::<T>().max(1)) } Arc::make_mut(a)[i] = v }
 fn __nm_fault_line(m: &str) -> String { format!("\n{{\"outcome\":\"failed\",\"message\":{}}}\n", __nm_squote(m)) }
@@ -1032,7 +1071,8 @@ __nm_lazy_n!(__nm_lazy4; A a 0, B b 1, C c 2, D d 3); __nm_lazy_n!(__nm_lazy5; A
 "#
 
 def usesKernelIds (m : Module) : Bool :=
-  (moduleUses m).any fun u => u.ids.any fun i => Target.kernelIds.contains i
+  (moduleUses m).any fun u => u.ids.any fun i =>
+    Target.kernelIds.contains i || ["ex.arrPush", "ex.arrSet", "ex.arrMake", "ex.arrSlice", "ex.arrConcat"].contains i
 
 /-- A whole Rust source file. -/
 def unit : Module → Text
@@ -1118,6 +1158,8 @@ def supports : List (String × Support) :=
     ("ex.mkAgg", .native), ("ex.field", .native), ("ex.mkSum", .native), ("ex.mkArr", .native),
     ("ex.arrLen", .native), ("ex.arrGet", .native), ("ex.arrSet", .shim "Arc::make_mut"),
     ("ex.arrPush", .shim "Arc::make_mut"),
+    ("ex.arrMake", .shim "__nm_arr_make"), ("ex.arrSlice", .shim "__nm_arr_slice"),
+    ("ex.arrConcat", .shim "__nm_arr_concat"),
     ("ex.strLit", .native), ("ex.strOp.cat", .shim "__nm_cat"), ("ex.strOp.eq", .shim "__nm_seq"),
     ("ex.strOp.lt", .shim "__nm_slt"), ("ex.strOp.len", .shim "__nm_slen"), ("ex.strOp.byteLen", .shim "__nm_sblen"),
     ("ex.strOp.byteAt", .shim "__nm_sbat"), ("ex.strOp.boundary", .shim "__nm_sbound"),
@@ -1145,7 +1187,7 @@ def supports : List (String × Support) :=
     ("name.printer-prefix", .refused "identifiers beginning __nm_ are the printer's own"),
     ("host.*", .refused "the Rust target has no host adapter yet (docs/design/writers-and-translation.md)"),
     ("kernel.ty.bytes", .shim "Arc<Vec<u8>>"),
-    ("kernel.int", .shim "i128 with an overflow trap: a result beyond 128 bits is a trap, not a wrong value") ] ++ primTable
+    ("kernel.int", .shim "Big (i64 fast path, sign and u32 limbs for larger values)") ] ++ primTable
 
 /-- The flags the printed meaning depends on: the language edition and unwinding panics (a trap is a panic and
 exits with 101; `-C panic=abort` would change the exit code). -/
@@ -1181,7 +1223,7 @@ def rustcPin : ToolPin :=
               ("lib/rustlib/x86_64-pc-windows-gnu/bin/gcc-ld/ld.exe", "908e752cb05a5f0e91af25bb2a5adb4a191701e36eee74c9e8f65bd77b04a4a3")] }
 
 def spec : TargetSpec :=
-  { id := "rust", version := 2,
+  { id := "rust", version := 3,
     supports := supports, reserved := reservedWords,
     tools := [rustcPin],
     steps := [{ name := "build-release", object := "tool.rustc", flags := releaseFlags, consumes := "source",

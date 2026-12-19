@@ -698,6 +698,11 @@ def arraysItem : Item :=
         .set "a" (.arrSet u64 (v "a") (k64 7) (k64 1000)),
         push (.arrLen (v "aa")), push (.arrLen (.arrGet arrU64 (v "aa") (k64 1))),
         push (.arrGet u64 (.arrGet arrU64 (v "aa") (k64 0)) (k64 7)), push (.arrGet u64 (v "a") (k64 7)),
+        .set "r" (.arrMake u64 (k64 9) (k64 42)),
+        .set "b" (.arrSlice u64 (v "a") (k64 6) (k64 2)),
+        .set "c" (.arrConcat u64 (v "r") (v "b")),
+        push (.arrLen (v "r")), push (.arrLen (v "c")), push (.arrGet u64 (v "c") (k64 8)),
+        push (.arrGet u64 (v "c") (k64 9)), push (.arrGet u64 (v "c") (k64 10)),
         .set "n" (.arrLen (v "inp")), .set "r" (.mkArr u64 []), .set "i" (v "n"),
         .loop "R"
           [ .ite (cmp64 .eq (v "i") (k64 0)) [.brk "R"] [], .set "i" (sub64 (v "i") (k64 1)),
@@ -706,7 +711,7 @@ def arraysItem : Item :=
         .loop "W" [ .ite (cmp64 .ge (v "i") (.arrLen (v "r"))) [.brk "W"] [], push (.arrGet u64 (v "r") (v "i")), inc "i" ],
         .ret (v "out") ]]
   { name := "prog_arrays", fn := body,
-    lines := ["3", "1", "63", "2", "7", "8", "10", "3", "3", "10", "3e8"] ++ pool.reverse.map hex }
+    lines := ["3", "1", "63", "2", "7", "8", "10", "3", "3", "10", "3e8", "9", "b", "2a", "9", "3e8"] ++ pool.reverse.map hex }
 
 def programItems : List Item := [controlItem, funcsItem, recordsItem, sumsItem, arraysItem]
 
@@ -730,8 +735,8 @@ def corpusExpected : String := String.join (corpusItems.flatMap (·.lines) |>.ma
 
 /-- The Rust `main` appended to the printed unit (the printer prints no entry point): operands from standard
 input as hexadecimal words, one result word per line. -/
-def driver : String :=
-  "fn main() {\n" ++
+def driverWith (before : String) : String :=
+  "fn main() {\n" ++ before ++
   "    use std::io::Read;\n" ++
   "    let mut text = String::new();\n" ++
   "    std::io::stdin().read_to_string(&mut text).unwrap();\n" ++
@@ -741,6 +746,8 @@ def driver : String :=
   "    for x in out.iter() { o.push_str(&format!(\"{:x}\\n\", x)); }\n" ++
   "    print!(\"{}\", o);\n" ++
   "}\n"
+
+def driver : String := driverWith ""
 
 /-! ## 9. Traps -/
 

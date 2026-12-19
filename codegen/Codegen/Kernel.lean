@@ -662,19 +662,12 @@ def bytesOffset (buf off count : Ex) : M Ex := do
                 bLt (bofU (.arrLen buf)) (.bigOp .add [off, count])]) Noema.bytesOob
   atom .u64 (toU64 off)
 
-/-- Append a sequence of bytes to a private result local. The initial value may
-share storage with either operand, including the source of the appended bytes. -/
-def buildBytes (initial count : Ex) (byteAt : Ex → Ex) : M (Ex × KTy) := do
-  let r ← newLocal "t" (.array U8)
-  let i ← newLocal "t" U64
-  let n ← atom .u64 count
-  emit (.set r initial)
-  emit (.set i (k64 0))
-  let l ← fresh "L"
-  emit (.loop l [.ite (.cmp .ge U64 (vx i) n) [.brk l] [],
-                 .set r (.arrPush U8 (vx r) (byteAt (vx i))),
-                 .set i (.bin .add U64 (vx i) (k64 1))])
-  pure (vx r, .bytes)
+/-- Guard the element count before narrowing the unbounded length. The target also checks
+the byte size using its element layout, counting at least one byte per element. -/
+def makeArray (t : Ty) (n fill : Ex) (negative : String) : M Ex := do
+  failIf (bLt n (kI 0)) negative
+  failIf (bLt (kI (2 ^ 30)) n) "alloc.size"
+  pure (.arrMake t (toU64 n) fill)
 
 def allOnes (w : Noema.IntWidth) : Nat := pow2 w.bits - 1
 
@@ -900,37 +893,15 @@ def lowerPrim (p : Noema.Prim) (xs : List Ex) : M (Ex × KTy) := do
     failIf (bor8 (bLt b (kI 0)) (bLe (vx n) b)) "array: out of bounds"
     pure (.arrSet (← ctyM t) a (toU64 b) c, .array t)
   | .arrMake t => do
-    let ct ← ctyM t
-    failIf (bLt a (kI 0)) "array: negative length"
-    let r ← newLocal "t" (.array ct)
-    let i ← newLocal "t" U64
-    let n ← newLocal "t" U64
-    emit (.set r (.mkArr ct []))
-    emit (.set i (k64 0))
-    emit (.set n (toU64 a))
-    let l ← fresh "L"
-    emit (.loop l [.ite (.cmp .ge U64 (vx i) (vx n)) [.brk l] [],
-                   .set r (.arrPush ct (vx r) b), .set i (.bin .add U64 (vx i) (k64 1))])
-    pure (vx r, .array t)
+    let a ← makeArray (← ctyM t) a b "array: negative length"
+    pure (a, .array t)
   | .arrSlice t => do
     let ct ← ctyM t
     let n ← newLocal "t" .big
     emit (.set n (bofU (.arrLen a)))
     failIf (anyE [bLt b (kI 0), bLt c (kI 0), bLt (vx n) b,
                   bLt (bSub (vx n) b) c]) "array: out of bounds"
-    let r ← newLocal "t" (.array ct)
-    let i ← newLocal "t" U64
-    let off ← newLocal "t" U64
-    let cnt ← newLocal "t" U64
-    emit (.set r (.mkArr ct []))
-    emit (.set i (k64 0))
-    emit (.set off (toU64 b))
-    emit (.set cnt (toU64 c))
-    let l ← fresh "L"
-    emit (.loop l [.ite (.cmp .ge U64 (vx i) (vx cnt)) [.brk l] [],
-                   .set r (.arrPush ct (vx r) (.arrGet ct a (.bin .add U64 (vx off) (vx i)))),
-                   .set i (.bin .add U64 (vx i) (k64 1))])
-    pure (vx r, .array t)
+    pure (.arrSlice ct a (toU64 b) (toU64 c), .array t)
   | .arrFold t s => do
     -- a : array t, b : init, c : s -> t -> s
     let ct ← ctyM t
@@ -970,10 +941,7 @@ def lowerPrim (p : Noema.Prim) (xs : List Ex) : M (Ex × KTy) := do
     failIf (.cmp .eq U8 (.strOp .validUtf8 [a]) (k8 0)) "str.ofBytes: not valid UTF-8"
     pure (.strOp .ofBytes [a], .str)
   | .bytesMake => do
-    failIf (bLt a (kI 0)) "bytes: negative length"
-    -- Check the runtime allocation limit before conversion can truncate the length.
-    failIf (bLt (kI (2 ^ 30)) a) "alloc.size"
-    buildBytes (.mkArr U8 []) (toU64 a) (fun _ => b)
+    pure (← makeArray U8 a b "bytes: negative length", .bytes)
   | .bytesLen => pure (bofU (.arrLen a), .int)
   | .bytesGet k => do
     let off ← bytesOffset a b (kI k.size)
@@ -996,8 +964,8 @@ def lowerPrim (p : Noema.Prim) (xs : List Ex) : M (Ex × KTy) := do
     pure (vx r, .bytes)
   | .bytesSlice => do
     let off ← bytesOffset a b c
-    buildBytes (.mkArr U8 []) (toU64 c) (fun i => .arrGet U8 a (.bin .add U64 off i))
-  | .bytesConcat => buildBytes a (.arrLen b) (fun i => .arrGet U8 b i)
+    pure (.arrSlice U8 a off (toU64 c), .bytes)
+  | .bytesConcat => pure (.arrConcat U8 a b, .bytes)
   | .arrFoldK _ _ | .arrMapK _ _ | .callForeign _ _ _ => throw ("primitive without lowering: " ++ primId p)
 
 /-! ### Self tail calls (WG-6867)

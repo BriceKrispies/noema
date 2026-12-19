@@ -4,7 +4,7 @@
     "status": "implemented",
     "modules": ["Codegen.Code", "Codegen.Kernel", "Codegen.Target", "Codegen.Rust"],
     "limitations": [
-      "The Rust runtime retains its checked i128 integer and allocation limits. Buffer creation rejects sizes above 2^30 bytes.",
+      "Integer arithmetic uses a small representation with a multiprecision fallback. Bulk allocation and copy guards charge one fuel unit per complete 64 bytes. Buffer creation rejects sizes above 2^30 bytes.",
       "Agreement tests cover selected executions. There is no general proof of the Rust translation or raw pointer support."
     ]
   },
@@ -13,7 +13,8 @@
     "status": "implemented",
     "modules": ["LeanElab.Grammar", "NoemaShell.Ingest"],
     "limitations": [
-      "Requires trusted tools and independent pins. Only unambiguous single-name declarations can anchor changes. Replacement commands are supplied by the caller.",
+      "Requires trusted tools and independent pins. Callers supply complete named declarations or whole mutual groups with all members in order. Quoted declarations and anonymous commands cannot own edits.",
+      "Imported grammar sources are pinned during capture. An edited grammar dependency and a consumer that uses it must be staged separately. Missing or ambiguous modules are refused.",
       "The isolated candidate store records parsed syntax. Elaboration, behavioral verification and promotion require separate checks."
     ]
   }

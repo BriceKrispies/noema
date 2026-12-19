@@ -93,6 +93,21 @@ def golden : List (String × String) :=
 def smallFixtures : List (String × Module) :=
   [("raw", rawModule), ("types", .mk typeDecls)] ++ trapModules.map fun (n, m) => (s!"trap-{n}", m)
 
+/-- Lower guarded functions of a runtime buffer. The caller supplies the input so
+literal construction and result serialization cannot contribute to the measured guards. -/
+def bulkModule : Except (List Refusal) Module :=
+  let fn (body : Noema.Expr) : Noema.DefDecl :=
+    { params := 0, ty := .arrow .bytes [] .bytes, body := .fn .bytes [] .bytes body }
+  let n : Noema.Expr := .prim .bytesLen [.var 0]
+  let ds : List (String × Noema.DefDecl) :=
+    [("bulk", fn (.prim .bytesConcat [.prim .bytesMake [n, .lit (.u8 42)],
+                                      .prim .bytesSlice [.var 0, .lit (.int 0), n]])),
+     ("shared", fn (.prim .bytesConcat [.var 0, .var 0])),
+     ("write", fn (.prim (.bytesSet (.int .u16)) [.var 0, .lit (.int 0), .lit (.u16 0xbeef)])),
+     ("empty", fn (.prim .bytesConcat [.var 0, .lit (.bytes ByteArray.empty)]))]
+  let p : Noema.Program := { type? := fun _ => none, eff? := fun _ => none, def? := fun d => ds.lookup d }
+  Codegen.Kernel.buildExports Codegen.Rust.spec p (ds.map fun (d, _) => (d, d))
+
 def checks : IO Nat := do
   let mut bad := 0
   let spec := Codegen.Rust.spec
@@ -138,6 +153,17 @@ def checks : IO Nat := do
       ["u8", "i8", "u16", "i16", "u32", "i32", "u64", "i64", "u128", "i128", "f32", "f64"].all
         (fun w => spec.supports? ("prim.bytesGet." ++ w) && spec.supports? ("prim.bytesSet." ++ w)))
     "Rust accepts integer and buffer operations and refuses 48-bit integers, pointers, host operations and fused multiply-add")
+  match bulkModule with
+  | .error rs => bad := bad + (← report false "lower bulk buffers" (String.intercalate "; " (rs.map Refusal.text)))
+  | .ok m =>
+    let ids := idsOf m
+    let src := render (Codegen.Rust.unit m)
+    bad := bad + (← report ((Codegen.Rust.check m).isEmpty &&
+        ["ex.arrMake", "ex.arrSlice", "ex.arrConcat"].all ids.contains &&
+        !ids.contains "st.loop" && !ids.contains "ex.arrPush" &&
+        ["__nm_arr_make(\"bulk\",", "__nm_arr_slice(\"bulk\",", "__nm_arr_concat(\"bulk\",",
+         "__nm_arr_concat(\"shared\",", "__nm_arr_concat(\"empty\",", "__nm_set(\"write\","].all (has src))
+      "guarded byte operations use bulk array helpers with the definition id and no element loop")
   -- printer
   let txt := render (Codegen.Rust.unit corpus)
   bad := bad + (← report (txt == render (Codegen.Rust.unit corpus) && Text.render (Codegen.Rust.unit corpus) == txt)
@@ -208,9 +234,9 @@ def observe (r : NoemaShell.Sandbox.SandboxResult) : Observation :=
     console := r.stdout, exit := r.exitCode.toNat }
 
 def runOne (repo : System.FilePath) (snap : Noema.Snapshot) (step name : String) (m : Module) (stdin : String)
-    (want : Observation) : IO Nat := do
+    (want : Observation) (mainText : String := driver) : IO Nat := do
   let src ← match Codegen.Rust.emit m with
-    | .ok t => pure (render t ++ driver)
+    | .ok t => pure (render t ++ mainText)
     | .refused rs => do IO.println s!"FAIL  {name}: refused: {rs.map Refusal.text}"; return 1
   let dir := repo / "out" / "wg6501-run" / step / name
   IO.FS.createDirAll dir
@@ -230,16 +256,60 @@ def runOne (repo : System.FilePath) (snap : Noema.Snapshot) (step name : String)
     report d.isEmpty
       s!"{step} {name}: {got.console.length} characters, exit {got.exit} agree with the reference (rustc {t1 - t0} ms, run {t2 - t1} ms, peak {r.peakMemBytes.getD 0} bytes)" why
 
+/-- Run with the code-model corpus in both build variants. Each bulk operation
+charges for complete 64-byte blocks, including a shared left operand only when copied. -/
+def bulkGuardChecks : String :=
+  r#"    for n in [0usize, 1, 63, 64, 65, 127, 128, 129] {
+        let x = Arc::new(vec![7u8; n]);
+        __nm_guard_begin(3 * (n as u64 / 64));
+        let y = nm_export_bulk(x.clone());
+        assert_eq!(&y[..n], vec![42u8; n]);
+        assert_eq!(&y[n..], &x[..]);
+        assert_eq!(__nm_guard_left(), 0);
+        assert_eq!(__NM_ALLOC.with(|a| a.get()), 3 * n as u64);
+        __nm_guard_begin(2 * n as u64 / 64);
+        let z = nm_export_shared(x.clone());
+        assert_eq!(&z[..], vec![7u8; 2 * n]);
+        assert_eq!(__nm_guard_left(), 0);
+        assert_eq!(__NM_ALLOC.with(|a| a.get()), 2 * n as u64);
+        __nm_guard_begin(0);
+        assert_eq!(nm_export_empty(x.clone()), x);
+        assert_eq!(__NM_ALLOC.with(|a| a.get()), 0);
+        if n >= 2 {
+            __nm_guard_begin(n as u64 / 64);
+            let w = nm_export_write(x.clone());
+            assert_eq!(&w[..2], &[0xef, 0xbe]);
+            assert_eq!(&x[..2], &[7, 7]);
+            assert_eq!(__nm_guard_left(), 0);
+            assert_eq!(__NM_ALLOC.with(|a| a.get()), n as u64);
+            __nm_guard_begin(0);
+            assert_eq!(nm_export_write(x), w);
+            assert_eq!(__NM_ALLOC.with(|a| a.get()), 0);
+        }
+    }
+    __nm_guard_begin(2);
+    let fault = std::panic::catch_unwind(|| nm_export_bulk(Arc::new(vec![0u8; 64]))).unwrap_err();
+    let (owner, code) = *fault.downcast::<(&'static str, String)>().unwrap();
+    assert_eq!((owner, code.as_str()), ("bulk", "loop.fuel"));
+    __nm_guard_begin(u64::MAX);
+"#
+
 def runMain : IO Nat := do
   let repo ← IO.currentDir
   let t ← match ← NoemaTests.PinnedRustc.treeFor repo with
     | .ok t => pure t
     | .error e => do IO.println s!"FAIL  rustc tree: {e}"; return 1
   let snap := NoemaTests.PinnedRustc.snapshot t
-  IO.println s!"corpus: {corpusItems.length} functions, {(corpusItems.flatMap (·.lines)).length} result words, {(render (Codegen.Rust.unit corpusModule)).length} characters of Rust"
+  let .mk probes ← match bulkModule with
+    | .ok m => pure m
+    | .error rs => do IO.println s!"FAIL  bulk buffers: {rs.map Refusal.text}"; return 1
+  let .mk ds := corpusModule
+  let combined := Module.mk (ds ++ probes)
+  IO.println s!"corpus: {corpusItems.length} functions, {(corpusItems.flatMap (·.lines)).length} result words, {(render (Codegen.Rust.unit combined)).length} characters of Rust"
   let mut bad := 0
   for step in ["build-release", "build-debug"] do
-    bad := bad + (← runOne repo snap step "corpus" corpusModule inputText { outcome := "ran", console := corpusExpected, exit := 0 })
+    bad := bad + (← runOne repo snap step "corpus" combined inputText
+      { outcome := "ran", console := corpusExpected, exit := 0 } (driverWith bulkGuardChecks))
     for (n, m) in trapModules do
       bad := bad + (← runOne repo snap step s!"trap-{n}" m inputText { outcome := "trap", console := "", exit := 101 })
   pure bad

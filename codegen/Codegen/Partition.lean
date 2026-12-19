@@ -87,6 +87,9 @@ def exRefs : Ex → List String
   | .arrGet t a i => tyRefs t ++ exRefs a ++ exRefs i
   | .arrSet t a i v => tyRefs t ++ exRefs a ++ exRefs i ++ exRefs v
   | .arrPush t a v => tyRefs t ++ exRefs a ++ exRefs v
+  | .arrMake t n v => tyRefs t ++ exRefs n ++ exRefs v
+  | .arrSlice t a o n => tyRefs t ++ exRefs a ++ exRefs o ++ exRefs n
+  | .arrConcat t a b => tyRefs t ++ exRefs a ++ exRefs b
   | .strLit _ => []
   | .strOp _ args => exsRefs args
   | .bigOp _ args => exsRefs args
