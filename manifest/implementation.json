@@ -4318,12 +4318,14 @@
    "source": "WG-7203.json",
    "modules":
    ["Noema.Ingest.Application",
+    "Noema.Ingest.ApplicationTransport",
     "LeanElab.Catalog",
     "LeanElab.Finite",
     "LeanElab.Application"],
    "limitations":
-   ["Linked replay handles pure list traversals, arithmetic map callers, signed arithmetic shapes and unary natural expressions built from variables, literals, addition, multiplication, the supported maximum shape and calls to unary natural helpers. The nested witness uses every captured natural addend and every related implementation, with no machine-word bound.",
-    "Pinned natural helpers must form an acyclic graph of checked Nat → Nat definitions from the same module and step. Each reachable declaration requires its own source row, scalar table and exact transitive program. The kernel checks each source signature and IR call, and every selected root has its own application and all-fuel theorems. Cross-module calls and explicit let expressions are outside this natural proof fragment.",
+   ["Linked replay handles pure list traversals, arithmetic map callers, signed arithmetic shapes and natural arithmetic on one or two inputs. The nested map witness uses every captured natural addend and every related implementation, with no machine-word bound.",
+    "Pinned natural helpers must form an acyclic graph of checked unary and binary functions from the same module and step. Each reachable declaration requires its own source row, scalar table and exact transitive program. The kernel checks each source signature and IR call, and every selected root has its own application and all-fuel theorems. Cross-module calls and explicit let expressions are outside this natural proof fragment.",
+    "The source-domain theorem covers exactly nonnegative integer encodings, including both inputs of curried applications. It does not discharge exhaustiveness over signed machine integers. Compound call operands are checked from extracted IR through execution. The optional compiler operand observer still refuses compound expressions.",
     "Function arguments and escaped closures are internal machine observations. The monomorphic wire API accepts only first-order data, may refuse for resource limits, and must decode the exact represented input. No claim covers unrestricted raw integers as naturals.",
     "Given the pinned executable bytes, unary natural replay derives preparation on every encoded natural for the exact symbolic carrier table. Invocation returns the encoded source result or the bounded evaluator's refusal. A separate theorem binds all these calls to a verified module step with that table. Unpinned natural arithmetic replay is diagnostic only.",
     "For signed and list calls, the wire theorem requires the checked source receipt, owned table, successful replay and exact decoding of the canonical input tuple. After preparation a call can refuse at bounded execution or result validation.",
@@ -4488,9 +4490,21 @@
     "Matching targets by ordinal does not prove argument provenance through normalization. The verifier supplies the compiler observation, unit assignments and base obligations. Each translated declaration needs an all-input or explicit unsupported base obligation.",
     "The live transport requires canonical object pins. Unpinned natural arithmetic replay remains diagnostic. Occurrence correspondence alone gives no unit or execution credit."],
    "capability":
-   "Compare the ordered targets of scalar references in elaborated Lean bodies with the exact live lowering. Count each occurrence in a conditional's guard and both branches. Retain both route lists and expand each use in a census that already binds every declaration to its own unit and object."}],
+   "Compare the ordered targets of scalar references in elaborated Lean bodies with the exact live lowering. Count each occurrence in a conditional's guard and both branches. Retain both route lists and expand each use in a census that already binds every declaration to its own unit and object."},
+  {"status": "partial",
+   "source": "WG-7228-signed.json",
+   "modules":
+   ["Noema.Ingest.SignedApplication",
+    "Noema.Ingest.ApplicationTransport",
+    "LeanElab.Grammar"],
+   "limitations":
+   ["scripts/check-lean-module.py requires a trusted verifier build and independently pinned challenge and inventory. The module must contain only plain safe unary or binary natural definitions with implicit Init imports and supported acyclic arithmetic.",
+    "The source and catalog theorems cover natural inputs. The separate signed interpreter specifies the erased machine domain. An all-input kernel result does not guarantee that a bounded catalog call succeeds.",
+    "Direct module checks cover body behavior, complete membership and exact reconstruction. Reader dependencies and global file closure require separate proofs."],
+   "capability":
+   "Check every definition of an isolated Lean natural arithmetic module against its stored executable, including helper calls and signed machine arguments."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 504,
-  "exported_theorems": 2550,
-  "constants_audited": 70468}}
+  "modules_audited": 505,
+  "exported_theorems": 2559,
+  "constants_audited": 70544}}
