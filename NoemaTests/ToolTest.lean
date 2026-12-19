@@ -1,4 +1,5 @@
 import NoemaShell.Telemetry
+import NoemaShell.Computation
 import Noema
 import NoemaShell.ExecMethods
 import NoemaShell.ToolRun
@@ -57,9 +58,55 @@ def toolObj : ToolDecl :=
     staged := [("f.dll", String.ofList (List.replicate 64 'b'))],
     limits := ⟨1, 2, 3, 4⟩ }
 
+private def checkComputation : IO Bool := do
+  let calls ← IO.mkRef 0
+  let input ← NoemaShell.Computation.source 3
+  let scale ← NoemaShell.Computation.source 5
+  let twice ← input.node.derive "test.twice" fun n => do
+    calls.modify (· + 1)
+    return n + n
+  let pair ← twice.zipWith scale.node "test.product" fun x y => pure (x * y)
+  unless (← pair.get) == 30 && (← pair.get) == 30 && (← calls.get) == 1 do return false
+  scale.replace 7
+  unless (← pair.get) == 42 && (← calls.get) == 1 do return false
+  input.replace 4
+  unless (← pair.get) == 56 && (← calls.get) == 2 do return false
+  let retry ← input.node.derive "test.retry" fun n => do
+    calls.modify (· + 1)
+    if (← calls.get) == 3 then throw (IO.userError "retry")
+    return n
+  try
+    let _ ← retry.get
+    return false
+  catch _ => pure ()
+  unless (← retry.get) == 4 && (← calls.get) == 4 do return false
+  for (n, k) in [(4, 7), (0, 7), (0, 0), (4, 7)] do
+    input.replace n
+    scale.replace k
+    unless (← pair.validate "test.graph" (· == ·)) == 2*n*k do return false
+  -- Deliberately violate the purity contract. Detect a hidden input even
+  -- when the source revision did not change, then recover downstream.
+  let hidden ← IO.mkRef 1
+  let stale ← input.node.derive "test.hidden" fun n => do return n + (← hidden.get)
+  let child ← stale.derive "test.child" fun n => pure (n * 2)
+  unless (← child.get) == 10 do return false
+  hidden.set 2
+  try
+    let _ ← stale.validate "test.hidden" (· == ·)
+    return false
+  catch _ => pure ()
+  unless (← child.get) == 12 do return false
+  try
+    let _ ← child.validate "test.child" (· == ·) (some (throw (IO.userError "bad reference")))
+    return false
+  catch _ => pure ()
+  hidden.set 3
+  return (← child.validate "test.child" (· == ·)) == 14
+
 def main : IO UInt32 := do
   let repo ← IO.currentDir
   let mut bad := 0
+  bad := bad + tally (← report (← checkComputation) "computation reuse, dependency refresh and failure isolation")
   -- codec round trips
   let o : SemObject := .tool toolObj
   bad := bad + tally (← report (Canon.decodeObject (Canon.encObject o) == some o) "tool object: canonical round trip")
@@ -85,6 +132,15 @@ def main : IO UInt32 := do
     let (st', resp) ← Rpc.step hooks st l0
     st := st'
     resps := resps.push (l0, resp)
+  let checkReplay : Bool := Id.run do
+    let some (.ok (warm, _)) := incrCall st "incr.check" (.obj []) | return false
+    let request := J.obj [("validate", .bool true)]
+    let some (.ok (_, j)) := incrCall warm "incr.check" request | return false
+    let some (.bool true) := j.get? "matchedFresh" | return false
+    let some (.arr []) := j.get? "recomputed" | return false
+    let some (.error _) := incrCall warm "incr.check" (.obj [("validate", .str "true")]) | return false
+    return true
+  bad := bad + tally (← report checkReplay "incr.check validated cache hit and invalid parameter")
   let stAfter := st
   let tasks ← lines.tail.mapM fun l => do
     let t ← IO.asTask (do let (_, resp) ← Rpc.step hooks stAfter l; pure resp) .dedicated
@@ -131,7 +187,8 @@ def main : IO UInt32 := do
   -- pipeline: assemble step 8's output, referenced by its content hash
   let asLine := Json.J.obj [("jsonrpc", .str "2.0"), ("id", .num 20), ("method", .str "tool.run"),
     ("params", .obj [("tool", .str "tool.as"), ("values", .arr [.str "in/hello.s", .str "out/hello.o"]),
-      ("inputs", .obj [("in/hello.s", .obj [("blob", .str h8)])]),
+      ("inputs", .obj [("in/hello.s", .obj [("blob", .str h8)]),
+                       ("in/also.s", .obj [("blob", .str h8)])]),
       ("grants", .arr [.obj [("kind", .str "host.tool.run"), ("scope", .obj [("path", .str "tool.as")])]])])]
   let (st2, asResp) ← Rpc.step hooks st asLine.render
   IO.println s!">> (assemble step 8's output by blob reference)

@@ -8270,6 +8270,25 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
+  "∀ {α : Type} [inst : DecidableEq α] (candidate reference : α), (Noema.Incr.Validation.compareWith (fun a b => decide (a = b)) candidate reference).value = reference",
+  "module": "Noema.Incr.Validation",
+  "intent": "A dispute cannot let the candidate determine the answer.",
+  "id": "Noema.Incr.Validation.compareWith_sound",
+  "depends_on": [],
+  "axioms": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {κ α γ β : Type} [inst : DecidableEq κ] [inst_1 : DecidableEq α] [inst_2 : DecidableEq γ] (f : γ → Noema.Incr.Validation.Dependencies κ α → β) (old now : γ × Noema.Incr.Validation.Dependencies κ α) (saved : β), saved = f old.fst old.snd → Noema.Incr.Validation.reuse f old now saved = f now.fst now.snd",
+  "module": "Noema.Incr.Validation",
+  "intent":
+  "Keep absences, lookup order and explicit context in the validity condition. The derivation takes only these inputs.",
+  "id": "Noema.Incr.Validation.reuse_sound",
+  "depends_on": [],
+  "axioms": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
   "∀ {α : Type} (kind : String) {f : Noema.Snapshot → Noema.ObjId → α}, Noema.Incr.LocalOn f → ∀ {c : Noema.Incr.Cache α}, Noema.Incr.Cache.Valid kind f c → ∀ (s : Noema.Snapshot), (Noema.Incr.refresh kind f c s).values = List.map (fun id => (id, f s id)) s.keys",
   "module": "Noema.Incr.Cache",
   "intent":

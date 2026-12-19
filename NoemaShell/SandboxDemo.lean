@@ -2,7 +2,7 @@ import NoemaShell.Telemetry
 import NoemaShell.Sandbox
 open NoemaShell.Sandbox
 
-/-- `noema-sandbox-demo EXE [--stdin FILE | --grant-r DIR | --grant-w DIR | --grant-v DIR (read/write, no execute) | --grant-u DIR (as -v, plus traverse on directories) | --grant-tree-r DIR | --grant-tree-d DIR (a tree grant, kept and reused, WG-6713) | --mem B | --cpu MS | --wall MS | --procs N | --stage-cap CAP | --tree-root DIR | --temp | --tree REL=SRC | --profile NAME]... -- ARGS`
+/-- `noema-sandbox-demo EXE [--stdin FILE | --grant-r DIR | --grant-w DIR | --grant-v DIR (read/write, no execute) | --grant-u DIR (as -v, plus traverse on directories) | --grant-tree-r DIR | --grant-tree-d DIR (a tree grant, kept and reused, WG-6713) | --mem B | --cpu MS | --wall MS | --child-pipes | --procs N | --stage-cap CAP | --tree-root DIR | --temp | --tree REL=SRC | --profile NAME]... -- ARGS`
 Runs `EXE` through the sandbox, prints its stdout/stderr, then
 `EXIT <code> timedOut=.. mem=.. cpu=.. userMs=.. kernelMs=.. peakMemBytes=.. wallMs=..`: the job object's total user and
 kernel CPU time (ms), its peak memory (bytes) and the wall time (ms); `?` for any figure the job could not report.
@@ -29,6 +29,7 @@ def parse (cfg : SandboxConfig) : List String â†’ Except String (SandboxConfig Ã
     (match rs.splitOn "=" with
      | rel :: src => parse { cfg with tree := cfg.tree ++ [(rel, "=".intercalate src)] } rest
      | _ => .error "bad --tree")
+  | "--child-pipes" :: rest => parse { cfg with childPipes := true } rest
   | "--procs" :: n :: rest => parse { cfg with maxProcs := (n.foldl (fun a c => a * 10 + (c.toNat - 48)) 0) } rest
   | "--wall" :: n :: rest => parse { cfg with wallTimeoutMs := (n.foldl (fun a c => a * 10 + (c.toNat - 48)) 0) } rest
   | "--" :: rest => .ok (cfg, rest)

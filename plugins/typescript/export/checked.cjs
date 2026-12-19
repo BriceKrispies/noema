@@ -1,8 +1,8 @@
 "use strict";
 // A checked project and a CLI unit share the complete TSX1 encoding. Only the CLI
 // reads source bytes from disk or resolves modules through the ambient filesystem.
-module.exports = ({crypto, path, fs, tel, T, u16}) => function writeExport({ts, program, checker, options, files, relPath, prog, toolchain, out,
-                      bytesOf, resolve, diagnostics}) {
+module.exports = ({crypto, path, fs, tel, T}) => function writeExport({u16, rendered, ts, program, checker, options, files, relPath, prog, toolchain, out,
+                      bytesOf, resolve, diagnostics, compact = true}) {
   const fileIndex = new Map();
   files.forEach((sf, i) => fileIndex.set(sf, i + 1));
   const lines = ["TSX1", `TOOL typescript ${u16(ts.version)}`];
@@ -29,8 +29,10 @@ module.exports = ({crypto, path, fs, tel, T, u16}) => function writeExport({ts, 
     if (id === undefined) {
       id = typeIds.size + 1;
       typeIds.set(t, id);
-      const text = checker.typeToString(t, undefined, ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.InTypeAlias);
-      typeLines.push(`TYPE ${id} ${u16(text)} ${t.flags}`);
+      const flags = ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.InTypeAlias;
+      const render = () => u16(checker.typeToString(t, undefined, flags));
+      const text = rendered ? rendered.get(t,[checker,flags],render,s=>s.length) : render();
+      typeLines.push(`TYPE ${id} ${text} ${t.flags}`);
     }
     return id;
   }
@@ -77,7 +79,23 @@ module.exports = ({crypto, path, fs, tel, T, u16}) => function writeExport({ts, 
   // node flags the checker sets while it works (`TypeCached`: the node has a cached type) say what has been checked so far, not what
   // the node is: they are left out, so the export does not depend on the order of the checks or on a unit that shared the tree
   const checkerFlags = ts.NodeFlags.TypeCached || 0;
-  const nodeLines = [];
+  // Flatten bounded groups as we walk. Holding millions of interpolated
+  // NODE rows as string trees retains every intermediate until the write.
+  // Keep the original section order and the exact logical line count.
+  const nodeLines = [], nodeBlocks = [];
+  let nodeRows = 0, chars = 0;
+  function nodeLine(text) {
+    nodeLines.push(text);
+    chars += text.length + 1;
+    if (compact && chars >= 256 * 1024) flushNodes();
+  }
+  function flushNodes() {
+    if (!nodeLines.length) return;
+    nodeRows += nodeLines.length;
+    nodeBlocks.push(nodeLines.join("\n"));
+    nodeLines.length = 0;
+    chars = 0;
+  }
   const importLines = [];
   let nodeCount = 0;
   // the canonical name of each kind: the enum has range aliases (FirstStatement, LastTemplateToken, ...) that share a
@@ -107,12 +125,12 @@ module.exports = ({crypto, path, fs, tel, T, u16}) => function writeExport({ts, 
       sym = symbolId(checker.getShorthandAssignmentValueSymbol(n) || checker.getSymbolAtLocation(n.name));
     }
     if (ts.isExpression(n) || ts.isIdentifier(n)) typ = typeId(checker.getTypeAtLocation(n));
-    nodeLines.push(
+    nodeLine(
       `NODE ${fi} ${id} ${parent} ${kindName(n.kind)} ${start} ${end} ${lc.line + 1} ${lc.character + 1} ${n.flags & ~checkerFlags} ${sym} ${typ}`
     );
     if (ts.isStringLiteral(n) || ts.isNumericLiteral(n) || ts.isBigIntLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isRegularExpressionLiteral(n) ||
         ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) {
-      nodeLines.push(`TEXT ${id} ${u16(n.text)} ${u16(n.getText(sf))}`);
+      nodeLine(`TEXT ${id} ${u16(n.text)} ${u16(n.getText(sf))}`);
     }
     // module references: an import, an export from, a require call or a dynamic import of a literal
     let literal;
@@ -152,11 +170,12 @@ module.exports = ({crypto, path, fs, tel, T, u16}) => function writeExport({ts, 
 
   // ---- diagnostics the checker still reports as warnings or suggestions ----------------------------------
   const diagLines = diagnostics(fileIndex);
-  for (const part of [typeLines, symLines, nodeLines, importLines, diagLines]) for (const l of part) lines.push(l);
+  if (compact) flushNodes();
+  for (const part of [typeLines, symLines, compact ? nodeBlocks : nodeLines, importLines, diagLines]) for (const l of part) lines.push(l);
   lines.push("END");
   // a large program's export exceeds V8's maximum string length: write it in chunks
   const text = T("ts.export.write", () => {
-    tel.attr("lines", lines.length);
+    tel.attr("lines", lines.length - nodeBlocks.length + nodeRows);
     tel.attr("files", files.length);
     if (out === undefined) return lines.join("\n") + "\n";
     const fd = fs.openSync(out, "w");

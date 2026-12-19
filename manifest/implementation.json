@@ -4600,6 +4600,95 @@
     "Direct module checks cover body behavior, complete membership and exact reconstruction. Reader dependencies and global file closure require separate proofs."],
    "capability":
    "Check every definition of an isolated Lean natural arithmetic module against its stored executable, including helper calls and signed machine arguments."},
+  {"status": "partial",
+   "source": "WG-7235.json",
+   "modules":
+   ["NoemaShell.TelProfile",
+    "NoemaShell.TelemetryQuery",
+    "NoemaShell.QueryMain",
+    "NoemaShell.TelSchema"],
+   "limitations":
+   ["Sampled stacks and allocations are observations of instrumented runtimes, with no guarantee of observing short operations or resolving every frame.",
+    "A repeated operation on the same labelled input is a candidate for investigation. Configuration, state and effects may differ.",
+    "Time attribution uses timestamped closed spans and the observed trace window. Missing clocks and incomplete spans cannot certify coverage."],
+   "capability":
+   "Query runtime stack samples, allocation observations, wait intervals, repeated work and wall coverage across a recorded run"},
+  {"status": "partial",
+   "source": "WG-7236.json",
+   "modules": ["NoemaShell.ToolRun", "NoemaShell.LeanBatch"],
+   "limitations":
+   ["Only duplicate content-addressed inputs within a request are eligible for blob reuse. Mutable inputs, authority checks and independent integrity checks retain their own boundaries."],
+   "capability":
+   "Share checked input bytes within one tool request and check a Lean batch header and first body from one read"},
+  {"status": "partial",
+   "source": "WG-7237.json",
+   "modules":
+   ["NoemaShell.Computation",
+    "Noema.Query.Datalog.Base",
+    "NoemaShell.QueryMain",
+    "TypeScriptMain"],
+   "limitations":
+   ["Sequential, request-local reuse only. Checker results stay with the owning checker. Authorization, mutable input revalidation, diagnostics and publication remain outside the cache."],
+   "capability":
+   "Reuse request-local computations against exact dependencies in query planning, compiler batches and native reports"},
+  {"status": "implemented",
+   "source": "WG-7239.json",
+   "modules":
+   ["Noema.Query.SemanticIndex",
+    "TypeScriptPlugin.JsTree",
+    "TypeScriptPlugin.JsCensus",
+    "TypeScriptPlugin.JsTranslate"],
+   "limitations":
+   ["Adapters supply local identities and ownership rules. The TypeScript adapter preserves the existing lookup semantics, including same-name declarations and signatures nested in interface descendants. The index does not resolve new types or cross program boundaries."],
+   "capability":
+   "Index declarations, symbols, source locations and member relationships within one immutable program"},
+  {"status": "implemented",
+   "source": "WG-7241.json",
+   "modules":
+   ["Noema.Incr.Validation",
+    "Noema.Incr.Demo",
+    "Noema.Api.Server",
+    "NoemaShell.Computation",
+    "NoemaShell.Repo",
+    "NoemaShell.QuerySource",
+    "NoemaShell.QueryMain",
+    "NoemaShell.ProofCheck",
+    "TypeScriptPlugin.JsCensus",
+    "TypeScriptPlugin.ProjectRuntime",
+    "TypeScriptMain"],
+   "limitations":
+   ["Reference replay is opt-in. Each adapter must expose all semantic inputs and supply a faithful comparison. The generic equality proofs do not establish completeness of plugin dependency capture or correctness of the underlying compiler."],
+   "capability":
+   "Validate reused results against a fresh derivation, including failed lookups, negative results, and edit histories"},
+  {"status": "implemented",
+   "source": "WG-7243.json",
+   "modules":
+   ["NoemaShell.QueryMain",
+    "NoemaShell.Sandbox",
+    "NoemaShell.SandboxDemo",
+    "TypeScriptMain"],
+   "limitations":
+   ["The optional TypeScript 7.1.2 producer is pinned for Windows x64. Its file batches describe only the selected compiler project and the scopes explicitly supplied to the query. Observations do not authorize edits, prove absence elsewhere or replace checked ingestion."],
+   "capability":
+   "Query compiler observations from a single snapshot in Datalog while checked ingestion continues"},
+  {"status": "implemented",
+   "source": "WG-7244.json",
+   "modules":
+   ["NoemaShell.Demand",
+    "NoemaShell.QueryMain",
+    "TypeScriptMain",
+    "runtime/demand/node.cjs"],
+   "limitations":
+   ["An explicit scope restricts the observation universe. Open partition variables and relations without a declared key require every selected partition. Closed providers answer only from materialized blocks. Observations remain separate from verified revisions."],
+   "capability":
+   "Plan Datalog fact requests by relation and partition, validate complete blocks and reuse them within one provider snapshot"},
+  {"status": "implemented",
+   "source": "WG-7246.json",
+   "modules": ["TypeScriptPlugin.JsCensus", "TypeScriptPlugin.JsTranslate"],
+   "limitations":
+   ["Only full fallback rounds with identical callee maps and flags can be skipped. The reference path runs every scheduled round. Constructs still changing at the original limit retain their refusal."],
+   "capability":
+   "Detect exact cycles in full TypeScript translation rounds and replay the original final phase with its simultaneous confirmation"},
   {"status": "implemented",
    "source": "WG-7262.json",
    "modules":

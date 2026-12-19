@@ -31,8 +31,7 @@ def renderMessages (msgs : MessageLog) : IO String := do
     out := out ++ (← m.toString (includeEndPos := false))
   pure out
 
-def checkOne (env : Environment) (header : String) (file : String) : IO (UInt32 × String) := do
-  let input ← IO.FS.readFile file
+def checkOne (env : Environment) (header : String) (file input : String) : IO (UInt32 × String) := do
   let inputCtx := Parser.mkInputContext input file
   let (hdr, parserState, msgs) ← Parser.parseHeader inputCtx
   let (imports, _) := Elab.headerToImports hdr |> fun is => (is, ())
@@ -60,7 +59,10 @@ unsafe def main (files : List String) : IO UInt32 := do
   let out ← IO.getStdout
   let mut i := 0
   for f in files do
-    let (code, text) ← checkOne env header f
+    -- Check the first body against the exact input used for its imports.
+    -- checkOne still parses and checks the header for every file.
+    let source ← if i == 0 then pure input else IO.FS.readFile f
+    let (code, text) ← checkOne env header f source
     out.putStr s!"NOEMA-BATCH {i} {code} {text.utf8ByteSize}\n{text}\n"
     out.flush
     i := i + 1

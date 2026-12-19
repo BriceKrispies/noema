@@ -111,6 +111,7 @@ import Noema.Api.Deploy
 import Noema.Api.Server
 import Noema.Incr.Local
 import Noema.Incr.Cache
+import Noema.Incr.Validation
 import Noema.Incr.Plan
 import Noema.Incr.Dirty
 import Noema.Incr.Index
@@ -204,6 +205,7 @@ import Noema.Layer1.Regions
 import Noema.Layer2.Contract
 import Noema.Query.Model
 import Noema.Query.Index
+import Noema.Query.SemanticIndex
 import Noema.Query.Facts
 import Noema.Query.Link
 import Noema.Query.Nodes

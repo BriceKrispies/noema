@@ -1,4 +1,5 @@
 import TypeScriptPlugin.Export
+import Noema.Query.SemanticIndex
 import Std.Data.HashMap
 /-!
 # The checked program as a tree (WG-6576)
@@ -60,8 +61,8 @@ structure Tree where
   (WG-6762): "is the name used earlier in its file" was a scan of every node of the program per declaration. `none` for a
   tree not made by `ofDoc`, whose lookups scan. -/
   identMin : Option (Thunk (Std.HashMap (Nat × Nat) Nat)) := none
-  /-- The names of the classes and interfaces of the program, built on first use (WG-6762). `none`: lookups scan. -/
-  typeDeclNames : Option (Thunk (Std.HashSet String)) := none
+  /-- Shared by all consumers of this tree. Hand-built trees can omit the index. -/
+  semantics : Option (Thunk Noema.Query.SemanticIndex) := none
 
 /-- A JavaScript string of ASCII names as a Lean string (code units above 127 are not expected in names). -/
 def unitsStr (u : JsStr) : String :=
@@ -81,6 +82,8 @@ one of them names a property. -/
 def memberDeclKinds : List String :=
   ["PropertyAssignment", "ShorthandPropertyAssignment", "PropertyDeclaration", "MethodDeclaration", "PropertySignature",
    "MethodSignature", "GetAccessor", "SetAccessor", "EnumMember"]
+
+def moduleAliasKinds : List String := ["ImportSpecifier", "ImportClause", "NamespaceImport", "NamespaceExport", "ExportSpecifier"]
 
 /-- The kinds between a module-level binding's declaration and its source file. -/
 def moduleDeclPathKinds : List String :=
@@ -207,7 +210,7 @@ def closureFnDecls (ns : Array NodeRec) (kids : Array (Array Nat)) (syms : Array
     if !changed then break
   return (out, outSyms)
 
-def Tree.ofDoc (d : Doc) : Tree :=
+private def Tree.baseOfDoc (d : Doc) : Tree :=
   let ns := d.nodes.toArray
   let kids := ns.foldl (fun (acc : Array (Array Nat)) n =>
     if n.parent == 0 then acc else acc.modify (n.parent - 1) (·.push n.id))
@@ -237,12 +240,6 @@ def Tree.ofDoc (d : Doc) : Tree :=
         | some s => if n.start < s then m.insert (n.sym, n.file) n.start else m
         | none => m.insert (n.sym, n.file) n.start
       else m) {}),
-    typeDeclNames := some (Thunk.mk fun _ => let sy := d.syms.toArray; ns.foldl (fun (s : Std.HashSet String) n =>
-      if n.kind == "ClassDeclaration" || n.kind == "InterfaceDeclaration" then
-        match ((kids[n.id - 1]?).bind fun ks => ks.findSome? fun k => (ns[k - 1]?).bind fun c => if c.kind == "Identifier" then some c.sym else none) with
-        | some sym => if sym == 0 then s else match sy[sym - 1]? with | some r => s.insert (unitsStr r.name) | none => s
-        | none => s
-      else s) {}),
     closureFns := closureFns, closureFnSyms := closureFnSyms, origins := origins, nonNullTexts := some nonNull }
 
 /-- Whether `m` is the text of a type of the program that the checker gives an object or primitive kind (and that is not a
@@ -331,10 +328,55 @@ def Tree.nameSym? (t : Tree) (id : Nat) : Option Nat :=
   | some n => if n.sym == 0 then none else some n.sym
   | none => none
 
+/-- Bindings consulted by translation, including aliases and anonymous nodes.
+A later node at the same location wins, as in the original declaration fold. -/
+def bindingKind (k : String) : Bool :=
+  k == "FunctionDeclaration" || k == "VariableDeclaration" || k == "EnumDeclaration" ||
+  k == "ClassDeclaration" || k == "ModuleDeclaration" || k == "MethodDeclaration" ||
+  k == "PropertyAssignment" || moduleAliasKinds.contains k
+
+/-- Only these predicates know the adapter's declaration and containment rules.
+The old interface check searched all descendants, including signatures inside
+type literals. Keep every matching enclosing owner, not just the direct parent. -/
+def Tree.semanticIndex (t : Tree) : Noema.Query.SemanticIndex := Id.run do
+  let mut ix : Noema.Query.SemanticIndex := {}
+  for n in t.nodes do
+    let binding := bindingKind n.kind
+    if binding then ix := ix.bindAt n.file n.start n.id
+    let member := n.kind == "MethodSignature" || n.kind == "PropertySignature" ||
+      n.kind == "MethodDeclaration" || n.kind == "PropertyDeclaration"
+    if binding || member || n.kind == "InterfaceDeclaration" || n.kind == "Parameter" then
+      if let some sym := t.nameSym? n.id then
+        let name := t.symName sym
+        ix := ix.declare n.id n.kind name sym
+        if member then
+          let mut current := n.parent
+          for _ in [0:t.nodes.size] do
+            if current == 0 then break
+            let some owner := t.node? current | break
+            if owner.kind == "InterfaceDeclaration" || owner.kind == "ClassDeclaration" then
+              ix := ix.addMember owner.id n.kind name n.id
+            current := owner.parent
+  return ix
+
+/-- Attach a fresh lazy index after the node, child and symbol tables are final. -/
+def Tree.withSemanticIndex (t : Tree) : Tree :=
+  let base := { t with semantics := none }
+  { base with semantics := some (Thunk.mk fun _ => base.semanticIndex) }
+
+def Tree.ofDoc (d : Doc) : Tree := (Tree.baseOfDoc d).withSemanticIndex
+
+def Tree.hasParameter (t : Tree) (file pos sym : Nat) : Bool :=
+  let isParam := fun (p : NodeRec) => p.kind == "Parameter" && p.file == file &&
+    p.start == pos && t.nameSym? p.id == some sym
+  match t.semantics with
+  | some ix => (ix.get.declarations sym).any fun id => (t.node? id).any isParam
+  | none => t.nodes.any isParam
+
 /-- Whether the program declares a class or an interface with this name (WG-6762: from the index when the tree has one). -/
 def Tree.declaresTypeNamed (t : Tree) (txt : String) : Bool :=
-  match t.typeDeclNames with
-  | some th => th.get.contains txt
+  match t.semantics with
+  | some ix => ix.get.byName.contains ("ClassDeclaration", txt) || ix.get.byName.contains ("InterfaceDeclaration", txt)
   | none => t.nodes.any fun d => (d.kind == "ClassDeclaration" || d.kind == "InterfaceDeclaration") &&
       (t.nameSym? d.id).map t.symName == some txt
 

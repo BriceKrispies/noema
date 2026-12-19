@@ -1,0 +1,22 @@
+[
+  {
+    "capability": "Validate reused results against a fresh derivation, including failed lookups, negative results, and edit histories",
+    "status": "implemented",
+    "modules": [
+      "Noema.Incr.Validation",
+      "Noema.Incr.Demo",
+      "Noema.Api.Server",
+      "NoemaShell.Computation",
+      "NoemaShell.Repo",
+      "NoemaShell.QuerySource",
+      "NoemaShell.QueryMain",
+      "NoemaShell.ProofCheck",
+      "TypeScriptPlugin.JsCensus",
+      "TypeScriptPlugin.ProjectRuntime",
+      "TypeScriptMain"
+    ],
+    "limitations": [
+      "Reference replay is opt-in. Each adapter must expose all semantic inputs and supply a faithful comparison. The generic equality proofs do not establish completeness of plugin dependency capture or correctness of the underlying compiler."
+    ]
+  }
+]

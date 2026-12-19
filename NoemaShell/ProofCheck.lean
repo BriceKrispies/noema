@@ -2,6 +2,7 @@ import Noema
 import NoemaShell.Sandbox
 import NoemaShell.ExecMethods
 import NoemaShell.Telemetry
+import NoemaShell.Computation
 /-!
 # Lean proof checking (imperative shell)
 
@@ -169,12 +170,13 @@ def runLean (repo : System.FilePath) (t : Toolchain) (workDir file : System.File
   pure { exitCode := r.exitCode.toNat, timedOut := r.timedOut, memoryLimitHit := r.memoryLimitHit,
          cpuLimitHit := r.cpuLimitHit, stdout := r.stdout, stderr := r.stderr }
 
-initialize locateCache : IO.Ref (List (String × Toolchain)) ← IO.mkRef []
+initialize locateCache : IO.Ref (List ((String × String) × Toolchain)) ← IO.mkRef []
 
 /-- `locate`, remembered for the process (it runs `lean --print-prefix` and `lean --version` and hashes
 `lean.exe`; the toolchain does not change under a running process). -/
 def locateCached (repo : System.FilePath) : IO (Except String Toolchain) := do
-  let key := repo.toString
+  if ← Computation.validationEnabled then return ← locate repo
+  let key := (repo.toString, ← IO.FS.readFile (repo / "lean-toolchain"))
   if let some (_, t) := (← locateCache.get).find? (·.1 == key) then return .ok t
   match ← locate repo with
   | .error e => pure (.error e)
@@ -184,7 +186,7 @@ def locateCached (repo : System.FilePath) : IO (Except String Toolchain) := do
 filter and limits under the same toolchain (hash and version) and the same Noema oleans (hash of
 `Noema.olean`) and checker (`checkerVersion`) have the same verdict.  Only conclusive results are kept:
 `proven`, and refusals that come from the text itself, never a limit, a sandbox or a checker failure. -/
-initialize verdictCache : IO.Ref (List (String × Noema.Evidence.Outcome)) ← IO.mkRef []
+initialize verdictCache : IO.Ref (List (List String × Noema.Evidence.Outcome)) ← IO.mkRef []
 
 def checkerVersion : String := "evidence-check-3"
 
@@ -196,9 +198,10 @@ def conclusive : Noema.Evidence.Outcome → Bool
     | .forbiddenToken | .malformed => true
     | _ => false
 
-def cacheKey (t : Toolchain) (oleanSha : String) (o : Noema.Evidence.Obligation) (proof : String)
-    (lim : Limits) (filter : Bool) : String :=
-  s!"{checkerVersion}|{t.sha256}|{t.version}|{oleanSha}|{o.statement}|{proof}|{filter}|{lim.memoryLimitBytes}|{lim.cpuLimitMs}|{lim.wallTimeoutMs}"
+def cacheKey (repo : System.FilePath) (t : Toolchain) (oleanSha : String) (o : Noema.Evidence.Obligation) (proof : String)
+    (lim : Limits) (filter : Bool) : List String :=
+  [checkerVersion, repo.toString, t.lean.toString, t.sha256, t.version, oleanSha, o.statement, proof,
+   toString filter, toString lim.memoryLimitBytes, toString lim.cpuLimitMs, toString lim.wallTimeoutMs]
 
 def noemaOleanSha (repo : System.FilePath) : IO String :=
   sha256File (repo / ".lake" / "build" / "lib" / "lean" / "Noema.olean")
@@ -209,6 +212,19 @@ def provenOutcome (repo : System.FilePath) (t : Toolchain) (o : Noema.Evidence.O
   pure (.proven o.statement h axioms
     { leanPath := t.lean.toString, leanSha256 := t.sha256, leanVersion := t.version,
       noemaOleans := s!"{(repo / ".lake" / "build" / "lib" / "lean").toString} (Noema.olean sha256 {oleanSha})" })
+
+/-- Judge the original observation. A diagnostic's temporary directory is
+different for every sandbox, including between batch and single-file checks.
+Canonicalize the generated filename, trailer tag and transport line endings
+before applying the display limit. Preserve positions, messages and the
+refusal selected by the original checker. -/
+private def judgeFile (file nonce : String) (obs : Observed) : Except Noema.Evidence.Refusal Noema.Evidence.Verdict :=
+  match judge nonce obs with
+  | .error ⟨.elaborationError, _⟩ =>
+    let text := ((obs.stdout ++ "\n" ++ obs.stderr).crlfToLf.replace file "Obligation.lean").replace
+      s!"NOEMA {nonce} " "NOEMA <nonce> "
+    .error ⟨.elaborationError, (text.take 600).toString⟩
+  | other => other
 
 /-- Check a proof of an obligation.  `filter := false` skips the token restriction (used only by the
 fixture runner to exercise the second line of defence: the trailer's own checks). -/
@@ -223,9 +239,20 @@ def checkOnce (repo : System.FilePath) (t : Toolchain) (o : Noema.Evidence.Oblig
   IO.FS.writeFile file (render o proof nonce)
   let obs ← try Telemetry.span "evidence.lean" (runLean repo t dir file lim)
     catch e => return .refused ⟨.checkerFailure, s!"sandbox: {e}"⟩ h
-  match judge nonce obs with
+  match judgeFile file.toString nonce obs with
   | .error r => pure (.refused r h)
   | .ok v => provenOutcome repo t o h v.axioms
+
+/-- Recheck a conclusive verdict under the same sandbox and limits. -/
+private def validatedHit (key : List String) (out : Noema.Evidence.Outcome)
+    (fresh : IO Noema.Evidence.Outcome) : IO Noema.Evidence.Outcome := do
+  unless ← Computation.validationEnabled do return out
+  try
+    Computation.verify "proof.verdict"
+      (fun a b => (a.toJson "").render == (b.toJson "").render) out fresh
+  catch e =>
+    verdictCache.modify fun entries => entries.filter (·.1 != key)
+    throw e
 
 def check (repo : System.FilePath) (o : Noema.Evidence.Obligation) (proof : String) (lim : Limits := {})
     (filter : Bool := true) : IO Noema.Evidence.Outcome := do
@@ -236,8 +263,9 @@ def check (repo : System.FilePath) (o : Noema.Evidence.Obligation) (proof : Stri
   match ← locateCached repo with
   | .error e => return .refused ⟨.checkerFailure, e⟩ h
   | .ok t =>
-    let key := cacheKey t (← noemaOleanSha repo) o proof lim filter
-    if let some (_, out) := (← verdictCache.get).find? (·.1 == key) then return out
+    let key := cacheKey repo t (← noemaOleanSha repo) o proof lim filter
+    if let some (_, out) := (← verdictCache.get).find? (·.1 == key) then
+      return ← validatedHit key out (checkOnce repo t o proof lim h)
     let out ← checkOnce repo t o proof lim h
     if conclusive out then verdictCache.modify ((key, out) :: ·)
     pure out
@@ -317,8 +345,10 @@ def checkMany (repo : System.FilePath) (items : Array (Noema.Evidence.Obligation
         if let some r := admit o proof then
           result := result.set! i (some (.refused r h))
           continue
-      if let some (_, out) := (← verdictCache.get).find? (·.1 == cacheKey t oleanSha o proof lim filter) then
-        result := result.set! i (some out)
+      let key := cacheKey repo t oleanSha o proof lim filter
+      if let some (_, out) := (← verdictCache.get).find? (·.1 == key) then
+        let actual ← validatedHit key out (checkOnce repo t o proof lim h)
+        result := result.set! i (some actual)
         continue
       let nonce ← freshNonce
       let dir := root / s!"{todo.size}"
@@ -348,16 +378,17 @@ def checkMany (repo : System.FilePath) (items : Array (Noema.Evidence.Obligation
         for (i, _, _) in todo do result := result.set! i (some (← single i))
       | some fs =>
         for k in [0:todo.size] do
-          let (i, nonce, _) := todo[k]!
+          let (i, nonce, file) := todo[k]!
           let (o, proof, filter) := items[i]!
           let h := statementHash o
           let (code, text) := fs[k]!
           let out : Noema.Evidence.Outcome ←
-            match judge nonce { exitCode := code, timedOut := false, memoryLimitHit := false,
-                                cpuLimitHit := false, stdout := text, stderr := "" } with
+            match judgeFile file nonce
+              { exitCode := code, timedOut := false, memoryLimitHit := false,
+                cpuLimitHit := false, stdout := text, stderr := "" } with
             | .error r => pure (.refused r h)
             | .ok v => provenOutcome repo t o h v.axioms
-          if conclusive out then verdictCache.modify ((cacheKey t oleanSha o proof lim filter, out) :: ·)
+          if conclusive out then verdictCache.modify ((cacheKey repo t oleanSha o proof lim filter, out) :: ·)
           result := result.set! i (some out)
     pure (result.map fun r => r.getD (.refused ⟨.checkerFailure, "no result"⟩ ""))
 

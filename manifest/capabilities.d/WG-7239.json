@@ -1,0 +1,4 @@
+[{"capability":"Index declarations, symbols, source locations and member relationships within one immutable program",
+  "status":"implemented",
+  "modules":["Noema.Query.SemanticIndex","TypeScriptPlugin.JsTree","TypeScriptPlugin.JsCensus","TypeScriptPlugin.JsTranslate"],
+  "limitations":["Adapters supply local identities and ownership rules. The TypeScript adapter preserves the existing lookup semantics, including same-name declarations and signatures nested in interface descendants. The index does not resolve new types or cross program boundaries."]}]

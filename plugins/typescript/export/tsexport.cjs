@@ -32,13 +32,20 @@ const crypto = require("crypto");
 const tel = require("./telemetry.cjs");
 const T = tel.span;
 
-function u16(s) {
+const {memo} = require("./compute.cjs");
+const hex = Array.from({length:256},(_,i)=>i.toString(16).padStart(2,"0"));
+function encode(s) {
+  // Preserve individual code units, including unpaired surrogates.
+  if (s.length > 128) return Buffer.from(s,"utf16le").swap16().toString("hex");
   let r = "";
-  for (let i = 0; i < s.length; i++) r += s.charCodeAt(i).toString(16).padStart(4, "0");
+  for (let i=0; i<s.length; i++) {
+    const c = s.charCodeAt(i);
+    r += hex[c >>> 8] + hex[c & 255];
+  }
   return r;
 }
 
-function main() {
+function main(reference = null) {
 const root = tel.begin("node.export");
 
 function flag(name) {
@@ -65,28 +72,29 @@ const fatal = (d) => { throw new Error("tsconfig: " + ts.flattenDiagnosticMessag
 const effectiveOptions = (parsed) => ({ ...parsed.options, rootDir: undefined, composite: false, incremental: false, tsBuildInfoFile: undefined });
 // a referenced project's sources are checked here, not its built .d.ts, so its ambient declarations
 // (e.g. `declare module "*.css?inline"`) must be in the program as a `tsc -b` build has them
-function referencedAmbients(cmd, seen) {
+function referencedAmbients(cmd, seen, system) {
   const outs = [];
   for (const ref of cmd.projectReferences || []) {
     const cfg = ts.resolveProjectReferencePath(ref);
-    if (seen.has(cfg) || !fs.existsSync(cfg)) continue;
+    if (seen.has(cfg) || !system.fileExists(cfg)) continue;
     seen.add(cfg);
-    const sub = ts.getParsedCommandLineOfConfigFile(cfg, {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: fatal });
+    const sub = ts.getParsedCommandLineOfConfigFile(cfg, {}, { ...system, onUnRecoverableConfigFileDiagnostic: fatal });
     if (!sub) continue;
-    outs.push(...sub.fileNames.filter((f) => f.endsWith(".d.ts")), ...referencedAmbients(sub, seen));
+    outs.push(...sub.fileNames.filter((f) => f.endsWith(".d.ts")), ...referencedAmbients(sub, seen, system));
   }
   return outs;
 }
-const rootNamesOf = (parsed, project) => [...new Set([...parsed.fileNames, ...referencedAmbients(parsed, new Set([project]))])];
-/** The fingerprint of a configuration's verdicts (WG-6772): the digest of the roots, the options, the configuration's own
- * errors and its references, which is everything that decides what its program rejects. Two configurations with the same
- * fingerprint, in one chain, give the same verdict on every file (the compiler is checked again when the unit runs). */
-const fingerprintOf = (parsed, project) => crypto.createHash("sha256").update(JSON.stringify({
-  roots: rootNamesOf(parsed, project).sort(),
+const rootNamesOf = (parsed, project, system = ts.sys) => [...new Set([...parsed.fileNames, ...referencedAmbients(parsed, new Set([project]), system)])];
+// A digest is a planning hint only. Declaration order and the directory
+// used to discover ambient type roots can both change diagnostics.
+const identityOf = (parsed, project, roots) => JSON.stringify({
+  roots, directory:path.dirname(project),
   options: Object.fromEntries(Object.entries(effectiveOptions(parsed)).filter(([k]) => k !== "configFilePath").sort(([a], [b]) => (a < b ? -1 : 1))),
   parseErrors: (parsed.errors || []).map((d) => d.code + ":" + ts.flattenDiagnosticMessageText(d.messageText, "\n")),
   references: (parsed.projectReferences || []).map((r) => r.path),
-})).digest("hex");
+});
+const fingerprintOf = (parsed, project) => crypto.createHash("sha256")
+  .update(identityOf(parsed,project,rootNamesOf(parsed,project))).digest("hex");
 
 function readConfig(file) {
   return ts.getParsedCommandLineOfConfigFile(file, {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} });
@@ -188,50 +196,83 @@ if (opt("--units-out")) {
 // its own export. A program offered no file (a later configuration of a chain whose earlier ones accepted all) is neither
 // built nor exported.
 const planFile = opt("--plan");
-const planDoc = planFile ? JSON.parse(fs.readFileSync(planFile, "utf8")) : null;
+const planText = planFile ? fs.readFileSync(planFile,"utf8") : null;
+const planDoc = planFile ? JSON.parse(planText) : null;
 // the units this process runs, in order (`--unit 3` or `--unit 3,4,5`): one process per compiler, so that the files the units
 // share are parsed once (`--share-sources`, WG-6772)
 const unitNos = planDoc ? flag("--unit").split(",").map(Number) : [0];
-// the parsed files of this process, shared by the units whose options parse a file the same way: a unit's program takes a
-// file's syntax tree from here instead of reading and parsing the file again. A file's tree depends on the language version,
-// the module format it implies and the options that affect a source file or its binding; the document registry's key for
-// the compilation settings names exactly those, so two programs under one key get one tree.
+// Only the compiler's synchronous input loaders see the read view. The
+// compiler, checker, diagnostics, byte hashes and toolchain checks still run.
+const outDir = planDoc ? path.resolve(flag("--out-dir")) : null;
+const validate = !reference && planDoc && (process.env.NOEMA_VALIDATE_REUSE === "1" || process.argv.includes("--validate-reuse"));
+const useInputs = !reference && unitNos.length > 1 && process.env.NOEMA_INPUTS !== "off";
+const io = useInputs || validate ? require("../../../runtime/inputs/node.cjs") : null;
+const inputs = io && io.batch(tel,useInputs ? {} : {entries:0});
+if (inputs && inputs.read(path.resolve(planFile),"utf8") !== planText)
+  throw new Error("input changed during batch: "+planFile);
+const pending = reference || (io && io.outputs(outDir));
+const checks = new Map();
+function observeHost(host) {
+  if (inputs) for (const name of ["fileExists","directoryExists","getDirectories","readDirectory","realpath"]) {
+    if (!host[name]) continue;
+    const lookup = host[name].bind(host);
+    // The wrapper belongs to this host alone. Directory enumerations and
+    // realpath retain their full arguments and individual replay checks.
+    host[name] = enabled && (name === "fileExists" || name === "directoryExists")
+      ? inputs.pathPredicate(name,lookup)
+      : (...args) => inputs.observe(name+" "+args[0],()=>lookup(...args));
+  }
+  return host;
+}
+const load = f => inputs ? inputs.wrap(f)() : f();
+const output = name => pending ? pending.output(name) : path.join(outDir,name);
+const visible = file => pending ? pending.visible(file) : file;
+// Parser inputs are scoped to this compiler and batch. Always read the text
+// through the host, so even a hit participates in input revalidation.
+const enabled = !reference && process.env.NOEMA_COMPUTE !== "off" && !process.argv.includes("--no-compute");
+const shareSources = enabled && useInputs && process.argv.includes("--share-sources");
 const registry = ts.createDocumentRegistry();
-const parsedFiles = new Map();
-// A tree is kept while the last `--share-window N` units (default 2) have used it, then released: which files a unit loads
-// is known only when its program has been created (module resolution), so the last unit to use a tree cannot be named ahead,
-// and a released tree is simply parsed again by a later unit. 0 keeps every tree to the end of the process.
+const parsedFiles = memo(tel,"ts.parse",{maxEntries:6000,maxWeight:24*1024*1024});
+const strings = memo(tel,"utf16",{enabled,validate,maxEntries:16384,maxWeight:4*1024*1024});
+const empty = [];
+const u16 = s => strings.get(s,empty,()=>encode(s),s.length*4);
 let unitSeq = 0;
-const releasedKeys = new Set();
 const shareWindow = process.argv.includes("--share-window") ? Number(flag("--share-window")) : 2;
-const sharedHost = (options) => {
-  const host = ts.createCompilerHost(options);
-  const settingsKey = registry.getKeyForCompilationSettings(options);
+const sharedHost = options => {
+  const host = observeHost(ts.createCompilerHost(options));
+  if (!shareSources) return host;
+  const settings = registry.getKeyForCompilationSettings(options);
   const original = host.getSourceFile.bind(host);
   host.getSourceFile = (fileName, langOrOpts, onError, shouldCreate) => {
-    const o = typeof langOrOpts === "object" ? langOrOpts : { languageVersion: langOrOpts };
-    const k = [fileName, settingsKey, o.languageVersion, o.impliedNodeFormat, o.jsDocParsingMode].join("\0");
-    const e = parsedFiles.get(k);
-    if (e === undefined) {
-      const sf = original(fileName, langOrOpts, onError, shouldCreate);
-      if (sf !== undefined) parsedFiles.set(k, { sf, seq: unitSeq });
-      tel.count("ts.source.parsed", 1);
-      if (releasedKeys.has(k)) tel.count("ts.source.reparsed", 1);
-      return sf;
+    const o = typeof langOrOpts === "object" ? langOrOpts : {languageVersion:langOrOpts};
+    if (shouldCreate) {
+      parsedFiles.invalidate(fileName);
+      return original(fileName,langOrOpts,onError,shouldCreate);
     }
-    e.seq = unitSeq;
-    tel.count("ts.source.shared", 1);
-    return e.sf;
+    let text;
+    try { text = host.readFile(fileName); }
+    catch (e) {
+      if (onError) onError(e.message);
+      return ts.createSourceFile(fileName,"",langOrOpts,false);
+    }
+    if (text === undefined) return undefined;
+    const deps = [text, settings, options.moduleDetection, options.module, options.jsx,
+      o.languageVersion, o.impliedNodeFormat, o.jsDocParsingMode];
+    let hit = true;
+    const sf = parsedFiles.get(fileName,deps,()=>{
+      hit = false;
+      return ts.createSourceFile(fileName,text,langOrOpts,false);
+    },text.length,unitSeq);
+    tel.count(hit ? "ts.source.shared" : "ts.source.parsed",1);
+    return sf;
   };
   return host;
 };
-const shareSources = process.argv.includes("--share-sources");
 function runUnit(unitNo) {
 if (planDoc && !(unitNo >= 0 && unitNo < planDoc.units.length)) throw new Error("no unit " + unitNo + " in the plan");
 const unitDoc = planDoc ? planDoc.units[unitNo] : null;
 const project = planDoc ? path.resolve(baseDir, unitDoc.name) : rootProject;
-const outDir = planDoc ? path.resolve(flag("--out-dir")) : null;
-const outFor = (idx) => (planDoc ? path.join(outDir, "export-" + idx + ".tsx1") : path.resolve(flag("--out")));
+const outFor = (idx) => (planDoc ? output("export-" + idx + ".tsx1") : path.resolve(flag("--out")));
 const runs = [];
 if (!planDoc) runs.push({ idx: null, prog: null, out: outFor(null), own: null, priorRows: null, exportsFile: () => true });
 else for (const idx of unitDoc.programs) {
@@ -240,18 +281,27 @@ else for (const idx of unitDoc.programs) {
   // a later configuration of a chain is offered only the files the earlier ones rejected (the previous program's
   // `<out>.retry.tsv`), and carries their diagnostics on
   if (prog.rank > 0) {
-    const f = outFor(idx - 1) + ".retry.tsv";
-    priorRows = fs.existsSync(f) ? fs.readFileSync(f, "utf8").split("\n").filter((l) => l !== "") : [];
+    const f = visible(outFor(idx - 1) + ".retry.tsv");
+    // Replay only the path lookup. A closure created here would keep the
+    // whole runUnit lexical environment (including the checker) until finish.
+    const exists = inputs ? inputs.observe(f,fs.existsSync.bind(fs,f)) : fs.existsSync(f);
+    priorRows = exists ? load(()=>fs.readFileSync(f,"utf8")).split("\n").filter(l=>l!=="") : [];
     const offered = new Set(priorRows.map((l) => l.split("\t")[0]));
     own = own.filter((x) => offered.has(x));
   }
-  if (own.length === 0) continue;
+  if (own.length === 0) {
+    // Skipped programs must never inherit results from an earlier invocation.
+    const base = path.join(outDir,"export-"+idx+".tsx1");
+    if (["",".retry.tsv",".refused.tsv"].some(s=>fs.existsSync(base+s)))
+      throw new Error("stale output for skipped program "+idx+"; use a fresh output directory");
+    continue;
+  }
   const set = new Set(own.map((x) => key(path.join(baseDir, x))));
   runs.push({ idx, prog, out: outFor(idx), own: set, priorRows, exportsFile: (abs) => set.has(key(abs)) });
 }
 tel.attr("unit", path.relative(baseDir, project).split(path.sep).join("/"));
 if (runs.length === 0) {
-  process.stdout.write(`unit ${unitNo}: offered no file, nothing built\n`);
+  if (!reference) process.stdout.write(`unit ${unitNo}: offered no file, nothing built\n`);
   return;
 }
 // the files this unit checks: those offered to it by any of its programs, and every file that has no owner in the project
@@ -268,22 +318,21 @@ function relPath(abs) {
 
 
 // ---- program -------------------------------------------------------------------------------------------
-const parsed = T("ts.config", () => ts.getParsedCommandLineOfConfigFile(project, {}, {
-  ...ts.sys, onUnRecoverableConfigFileDiagnostic: fatal,
-}));
+const system = observeHost({...ts.sys, onUnRecoverableConfigFileDiagnostic:fatal});
+const parsed = T("ts.config", () => load(()=>ts.getParsedCommandLineOfConfigFile(project, {}, system)));
 if (!parsed) throw new Error("tsconfig did not parse");
 const options = effectiveOptions(parsed);
-const rootNames = rootNamesOf(parsed, project);
+const rootNames = load(()=>rootNamesOf(parsed, project, system));
+const identity = identityOf(parsed,project,rootNames);
 tel.attr("root_files", rootNames.length);
-// A program the plan names as an alias of an earlier one of its chain (same fingerprint: the same roots and options,
-// WG-6772) rejects every file offered to it, with the same errors: it reads the earlier unit's check
-// (`check-u<unit>.json`, written for the plan's aliases) and builds nothing. Another compiler, or errors that name the
-// configuration file, make it a program of its own.
+// Share only within this checked batch. Neither a stale plan nor a previous
+// invocation's check-u file can establish this program's dependencies.
 const sharedFor = (R) => {
   if (!R.prog || R.prog.aliasOf === null || R.prog.aliasOf === undefined) return null;
-  const f = path.join(outDir, "check-u" + planDoc.programs[R.prog.aliasOf].unitIndex + ".json");
-  if (!fs.existsSync(f)) return null;
-  const c = JSON.parse(fs.readFileSync(f, "utf8"));
+  if (!enabled || !useInputs) return null;
+  const prior = checks.get(planDoc.programs[R.prog.aliasOf].unitIndex);
+  if (!prior || prior.identity !== identity) return null;
+  const c = prior.check;
   if (c.version !== ts.version || c.tslib !== tslib || !c.shareable) return null;
   const rejectedKeys = new Set(c.errors.filter((e) => e.file !== null).map((e) => key(path.resolve(baseDir, e.file))));
   for (const k of R.own) if (!rejectedKeys.has(k)) return null;
@@ -294,7 +343,7 @@ let program, checker, diags = [], entriesAll = null;
 if (!shares.every((c) => c)) {
   // createProgram reads and parses every file the roots reach (module resolution included)
   program = T("ts.program", () => {
-    const p = ts.createProgram({ rootNames, options, host: shareSources ? sharedHost(options) : undefined });
+    const p = load(() => ts.createProgram({ rootNames, options, host: inputs ? sharedHost(options) : undefined }));
     tel.attr("source_files", p.getSourceFiles().length);
     return p;
   }, true);
@@ -340,12 +389,19 @@ const diagLine = (d, fi) => {
 // what a program that is an alias of this unit's reads: the unit's errors, and the diagnostic lines of the program and of
 // the files without an owner. A diagnostic of a configuration file is not shared: it names the file.
 if (planDoc && entriesAll && planDoc.programs.some((q) => q.aliasOf !== null && q.aliasOf !== undefined && planDoc.programs[q.aliasOf].unitIndex === unitNo)) {
-  fs.writeFileSync(path.join(outDir, "check-u" + unitNo + ".json"), JSON.stringify({ version: ts.version, tslib,
+  const check = { version: ts.version, tslib,
     shareable: !entriesAll.some((e) => e.file !== null && e.file.endsWith(".json")), errors: entriesAll,
-    diags: diags.filter((d) => !d.file || !inBase(path.resolve(d.file.fileName))).map((d) => diagLine(d, 0)) }) + "\n");
+    diags: diags.filter((d) => !d.file || !inBase(path.resolve(d.file.fileName))).map((d) => diagLine(d, 0)) };
+  checks.set(unitNo,{identity,check});
+  fs.writeFileSync(output("check-u" + unitNo + ".json"),JSON.stringify(check)+"\n");
 }
 
+// A type object is meaningful only within its owning checker. Never reuse
+// numbering or file indices across exports, even for identical source text.
+const rendered = enabled && runs.length > 1
+  ? memo(tel,"ts.render",{validate,maxEntries:32768,maxWeight:8*1024*1024}) : null;
 runs.forEach((R, i) => T("ts.export.program", () => emitProgram(R, shares[i])));
+if (rendered) rendered.flush();
 
 function emitProgram(R, shared) {
   const { prog, priorRows, out, exportsFile } = R;
@@ -375,7 +431,8 @@ function emitProgram(R, shared) {
     // its tie group carries those rows too. A configuration with a later one in its group passes its rejected files on
     // (`<out>.retry.tsv`); the last one refuses them (`<out>.refused.tsv`)
     let outRows = rows;
-    let sink = out + ".refused.tsv";
+    const side = suffix => pending ? output(path.basename(out) + suffix) : out + suffix;
+    let sink = side(".refused.tsv");
     if (prog) {
       const mine = rows.map((r) => r + "\t" + prog.unit);
       const rejected = refusedRel;
@@ -384,11 +441,11 @@ function emitProgram(R, shared) {
       // not passed on (a later configuration has no file to check for them)
       const own = mine.filter((l) => l.startsWith("-\t"));
       if (prog.rank + 1 < prog.ranks) {
-        if (own.length > 0) fs.writeFileSync(out + ".refused.tsv", own.join("\n") + "\n");
-        sink = out + ".retry.tsv";
+        if (own.length > 0) fs.writeFileSync(side(".refused.tsv"), own.join("\n") + "\n");
+        sink = side(".retry.tsv");
       } else outRows = outRows.concat(own);
     }
-    if (outRows.length > 0 || fs.existsSync(sink)) fs.writeFileSync(sink, outRows.length ? outRows.join("\n") + "\n" : "");
+    if (outRows.length > 0 || fs.existsSync(visible(sink))) fs.writeFileSync(sink, outRows.length ? outRows.join("\n") + "\n" : "");
     tel.attr("refused_files", refusedRel.size);
     // the files a configuration rejected that a later one of its chain is offered: a second check, by design
     if (prog && prog.rank + 1 < prog.ranks) tel.count("ts.fallthrough", refusedRel.size);
@@ -416,16 +473,16 @@ function emitProgram(R, shared) {
     const d = process.argv.indexOf("--toolchain-dir");
     const i = process.argv.indexOf("--toolchain");
     const tcFile = d >= 0 ? path.join(process.argv[d + 1], "toolchain-u" + unitNo + ".json") : i >= 0 ? process.argv[i + 1] : null;
-    const tc = tcFile ? JSON.parse(fs.readFileSync(tcFile, "utf8")) : null;
+    const tc = tcFile ? JSON.parse(load(()=>fs.readFileSync(tcFile, "utf8"))) : null;
     if (tc && tc.source !== "pinned") {
       if (tc.version !== ts.version) throw new Error(`toolchain: resolved ${tc.version} but loaded ${ts.version}`);
       toolchain = tc;
     }
   }
   const {nodeCount, types, symbols} = writeExport({
-    ts, program, checker, options, files, relPath, prog, toolchain, out,
-    bytesOf: sf => fs.readFileSync(sf.fileName),
-    resolve: (sf, literal) => ts.resolveModuleName(literal.text, sf.fileName, options, ts.sys).resolvedModule,
+    ts, program, checker, options, files, relPath, prog, toolchain, out, u16, rendered, compact:enabled,
+    bytesOf: sf => inputs ? inputs.fresh(sf.fileName) : fs.readFileSync(sf.fileName),
+    resolve: (sf, literal) => load(()=>ts.resolveModuleName(literal.text, sf.fileName, options, system)).resolvedModule,
     diagnostics(fileIndex) {
       if (savedDiags) return savedDiags;
       // A refused file or another program's file is not exported.
@@ -433,7 +490,7 @@ function emitProgram(R, shared) {
         .map(d => diagLine(d, d.file ? fileIndex.get(d.file) || 0 : 0));
     },
   });
-  process.stdout.write(`${prog ? "program " + R.idx + ": " : ""}exported ${files.length} files, ${nodeCount} nodes, ${types} types, ${symbols} symbols\n`);
+  if (!reference) process.stdout.write(`${prog ? "program " + R.idx + ": " : ""}exported ${files.length} files, ${nodeCount} nodes, ${types} types, ${symbols} symbols\n`);
 }
 }
 // the heap each unit leaves behind (after a collection when node runs with --expose-gc): a unit's program and checker are
@@ -442,14 +499,28 @@ const heapMb = () => { if (global.gc) global.gc(); return Math.round(process.mem
 for (const u of unitNos) {
   unitSeq += 1;
   T("ts.unit", () => runUnit(u));
-  if (shareWindow > 0) for (const [k, e] of parsedFiles) if (e.seq <= unitSeq - shareWindow) { parsedFiles.delete(k); releasedKeys.add(k); }
+  if (shareWindow > 0) parsedFiles.expire(unitSeq-shareWindow);
+  parsedFiles.flush();
+  strings.flush();
   tel.count("heap.after-unit-" + u + " MiB", heapMb());
   tel.count("heap.shared-trees after-unit-" + u, parsedFiles.size);
 }
+if (validate) {
+  const cold = io.outputs(outDir);
+  try {
+    T("compute.reference.ts.export",()=>main(cold));
+    pending.compare(cold);
+    tel.count("compute.validated.ts.export",1);
+  } catch (err) {
+    tel.count("compute.validation_failed.ts.export",1);
+    throw err;
+  } finally { fs.rmSync(cold.dir,{recursive:true,force:true}); }
+}
+if (pending && !reference) pending.publish(inputs);
 tel.end(root);
 }
 
-const writeExport = require("./checked.cjs")({crypto, path, fs, tel, T, u16});
+const writeExport = require("./checked.cjs")({crypto, path, fs, tel, T});
 
 /** Export the project compiler's already checked Program. No CLI flags, staging
  * directory or second compiler invocation participate in this path. */
@@ -457,7 +528,7 @@ function exportProgram(tools, result, outPath) {
   return T("ts.export.program", () => {
     const {program, files, manifest, relPath, resolve} = result.checkedExport(tools);
     const {text} = writeExport({
-      ts:tools.ts, program, checker:program.getTypeChecker(), options:program.getCompilerOptions(),
+      ts:tools.ts, u16:encode, program, checker:program.getTypeChecker(), options:program.getCompilerOptions(),
       files, relPath, resolve, out:outPath, bytesOf:sf => Buffer.from(sf.text), diagnostics:() => [],
     });
     return {text, manifest};

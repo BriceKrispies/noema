@@ -27,8 +27,8 @@ static lean_obj_res io_err(const char *msg) {
 LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg args, b_lean_obj_arg in,
     uint64_t mem, uint64_t cpu, uint64_t wall, b_lean_obj_arg gp, b_lean_obj_arg gm, b_lean_obj_arg st, b_lean_obj_arg ev,
     uint64_t maxprocs, b_lean_obj_arg trel, b_lean_obj_arg tsrc, b_lean_obj_arg exerel, b_lean_obj_arg stagecap,
-    b_lean_obj_arg pname, uint8_t want_temp, b_lean_obj_arg treeroot, b_lean_obj_arg image, lean_obj_arg w) {
-  (void)image; (void)treeroot; (void)exe; (void)args; (void)in; (void)mem; (void)cpu; (void)wall; (void)gp; (void)gm; (void)st; (void)ev;
+    b_lean_obj_arg pname, uint8_t want_temp, b_lean_obj_arg treeroot, b_lean_obj_arg image, uint8_t child_pipes, lean_obj_arg w) {
+  (void)image; (void)child_pipes; (void)treeroot; (void)exe; (void)args; (void)in; (void)mem; (void)cpu; (void)wall; (void)gp; (void)gm; (void)st; (void)ev;
   (void)maxprocs; (void)trel; (void)tsrc; (void)exerel; (void)stagecap; (void)pname; (void)want_temp; (void)w;
   return io_err("sandbox not implemented on this platform; refusing to run");
 }
@@ -616,7 +616,9 @@ LEAN_EXPORT lean_obj_res noema_sandbox_cleanup(lean_obj_arg w) {
 static int acl_traverse_dirs(const WCHAR *path, PSID sid) {
   HANDLE m = CreateMutexW(NULL, FALSE, L"Local\\Noema.Sandbox.AclEdit.v1");
   if (!m) return fail("ACL edit lock");
+  uint64_t wait = noema_tel_cbegin("wait.sync");
   DWORD r = WaitForSingleObject(m, 300000);
+  noema_tel_cend(wait);
   if (r != WAIT_OBJECT_0 && r != WAIT_ABANDONED) { CloseHandle(m); return failc("ACL edit lock timed out", r); }
   PACL old = NULL, nw = NULL; PSECURITY_DESCRIPTOR sd = NULL; int ok = 0;
   DWORD rc = GetNamedSecurityInfoW(path, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, NULL, NULL, &old, NULL, &sd);
@@ -644,6 +646,7 @@ out:
  *   maxProcs: Job Object ActiveProcessLimit (1 = the executable alone); memory and CPU limits cover the whole job
  *   treeRel/treeSrc: files copied into the staging directory at the given relative paths (pinned children)
  *   exeRel: relative path of the staged executable ("" = its own file name, beside `staged`)
+ *   child_pipes: optional compiler transport, forbidden for replay.
  *   image: nonempty only for a grant-free replay step. Use these exact bytes for replay.exe.
  *   profile: "" = a fresh profile named noema.sbx.<pid>.<birth>.<sequence>; else a name "noema.run.<unique>" whose SID
  *             is reported by noema_sandbox_profile_sid before the launch (the profile must not exist yet)
@@ -668,12 +671,13 @@ out:
 LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg args, b_lean_obj_arg in,
     uint64_t mem, uint64_t cpu, uint64_t wall, b_lean_obj_arg gp, b_lean_obj_arg gm, b_lean_obj_arg st, b_lean_obj_arg ev,
     uint64_t maxprocs, b_lean_obj_arg trel, b_lean_obj_arg tsrc, b_lean_obj_arg exerel, b_lean_obj_arg stagecap,
-    b_lean_obj_arg pname, uint8_t want_temp, b_lean_obj_arg treeroot, b_lean_obj_arg image, lean_obj_arg w) {
+    b_lean_obj_arg pname, uint8_t want_temp, b_lean_obj_arg treeroot, b_lean_obj_arg image, uint8_t child_pipes, lean_obj_arg w) {
   (void)w;
   lean_obj_res result = NULL;
   PSID acsid = NULL, capsid = NULL; WCHAR profile[96]; int profile_made = 0; WCHAR jpath[MAX_PATH + 160]; int journaled = 0;
   SID_AND_ATTRIBUTES capattr; HANDLE job = NULL, port = NULL, proc = NULL, thr = NULL;
   HANDLE inR = NULL, inW = NULL, outR = NULL, outW = NULL, errR = NULL, errW = NULL;
+  HANDLE rpc[4] = {NULL, NULL, NULL, NULL};
   HANDLE th_out = NULL, th_err = NULL, th_in = NULL;
   LPPROC_THREAD_ATTRIBUTE_LIST attrs = NULL;
   WCHAR *wexe = NULL, *wstage = NULL, *wstaged = NULL, *envblock = NULL; WBuf cmd = {0};
@@ -696,7 +700,7 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
   size_t nargs = lean_array_size(args);
   if (replay && (nargs || lean_array_size(gp) || lean_array_size(st) || lean_array_size(trel) ||
       lean_string_size(stagecap) > 1 || lean_string_size(treeroot) > 1 || lean_string_size(exerel) > 1 ||
-      maxprocs != 1 || want_temp || lean_string_size(pname) <= 1 || lean_array_size(ev) != 1 ||
+      maxprocs != 1 || want_temp || child_pipes || lean_string_size(pname) <= 1 || lean_array_size(ev) != 1 ||
       strcmp(lean_string_cstr(lean_array_get_core(ev, 0)), "NOEMA_JOURNAL=off")))
     return io_err("sandbox: replay requires a single isolated process; refusing to run");
   if (lean_array_size(gp) != lean_array_size(gm)) return io_err("sandbox: grant arrays differ in length; refusing to run");
@@ -973,12 +977,33 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
     if (!attrs) { fail("attribute list"); goto done; }
     if (!InitializeProcThreadAttributeList(attrs, 2, 0, &sz)) { fail("attribute list"); free(attrs); attrs = NULL; goto done; }
     if (!UpdateProcThreadAttribute(attrs, 0, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, &sc, sizeof sc, NULL, NULL)) { fail("security capabilities attribute"); goto done; }
-    HANDLE hl[3] = { inR, outW, errW };
-    if (!UpdateProcThreadAttribute(attrs, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, hl, sizeof hl, NULL, NULL)) { fail("handle list attribute"); goto done; }
+    /* Optional process-local IPC. The parent never reads or writes these pipes.
+       Only the sandboxed process inherits both ends, still under the same job. */
+    HANDLE hl[7] = { inR, outW, errW };
+    if (child_pipes) {
+      SECURITY_ATTRIBUTES sa = {sizeof sa, NULL, TRUE};
+      if (maxprocs < 2) { fail("child pipes require a child process"); goto done; }
+      if (!CreatePipe(&rpc[0], &rpc[1], &sa, 65536) || !CreatePipe(&rpc[2], &rpc[3], &sa, 65536)) {
+        fail("child pipes"); goto done;
+      }
+      memcpy(hl + 3, rpc, sizeof rpc);
+    }
+    if (!UpdateProcThreadAttribute(attrs, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, hl, (child_pipes ? 7 : 3) * sizeof(HANDLE), NULL, NULL)) { fail("handle list attribute"); goto done; }
     STARTUPINFOEXW si; memset(&si, 0, sizeof si);
     si.StartupInfo.cb = sizeof si; si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
     si.StartupInfo.hStdInput = inR; si.StartupInfo.hStdOutput = outW; si.StartupInfo.hStdError = errW;
     si.lpAttributeList = attrs;
+    /* Windows CRT descriptor inheritance: count, one flag byte per fd, then
+       the packed OS handles. 0x09 = FOPEN | FPIPE, binary mode. */
+    BYTE descriptors[sizeof(int) + 7 + sizeof hl];
+    if (child_pipes) {
+      int count = 7;
+      memcpy(descriptors, &count, sizeof count);
+      memset(descriptors + sizeof count, 0x09, count);
+      memcpy(descriptors + sizeof count + count, hl, sizeof hl);
+      si.StartupInfo.cbReserved2 = (WORD)sizeof descriptors;
+      si.StartupInfo.lpReserved2 = descriptors;
+    }
     /* Environment: exactly LOCALAPPDATA (= the staging dir; CreateProcess for an AppContainer fails with
        ERROR_ENVVAR_NOT_FOUND when it is absent) and SystemRoot (system DLL loading).  See docs/SECURITY.md. */
     WCHAR root[MAX_PATH]; UINT rl = GetSystemWindowsDirectoryW(root, MAX_PATH);
@@ -1014,6 +1039,7 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
       if (!replay_pid || !replay_birth) { failc("missing replay process identity", 0); goto done; }
     }
   }
+  for (int i = 0; i < 4; ++i) if (rpc[i]) { CloseHandle(rpc[i]); rpc[i] = NULL; }
   if (!AssignProcessToJobObject(job, proc)) { fail("assign to job"); goto done; }
 
   /* child holds its ends now; close ours so EOF is observed */
@@ -1029,14 +1055,31 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
   resumed = 1;
 
   { uint64_t tc = noema_tel_cbegin("sandbox.child");
+    uint64_t wp = noema_tel_cbegin("wait.child");
     DWORD wr_ = WaitForSingleObject(proc, wall > 0xFFFFFFF0ull ? 0xFFFFFFF0u : (DWORD)wall);
+    noema_tel_cend(wp);
     if (wr_ == WAIT_TIMEOUT) { timed_out = 1; TerminateJobObject(job, 1); WaitForSingleObject(proc, 5000); }
     GetExitCodeProcess(proc, &exitcode);
     TerminateJobObject(job, 1); /* kill anything left; pipes then reach EOF */
     /* every process of the job is gone, so the pipes reach end of file once drained; output not drained in time is
        refused as incomplete, never read while a reader may still be writing it */
+    uint64_t pipes = noema_tel_cbegin("wait.pipe");
     if (WaitForSingleObject(th_out, 60000) != WAIT_OBJECT_0) ro.failed = 2;
     if (WaitForSingleObject(th_err, 60000) != WAIT_OBJECT_0) re.failed = 2;
+    noema_tel_cend(pipes);
+    /* OS accounting includes descendants even when no child runtime adapter
+       exists. Keep it on the parent span, separate from per-process gauges. */
+    if (tc) {
+      JOBOBJECT_BASIC_AND_IO_ACCOUNTING_INFORMATION stats;
+      if (QueryInformationJobObject(job, JobObjectBasicAndIoAccountingInformation,
+                                    &stats, sizeof stats, NULL)) {
+        noema_tel_cattr_num("job.user_ns", (uint64_t)stats.BasicInfo.TotalUserTime.QuadPart * 100);
+        noema_tel_cattr_num("job.kernel_ns", (uint64_t)stats.BasicInfo.TotalKernelTime.QuadPart * 100);
+        noema_tel_cattr_num("job.processes", stats.BasicInfo.TotalProcesses);
+        noema_tel_cattr_num("job.read_bytes", stats.IoInfo.ReadTransferCount);
+        noema_tel_cattr_num("job.write_bytes", stats.IoInfo.WriteTransferCount);
+      }
+    }
     noema_tel_cend(tc); }
   { DWORD code; ULONG_PTR key; LPOVERLAPPED ov;
     while (GetQueuedCompletionStatus(port, &code, &key, &ov, 0)) {
@@ -1093,6 +1136,7 @@ done:
   if (pinned_image) CloseHandle(pinned_image);
   if (port) CloseHandle(port);
   if (inR) CloseHandle(inR);
+  for (int i = 0; i < 4; ++i) if (rpc[i]) CloseHandle(rpc[i]);
   if (inW) CloseHandle(inW);
   if (outR) CloseHandle(outR);
   if (outW) CloseHandle(outW);

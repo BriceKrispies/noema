@@ -74,6 +74,70 @@ def check(root):
     report = query("telemetry", other, Path(__file__).with_name("profile-tests.dl"))
     if "fixture\tB\t14\n" not in report or "fixture\tcase.jsonl\t1\t3\t1" not in report:
         raise ValueError(("driver aggregation or trace loss", report))
+    # Overlap across processes, wait-only time and an unfinished tail.
+    merged = root / "overlap"
+    merged.mkdir()
+    for name, events in {
+        "host": [
+            {"k":"b","id":1,"n":"process.main","t":0},
+            {"k":"b","id":2,"n":"wait.child","p":1,"t":10},
+            {"k":"e","id":2,"t":90}, {"k":"e","id":1,"t":100}],
+        "worker": [
+            {"k":"b","id":1,"n":"io.read","t":20},
+            {"k":"a","id":1,"n":"path","s":"input"},
+            {"k":"e","id":1,"t":55},
+            {"k":"b","id":2,"n":"io.read","t":55},
+            {"k":"a","id":2,"n":"path","s":"input"},
+            {"k":"e","id":2,"t":70},
+            {"k":"b","id":3,"n":"parse","t":70},
+            {"k":"stack","n":"cpu","t":72,"tid":9,"frames":[40,"caller"]},
+            {"k":"stack","n":"allocation","t":73,"tid":9,"v":4096,"frames":["new"]},
+            {"k":"symbol","rva":40,"n":"leaf"}],
+        "overlapping": [
+            {"k":"b","id":1,"n":"compute","t":50},
+            {"k":"e","id":1,"t":80}]
+    }.items():
+        data = [{"schema":"noema-telemetry","version":1,"epoch_ns":1000}] + events
+        (merged / (name + ".jsonl")).write_text("".join(json.dumps(r)+"\n" for r in data),encoding="utf8")
+    joined = query("telemetry", merged, "-e",
+        'ok(R) :- telemetry_accounting(R,100,60,60,20,20,0), '
+        'telemetry_wait(R,_,_,"child",80,"closed"), telemetry_repeat(R,"io.read","path","input",2,50), '
+        'telemetry_allocation(R,F,"sample-estimate",4096), telemetry_stack(R,F,I,9,72,"cpu",_), '
+        'telemetry_frame(R,F,I,0,"leaf"),telemetry_frame(R,F,I,1,"caller"). ? ok(R).')
+    if "\noverlap\n" not in joined:
+        raise ValueError(("runtime join", joined))
+
+    report = query("telemetry", merged, Path(__file__).resolve().with_name("profile-runtime.dl"))
+    if "io.read\tpath\t1\t2\t50" not in report or "overlap\t100\t60\t60\t20\t20\t0" not in report:
+        raise ValueError(("runtime report", report))
+
+    # A plain Node script, outside every language frontend, exercises the runtime.
+    node = root / "node"
+    node.mkdir()
+    runtime = Path(__file__).resolve().parents[1] / "runtime/telemetry/node.cjs"
+    snippet = """const fs = require('node:fs');
+    for (let i=0;i<2;i++) fs.readFileSync(process.argv[1]);
+    function workload() { let xs = []; for(let i=0;i<120000;i++) xs.push({value:i}); return xs.length; }
+    for(let n=0;n<12;n++) workload();
+    if(global.gc)global.gc();
+    setImmediate(()=>setImmediate(()=>console.log('unchanged')));"""
+    result = subprocess.run(["node","--expose-gc","--require",runtime,"-e",snippet,runtime],
+                            env={**env, "NOEMA_RUN_DIR":str(node),"NOEMA_SAMPLE_MS":"5"},
+                            capture_output=True,text=True,timeout=25)
+    if result.returncode or result.stdout.strip() != "unchanged":
+        raise ValueError(("node adapter", result.stderr))
+    if len(list(node.glob("*-node.jsonl"))) != 1:
+        raise ValueError("worker inherited process recording")
+    records = [json.loads(line) for f in node.glob("*.jsonl") for line in f.read_bytes().splitlines()]
+    if not (any(r.get("n") == "profile.windows" for r in records)
+            and any(r.get("k") == "stack" and r["n"] == "cpu" and len(r["frames"]) >= 2 for r in records)
+            and any(r.get("n") == "allocation" and r["v"] > 0 for r in records)
+            and any(r.get("n") == "gc.events" for r in records)
+            and any(r.get("n") == "profile.checkpoint" for r in records)
+            and any(r.get("n") == "profile.next_window_ms" and 15000 <= r["v"] <= 60000 for r in records)
+            and any(r.get("n") == "profile.heap_windows" for r in records)
+            and sum(r.get("n") == "io.read" for r in records) >= 2):
+        raise ValueError(("missing runtime records", {r.get("n") for r in records}))
     query("telemetry", "missing", reject=True)
     query("telemetry", other, "--run", other, reject=True)
 

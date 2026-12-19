@@ -3,7 +3,8 @@ open Lake DSL System
 
 package noema where
   -- Attach the journal to every Lake executable, including future plugin roots.
-  moreLinkArgs := #["-Wl,--wrap=lean_run_main", "-Wl,--wrap=lean_io_mark_end_initialization"]
+  moreLinkArgs := #["-Wl,--wrap=lean_run_main", "-Wl,--wrap=lean_io_mark_end_initialization",
+                    "-Wl,--wrap=lean_alloc_object", "-Wl,--wrap=lean_alloc_small_object_core"]
   -- Proof integrity: refuse `sorry` warnings as errors at build time.
   moreLeanArgs := #["-DwarningAsError=true"]
 
@@ -97,7 +98,7 @@ extern_lib noemasqlite pkg := do
 
 target syntaxExporter pkg : FilePath := do
   let dir := pkg.dir / "plugins" / "syntax" / "exporter"
-  let files := #["Cargo.toml", "Cargo.lock", "src/main.rs", "src/serve.rs", "src/tel.rs",
+  let files := #["Cargo.toml", "Cargo.lock", "src/main.rs", "src/serve.rs", "src/tel.rs", "src/inputs.rs",
     "src/embedded.rs", "src/clang.rs"]
   let deps := Job.collectArray (← files.mapM fun (f : String) => inputTextFile (dir / f))
   let name := (FilePath.mk "nsyn-export").addExtension FilePath.exeExtension
@@ -823,6 +824,12 @@ lean_lib TypeScriptPlugin where
   globs := #[.submodules `TypeScriptPlugin]
 
 -- TypeScriptMain embeds these inputs in the binary with include_str.
+input_file nodeComputation where
+  path := "runtime/compute/node.cjs"
+
+input_file nodeTelemetry where
+  path := "runtime/telemetry/node.cjs"
+
 input_dir tsProjectFrontend where
   path := "plugins/typescript/project"
 
@@ -830,7 +837,7 @@ input_file tsCompilerPins where
   path := "plugins/typescript/pins.json"
 
 lean_exe noemats where
-  needs := #[tsProjectFrontend, tsExporter, tsCompilerPins, tsAgreementDriver]
+  needs := #[tsProjectFrontend, tsExporter, tsCompilerPins, tsAgreementDriver, nodeTelemetry, nodeComputation]
   exeName := "noema-ts"
   root := `TypeScriptMain
   srcDir := "plugins/typescript"

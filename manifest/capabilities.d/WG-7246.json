@@ -1,0 +1,13 @@
+[
+  {
+    "capability": "Detect exact cycles in full TypeScript translation rounds and replay the original final phase with its simultaneous confirmation",
+    "status": "implemented",
+    "modules": [
+      "TypeScriptPlugin.JsCensus",
+      "TypeScriptPlugin.JsTranslate"
+    ],
+    "limitations": [
+      "Only full fallback rounds with identical callee maps and flags can be skipped. The reference path runs every scheduled round. Constructs still changing at the original limit retain their refusal."
+    ]
+  }
+]
