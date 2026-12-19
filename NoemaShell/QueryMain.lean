@@ -1,3 +1,4 @@
+import NoemaShell.Computation
 import NoemaShell.FactStore
 import NoemaShell.TelemetryQuery
 import Noema.Query.Branches
@@ -397,6 +398,8 @@ def main (args : List String) : IO UInt32 := do
       | [] => do IO.eprintln "usage: datalog FILE... | -e TEXT"; return 2
       | fs => pure ("\n".intercalate (← fs.mapM fun (f : String) => IO.FS.readFile (System.FilePath.mk f)))
     let t0 ← IO.monoMsNow
+    let input ← Computation.source text
+    let parsed ← input.node.derive "query.parse" fun s => pure (Datalog.prepareProgram s)
     let obs ← try TelemetryQuery.load c.runs catch e => do IO.eprintln e; return 1
     let mut base : List (String × Datalog.Rel) := [("fact", #[]), ("derived", #[]), ("construct", #[])]
     if !c.db.isEmpty || c.runs.isEmpty then
@@ -407,7 +410,7 @@ def main (args : List String) : IO UInt32 := do
       let t1 ← IO.monoMsNow
       if c.stats then IO.eprintln s!"store opened in {t1 - t0} ms"
       let src := QuerySource.sourceOf snap es ix repo (wide := true)
-      let rules ← match Datalog.parse (Datalog.prelude ++ "\n" ++ text) with
+      let rules ← match ← parsed.get with
         | .ok p => pure (p.rules ++ p.queries.map fun q => { head := ⟨"?", []⟩, body := [.simple (.pos q.atom)], line := q.line })
         | .error e => do IO.eprintln e; return 1
       let (stored, badTrees) := Datalog.baseFor src rules
@@ -422,7 +425,7 @@ def main (args : List String) : IO UInt32 := do
         if k > 0 then IO.eprintln s!"base {n}: {k} rows, {b} bytes"
       IO.eprintln s!"base ready in {(← IO.monoMsNow) - t0} ms"
     let t2 ← IO.monoMsNow
-    match Datalog.run base text with
+    match (← parsed.get).bind (Datalog.runProgram base) with
       | .error e => do IO.eprintln e; return 1
       | .ok answers =>
         if c.stats then IO.eprintln s!"answered in {(← IO.monoMsNow) - t2} ms"
