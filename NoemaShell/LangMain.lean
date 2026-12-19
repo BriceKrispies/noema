@@ -325,32 +325,44 @@ private def evalSnapshot (c : Cfg) : IO (Option Snapshot) := do
   | .error m => IO.eprintln m; return none
   | .ok (_, merged, _, _) => return some merged
 
-/-- `eval`: read the file against the store as `check` does, then run each `--root` definition applied to `unit` on the
-reference machine (`Noema.runFast`, the fuel-bounded machine every evidence check uses) over the merged snapshot.  One
-line per root: `ID = value`, or `ID FAILED: ..`, `ID STUCK: ..`, `ID EXHAUSTED after N steps`, `ID REQUESTED effect ..`.
-It is the evaluation an agreement check needs (a definition that compares a call's result with a recorded result) and
-writes nothing: the kernel check stays `check`'s. -/
+/-- Evaluate closed unit roots without committing or migrating the input store.
+SQLite may manage its own shared-memory files for WAL databases. The reference
+machine reports effect requests without performing them. -/
 def doEval (c : Cfg) : IO UInt32 := do
   if c.roots.isEmpty then IO.eprintln "eval needs --root ID"; return 2
   let some merged ← (try evalSnapshot c catch e => do IO.eprintln e; pure none) | return 1
   let P := merged.toProgram
+  let mut checked : Std.HashSet ObjId := {}
+  let line := fun (s : String) => (s.replace "\r" "\\r").replace "\n" "\\n"
   let mut bad := 0
   for r in c.roots do
     let some d := P.def? r | do
-      IO.println s!"{r} MISSING: no such definition"
+      IO.println s!"{line r} MISSING: no such definition"
       bad := bad + 1
       continue
     let ⟨0, .arrow .unit _ _, _⟩ := d | do
-      IO.println s!"{r} INVALID: expected a monomorphic function of unit"
+      IO.println s!"{line r} INVALID: expected a monomorphic function of unit"
+      bad := bad + 1
+      continue
+    let mut invalid := false
+    for id in merged.closure [r] do
+      if checked.contains id then continue
+      let some obj := merged.get? id | invalid := true; break
+      if let .error _ := Check.checkObject P id obj then
+        invalid := true
+        break
+      checked := checked.insert id
+    if invalid then
+      IO.println s!"{line r} INVALID: ill-typed definition or dependency"
       bad := bad + 1
       continue
     let e := Expr.app (.ref r []) (.lit .unit)
     match ← Telemetry.stagePure "lang.eval" (fun _ => runFast P c.fuel (Config.start e)) with
-    | (.value v, _) => IO.println s!"{r} = {v.fmt}"
-    | (.failed m, n) => IO.println s!"{r} FAILED after {n} steps: {m}"; bad := bad + 1
-    | (.stuck w, n) => IO.println s!"{r} STUCK after {n} steps: {w}"; bad := bad + 1
-    | (.exhausted _, n) => IO.println s!"{r} EXHAUSTED after {n} steps"; bad := bad + 1
-    | (.request op _ _, n) => IO.println s!"{r} REQUESTED effect {op} after {n} steps"; bad := bad + 1
+    | (.value v, _) => IO.println s!"{line r} = {line v.fmt}"
+    | (.failed m, n) => IO.println s!"{line r} FAILED after {n} steps: {line m}"; bad := bad + 1
+    | (.stuck w, n) => IO.println s!"{line r} STUCK after {n} steps: {w}"; bad := bad + 1
+    | (.exhausted _, n) => IO.println s!"{line r} EXHAUSTED after {n} steps"; bad := bad + 1
+    | (.request op _ _, n) => IO.println s!"{line r} REQUESTED effect {line op} after {n} steps"; bad := bad + 1
   return if bad == 0 then 0 else 1
 
 def doCommit (c : Cfg) : IO UInt32 := do

@@ -58,6 +58,18 @@ class LangEval(unittest.TestCase):
         line, = self.cli("eval", "--root", "probe.wait", rc=1)
         self.assertRegex(line, r"^probe\.wait REQUESTED effect probe\.ask after [1-9][0-9]* steps$")
 
+    def test_check_reachable_bodies_before_evaluation(self):
+        self.source.write_text(ROOTS + """object(probe.bad, defn(defDecl(0, arrow(unit, [], bool),
+    fn(int, [], bool, lit(bool(true)))))).
+def $alias :: arrow(unit, [], bool).
+$alias(X) := app(ref(probe.bad), X).
+""", encoding="utf8")
+        lines = self.cli("eval", "--root", "probe.bad", "--root", "probe.alias",
+                         "--root", "probe.ok", rc=1)
+        self.assertEqual(lines, ["probe.bad INVALID: ill-typed definition or dependency",
+                                 "probe.alias INVALID: ill-typed definition or dependency",
+                                 "probe.ok = Noema.Lit.bool true"])
+
     def test_missing_store_is_not_created(self):
         self.cli("eval", "--db", self.db, "--root", "probe.ok", rc=1)
         self.assertEqual(list(self.folder.glob("store.db*")), [])
@@ -86,6 +98,20 @@ $from_store(X) := app(ref(saved.value), X).
         finally:
             writer.close()
         self.assertEqual(snapshot(), before)
+        # In WAL mode SQLite manages sidecars even for a reader. Compare the
+        # committed image while a second connection has an uncommitted change.
+        writer = sqlite3.connect(self.db)
+        try:
+            self.assertEqual(writer.execute("PRAGMA journal_mode=WAL").fetchone(), ("wal",))
+            writer.execute("BEGIN IMMEDIATE")
+            writer.execute("CREATE TABLE uncommitted_test (n INTEGER)")
+            version = writer.execute("PRAGMA data_version").fetchone()
+            self.assertEqual(self.cli("eval", "--db", self.db, "--root", "probe.from_store"),
+                             ["probe.from_store = Noema.Lit.bool false"])
+            self.assertEqual(writer.execute("PRAGMA data_version").fetchone(), version)
+        finally:
+            writer.rollback()
+            writer.close()
 
 
 if __name__ == "__main__":

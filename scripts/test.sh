@@ -50,6 +50,7 @@ noema-tool-test B
 noema-rust-target-test A
 noema-host-test B
 noema-docs A
+lang-eval A
 typescript-rename-golden B
 noema-ingest-test A
 native-branches B
@@ -80,7 +81,7 @@ build_start=$(date +%s%N)
 # without it the primitive and evidence tests fall back to one Lean process per proof
 # The coordinator probes import these modules directly. Building the
 # executables alone leaves their oleans missing in a clean checkout.
-targets=$(echo "$TESTS" | awk 'NF && $1 != "typescript-rename-golden" && $1 != "native-branches" && $1 != "native-revisions" && $1 != "auto-telemetry" {print $1}' | tr -d '-' | sed 's/^noemarusttargettest$/noemaruststarget/')
+targets=$(echo "$TESTS" | awk 'NF && $1 != "lang-eval" && $1 != "typescript-rename-golden" && $1 != "native-branches" && $1 != "native-revisions" && $1 != "auto-telemetry" {print $1}' | tr -d '-' | sed 's/^noemarusttargettest$/noemaruststarget/')
 if ! lake build $targets noemats noemaquery noemasandboxdemo noemaleanbatch noemaleanindex noemalang noemacli \
     Noema:static NoemaShell:static LeanElab.SharedTheorems LeanElab.CommandOrigins \
     LeanElab.MutualExtract LeanElab.QuoteProgram > out-test-build.log 2>&1; then
@@ -190,6 +191,8 @@ run_one() {
   test_clock_us; s=$clock_us
   if [ "$exe" = typescript-rename-golden ]; then
     NOEMA_VALIDATE_REUSE=1 python scripts/check-typescript-store-edit.py --compiler-golden > "out/test/$exe.log" 2>&1
+  elif [ "$exe" = lang-eval ]; then
+    python -B scripts/test-lang-eval.py > "out/test/$exe.log" 2>&1
   elif [ "$exe" = auto-telemetry ]; then
     (python scripts/check-auto-telemetry.py && node scripts/check-inputs.cjs && node scripts/check-ts7.cjs) > "out/test/$exe.log" 2>&1
   elif [ "$exe" = native-branches ]; then
