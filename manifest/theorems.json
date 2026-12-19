@@ -8993,6 +8993,28 @@
   ["The verifier supplies the original compiler observation and extracted closure. Transfer requires exact object lookups for the entire observed snapshot."]},
  {"status": "proven",
   "statement":
+  "∀ {old new : Noema.Ingest.FormalCoverage.Reference} {k l : Noema.ObjId} {b c : Noema.Ingest.FormalCoverage.Subject} {src dst : Noema.SourceDecl} {f : Noema.Ingest.FormalCoverage.FunctionSpec} {d : Noema.DefDecl}, Noema.Ingest.FormalCoverage.Accurate old k b → Noema.Ingest.FormalCoverage.Accurate new l c → b.role = Noema.Ingest.FormalCoverage.Role.executable f → c.role = Noema.Ingest.FormalCoverage.Role.executable { Input := f.Input, Output := f.Output, exampleInput := f.exampleInput, domains := f.domains, codomain := f.codomain, arguments := f.arguments, result := f.result, source := f.source, translation := d } → old.files.get? b.owner = some src → new.files.get? c.owner = some dst → Noema.Ingest.ExecutableContract.Bound old k src f ∧ Noema.Ingest.ExecutableContract.Bound new l dst { Input := f.Input, Output := f.Output, exampleInput := f.exampleInput, domains := f.domains, codomain := f.codomain, arguments := f.arguments, result := f.result, source := f.source, translation := d } ∧ ((∀ (x : f.Input), f.source src x = f.source dst x) ↔ Noema.Ingest.ExecutableContract.SameCalls old.snapshot new.snapshot k l src f)",
+  "module": "Noema.Ingest.ExecutableContract",
+  "intent":
+  "Equality of source meanings is equivalent to agreement of the two live calls on the entire typed domain under the shared specification.",
+  "id": "Noema.Ingest.ExecutableContract.equivalent_iff",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["Requires accurate proofs on both sides and a fixed source interpretation for the pure first-order fragment. The relation alone grants no authorization for a changed body or dependency."]},
+ {"status": "proven",
+  "statement":
+  "∀ {a : Noema.Ingest.PairedLedger.Approval} {old new : Noema.Ingest.FormalCoverage.Graph.Table} {ledger : Noema.Ingest.PairedLedger.Ledger} {before : Noema.Ingest.PairedLedger.Proofs old} {after : Noema.Ingest.PairedLedger.Proofs new} {k : String} {b c : Noema.Ingest.FormalCoverage.Graph.Binding} {src dst : Noema.SourceDecl} {f : Noema.Ingest.FormalCoverage.FunctionSpec} {d : Noema.DefDecl}, Noema.Ingest.PairedLedger.Replayed old before a.fuel ledger.original → Noema.Ingest.PairedLedger.Replayed new after a.fuel ledger.candidate → (k, b) ∈ old.rows → ((List.lookup k a.roles).getD k, c) ∈ new.rows → c.objectId = (List.lookup b.objectId a.objects).getD b.objectId → b.subject.role = Noema.Ingest.FormalCoverage.Role.executable f → c.subject.role = Noema.Ingest.FormalCoverage.Role.executable { Input := f.Input, Output := f.Output, exampleInput := f.exampleInput, domains := f.domains, codomain := f.codomain, arguments := f.arguments, result := f.result, source := f.source, translation := d } → old.files.get? b.subject.owner = some src → new.files.get? c.subject.owner = some dst → (∀ (x : f.Input), f.source src x = f.source dst x) → Noema.Ingest.ExecutableContract.Bound old.reference b.objectId src f ∧ Noema.Ingest.ExecutableContract.Bound new.reference ((List.lookup b.objectId a.objects).getD b.objectId) dst { Input := f.Input, Output := f.Output, exampleInput := f.exampleInput, domains := f.domains, codomain := f.codomain, arguments := f.arguments, result := f.result, source := f.source, translation := d } ∧ Noema.Ingest.ExecutableContract.SameCalls old.snapshot new.snapshot b.objectId ((List.lookup b.objectId a.objects).getD b.objectId) src f",
+  "module": "Noema.Ingest.ExecutableContract",
+  "intent":
+  "Source equality at mapped, independently replayed roles establishes exact bindings and agreement at all sufficiently large fuel budgets.",
+  "id": "Noema.Ingest.ExecutableContract.replay_equivalent",
+  "depends_on": ["Noema.Ingest.ExecutableContract.equivalent_iff"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["Requires accurate proofs on both sides and a fixed source interpretation for the pure first-order fragment. The relation alone grants no authorization for a changed body or dependency."]},
+ {"status": "proven",
+  "statement":
   "∀ {s : Noema.Snapshot} {key : Noema.ObjId} {src : Noema.SourceDecl} {f : Noema.Ingest.FormalCoverage.FunctionSpec}, Noema.Ingest.FormalCoverage.AllInputs s key src f → ∀ (x : f.Input), ∃ fuel, (Noema.run s.toProgram fuel (Noema.Ingest.callConfig key (f.arguments x))).fst = Noema.Outcome.value (f.result (f.source src x))",
   "module": "Noema.Ingest.FormalCoverage",
   "intent":
@@ -9175,6 +9197,28 @@
   "depends_on": [],
   "axioms": ["propext", "Classical.choice", "Quot.sound"],
   "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {t : Noema.Ingest.FormalCoverage.Graph.Table} {members supplied : List String}, Noema.Ingest.FormalCoverage.Graph.Joint.Valid t members supplied → ∀ (d : String), d ∈ supplied ↔ Noema.Ingest.FormalCoverage.Graph.Joint.External t members d",
+  "module": "Noema.Ingest.JointEvidence",
+  "intent":
+  "The supplied keys are exactly the external roles of the explicit, subject and live object dependencies.",
+  "id": "Noema.Ingest.FormalCoverage.Graph.Joint.boundary_exact",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The verifier fixes the graph and group. Every external witness and a simultaneous theorem are required. Planning candidate groups supplies neither proof nor coverage."]},
+ {"status": "proven",
+  "statement":
+  "∀ (t : Noema.Ingest.FormalCoverage.Graph.Table) (members : List String) (ground : List (Noema.Ingest.FormalCoverage.Graph.Witness t)) (joint : Noema.Ingest.FormalCoverage.Graph.Joint.Simultaneous t members), Option.map (List.map Noema.Ingest.FormalCoverage.Graph.Witness.key) (Noema.Ingest.FormalCoverage.Graph.Joint.derive t members ground joint) = if Noema.Ingest.FormalCoverage.Graph.Joint.Valid t members (List.map Noema.Ingest.FormalCoverage.Graph.Witness.key ground) then some members else none",
+  "module": "Noema.Ingest.JointEvidence",
+  "intent":
+  "Projection yields exactly the chosen members in order when the external premises check and otherwise yields no witnesses.",
+  "id": "Noema.Ingest.FormalCoverage.Graph.Joint.derive_exact",
+  "depends_on": ["Noema.Ingest.FormalCoverage.Graph.Joint.boundary_exact"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The verifier fixes the graph and group. Every external witness and a simultaneous theorem are required. Planning candidate groups supplies neither proof nor coverage."]},
  {"status": "proven",
   "statement":
   "∀ {t : Noema.Ingest.FormalCoverage.Graph.Table} (self : Noema.Ingest.FormalCoverage.Graph.Witness t) (b : Noema.Ingest.FormalCoverage.Graph.Binding), (self.key, b) ∈ t.rows → Noema.Ingest.FormalCoverage.Accurate t.reference b.objectId b.subject",
@@ -10412,6 +10456,91 @@
   "axioms": ["propext", "Classical.choice", "Quot.sound"],
   "assumptions":
   ["The verifier supplies authenticated snapshots, source roles, import and checker identities, trust policy, exact approved changes and key relations independently of the submitted ledger."]},
+ {"status": "proven",
+  "statement":
+  "∀ {α : Type} {motive : Noema.Ingest.ReaderObservations.Reader α → Sort u} (t : Noema.Ingest.ReaderObservations.Reader α) (F_1 : (t : Noema.Ingest.ReaderObservations.Reader α) → Noema.Ingest.ReaderObservations.Reader.below t → motive t), Noema.Ingest.ReaderObservations.Reader.brecOn t F_1 = F_1 t (Noema.Ingest.ReaderObservations.Reader.brecOn.go t F_1).2",
+  "module": "Noema.Ingest.ReaderObservations",
+  "intent": "Generated recursion equation for a reader branch.",
+  "id": "Noema.Ingest.ReaderObservations.Reader.brecOn.eq",
+  "depends_on": [],
+  "axioms": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (self : Noema.Ingest.ReaderObservations.Tree), (List.map Noema.Ingest.FileIn.path self.files).Nodup",
+  "module": "Noema.Ingest.ReaderObservations",
+  "intent": "A reader tree has at most one file for each full path.",
+  "id": "Noema.Ingest.ReaderObservations.Tree.unique",
+  "depends_on": [],
+  "axioms": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {α : Type} (t : Noema.Ingest.ReaderObservations.Tree) (r : Noema.Ingest.ReaderObservations.Reader α), Noema.Ingest.ReaderObservations.check t r (List.map Noema.Ingest.ReaderObservations.Observation.read (Noema.Ingest.ReaderObservations.run t r).snd) (Noema.Ingest.ReaderObservations.run t r).snd = some (Noema.Ingest.ReaderObservations.run t r).fst",
+  "module": "Noema.Ingest.ReaderObservations",
+  "intent":
+  "A direct run supplies a complete replay for its own recorded reads.",
+  "id": "Noema.Ingest.ReaderObservations.check_run",
+  "depends_on": ["Noema.Ingest.ReaderObservations.replay_run"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The verifier supplies a unique file tree, fixed non-tree inputs and the reader. Equivalence to shell operations and authentication of outputs remain separate requirements. Stored digests alone cannot establish exact byte equality."]},
+ {"status": "proven",
+  "statement":
+  "∀ {α : Type} {t : Noema.Ingest.ReaderObservations.Tree} {r : Noema.Ingest.ReaderObservations.Reader α} {reads : List Noema.Ingest.Read} {trace : Noema.Ingest.ReaderObservations.Trace} {result : Except String α}, Noema.Ingest.ReaderObservations.check t r reads trace = some result → Noema.Ingest.ReaderObservations.run t r = (result, trace) ∧ List.map Noema.Ingest.ReaderObservations.Observation.read (Noema.Ingest.ReaderObservations.run t r).snd = reads",
+  "module": "Noema.Ingest.ReaderObservations",
+  "intent":
+  "A successful check preserves the result, trace and ordered step reads.",
+  "id": "Noema.Ingest.ReaderObservations.check_sound",
+  "depends_on": ["Noema.Ingest.ReaderObservations.replay_sound"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The verifier supplies a unique file tree, fixed non-tree inputs and the reader. Equivalence to shell operations and authentication of outputs remain separate requirements. Stored digests alone cannot establish exact byte equality."]},
+ {"status": "proven",
+  "statement":
+  "∀ {α : Type} (t : Noema.Ingest.ReaderObservations.Tree) (r : Noema.Ingest.ReaderObservations.Reader α), Noema.Ingest.ReaderObservations.replay r (Noema.Ingest.ReaderObservations.run t r).snd = some (Noema.Ingest.ReaderObservations.run t r).fst",
+  "module": "Noema.Ingest.ReaderObservations",
+  "intent":
+  "The recorded branch consumes exactly its own observation sequence and returns the original result.",
+  "id": "Noema.Ingest.ReaderObservations.replay_run",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The verifier supplies a unique file tree, fixed non-tree inputs and the reader. Equivalence to shell operations and authentication of outputs remain separate requirements. Stored digests alone cannot establish exact byte equality."]},
+ {"status": "proven",
+  "statement":
+  "∀ {α : Type} {t : Noema.Ingest.ReaderObservations.Tree} {r : Noema.Ingest.ReaderObservations.Reader α} {trace : Noema.Ingest.ReaderObservations.Trace} {result : Except String α}, Noema.Ingest.ReaderObservations.replay r trace = some result → List.all trace (Noema.Ingest.ReaderObservations.Observation.holds t) = true → Noema.Ingest.ReaderObservations.run t r = (result, trace)",
+  "module": "Noema.Ingest.ReaderObservations",
+  "intent":
+  "Consumption and agreement with the tree determine both result and trace.",
+  "id": "Noema.Ingest.ReaderObservations.replay_sound",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The verifier supplies a unique file tree, fixed non-tree inputs and the reader. Equivalence to shell operations and authentication of outputs remain separate requirements. Stored digests alone cannot establish exact byte equality."]},
+ {"status": "proven",
+  "statement":
+  "∀ {α : Type} {old new : Noema.Ingest.ReaderObservations.Tree} {r : Noema.Ingest.ReaderObservations.Reader α}, List.all (Noema.Ingest.ReaderObservations.run old r).snd (Noema.Ingest.ReaderObservations.Observation.holds new) = true → Noema.Ingest.ReaderObservations.run new r = Noema.Ingest.ReaderObservations.run old r",
+  "module": "Noema.Ingest.ReaderObservations",
+  "intent": "Changing only unobserved inputs preserves the entire reader run.",
+  "id": "Noema.Ingest.ReaderObservations.run_eq_of_agree",
+  "depends_on":
+  ["Noema.Ingest.ReaderObservations.replay_sound",
+   "Noema.Ingest.ReaderObservations.replay_run"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The verifier supplies a unique file tree, fixed non-tree inputs and the reader. Equivalence to shell operations and authentication of outputs remain separate requirements. Stored digests alone cannot establish exact byte equality."]},
+ {"status": "proven",
+  "statement":
+  "∀ (t : Noema.Ingest.ReaderObservations.Tree) (pre : String), (Noema.Ingest.ReaderObservations.Observation.walk pre (t.walk pre)).read = Noema.Ingest.Read.walk pre \"**\" (Noema.Ingest.walkDigest t.entries pre \"**\")",
+  "module": "Noema.Ingest.ReaderObservations",
+  "intent":
+  "An exact listing projects to the walk receipt computed over the complete regular-file tree.",
+  "id": "Noema.Ingest.ReaderObservations.walk_read",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions":
+  ["The verifier supplies a unique file tree, fixed non-tree inputs and the reader. Equivalence to shell operations and authentication of outputs remain separate requirements. Stored digests alone cannot establish exact byte equality."]},
  {"status": "proven",
   "statement":
   "∀ {motive_1 : Noema.Ingest.RecursiveCalls.Datum → Sort u} {motive_2 : List (String × Noema.Ingest.RecursiveCalls.Datum) → Sort u} {motive_3 : String × Noema.Ingest.RecursiveCalls.Datum → Sort u} (t : Noema.Ingest.RecursiveCalls.Datum) (F_1 : (t : Noema.Ingest.RecursiveCalls.Datum) → t.below → motive_1 t) (F_2 : (t : List (String × Noema.Ingest.RecursiveCalls.Datum)) → Noema.Ingest.RecursiveCalls.Datum.below_1 t → motive_2 t) (F_3 : (t : String × Noema.Ingest.RecursiveCalls.Datum) → Noema.Ingest.RecursiveCalls.Datum.below_2 t → motive_3 t), t.brecOn F_1 F_2 F_3 = F_1 t (Noema.Ingest.RecursiveCalls.Datum.brecOn.go t F_1 F_2 F_3).2",
