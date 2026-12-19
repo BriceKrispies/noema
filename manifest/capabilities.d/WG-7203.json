@@ -55,5 +55,25 @@
     "limitations": [
       "Requires the exact linked append declaration and operands represented by the chosen list encoding. The theorem does not establish frontend or compiler agreement."
     ]
+  },
+  {
+    "capability": "Eliminate equality transport in nondependent literal patterns.",
+    "status": "partial",
+    "modules": [
+      "Noema.Ingest.LiteralCases"
+    ],
+    "limitations": [
+      "The result family must be constant and neither branch may depend on an equality proof. This theorem alone does not establish the frontend recognized those premises."
+    ]
+  },
+  {
+    "capability": "Evaluate ordered string cases returning list literals on the reference machine.",
+    "status": "partial",
+    "modules": [
+      "Noema.Ingest.StringCases"
+    ],
+    "limitations": [
+      "The scrutinee must evaluate to the stated string. The list encoding is fixed and the first matching key takes precedence."
+    ]
   }
 ]

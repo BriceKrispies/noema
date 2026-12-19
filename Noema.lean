@@ -71,6 +71,8 @@ import Noema.Ingest.LogicalRelation
 import Noema.Ingest.RecursiveCalls
 import Noema.Ingest.MutualCalls
 import Noema.Ingest.AppendSemantics
+import Noema.Ingest.LiteralCases
+import Noema.Ingest.StringCases
 import Noema.Ingest.Application
 import Noema.Ingest.ApplicationTransport
 import Noema.Ingest.SignedApplication
