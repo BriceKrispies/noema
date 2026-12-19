@@ -35,16 +35,23 @@ def reassociate? (s : Snapshot) (e : Expr) : Option Expr := do
   return cat x (cat y z)
 
 /-- In snapshot key order, then preorder within each eligible definition.
-Each candidate changes exactly one site in the original body. -/
-def discover (s : Snapshot) : List Candidate :=
-  (targets s).flatMap fun (id, body) =>
+Each candidate changes exactly one site in the original body. A scoped
+request reads the requested definition directly, without scanning the store. -/
+def discover (s : Snapshot) (onlyId : Option ObjId := none) : List Candidate :=
+  let defs := match onlyId with
+    | none => targets s
+    | some id =>
+      match s.get? id with
+      | some (.defn d) => if eligible id then [(id, d.body)] else []
+      | _ => []
+  defs.flatMap fun (id, body) =>
     (paths body).filterMap fun path =>
       (Rewrite.applyAt (reassociate? s) path body).map fun updated =>
         ⟨id, path, body, updated⟩
 
 /-- Preserve the source declaration's type parameters and signature. -/
-def candidates (s : Snapshot) : List (ObjId × List Nat × SemObject) :=
-  (discover s).filterMap fun c => do
+def candidates (s : Snapshot) (onlyId : Option ObjId := none) : List (ObjId × List Nat × SemObject) :=
+  (discover s onlyId).filterMap fun c => do
     let some (.defn d) := s.get? c.id | none
     return (c.id, c.path, .defn { d with body := c.after })
 

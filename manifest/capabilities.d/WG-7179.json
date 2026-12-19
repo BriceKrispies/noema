@@ -1,0 +1,14 @@
+[
+  {
+    "capability": "Query a revision for single-site list append reassociations in one eligible definition through optimize.appendCandidates.",
+    "status": "implemented",
+    "modules": [
+      "Noema.Optimize.Append",
+      "Noema.Api.Optimize"
+    ],
+    "limitations": [
+      "Discovery requires the exact linked generic append definition and list layout, with both append calls using the same operator and element type.",
+      "The query is read-only. Candidates are uncertified and carry no cost guarantee, evidence or authorization to commit an edit."
+    ]
+  }
+]

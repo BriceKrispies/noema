@@ -1,11 +1,11 @@
-import DiscoverAppend
+import Noema.Optimize.Append
 import Noema.Api.Codec
 import Noema.Core.Check
 import Noema.Ingest.CallSemantics
 
 /-!
 WG-7179. Run `lean --run scripts/MeasureAppend.lean [--baseline] ROWS.json CALLS.json`
-with DiscoverAppend on LEAN_PATH. Rows are [id, Api.encObject] pairs and
+with the Noema library on LEAN_PATH. Rows are [id, Api.encObject] pairs and
 calls are [id, [Api.encValue, ...]] pairs in workload order. Each proposal
 runs alone against the same immutable baseline. No transaction is submitted.
 -/
