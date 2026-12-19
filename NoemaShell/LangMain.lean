@@ -308,6 +308,23 @@ def doCheck (c : Cfg) : IO UInt32 := do
   for b in bad do IO.eprintln s!"REFUSED: {b}"
   return if bad.isEmpty then 0 else 1
 
+/-- Evaluation reads one validated store image without creating a database,
+initializing a branch or running migrations. -/
+private def evalSnapshot (c : Cfg) : IO (Option Snapshot) := do
+  if c.db.isEmpty then
+    let some (_, _, merged, _, _) ← prepare c | return none
+    return some merged
+  if c.inp.isEmpty then IO.eprintln langUsage; return none
+  let text ← Telemetry.stage "lang.read" (readText c.inp)
+  let st ← Telemetry.stage "lang.store" do
+    let db ← Sqlite.openReadOnly c.db
+    try orFail (Store.loadStore db)
+    finally Sqlite.close db
+  let sv : Api.Server := { api := { store := st, policy := Api.defaultPolicy } }
+  match ← prepareIn c c.inp c.message text sv with
+  | .error m => IO.eprintln m; return none
+  | .ok (_, merged, _, _) => return some merged
+
 /-- `eval`: read the file against the store as `check` does, then run each `--root` definition applied to `unit` on the
 reference machine (`Noema.runFast`, the fuel-bounded machine every evidence check uses) over the merged snapshot.  One
 line per root: `ID = value`, or `ID FAILED: ..`, `ID STUCK: ..`, `ID EXHAUSTED after N steps`, `ID REQUESTED effect ..`.
@@ -315,13 +332,16 @@ It is the evaluation an agreement check needs (a definition that compares a call
 writes nothing: the kernel check stays `check`'s. -/
 def doEval (c : Cfg) : IO UInt32 := do
   if c.roots.isEmpty then IO.eprintln "eval needs --root ID"; return 2
-  let some (srv?, _, merged, _, _) ← prepare c | return 1
-  if let some (h, _) := srv? then Sqlite.close h
+  let some merged ← (try evalSnapshot c catch e => do IO.eprintln e; pure none) | return 1
   let P := merged.toProgram
   let mut bad := 0
   for r in c.roots do
-    if (P.def? r).isNone then
+    let some d := P.def? r | do
       IO.println s!"{r} MISSING: no such definition"
+      bad := bad + 1
+      continue
+    let ⟨0, .arrow .unit _ _, _⟩ := d | do
+      IO.println s!"{r} INVALID: expected a monomorphic function of unit"
       bad := bad + 1
       continue
     let e := Expr.app (.ref r []) (.lit .unit)
