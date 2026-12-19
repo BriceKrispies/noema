@@ -166,8 +166,12 @@ private def importsOf (env : Environment) (seen : IO.Ref NameSet) (path src : St
       let mn := imp.module
       if (env.getModuleIdx? mn).isSome || (← seen.get).contains mn then continue
       seen.modify (·.insert mn)
+      -- A quoted dot belongs to its component. The display name is only a label.
+      let components ← mn.components.mapM fun part => do
+        let .str .anonymous s := part | throw (IO.userError s!"invalid grammar module {mn}")
+        pure (Noema.Json.J.str s)
       let out ← IO.getStdout
-      out.putStrLn (Noema.Json.J.obj [("import",.str mn.toString)]).render
+      out.putStrLn (Noema.Json.J.obj [("import",.str mn.toString),("components",.arr components)]).render
       out.flush
       let reply ← IO.ofExcept (Noema.Json.parse (← (← IO.getStdin).getLine))
       let .arr [.str name,.str text] := reply | throw (IO.userError s!"unresolved grammar import {mn}")
