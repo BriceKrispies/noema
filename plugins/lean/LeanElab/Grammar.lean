@@ -59,7 +59,7 @@ def replaceNatAddend (v : ValueDecl) (lo hi : Nat) (ids : List String) (old new 
     items := tree.items.modify idx fun token => {token with text}}
   return ⟨.adt modelId [],.con modelId 0 [kinds,bytesD (encode updated)]⟩
 
-private def writer : SourceWriter := fun snap path sha => do
+def writer : SourceWriter := fun snap path sha => do
   guard (path.endsWith ".lean")
   let obj ← snap.get? (key sha)
   return do
@@ -68,6 +68,91 @@ private def writer : SourceWriter := fun snap path sha => do
     unless Hash.sha256HexBA bytes == sha do throw "Lean syntax writer differs from Git"
     Proof.verifyWriter snap path sha bytes
     return bytes
+
+/-! The replay input is precisely one authenticated compiler step. Its output
+list can repeat shared type declarations. Each distinct key has one canonical
+encoding, in order of first occurrence. The caller supplies the original Git
+blob independently of the step. No parser or declaration claim follows. -/
+namespace Replay
+
+abbrev Rows := List (ObjId × ByteArray)
+abbrev Objects := List (ObjId × SemObject)
+
+def Canonical (rows : Rows) (os : Objects) : Prop :=
+  os.map (fun e => (e.1, Canon.encObject e.2)) = rows.map (fun e => (e.1, e.2.bytes))
+
+private def found? {α : Type} (x : Option α) : Option {a // x = some a} :=
+  match x with
+  | some a => some ⟨a, rfl⟩
+  | none => none
+
+private def decodeRows : (rows : Rows) → Option { os : Objects // Canonical rows os }
+  | [] => some ⟨[], rfl⟩
+  | (k, b) :: rest => do
+    let ⟨obj, h⟩ ← found? (Fast.decodeCanonicalBA b)
+    let ⟨os, tail⟩ ← decodeRows rest
+    return ⟨(k, obj) :: os, by
+      unfold Canonical at *
+      simp only [List.map_cons, (Fast.decodeCanonicalBA_spec h).2, tail]⟩
+
+private def require? (p : Prop) [Decidable p] : Option (PLift p) :=
+  if h : p then some ⟨h⟩ else none
+
+private def success? {α : Type} (x : Except String α) : Option {a // x = .ok a} :=
+  match x with
+  | .ok a => some ⟨a, rfl⟩
+  | .error _ => none
+
+/-- The exact writer registered by this plugin succeeds on the isolated view
+of the canonical step outputs. The tree it reads is a well-typed compiler tree.
+Equality is on complete physical bytes, independent of digest injectivity. -/
+def Exact (path compiler : String) (source : ByteArray) (rows : Rows) (outputs : List ObjId) : Prop :=
+  let sha := Hash.sha256HexBA source
+  compiler = Lean.versionString ∧
+  ∃ (os : Objects) (view : Snapshot) (v : ValueDecl),
+    Canonical rows os ∧ os.map Prod.fst = outputs.eraseDups ∧
+    outputs.take 3 = [SourceSeq.id, modelId, key sha] ∧
+    outputs.filter (·.startsWith "lean.grammar.source:") = [key sha] ∧
+    Ingest.writerView Repo.genesisSnap (Snapshot.ofList os)
+      (outputs.map (·, none)) = .ok view ∧
+    (∀ e ∈ types, view.get? e.1 = some e.2) ∧
+    view.get? (key sha) = some (.value v) ∧ v.ty = .adt modelId [] ∧
+    ValTy view.toProgram v.val.toValue v.ty ∧
+    writer view path sha = some (.ok source)
+
+def certificate? (path compiler : String) (source : ByteArray) (rows : Rows) (outputs : List ObjId) :
+    Option (PLift (Exact path compiler source rows outputs)) := do
+  let ⟨version⟩ ← require? (compiler = Lean.versionString)
+  guard (String.fromUTF8? source).isSome
+  let sha := Hash.sha256HexBA source
+  let ⟨head⟩ ← require? (outputs.take 3 = [SourceSeq.id, modelId, key sha])
+  let ⟨unique⟩ ← require? (outputs.filter (·.startsWith "lean.grammar.source:") = [key sha])
+  let ⟨os, canonical⟩ ← decodeRows rows
+  let ⟨keys⟩ ← require? (os.map Prod.fst = outputs.eraseDups)
+  let ⟨view, projected⟩ ← success? (Ingest.writerView Repo.genesisSnap (Snapshot.ofList os)
+    (outputs.map (·, none)))
+  let ⟨schema⟩ ← require? (types.all (fun e => decide (view.get? e.1 = some e.2)) = true)
+  let ⟨.value v, hv⟩ ← found? (view.get? (key sha)) | none
+  let ⟨model⟩ ← require? (v.ty = .adt modelId [])
+  let ⟨typed⟩ ← require? (DataVal.check view.toProgram v.ty v.val = true)
+  let ⟨result, called⟩ ← found? (writer view path sha)
+  let ⟨printed, rendered⟩ ← success? result
+  let ⟨same⟩ ← require? ((printed == source) = true)
+  return ⟨⟨version, os, view, v, canonical, keys, head, unique, projected,
+    fun e he => of_decide_eq_true (List.all_eq_true.mp schema e he), hv, model,
+    DataVal.check_sound typed, by rw [called, rendered, beq_iff_eq.mp same]⟩⟩
+
+end Replay
+
+def replayExact (path compiler : String) (source : ByteArray) (rows : Replay.Rows)
+    (outputs : List ObjId) : Bool :=
+  (Replay.certificate? path compiler source rows outputs).isSome
+
+theorem replayExact_sound {path compiler : String} {source : ByteArray}
+    {rows : Replay.Rows} {outputs : List ObjId}
+    (h : replayExact path compiler source rows outputs = true) :
+    Replay.Exact path compiler source rows outputs :=
+  ((Replay.certificate? path compiler source rows outputs).get h).down
 
 private abbrev ParserProcess := IO.Process.Child {stdin := .piped,stdout := .piped}
 
