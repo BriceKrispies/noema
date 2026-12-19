@@ -122,12 +122,10 @@ def constructs (t : Tree) : List Construct :=
 
 /-- The index of the declarations of the program: `(file, start)` of a declaration to its node. -/
 def declIndex (t : Tree) : Std.HashMap (Nat × Nat) Nat :=
-  t.nodes.foldl (fun m n =>
-    if n.kind == "FunctionDeclaration" || n.kind == "VariableDeclaration" || n.kind == "EnumDeclaration"
-        || n.kind == "ClassDeclaration" || n.kind == "ModuleDeclaration"
-        || n.kind == "MethodDeclaration" || n.kind == "PropertyAssignment"
-        -- an import or export alias: the checker's symbol of an imported name declares here (JsModules.resolveAlias)
-        || JsModules.isAlias n.kind then m.insert (n.file, n.start) n.id else m) {}
+  match t.semantics with
+  | some ix => ix.get.byLocation
+  | none => t.nodes.foldl (fun m n =>
+      if bindingKind n.kind then m.insert (n.file, n.start) n.id else m) {}
 
 /-- The names of the namespaces around a node (outermost first, joined by `.`), when every enclosing declaration up to the
 source file is a namespace; `none` when something else (a function, a class) encloses it. -/
@@ -1349,6 +1347,50 @@ def upRows (rows : List (Construct × Except Refusal DefDecl)) : List String :=
       | [.refused r why] => ("refused", s!"{r}\t{why}")
       | _ => ("?", "?")
     s!"{(Translation.object up).1}\t{up.key}\t{status}\t{what}"
+
+-- Compare against the scan path on a hand-built tree. Two interfaces with
+-- the same spelling contribute different members. A nested signature still
+-- counts, but a property, an unnamed signature and a class method do not.
+private def checkSemanticIndex : Bool := Id.run do
+  let node := fun (id parent : Nat) (kind : String) (sym : Nat) =>
+    (⟨1, id, parent, kind, id, id + 1, 1, id, 0, sym, 0⟩ : NodeRec)
+  let ns := #[node 1 0 "SourceFile" 0, node 2 1 "InterfaceDeclaration" 0, node 3 2 "Identifier" 1,
+    node 4 2 "TypeLiteral" 0, node 5 4 "MethodSignature" 0, node 6 5 "Identifier" 2,
+    node 7 1 "InterfaceDeclaration" 0, node 8 7 "Identifier" 3, node 9 7 "MethodSignature" 0,
+    node 10 9 "Identifier" 4, node 11 7 "PropertySignature" 0, node 12 11 "Identifier" 5,
+    node 13 1 "ClassDeclaration" 0, node 14 13 "Identifier" 6, node 15 13 "MethodDeclaration" 0,
+    node 16 15 "Identifier" 2, node 17 15 "Parameter" 0, node 18 17 "Identifier" 7,
+    node 19 7 "MethodSignature" 0, node 20 19 "Identifier" 0, node 21 1 "ImportSpecifier" 0,
+    { (node 22 1 "VariableDeclaration" 0) with start := 21 }]
+  let kids := ns.foldl (fun (a : Array (Array Nat)) n =>
+    if n.parent == 0 then a else a.modify (n.parent - 1) (·.push n.id)) (Array.replicate ns.size #[])
+  let symbols := #["A", "first", "A", "second", "prop", "B", "p"].mapIdx fun i s =>
+    (⟨i+1, utf16Units s, 0, 1, 0⟩ : SymRec)
+  let types := #["A", "B", "C", "A<T>"].mapIdx fun i s => (⟨i+1, utf16Units s, 0⟩ : TypeRec)
+  let scan : Tree := { nodes := ns, kids, syms := symbols, types, files := #[], texts := {} }
+  let indexed := scan.withSemanticIndex
+  let some th := indexed.semantics | return false
+  let ix := th.get
+  unless ix.named "InterfaceDeclaration" "A" == #[2,7] &&
+      ix.membersOf 2 "MethodSignature" "first" == #[5] &&
+      (ix.membersOf 7 "MethodSignature" "first").isEmpty &&
+      ix.declarations 2 == #[5,15] do return false
+  for ty in [0,1,2,3,4] do
+    let recv := { (node 23 1 "Identifier" 0) with ty }
+    for key in ["first", "second", "prop", "", "missing"] do
+      let expected := ty == 1 && (key == "first" || key == "second")
+      unless ifaceMethod { t := indexed } recv key == expected &&
+          ifaceMethod { t := scan } recv key == expected do return false
+  for name in ["A","B","C",""] do
+    unless indexed.declaresTypeNamed name == scan.declaresTypeNamed name do return false
+  for (f,p,s) in [(1,17,7),(1,17,2),(2,17,7),(1,18,7)] do
+    unless indexed.hasParameter f p s == scan.hasParameter f p s do return false
+  let changed := { indexed with syms := symbols.modify 1 fun s => { s with name := utf16Units "renamed" } }
+  return indexed.hasParameter 1 17 7 && (declIndex indexed).get? (1,21) == some 22 &&
+    (declIndex scan).get? (1,21) == some 22 &&
+    !ifaceMethod { t := changed.withSemanticIndex } { (node 23 1 "Identifier" 0) with ty := 1 } "first"
+
+#guard checkSemanticIndex
 
 end TypeScriptPlugin.JsCensus
 
