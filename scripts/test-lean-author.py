@@ -28,6 +28,23 @@ class CompilerTests(TestCase):
     def parse(self, src):
         return author.parse(self.worker, "A.lean", src)
 
+    def test_mutual_requires_all_direct_members_in_order(self):
+        src = b"mutual\n  def a := 0\n  def b := 1\nend\n"
+        data, spans = author.commands(self.parse(src))
+        block, = spans
+        replacement = dict(group=["a", "b"], command=src.decode().strip().replace(":= 1", ":= 2"))
+        plan = dict(group=["a", "b"], old=block["sha256"], new=[replacement])
+        new, wanted = author.edit_commands(data, spans, [plan])
+        author.check_commands("A.lean", self.parse(new), new, wanted)
+        for bad in [dict(plan, group=["a"]), dict(plan, group=["b", "a"]), dict(plan, new=[]),
+                    dict(plan, new=[dict(replacement, group=["a"])]),
+                    dict(name="a", old=block["sha256"], new=[])]:
+            with self.assertRaises(ValueError):
+                author.edit_commands(data, spans, [bad])
+        changed = new.replace(b"def b", b"def c")
+        with self.assertRaisesRegex(ValueError, "unapproved"):
+            author.check_commands("A.lean", self.parse(changed), changed, wanted)
+
     def test_outer_declaration_names(self):
         src = b"""example := `(command| def quotedOnly := 0)
 @[simp] def foo.{u,v} (x : Type u) := `(command| def nested := 0)

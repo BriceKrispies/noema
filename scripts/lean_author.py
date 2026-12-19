@@ -154,20 +154,36 @@ def pinned(path, sha):
     return json.loads(raw)
 
 
+def selector(edit, keys):
+    if set(edit) == keys | {"name"} and isinstance(edit["name"], str) and edit["name"]:
+        return DECLARATION, [edit["name"]]
+    require(set(edit) == keys | {"group"}, "invalid declaration selector")
+    group = edit["group"]
+    require(isinstance(group, list) and group and all(isinstance(n, str) and n for n in group)
+            and len(set(group)) == len(group), "invalid mutual group")
+    return MUTUAL, group
+
+
+def anchor(edit):
+    return edit["name"] if "name" in edit else encode(edit["group"]).decode()
+
+
 def edit_commands(source, spans, changes):
     """Replace, remove or expand complete named commands. Reject ambiguous origins."""
     output, cursor, expected = bytearray(), 0, []
     by_index = {}
     for change in changes:
-        require(set(change) == {"name", "old", "new"}, "invalid declaration edit")
-        matches = [i for i, s in enumerate(spans) if change["name"] in s["names"]]
-        require(len(matches) == 1, "missing or ambiguous declaration " + change["name"])
+        kind, names = selector(change, {"old", "new"})
+        matches = [i for i, s in enumerate(spans) if any(n in s["names"] for n in names)]
+        require(len(matches) == 1, "missing or ambiguous declaration " + anchor(change))
         i, = matches
         old = spans[i]
         require(i not in by_index and old["sha256"] == change["old"] and
-                old["kind"] == "Lean.Parser.Command.declaration" and
-                old["names"] == [change["name"]], "stale, duplicate or grouped declaration")
+                old["kind"] == kind and old["names"] == names, "stale, duplicate or grouped declaration")
         require(type(change["new"]) is list, "expected declaration list")
+        if kind == MUTUAL:
+            require(len(change["new"]) == 1 and selector(change["new"][0], {"command"}) == (kind, names),
+                    "mutual replacement must preserve every member in order")
         by_index[i] = change["new"]
     for i, s in enumerate(spans):
         if i not in by_index:
@@ -177,10 +193,11 @@ def edit_commands(source, spans, changes):
         cursor = s["end"]
         parts = []
         for item in by_index[i]:
-            require(set(item) == {"name", "command"} and item["name"], "invalid replacement")
+            kind, names = selector(item, {"command"})
+            require(kind == s["kind"], "changed declaration kind")
             raw = item["command"].encode()
             parts.append(raw)
-            expected.append(("Lean.Parser.Command.declaration", [item["name"]], digest(raw)))
+            expected.append((kind, names, digest(raw)))
         output.extend(b"\n\n".join(parts))
     output.extend(source[cursor:])
     require(output != source, "empty edit")
@@ -342,12 +359,12 @@ def stage(a):
                 hexval = parse_candidate(proc, p, new, parent, plan["files"])
                 check_commands(p, hexval, new, wanted)
                 expected[p] = dict(source=digest(new), content=digest(PREFIX + bytes.fromhex(hexval)),
-                                   declarations=[e["name"] for e in edits])
+                                   declarations=[anchor(e) for e in edits])
                 writes.append(["lean.author.candidate:" + p, value(MODEL, hexval)])
                 if old.get("dependencies"):
                     expected[p]["dependencies"] = old["dependencies"]
                 for edit in edits:
-                    fields = [parent["root"], parent["snapshot"], p, old["content"], edit["name"],
+                    fields = [parent["root"], parent["snapshot"], p, old["content"], anchor(edit),
                               edit["old"], expected[p]["content"], a.edits_sha256]
                     writes.append(["lean.author.change:" + digest(encode(fields)), link(fields)])
             proc.stdin.close()
