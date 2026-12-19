@@ -6,6 +6,7 @@ that the recorded trace suffices. A joint group requires a theorem for every
 member under its external premises. Neither is inferred from reachability.
 """
 import argparse
+import re
 from collections import Counter, defaultdict
 from hashlib import sha256
 from pathlib import Path
@@ -14,7 +15,26 @@ from formal_scoring import _grounded
 from inventory_audit import REGULAR_MODES, check_read, parse
 from inventory_compare import _pinned
 from inventory_evidence import key_of, reader_sources, root_key
+from inventory_native import _Inventory
 from inventory_store import digest, encode, require
+
+
+SCOPE = dict(diagnosticOnly=True, allLocalProofsAssumed=True, edges="explicit V2 inventory only",
+             requires="Reopen the pinned rows and verify all subject and live object roles independently.")
+
+
+def object_inputs(build, owner, deps, sources, roles):
+    """Request a proof of the compile action independently of downstream linking.
+
+    V2 records the object producer against the entire build owner. The recipe
+    proof must cover the actual rule, tool, flags and transitive inputs.
+    This projection does not infer them from the object digest. The build
+    owner's full link, effects and runtime obligations remain on its root.
+    """
+    recipe = key_of(build, "buildDependency", "build and script inputs")
+    if owner == build or deps != [root_key(build)] or roles.get(recipe) != "buildDependency":
+        return None
+    return sorted([sources[owner], sources[build], recipe])
 
 
 def reader_inputs(reads, regular, walks, sources, owner, deps):
@@ -96,7 +116,8 @@ def plan(summary, inventory, table, emit):
     require(summary["version"] == 2 and summary["files"] == len(paths) == len(roots) and
             summary["snapshot"] == inventory["snapshot"] and summary["root"] == inventory["root"] and
             summary["commit"] == inventory["policy"]["commit"], "different inventory")
-    edges, roles, sources, readers = {}, {}, {}, {}
+    edges, roles, sources, readers, objects = {}, {}, {}, {}, {}
+    unbound, unsupported = Counter(), 0
     owned = defaultdict(set)
     h = sha256()
     for line in table:
@@ -107,6 +128,12 @@ def plan(summary, inventory, table, emit):
                 k == key_of(owner, r["kind"], r["statement"]) and k not in edges and
                 owner in paths and deps == sorted(set(deps)), "invalid obligation " + k)
         edges[k], roles[k] = deps, role
+        if r["objectId"] is None:
+            unbound[role] += 1
+        unsupported += r["kind"] == "unsupported"
+        if (role == r["kind"] == "buildDependency" and re.fullmatch(
+                r"object .+ sha256 [a-f0-9]{64} symbols [0-9]+ sha256 [a-f0-9]{64}", r["statement"])):
+            objects[k] = owner
         if role == "file":
             require(roots.get(k) == owner, "unexpected root")
         else:
@@ -133,20 +160,30 @@ def plan(summary, inventory, table, emit):
                   occurrences=len(reads)))
         edges[k] = direct
     observed = reach(edges, roots)
+    build = _Inventory(paths).build
+    projected = 0
+    for k, owner in objects.items():
+        inputs = object_inputs(build, owner, edges[k], sources, roles)
+        if inputs is not None:
+            emit(dict(compileAction=k, original=edges[k], inputs=inputs))
+            projected += 1
+            edges[k] = inputs
+    compiled = reach(edges, roots)
     counts = Counter()
     largest = 0
     # Enumerate against the unmodified projected graph before scheduling any group.
     groups = list(joint_requests(edges, roles))
     for g in groups:
-        emit(g)
+        emit(dict(g, original={k: edges[k] for k in g["members"]}))
         counts[g["role"]] += 1
         largest = max(largest, len(g["members"]))
         for k in g["members"]:
             edges[k] = g["external"]
-    return dict(diagnosticOnly=True, graphSha256=h.hexdigest(), recordedClosed=summary["formallyClosed"],
-                readers=len(readers), jointRequests=dict(counts), largestGroup=largest,
+    return dict(**SCOPE, graphSha256=h.hexdigest(), recordedClosed=summary["formallyClosed"],
+                unboundByRole=dict(unbound), unsupportedRows=unsupported,
+                readers=len(readers), compileActions=projected, jointRequests=dict(counts), largestGroup=largest,
                 hypothetical=dict(local=original, withReaderProofs=observed,
-                                  withReaderAndJointProofs=reach(edges, roots)))
+                                  withCompileProofs=compiled, withJointProofs=reach(edges, roots)))
 
 
 def main():
@@ -163,7 +200,7 @@ def main():
     requests = []
     with (args.formal / "formal.jsonl").open("rb") as table:
         result = plan(summary, inventory, table, requests.append)
-    bundle = encode(dict(formalSha256=args.pin, requests=requests))
+    bundle = encode(dict(**SCOPE, formalSha256=args.pin, requests=requests))
     result["requestsSha256"] = digest(bundle)
     if args.requests:
         with args.requests.open("xb") as stream:

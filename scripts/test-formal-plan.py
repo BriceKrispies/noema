@@ -1,10 +1,22 @@
 """Adversarial checks on proof requests, independent of formal verdicts."""
 import unittest
-from inventory_evidence import root_key
-from formal_plan import joint_requests, reader_inputs, reach
+from inventory_evidence import key_of, root_key
+from formal_plan import joint_requests, object_inputs, reader_inputs, reach
 
 
 class Plan(unittest.TestCase):
+    def test_compile_action_requires_independent_recipe(self):
+        sources = {"config": "C", "source": "S"}
+        recipe = key_of("config", "buildDependency", "build and script inputs")
+        roles = {recipe: "buildDependency"}
+        dep = [root_key("config")]
+        self.assertEqual(object_inputs("config", "source", dep, sources, roles),
+                         sorted(["C", "S", recipe]))
+        for extra in ([], dep * 2, dep + [root_key("extra")]):
+            self.assertIsNone(object_inputs("config", "source", extra, sources, roles))
+        self.assertIsNone(object_inputs("config", "source", dep, sources, {}))
+        self.assertIsNone(object_inputs("config", "config", dep, sources, roles))
+
     def test_joint_boundary(self):
         edges = {"x": ["a", "y"], "y": ["x", "b"], "a": ["a"], "b": [],
                  "file": ["reader", "y"], "reader": ["file"], "other": ["x"]}
