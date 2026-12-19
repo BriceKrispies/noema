@@ -4144,6 +4144,13 @@
    ["Specialization is restricted to a single static instance layer and retains the supplied dictionary. Nested and dynamic instances are refused."],
    "capability":
    "Reduce local sort definitions and specialize closed type and instance arguments of safe wrappers when extracting executable Lean calls."},
+  {"status": "implemented",
+   "source": "WG-7179.json",
+   "modules": ["Noema.Optimize.Search"],
+   "limitations":
+   ["The equality covers candidate generation. Performance depends on the workload and compiler."],
+   "capability":
+   "Share resolved registry lookups across expression positions in compiled optimizer searches while preserving the full ordered list of candidates."},
   {"status": "partial",
    "source": "WG-7188.json",
    "modules":
@@ -4596,5 +4603,5 @@
  "audit":
  {"violation_count": 0,
   "modules_audited": 515,
-  "exported_theorems": 2578,
-  "constants_audited": 70912}}
+  "exported_theorems": 2579,
+  "constants_audited": 70916}}

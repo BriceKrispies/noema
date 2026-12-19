@@ -13729,6 +13729,15 @@
   "axioms": ["propext", "Classical.choice", "Quot.sound"],
   "assumptions": []},
  {"status": "proven",
+  "statement": "Noema.Optimize.candidates = Noema.Optimize.candidatesResolved",
+  "module": "Noema.Optimize.Search",
+  "intent":
+  "Resolving the ordered rule names once preserves every candidate, step, path and resulting expression in order for every input.",
+  "id": "Noema.Optimize.candidates_eq_candidatesResolved",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
   "statement":
   "∀ {P : Noema.Program} {p : Noema.PropExpr} {ev : Noema.Evidence}, (Noema.Optimize.certVerifier.check P p ev).fst = Noema.VStatus.proven → Noema.PropExpr.denote P [] p",
   "module": "Noema.Optimize.Cert",
