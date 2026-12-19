@@ -102,6 +102,10 @@ def bulkModule : Except (List Refusal) Module :=
   let ds : List (String × Noema.DefDecl) :=
     [("bulk", fn (.prim .bytesConcat [.prim .bytesMake [n, .lit (.u8 42)],
                                       .prim .bytesSlice [.var 0, .lit (.int 0), n]])),
+     ("fill", fn (.prim .bytesMake [n, .lit (.u8 7)])),
+     ("portion", fn (.prim .bytesSlice [.var 0, .lit (.int 0), n])),
+     ("single", fn (.prim (.bytesSet (.int .u8)) [.var 0, .lit (.int 0), .lit (.u8 9)])),
+     ("oversize", fn (.prim .bytesMake [.lit (.int (2 ^ 64 + 1)), .lit (.u8 0)])),
      ("shared", fn (.prim .bytesConcat [.var 0, .var 0])),
      ("write", fn (.prim (.bytesSet (.int .u16)) [.var 0, .lit (.int 0), .lit (.u16 0xbeef)])),
      ("empty", fn (.prim .bytesConcat [.var 0, .lit (.bytes ByteArray.empty)]))]
@@ -164,6 +168,9 @@ def checks : IO Nat := do
         ["__nm_arr_make(\"bulk\",", "__nm_arr_slice(\"bulk\",", "__nm_arr_concat(\"bulk\",",
          "__nm_arr_concat(\"shared\",", "__nm_arr_concat(\"empty\",", "__nm_set(\"write\","].all (has src))
       "guarded byte operations use bulk array helpers with the definition id and no element loop")
+  for name in ["Big", "Lg"] do
+    bad := bad + (← report ((names (Codegen.Rust.check (.mk [.aggregate name []]))).contains "name.reserved")
+      s!"the prelude type {name} cannot be shadowed")
   -- printer
   let txt := render (Codegen.Rust.unit corpus)
   bad := bad + (← report (txt == render (Codegen.Rust.unit corpus) && Text.render (Codegen.Rust.unit corpus) == txt)
@@ -261,6 +268,19 @@ charges for complete 64-byte blocks, including a shared left operand only when c
 def bulkGuardChecks : String :=
   r#"    for n in [0usize, 1, 63, 64, 65, 127, 128, 129] {
         let x = Arc::new(vec![7u8; n]);
+        for f in [nm_export_fill, nm_export_portion] {
+            __nm_guard_begin(n as u64 / 64);
+            assert_eq!(f(x.clone()), x);
+            assert_eq!(__nm_guard_left(), 0);
+            assert_eq!(__NM_ALLOC.with(|a| a.get()), n as u64);
+        }
+        if n > 0 {
+            __nm_guard_begin(n as u64 / 64);
+            assert_eq!(nm_export_single(x.clone())[0], 9);
+            assert_eq!(x[0], 7);
+            assert_eq!(__nm_guard_left(), 0);
+            assert_eq!(__NM_ALLOC.with(|a| a.get()), n as u64);
+        }
         __nm_guard_begin(3 * (n as u64 / 64));
         let y = nm_export_bulk(x.clone());
         assert_eq!(&y[..n], vec![42u8; n]);
@@ -287,6 +307,16 @@ def bulkGuardChecks : String :=
             assert_eq!(__NM_ALLOC.with(|a| a.get()), 0);
         }
     }
+    __nm_guard_begin(u64::MAX);
+    __NM_ALLOC.with(|a| a.set((1u64 << 32) - 64));
+    assert_eq!(nm_export_fill(Arc::new(vec![7u8; 64])).len(), 64);
+    let fault = std::panic::catch_unwind(|| nm_export_fill(Arc::new(vec![0u8]))).unwrap_err();
+    let (owner, code) = *fault.downcast::<(&'static str, String)>().unwrap();
+    assert_eq!((owner, code.as_str()), ("fill", "alloc.total"));
+    __nm_guard_begin(u64::MAX);
+    let fault = std::panic::catch_unwind(|| nm_export_oversize(Arc::new(vec![]))).unwrap_err();
+    let (owner, code) = *fault.downcast::<(&'static str, String)>().unwrap();
+    assert_eq!((owner, code.as_str()), ("oversize", "alloc.size"));
     __nm_guard_begin(2);
     let fault = std::panic::catch_unwind(|| nm_export_bulk(Arc::new(vec![0u8; 64]))).unwrap_err();
     let (owner, code) = *fault.downcast::<(&'static str, String)>().unwrap();

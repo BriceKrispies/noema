@@ -1085,7 +1085,7 @@ def unit : Module → Text
 /-- Rust's names a printed identifier must not be: the words a raw identifier cannot spell, the entry name a
 driver owns, and the names the prelude relies on (a user item of the same name would shadow them). -/
 def reservedWords : List String :=
-  ["self", "Self", "super", "crate", "_", "main", "std", "core", "alloc", "Arc", "Vec", "Option", "Some", "None",
+  ["self", "Self", "super", "crate", "_", "main", "std", "core", "alloc", "Arc", "Vec", "Big", "Lg", "Option", "Some", "None",
    "Result", "Ok", "Err", "Box", "String", "Clone", "Copy", "Default", "Drop", "Fn", "FnMut", "FnOnce", "Send",
    "Sync", "Sized", "bool", "char", "str", "usize", "isize", "i8", "i16", "i32", "i64", "i128", "u8", "u16", "u32",
    "u64", "u128", "f32", "f64"]
