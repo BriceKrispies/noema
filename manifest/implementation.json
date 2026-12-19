@@ -4401,6 +4401,13 @@
    "capability":
    "Independently reconstruct and replay paired snapshot obligations for an approved edit"},
   {"status": "partial",
+   "source": "WG-7210.json",
+   "modules": ["Noema.Ingest.ExecutableContract"],
+   "limitations":
+   ["Requires accurate proofs on both sides and a fixed source interpretation for the pure first-order fragment. The relation alone grants no authorization for a changed body or dependency."],
+   "capability":
+   "Relate two distinct implementations using the same input and output representation and independently checked live calls."},
+  {"status": "partial",
    "source": "WG-7211.json",
    "modules":
    ["Noema.Ingest.ApplicationTransport",
@@ -4492,6 +4499,20 @@
    "capability":
    "Compare the ordered targets of scalar references in elaborated Lean bodies with the exact live lowering. Count each occurrence in a conditional's guard and both branches. Retain both route lists and expand each use in a census that already binds every declaration to its own unit and object."},
   {"status": "partial",
+   "source": "WG-7225.json",
+   "modules": ["Noema.Ingest.ReaderObservations"],
+   "limitations":
+   ["The verifier supplies a unique file tree, fixed non-tree inputs and the reader. Equivalence to shell operations and authentication of outputs remain separate requirements. Stored digests alone cannot establish exact byte equality."],
+   "capability":
+   "Replay a pure adaptive reader from exact ordered observations, including missing inputs and deterministic errors."},
+  {"status": "partial",
+   "source": "WG-7226.json",
+   "modules": ["Noema.Ingest.JointEvidence"],
+   "limitations":
+   ["The verifier fixes the graph and group. Every external witness and a simultaneous theorem are required. Planning candidate groups supplies neither proof nor coverage."],
+   "capability":
+   "Project individual obligation witnesses from a jointly proved group and check its exact external premises."},
+  {"status": "partial",
    "source": "WG-7228-signed.json",
    "modules":
    ["Noema.Ingest.SignedApplication",
@@ -4505,6 +4526,6 @@
    "Check every definition of an isolated Lean natural arithmetic module against its stored executable, including helper calls and signed machine arguments."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 505,
-  "exported_theorems": 2559,
-  "constants_audited": 70544}}
+  "modules_audited": 508,
+  "exported_theorems": 2571,
+  "constants_audited": 70747}}
