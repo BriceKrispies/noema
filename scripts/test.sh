@@ -79,7 +79,7 @@ build_start=$(date +%s%N)
 # noemaleanbatch is the batch checker that ProofCheck.checkMany launches (one Lean process for all proofs);
 # without it the primitive and evidence tests fall back to one Lean process per proof
 targets=$(echo "$TESTS" | awk 'NF && $1 != "typescript-rename-golden" && $1 != "native-branches" && $1 != "native-revisions" && $1 != "auto-telemetry" {print $1}' | tr -d '-' | sed 's/^noemarusttargettest$/noemaruststarget/')
-if ! lake build $targets noemats noemaquery noemaleanbatch noemaleanindex noemalang noemacli Noema:static NoemaShell:static > out-test-build.log 2>&1; then
+if ! lake build $targets noemats noemaquery noemasandboxdemo noemaleanbatch noemaleanindex noemalang noemacli Noema:static NoemaShell:static > out-test-build.log 2>&1; then
   grep -E "^error" out-test-build.log | head -20
   echo "build failed (see out-test-build.log)"
   exit 1
@@ -187,7 +187,7 @@ run_one() {
   if [ "$exe" = typescript-rename-golden ]; then
     NOEMA_VALIDATE_REUSE=1 python scripts/check-typescript-store-edit.py --compiler-golden > "out/test/$exe.log" 2>&1
   elif [ "$exe" = auto-telemetry ]; then
-    (python scripts/check-auto-telemetry.py && node scripts/check-inputs.cjs) > "out/test/$exe.log" 2>&1
+    (python scripts/check-auto-telemetry.py && node scripts/check-inputs.cjs && node scripts/check-ts7.cjs) > "out/test/$exe.log" 2>&1
   elif [ "$exe" = native-branches ]; then
     (python scripts/check-native-branches.py && python scripts/check-native-branches-adversarial.py) > "out/test/$exe.log" 2>&1
   elif [ "$exe" = native-revisions ]; then

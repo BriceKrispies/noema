@@ -40,6 +40,9 @@ structure SandboxConfig where
   /-- The most processes alive at once (the executable plus its descendants); 1 = the executable
   alone.  Memory and CPU limits cover the whole process tree. -/
   maxProcs : Nat := 1
+  /-- Two private, anonymous, binary CRT pipes for a tool and its own child.
+  FDs 3/4 and 5/6 are read/write pairs. Neither pipe communicates with the host. -/
+  childPipes : Bool := false
   /-- Pinned child files: (relative path, source file) copied into the staging directory at that
   relative path (`/`-separated, no `..`); read-only. -/
   tree : List (String × String) := []
@@ -87,7 +90,7 @@ structure SandboxResult where
 private opaque launchRaw (exe : @& String) (args : @& Array String) (stdin : @& String)
     (mem cpu wall : UInt64) (grantPaths : @& Array String) (grantModes : @& Array String) (stage : @& Array String) (env : @& Array String)
     (maxProcs : UInt64) (treeRel : @& Array String) (treeSrc : @& Array String) (exeRel : @& String) (stageCap : @& String)
-    (profile : @& String) (temp : Bool) (treeRoot : @& String) : IO (Array String)
+    (profile : @& String) (temp : Bool) (treeRoot : @& String) (childPipes : Bool) : IO (Array String)
 -- the result array: [exitCode, timedOut, memoryHit, cpuHit, stdout, stderr, userMs, kernelMs, peakMemBytes, wallMs,
 -- output]; the four figures are "?" when the job could not be queried, and `output` is "" when stdout and stderr are
 -- whole, else what went wrong (then both are empty)
@@ -111,7 +114,7 @@ def launch (exe : String) (args : List String) (stdin : String) (cfg : SandboxCo
   let r ← Telemetry.span "sandbox.launch" (launchRaw exe args.toArray stdin cfg.memoryLimitBytes.toUInt64 cfg.cpuLimitMs.toUInt64
     cfg.wallTimeoutMs.toUInt64 paths modes cfg.stage.toArray
     ((if cfg.env.any (·.1 == "NOEMA_JOURNAL") then cfg.env else ("NOEMA_JOURNAL", "off") :: cfg.env).toArray.map fun (k, v) => k ++ "=" ++ v) cfg.maxProcs.toUInt64
-    (cfg.tree.toArray.map (·.1)) (cfg.tree.toArray.map (·.2)) cfg.exeRel cfg.stageCap cfg.profile cfg.temp cfg.treeRoot)
+    (cfg.tree.toArray.map (·.1)) (cfg.tree.toArray.map (·.2)) cfg.exeRel cfg.stageCap cfg.profile cfg.temp cfg.treeRoot cfg.childPipes)
   if h : r.size = 11 then
     let problem := r[10]'(by omega)
     unless problem.isEmpty do

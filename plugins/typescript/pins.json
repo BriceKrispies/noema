@@ -1,5 +1,10 @@
 {
   "task": "WG-6541",
+  "preview": {
+    "version": "7.1.2",
+    "client": "e552cc64aee1e4bc3837219c02e09bc213d1d375fdbb2917b05aa1c783b25c07",
+    "native": {"win32-x64": "519417f192792a65be9f91bd6bd497a5ca4c2f40f3fd4f9d7420f88977c69c99"}
+  },
   "note": "Pinned tools for the TypeScript checker export and build capture. Nothing is downloaded: the packages are the offline global installs named by corpus/CONTRACT.md.",
   "typescript": {
     "package": "typescript",

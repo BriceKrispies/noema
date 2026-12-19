@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# NOEMA_TS7=.../node_modules optionally publishes read-only compiler observations
+# under OUT/early/preview. NOEMA_TS7_CONFIG and NOEMA_TS7_FOCUS are project paths.
 # The whole ingest of one TypeScript project, every stage traced (WG-6711). Any TypeScript project in a git checkout:
 #   TSLIB=<dir of the pinned typescript lib> scripts/ts-ingest.sh PROJECT OUT [BUDGET_MS]
 # PROJECT is a directory holding tsconfig.json inside a git checkout; OUT must not exist. Stages, in dependency order:
@@ -55,7 +57,25 @@ else
   export NOEMA_RUN_DIR="$RUNDIR_WIN"
 fi
 # the run ends (exit code, peaks, run.json) however the script ends
-trap 'rc=$?; if [ -n "${RUNDIR_WIN:-}" ]; then "$NOEMA_CLI" runs end "$RUNDIR_WIN" "$rc" >/dev/null || true; fi' EXIT
+preview_pid=
+join_preview() {
+  if [ -n "$preview_pid" ]; then
+    local pid="$preview_pid"
+    preview_pid=
+    if ! wait "$pid" || ! grep -q '^EXIT 0 ' "$OUT/00-preview.out"; then
+      echo "TypeScript 7 preview failed (see 00-preview.err and 00-preview.out)" >&2
+      return 1
+    fi
+  fi
+}
+end_run() {
+  local rc=$?
+  trap - EXIT
+  join_preview || rc=1
+  if [ -n "${RUNDIR_WIN:-}" ]; then "$NOEMA_CLI" runs end "$RUNDIR_WIN" "$rc" >/dev/null || true; fi
+  exit "$rc"
+}
+trap end_run EXIT
 NODE='C:\Program Files\nodejs\node.exe'
 S=plugins/syntax/scripts/sandboxed.sh
 m() { cygpath -m "$1"; }
@@ -103,6 +123,27 @@ finish() {
 reuse_args=()
 if [ "${NOEMA_VALIDATE_REUSE:-0}" = 1 ]; then reuse_args=(--validate-reuse); fi
 tel() { echo "--telemetry=$(m "$T/$1.jsonl")" "--telemetry-run=$RUN"; }
+
+# Launch before enumeration and planning. This independent snapshot never
+# authorizes a write or replaces a declared-toolchain check.
+if [ -n "${NOEMA_TS7:-}" ]; then
+  modules=$(cygpath -u "$NOEMA_TS7")
+  cfg="${NOEMA_TS7_CONFIG:-tsconfig.json}"
+  focus=()
+  if [ -n "${NOEMA_TS7_FOCUS:-}" ]; then focus=(--focus "$NOEMA_TS7_FOCUS"); fi
+  mkdir "$OUT/early"
+  preview_wall=$BUDGET
+  if [ "$preview_wall" -eq 0 ]; then preview_wall=600000; fi
+  NOEMA_LAUNCHER_TELEMETRY="" .lake/build/bin/noema-sandbox-demo.exe "$NODE" \
+    --grant-tree-r "$(w "$ROOT")" --grant-tree-r "$(w "$PWD/plugins/typescript")" \
+    --grant-r "$(w "$PWD/runtime/telemetry")" --grant-tree-r "$(w "$modules/typescript")" \
+    --grant-tree-r "$(w "$modules/@typescript/typescript-win32-x64")" --grant-w "$(w "$OUT/early")" --grant-w "$(w "$T")" \
+    --child-pipes --procs 2 --mem 5000000000 --cpu 1800000 --wall "$preview_wall" --temp -- \
+    --preserve-symlinks --preserve-symlinks-main "$(w "$PWD/plugins/typescript/export/preview.cjs")" \
+    --checkout "$(w "$ROOT")" --modules "$(w "$modules")" --config "$(w "$PROJECT/$cfg")" --out "$(w "$OUT/early/preview")" \
+    "${focus[@]}" $(tel 00-preview) > "$OUT/00-preview.out" 2> "$OUT/00-preview.err" &
+  preview_pid=$!
+fi
 
 tb files
 ( cd "$ROOT" && git ls-files -s -z -- "${REL:-.}" ) > "$OUT/lsfiles.bin"
@@ -217,6 +258,7 @@ for u in $(cut -f1 "$OUT/toolchain-units.tsv"); do
 done
 flush_batch
 
+join_preview
 stage 03 commit bash "$S" noema-syntax --ro-tree "$ROOT" --ro "$OUT" --rw "$OUT" -- commit --db "$(m "$OUT/store.db")" \
   --repo "$REPO" --commit "$REV" --base "$(m "$ROOT")" --files "$(m "$OUT/lsfiles.bin")" --bundle "$(m "$OUT/l1.nsyb")" \
   --refusals "$(m "$OUT/refusals.tsv")" --kinds "$(m "$OUT/kinds")" --batch 50 $(tel 03-commit)

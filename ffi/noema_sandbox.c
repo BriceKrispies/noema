@@ -27,8 +27,8 @@ static lean_obj_res io_err(const char *msg) {
 LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg args, b_lean_obj_arg in,
     uint64_t mem, uint64_t cpu, uint64_t wall, b_lean_obj_arg gp, b_lean_obj_arg gm, b_lean_obj_arg st, b_lean_obj_arg ev,
     uint64_t maxprocs, b_lean_obj_arg trel, b_lean_obj_arg tsrc, b_lean_obj_arg exerel, b_lean_obj_arg stagecap,
-    b_lean_obj_arg pname, uint8_t want_temp, b_lean_obj_arg treeroot, lean_obj_arg w) {
-  (void)treeroot; (void)exe; (void)args; (void)in; (void)mem; (void)cpu; (void)wall; (void)gp; (void)gm; (void)st; (void)ev;
+    b_lean_obj_arg pname, uint8_t want_temp, b_lean_obj_arg treeroot, uint8_t child_pipes, lean_obj_arg w) {
+  (void)child_pipes; (void)treeroot; (void)exe; (void)args; (void)in; (void)mem; (void)cpu; (void)wall; (void)gp; (void)gm; (void)st; (void)ev;
   (void)maxprocs; (void)trel; (void)tsrc; (void)exerel; (void)stagecap; (void)pname; (void)want_temp; (void)w;
   return io_err("sandbox not implemented on this platform; refusing to run");
 }
@@ -579,12 +579,13 @@ out:
 LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg args, b_lean_obj_arg in,
     uint64_t mem, uint64_t cpu, uint64_t wall, b_lean_obj_arg gp, b_lean_obj_arg gm, b_lean_obj_arg st, b_lean_obj_arg ev,
     uint64_t maxprocs, b_lean_obj_arg trel, b_lean_obj_arg tsrc, b_lean_obj_arg exerel, b_lean_obj_arg stagecap,
-    b_lean_obj_arg pname, uint8_t want_temp, b_lean_obj_arg treeroot, lean_obj_arg w) {
+    b_lean_obj_arg pname, uint8_t want_temp, b_lean_obj_arg treeroot, uint8_t child_pipes, lean_obj_arg w) {
   (void)w;
   lean_obj_res result = NULL;
   PSID acsid = NULL, capsid = NULL; WCHAR profile[96]; int profile_made = 0; WCHAR jpath[MAX_PATH + 160]; int journaled = 0;
   SID_AND_ATTRIBUTES capattr; HANDLE job = NULL, port = NULL, proc = NULL, thr = NULL;
   HANDLE inR = NULL, inW = NULL, outR = NULL, outW = NULL, errR = NULL, errW = NULL;
+  HANDLE rpc[4] = {NULL, NULL, NULL, NULL};
   HANDLE th_out = NULL, th_err = NULL, th_in = NULL;
   LPPROC_THREAD_ATTRIBUTE_LIST attrs = NULL;
   WCHAR *wexe = NULL, *wstage = NULL, *wstaged = NULL, *envblock = NULL; WBuf cmd = {0};
@@ -862,12 +863,33 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
     if (!attrs) { fail("attribute list"); goto done; }
     if (!InitializeProcThreadAttributeList(attrs, 2, 0, &sz)) { fail("attribute list"); free(attrs); attrs = NULL; goto done; }
     if (!UpdateProcThreadAttribute(attrs, 0, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, &sc, sizeof sc, NULL, NULL)) { fail("security capabilities attribute"); goto done; }
-    HANDLE hl[3] = { inR, outW, errW };
-    if (!UpdateProcThreadAttribute(attrs, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, hl, sizeof hl, NULL, NULL)) { fail("handle list attribute"); goto done; }
+    /* Optional process-local IPC. The parent never reads or writes these pipes.
+       Only the sandboxed process inherits both ends, still under the same job. */
+    HANDLE hl[7] = { inR, outW, errW };
+    if (child_pipes) {
+      SECURITY_ATTRIBUTES sa = {sizeof sa, NULL, TRUE};
+      if (maxprocs < 2) { fail("child pipes require a child process"); goto done; }
+      if (!CreatePipe(&rpc[0], &rpc[1], &sa, 65536) || !CreatePipe(&rpc[2], &rpc[3], &sa, 65536)) {
+        fail("child pipes"); goto done;
+      }
+      memcpy(hl + 3, rpc, sizeof rpc);
+    }
+    if (!UpdateProcThreadAttribute(attrs, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, hl, (child_pipes ? 7 : 3) * sizeof(HANDLE), NULL, NULL)) { fail("handle list attribute"); goto done; }
     STARTUPINFOEXW si; memset(&si, 0, sizeof si);
     si.StartupInfo.cb = sizeof si; si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
     si.StartupInfo.hStdInput = inR; si.StartupInfo.hStdOutput = outW; si.StartupInfo.hStdError = errW;
     si.lpAttributeList = attrs;
+    /* Windows CRT descriptor inheritance: count, one flag byte per fd, then
+       the packed OS handles. 0x09 = FOPEN | FPIPE, binary mode. */
+    BYTE descriptors[sizeof(int) + 7 + sizeof hl];
+    if (child_pipes) {
+      int count = 7;
+      memcpy(descriptors, &count, sizeof count);
+      memset(descriptors + sizeof count, 0x09, count);
+      memcpy(descriptors + sizeof count + count, hl, sizeof hl);
+      si.StartupInfo.cbReserved2 = (WORD)sizeof descriptors;
+      si.StartupInfo.lpReserved2 = descriptors;
+    }
     /* Environment: exactly LOCALAPPDATA (= the staging dir; CreateProcess for an AppContainer fails with
        ERROR_ENVVAR_NOT_FOUND when it is absent) and SystemRoot (system DLL loading).  See docs/SECURITY.md. */
     WCHAR root[MAX_PATH]; UINT rl = GetSystemWindowsDirectoryW(root, MAX_PATH);
@@ -891,6 +913,7 @@ LEAN_EXPORT lean_obj_res noema_sandbox_launch(b_lean_obj_arg exe, b_lean_obj_arg
                         EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW,
                         env, wstage, &si.StartupInfo, &pi)) { fail("CreateProcess (AppContainer)"); goto done; }
     proc = pi.hProcess; thr = pi.hThread; }
+  for (int i = 0; i < 4; ++i) if (rpc[i]) { CloseHandle(rpc[i]); rpc[i] = NULL; }
   if (!AssignProcessToJobObject(job, proc)) { fail("assign to job"); goto done; }
 
   /* child holds its ends now; close ours so EOF is observed */
@@ -984,6 +1007,7 @@ done:
   if (job) CloseHandle(job); /* KILL_ON_JOB_CLOSE */
   if (port) CloseHandle(port);
   if (inR) CloseHandle(inR);
+  for (int i = 0; i < 4; ++i) if (rpc[i]) CloseHandle(rpc[i]);
   if (inW) CloseHandle(inW);
   if (outR) CloseHandle(outR);
   if (outW) CloseHandle(outW);

@@ -569,6 +569,8 @@ private def projectFrontend (args : List String) : IO UInt32 :=
       ("project/native-direct.mjs",include_str "project/native-direct.mjs"),
       ("agreement/driver.mjs",include_str "agreement/driver.mjs"),
       ("project/syntax.cjs",include_str "project/syntax.cjs"),("pins.json",include_str "pins.json"),
+      ("export/preview.cjs",include_str "export/preview.cjs"),
+      ("export/pipe-transport.cjs",include_str "export/pipe-transport.cjs"),
       ("export/checked.cjs",include_str "export/checked.cjs"),
       ("export/compute.cjs",include_str "../../runtime/compute/node.cjs"),
       ("export/tsexport.cjs",include_str "export/tsexport.cjs"),("export/telemetry.cjs",include_str "../../runtime/telemetry/node.cjs")]
@@ -583,6 +585,7 @@ private def projectFrontend (args : List String) : IO UInt32 :=
 private def projectHelp : String := r#"noema-ts project COMMAND --db DB --repo NAME [--base REV]
 
 ingest --root DIR                    ingest a checked TypeScript project
+  [--ts7 NODE_MODULES --preview NEW_DIR [--focus FILE]]   publish read-only Datalog facts first
 show --file PATH                     print one stored file as source
 write --out NEW_DIR                  write the whole stored project
 verify                               check stored source and compiler facts

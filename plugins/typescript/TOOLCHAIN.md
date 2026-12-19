@@ -1,5 +1,75 @@
 # The TypeScript compiler of a repository (WG-6726)
 
+## Query a TypeScript 7 snapshot during ingestion
+
+The optional Windows x64 producer uses the TypeScript 7.1.2 native API. Install it
+separately from the repository being read. The producer checks the client, executable
+and library tree against `plugins/typescript/pins.json` before loading the client.
+
+```sh
+npm install --prefix ../ts7 --ignore-scripts --no-audit --no-fund --save-exact typescript@7.1.2
+export NOEMA_TS7="$(cygpath -w ../ts7/node_modules)"
+NOEMA_TS7_CONFIG=tsconfig-test.json NOEMA_TS7_FOCUS=core/src/render3/reactivity/signal.ts \
+  bash scripts/ts-ingest.sh /c/dev/noema/ext/angular/packages ../angular-run 300000
+```
+
+`NOEMA_TS7_CONFIG` defaults to `tsconfig.json` under PROJECT. A focus path is
+relative to the selected configuration and must be a compiler root. The preview
+runs in its own AppContainer. The launcher supplies two private anonymous pipes
+to the client and its compiler. Both share the same job limits. The existing
+toolchain resolution, syntax, census and commit stages keep their checks.
+
+For a single checked project, use the project frontend instead. It checks the
+preview root file hashes and configuration against the inputs to the stored
+project. Pick a fresh output directory outside the project.
+
+```sh
+noema-ts project ingest --db project.db --repo example --root ./example \
+  --ts7 "$NOEMA_TS7" --preview ../facts --focus src/main.ts
+```
+
+In another shell, query the first published file immediately. For the Angular
+command above, the Datalog join returns the declared type of `signal`.
+
+```sh
+cd ../angular-run/early/preview
+noema-query --preview 0.json datalog -e 'answer(F,P,T) :- preview_identifier(F,P,E,"signal","FunctionDeclaration",I), preview_type(F,P,E,T). ? answer(F,P,T).'
+noema-query --preview roots.json datalog -e '? preview_root("core/src/render3/reactivity/signal.ts",N).'
+noema-query --preview diagnostics.json datalog -e '? preview_diagnostic(Phase,File,Start,End,Code,Category,Message,Json).'
+```
+
+The example assumes the executables are on PATH. Each JSON batch appears by
+atomic rename. `roots.json` maps relative paths to numbered batches with
+`preview_root(File,N)` and lists all compiler inputs with `preview_included(File)`.
+The focus file is first. Diagnostics follow the focus batch, then remaining
+roots. Each numbered file exposes these relations.
+
+```
+preview_source(File,Sha256)
+preview_identifier(File,Start,End,Spelling,ParentKind,Symbol)
+preview_type(File,Start,End,Display)
+preview_symbol(Symbol,Name,Flags)
+preview_declaration(Symbol,File,CompilerNodeIndex,Kind)
+preview_alias(LocalSymbol,TargetSymbol)
+```
+
+Offsets are zero-based UTF-16 offsets into the compiler text, with an exclusive end.
+An unresolved identifier has an empty symbol. Display strings describe types and
+are unsuitable as type identities. The compiler owns symbol IDs within one snapshot.
+Repeat `--preview FILE` to join files from that snapshot. `preview_batch(Snapshot,Producer,Scope,State)`
+reports the selected scopes. A missing row says nothing about unselected files.
+The loader rejects mixed snapshots, duplicate scopes, store or revision selection
+and telemetry joins.
+
+`status.json` records opening, queryable, observations-complete or failed. A
+stopped process can leave partial batches. Even a complete preview can contain
+diagnostics or differ from the repository compiler. Use the checked store for
+writes, reconstruction, verified revision comparisons and behavior checks.
+The preview cannot advance a store revision. Run `scripts/test.sh` with
+`NOEMA_TS7` set to exercise both native transports and checked-store refusal.
+
+## Selecting the checked compiler
+
 The checker export (`export/tsexport.cjs`) checks a program with the TypeScript compiler the repository declares, in
 exactly that version. A repository built with TypeScript 6.0.3 is checked by 6.0.3, not by the version Noema pins. The
 pinned compiler (5.0.2, `pins.json`) is the fallback for a repository that declares none.

@@ -3901,7 +3901,18 @@
    "limitations":
    ["Reference replay is opt-in. Each adapter must expose all semantic inputs and supply a faithful comparison. The generic equality proofs do not establish completeness of plugin dependency capture or correctness of the underlying compiler."],
    "capability":
-   "Validate reused results against a fresh derivation, including failed lookups, negative results, and edit histories"}],
+   "Validate reused results against a fresh derivation, including failed lookups, negative results, and edit histories"},
+  {"status": "implemented",
+   "source": "WG-7243.json",
+   "modules":
+   ["NoemaShell.QueryMain",
+    "NoemaShell.Sandbox",
+    "NoemaShell.SandboxDemo",
+    "TypeScriptMain"],
+   "limitations":
+   ["The optional TypeScript 7.1.2 producer is pinned for Windows x64. Its file batches describe only the selected compiler project and the scopes explicitly supplied to the query. Observations do not authorize edits, prove absence elsewhere or replace checked ingestion."],
+   "capability":
+   "Query compiler observations from a single snapshot in Datalog while checked ingestion continues"}],
  "audit":
  {"violation_count": 0,
   "modules_audited": 477,
