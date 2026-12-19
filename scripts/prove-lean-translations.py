@@ -16,8 +16,8 @@ result validation from the exact table and declaration for every natural.
 A bounded run may still refuse. Pinned unary Nat calls use domain "Nat" with scalar
 inputs. Proof search covers variables, literals, addition, multiplication,
 guarded subtraction, division and remainder, the supported maximum expression
-and acyclic calls to same-module unary Nat helpers with their own checked
-programs. For a separate pinned batch of call-free Nat → Nat → Nat arithmetic,
+and acyclic calls to same-module unary and binary Nat helpers with their own
+checked programs. For Nat → Nat → Nat arithmetic in the same pinned batch,
 use domain ["Nat", "Nat"] with ordered pairs as inputs. The admitted fragment
 uses variables, natural literals, addition, multiplication, guarded subtraction,
 division and remainder. This also proves the
@@ -160,8 +160,8 @@ def linked_batch(batch, pinned):
     require(not any(t["domain"] == ["Nat"] for t in batch["tasks"]),
             'use domain "Nat" and scalar inputs for pinned unary natural extraction')
     if any(t["domain"] == ["Nat", "Nat"] for t in batch["tasks"]):
-        require(all(t["domain"] == ["Nat", "Nat"] for t in batch["tasks"]),
-                "separate linked binary natural and other extraction batches")
+        require(all(t["domain"] in ("Nat", ["Nat", "Nat"]) for t in batch["tasks"]),
+                "separate linked natural and other extraction batches")
     require(all(linked_task(t, pinned) for t in batch["tasks"]),
             "separate linked and legacy extraction batches")
     return True
@@ -289,9 +289,11 @@ def nat_programs(task, entry, root_table, declarations, rows, members, ids, read
                 "different or reused natural agreement table")
         _program(name, links, {table_key}, prefix, members, read)
         table = _hashed(table_key, CALL, read)
-        if key == entry and task["domain"] == ["Nat", "Nat"]:
-            require(not direct, "binary natural evidence requires one call-free entry")
+        if key == entry:
             check_application_table(task, key, ids[key], table)
+        elif records[key]["defn"]["ty"] == {"arrow": ["int", [], {"arrow": ["int", [], "int"]}]}:
+            helper = dict(task, name=name, domain=["Nat", "Nat"])
+            check_application_table(helper, key, ids[key], table)
         else:
             check_scalar_table(name, key, "Nat", "Nat", ids[key], table)
         linked = {fields_of(item, "lean.proof.ProgramMember")[0] for item in links[1:]}
@@ -483,14 +485,23 @@ def linked_nat_step(e, calls, depth=0, *, binary=False):
         if "lit" in e and type(e["lit"]) is dict and set(e["lit"]) == {"int"}:
             return str(int_constant(e)), ".nat", "ev_lit"
         if "app" in e:
-            fn, arg = e["app"]
-            require(type(fn) is dict and set(fn) == {"ref"}, "expected a direct unary natural helper")
+            fn, operands = e, []
+            while type(fn) is dict and set(fn) == {"app"}:
+                fn, arg = fn["app"]
+                operands.insert(0, arg)
+            require(type(fn) is dict and set(fn) == {"ref"}, "expected a direct natural helper")
             target, params = fn["ref"]
             require(params == [] and target in calls, "unknown or polymorphic natural helper")
-            i, src = calls[target]
-            x, hx, ev = linked_nat_step(arg, calls, depth, binary=binary)
-            return (f"({src} {x})", f"(.call (.cons {hx} .nil) (helperSource{i} {x}))",
-                    f"(c{i}.app {x} {ev})")
+            i, src, arity = calls[target]
+            require(len(operands) == arity, "wrong natural helper arity")
+            proofs = [linked_nat_step(arg, calls, depth, binary=binary) for arg in operands]
+            xs = " ".join(x for x, _, _ in proofs)
+            hs = ".nil"
+            for _, h, _ in reversed(proofs):
+                hs = f"(.cons {h} {hs})"
+            ev = " ".join(p for _, _, p in proofs)
+            return (f"({src} {xs})", f"(.call {hs} (helperSource{i} {xs}))",
+                    f"(c{i}.app {xs} {ev})")
         if "prim" in e and type(e["prim"]) is list and len(e["prim"]) == 2:
             op, args = e["prim"]
             if op in ("int.add", "int.mul") and type(args) is list and len(args) == 2:
@@ -518,7 +529,7 @@ def linked_nat_step(e, calls, depth=0, *, binary=False):
     raise ValueError("unsupported pinned natural expression (expected variable, literal, call or supported arithmetic)")
 
 
-def linked_nat_program(entry, prefix, records):
+def linked_nat_program(entry, prefix, records, *, binary=False):
     """Keep root slot zero, prove callees before callers, and share a lemma per helper."""
     order = nat_dependencies(entry, prefix, records)
     ids = [entry, *sorted(order[:-1])]
@@ -529,9 +540,17 @@ def linked_nat_program(entry, prefix, records):
         src = "_root_." + name
         i = indices[key]
         decl = records[key]["defn"]
-        require(decl["params"] == 0 and decl["ty"] == {"arrow": ["int", [], "int"]}
-                and "fn" in decl["body"], "expected a unary natural declaration")
-        _, ir, ev = linked_nat_step(decl["body"]["fn"]["body"], calls)
+        arrow = {"arrow": ["int", [], "int"]}
+        two = decl["ty"] == {"arrow": ["int", [], arrow]}
+        require(decl["params"] == 0 and (two or decl["ty"] == arrow)
+                and (key != entry or two == binary), "wrong natural declaration arity")
+        body = decl["body"]["fn"]["body"]
+        if two:
+            body = body["fn"]["body"]
+        _, ir, ev = linked_nat_step(body, calls, binary=two)
+        xs, vs = ("x y", ".nat x, .nat y") if two else ("x", ".nat x")
+        kind = "BinaryCall" if two else "UnaryCall"
+        arity = 2 if two else 1
         proof = f"""by
   unfold {src}
   refine .func rfl rfl rfl ?_
@@ -539,15 +558,15 @@ def linked_nat_program(entry, prefix, records):
         if key == entry:
             root_proof = proof
         else:
-            helpers.append((i, f"""theorem helperSource{i} (x : Nat) :
-    Call extracted {string(name)} [.nat x] (.nat ({src} x)) := {proof}"""))
-        steps.append(f"""  have c{i} : UnaryCall P key{i} natValue natValue {src} := by
-    refine UnaryCall.of_body h{i} rfl ?_
-    intro x
+            helpers.append((i, f"""theorem helperSource{i} ({xs} : Nat) :
+    Call extracted {string(name)} [{vs}] (.nat ({src} {xs})) := {proof}"""))
+        steps.append(f"""  have c{i} : {kind} P key{i} {'natValue ' * (arity + 1)}{src} := by
+    refine {kind}.of_body h{i} rfl ?_
+    intro {xs}
     unfold {src}
     exact {ev}""")
-        calls[key] = i, src
-    steps.append("  exact c0.run x")
+        calls[key] = i, src, arity
+    steps.append("  exact c0.run x y" if binary else "  exact c0.run x")
     return ids, "\n".join(steps), helpers, root_proof
 
 
@@ -665,7 +684,7 @@ theorem mapCaptured (P : Program) (hl : P.type? tid = some (listDefinition tid))
                      f"{lift}intro x y h\n  cases h\n  rfl")
         checks.append(side + "Faithful")
     rows = "[" + ", ".join(v for _, v in objects) + "]"
-    if dom == "Nat" and len(ids) > 1:
+    if dom in ("Nat", ["Nat", "Nat"]) and len(ids) > 1:
         # The frontend worklist can visit shared helpers in a different
         # order than the proof DAG. Check its real order and sorted output.
         rows = f"(LiveLink.lowerRows {ty} (Sig.ofDecls extracted) extracted).getD []"
@@ -688,6 +707,8 @@ theorem mapCaptured (P : Program) (hl : P.type? tid = some (listDefinition tid))
             prove = prove.replace("extracted,", f"extracted, {extract},")
     ordered = prove.replace("translate, ", "").replace("List.map_cons, List.map_nil, ", "")
     translated = prove.replace("LiveLink.lowerRows, ", "")
+    on_slice = (f"stored {variable}" if dom in ("Nat", ["Nat", "Nat"]) and ids == sorted(ids)
+                else f"agreement slice.toProgram {' '.join(['(by rfl)'] * len(ids))} {variable}")
     lines.append(f"""theorem source {binders} : {source} := {code}
 def objects : List (ObjId × SemObject) := [{entries}]
 def slice := Snapshot.ofList objects
@@ -701,7 +722,7 @@ theorem liveAgreement (live : Snapshot)
     (h : LiveLink.checkContext slice live key0 [] {extra} = true) {binders} :
     ∃ fuel, (Noema.run live.toProgram fuel {config}).1 = .value ({out}) := by
   have ha : LiveLink.argRoots {args} ⊆ {extra} := {roots}
-  obtain ⟨fuel, hv⟩ := agreement slice.toProgram {' '.join(['(by rfl)'] * len(ids))} {variable}
+  obtain ⟨fuel, hv⟩ := {on_slice}
   exact ⟨fuel, by rw [← LiveLink.call_context_eq h ha]; exact hv⟩
 theorem total (live : Snapshot)
     (h : LiveLink.checkContext slice live key0 [] {extra} = true) {binders} :
@@ -772,14 +793,11 @@ def proof_task(t, records, linked=False, canonical=None):
         binders, variables = "(x y : Nat)", "x y"
         args, out = "[natValue x, natValue y]", f"natValue ({src} x y)"
         if linked:
-            _, ir, ev = linked_nat_step(body["fn"]["body"], {}, binary=True)
-            nat_proofs = [], f"""by
-  unfold {src}
-  refine .func rfl rfl rfl ?_
-  exact {ir}"""
+            ids, code, helpers, source = linked_nat_program(key, prefix, records, binary=True)
+            nat_proofs = helpers, source
         else:
             ev = term(body["fn"]["body"])
-        code = f"""  refine binary_run h0 rfl ?_
+            code = f"""  refine binary_run h0 rfl ?_
   unfold {src}
   exact {ev}"""
     elif domain == "Nat" and t["result"] == "Nat":
@@ -814,14 +832,31 @@ def proof_task(t, records, linked=False, canonical=None):
     config = f"(callConfig key0 {args})"
     if linked:
         lines.append("open Noema.Ingest.RecursiveCalls")
+    lookups = ["(by rfl)"] * len(ids)
+    if linked and domain in ("Nat", ["Nat", "Nat"]) and len(ids) > 1:
+        # Unfolding the balanced tree for each long, common-prefix key can
+        # overwhelm elaboration. Prove membership once in the construction list.
+        lines += [f"private def members := [{', '.join(entries)}]",
+                  "def actual := (Snapshot.ofList members).toProgram",
+                  "private theorem distinct : (members.map Prod.fst).Nodup := by decide +kernel",
+                  """private theorem programMember {id : ObjId} {d : DefDecl}
+    (h : (id, SemObject.defn d) ∈ members) :
+    actual.def? id = some d := by
+  have found := get?_of_objects distinct h
+  simp only [actual, Snapshot.toProgram, found]"""]
+        mem = "(.head _)"
+        for i in range(len(ids)):
+            lookups[i] = f"(programMember (id := key{i}) (d := decl{i}) {mem})"
+            mem = f"(.tail _ {mem})"
+    else:
+        lines.append(f"def actual := (Snapshot.ofList [{', '.join(entries)}]).toProgram")
     lines += [f"""theorem agreement (P : Program) {hypotheses} {binders} :
     ∃ n, (Noema.run P n {config}).1 = .value ({out}) := by
 {code}
 
-def actual := (Snapshot.ofList [{', '.join(entries)}]).toProgram
 theorem stored {binders} :
     ∃ n, (Noema.run actual n {config}).1 = .value ({out}) :=
-  agreement actual {' '.join(['(by rfl)'] * len(ids))} {variables}
+  agreement actual {' '.join(lookups)} {variables}
 
 theorem bounded (P : Program) {hypotheses} {binders} (v : Value)
     (accepted : LeanElab.BoundedEval.run P {config} = some v) :
@@ -1764,9 +1799,14 @@ def render_verification(batch, records, extraction=False, canonical=None, catalo
                 "missing unary Nat head theorem")
     if canonical is not None:
         for task in batch["tasks"]:
+            if task["domain"] in ("Nat", ["Nat", "Nat"]):
+                require("Expected_" + task["id"] + ".natCoverage" in names,
+                        "missing source-domain natural coverage theorem")
             if task["domain"] == ["Nat", "Nat"]:
+                key = base.eval_prefix(task) + task["name"]
+                law = "binaryCalls" if any(references(records[key])) else "binaryMeaning"
                 require(all("Expected_" + task["id"] + "." + label in names for label in
-                            ("binaryMeaning", "binaryHead", "irSignature", "prepared", "invocation", "boundForAll")),
+                            (law, "binaryHead", "irSignature", "prepared", "invocation", "boundForAll")),
                         "missing binary natural application theorem")
     if catalog_calls is not None:
         require(canonical is not None and set(catalog_calls) == {t["id"] for t in batch["tasks"]},
@@ -1913,7 +1953,7 @@ def inventory_targets(batch, path, pin, doc, ids):
     require(graph.hexdigest() == doc["graphSha256"] and count == doc["obligationsByKind"]["allInputs"]
             and found.keys() == selected.keys() | declarations.keys(), "wrong proof inventory")
 
-    bound = []
+    bound, natural = [], []
     for key, t in selected.items():
         owner, name = t["path"], t["name"]
         claim = found[key]
@@ -1925,14 +1965,18 @@ def inventory_targets(batch, path, pin, doc, ids):
                 and decl["kind"] == "source" and decl["statement"] == "declaration " + name
                 and decl["details"]["compiler"]["name"] == name
                 and decl["objectId"] == claim["objectId"] and entry in ids, "wrong role or declaration")
-        # The signed input bridge proves exhaustiveness over every typed tuple.
-        # Other domains still need a bridge for their machine representation.
+        # Keep source-domain proofs distinct from exhaustiveness over every
+        # typed tuple. Erasing Nat to int admits additional negative values.
         if t["domain"] == "Int" and t["result"] == "Nat":
             bound.append(dict(key=key, declaration=dk, owner=owner, name=name,
                               graph=claim["objectId"], graphContent=claim["content"],
                               entry=entry, entryContent=ids[entry], theorem="Expected_" + t["id"] + ".coverage"))
+        elif t["domain"] in ("Nat", ["Nat", "Nat"]) and t["result"] == "Nat":
+            natural.append(dict(key=key, declaration=dk, owner=owner, name=name,
+                                graph=claim["objectId"], graphContent=claim["content"],
+                                entry=entry, entryContent=ids[entry], theorem="Expected_" + t["id"] + ".natCoverage"))
     return dict(inventorySha256=pin, graphSha256=doc["graphSha256"], allInputObligations=count,
-                bindings=bound)
+                bindings=bound, naturalBindings=natural)
 
 
 def inventory_inputs(args, batch, catalog_calls):
@@ -2021,10 +2065,13 @@ def main():
                                          theorem="catalogCall_" + t["id"]) for t in batch["tasks"]],
                       canonical={k: digest(v) for k, v in canonical.items()})
     if targets is not None:
-        require(all(row["theorem"] in report["theorems"] for row in targets["bindings"]),
+        require(all(row["theorem"] in report["theorems"]
+                    for row in targets["bindings"] + targets["naturalBindings"]),
                 "missing exhaustive replay")
         report["inventoryReplay"] = dict(**targets, replayedAllInputProofs=len(targets["bindings"]),
-                                         scope="Direct executable proofs only. File closure is not inferred.")
+                                         replayedNaturalProofs=len(targets["naturalBindings"]),
+                                         scope="Natural bindings cover source naturals only. "
+                                               "Direct executable proofs only. File closure is not inferred.")
     objects = json.dumps(records, ensure_ascii=True, separators=(",", ":")).encode()
     report.update(batchSha256=digest(raw), objectsSha256=digest(objects), storeRevision=revision, ok=True)
     args.out.mkdir()

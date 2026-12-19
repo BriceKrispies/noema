@@ -167,12 +167,7 @@ def _require_pure(v, key):
 def _keys(t, prefix, records):
     """Roles in certificate order. Lean checks the entire sorted lowering too."""
     root = prefix + t["name"]
-    if t["domain"] == ["Nat", "Nat"]:
-        if any(_refs(records[root])):
-            raise ValueError("binary Nat head requires a call-free declaration")
-        return [root]
-    deps = set(_refs(records[root])) - {root}
-    if t["domain"] == "Nat":
+    if t["domain"] in ("Nat", ["Nat", "Nat"]):
         # Determine the target closure from the readback independently of
         # proof search. Keep the entry in slot zero for Finite.prepare_nat.
         reached, pending = set(), [root]
@@ -185,6 +180,7 @@ def _keys(t, prefix, records):
             reached.add(key)
             pending.extend(_refs(records[key]))
         return [root, *sorted(reached - {root})]
+    deps = set(_refs(records[root])) - {root}
     if t["domain"] == "Int":
         if len(deps) > 1:
             raise ValueError("unsupported signed helper closure")
@@ -323,6 +319,34 @@ theorem {arity}Head (live : Snapshot) {pinned} :
     ({fn} := _root_.{name}) auth.2 typed member {extra}law"""
 
 
+def _binary_calls(name, pre, pinned, args, size):
+    """Check source evaluation independently, then recover both live closures."""
+    symbol = _symbol(name)
+    return f"""
+theorem binaryCalls (x y : Nat) :
+    NatEvaluation.eval extracted {size} {symbol} [x, y] = some (_root_.{name} x y) := rfl
+def headSide (live : Snapshot) : ApplicationTransport.Side :=
+  ⟨{pre}, slice, live, useRows, operandReports, key0, []⟩
+theorem binaryHead (live : Snapshot) {pinned} :
+    ApplicationTransport.Head (headSide live) {symbol}
+      (.arrow .nat (.arrow .nat .nat)) _root_.{name} := by
+  have checked := (authenticated live {args}).1
+  have lookup : live.toProgram.def? key0 = some decl0 := by
+    simp only [Snapshot.toProgram, rootLookup live h0]
+  have typed : Check.infer live.toProgram [] [] (decl0.body.substTy []) =
+      .ok (.arrow .int [] (.arrow .int [] .int)) := by
+    have refs : (decl0.body.substTy []).refs ⊆ LiveLink.dependencies slice key0 [] [] :=
+      by decide +kernel
+    refine (infer_local_snapshot (s := slice) (t := live) (Γ := []) (E := [])
+      (e := decl0.body.substTy []) (slice.closure_closed (LiveLink.roots key0 [] []))
+      ?_ refs (List.nil_subset _)).symm.trans (by rfl)
+    intro key member
+    obtain ⟨_, a, b⟩ := LiveLink.resolved checked member
+    exact a.trans b.symm
+  exact ApplicationTransport.binaryNatHeadOfRuns (s := headSide live) (name := {symbol})
+    (f := _root_.{name}) lookup typed (fun x y => (execution live {args} x y).1)"""
+
+
 def _task(t, records, canonical, *, compiler_operands=False, unary_nat_head=False):
     ident, name, sha = t["id"], t["name"], t["sha256"]
     # GitTask derives this attribute from the pinned blob. The source receipt
@@ -403,6 +427,7 @@ def _task(t, records, canonical, *, compiler_operands=False, unary_nat_head=Fals
         # Nat and Int to .int, so check the quoted declaration before lowering.
         if binary:
             datum = "Datum.nat x, Datum.nat y"
+        if binary and len(keys) == 1:
             check("irSignature", "∃ a b body, extracted = "
                   f"[.func {_symbol(name)} [] [(a, .nat), (b, .nat)] .nat body]", term="⟨_, _, _, rfl⟩")
         elif len(keys) == 1:
@@ -413,13 +438,21 @@ def _task(t, records, canonical, *, compiler_operands=False, unary_nat_head=Fals
             for i, key in enumerate(keys):
                 decl = key[len(prefix):]
                 symbol = _symbol(decl)
+                arrow = {"arrow": ["int", [], "int"]}
+                two = records[key]["defn"]["ty"] == {"arrow": ["int", [], arrow]}
+                if (not two and records[key]["defn"]["ty"] != arrow) or (i == 0 and two != binary):
+                    raise ValueError("wrong natural helper signature")
+                bind, params = ("a b", "(a, .nat), (b, .nat)") if two else ("a", "(a, .nat)")
                 check(f"helperIR{i}" if i else "irSignature",
-                      f"∃ arg body, extracted.find? (·.name == {symbol}) = "
-                      f"some (.func {symbol} [] [(arg, .nat)] .nat body)", term="⟨_, _, rfl⟩")
+                      f"∃ {bind} body, extracted.find? (·.name == {symbol}) = "
+                      f"some (.func {symbol} [] [{params}] .nat body)",
+                      term="⟨_, _, _, rfl⟩" if two else "⟨_, _, rfl⟩")
                 if i:
-                    check(f"helperSignature{i}", _signature(decl, "Nat", "Nat"), term="rfl")
-                    check(f"helperSource{i}", f"∀ x : Nat, Call extracted {symbol} [.nat x] "
-                          f"(.nat (_root_.{decl} x))")
+                    signature = "Nat → Nat" if two else "Nat"
+                    variables, vs = ("x y", ".nat x, .nat y") if two else ("x", ".nat x")
+                    check(f"helperSignature{i}", _signature(decl, signature, "Nat"), term="rfl")
+                    check(f"helperSource{i}", f"∀ {variables} : Nat, Call extracted {symbol} [{vs}] "
+                          f"(.nat (_root_.{decl} {variables}))")
     else:
         inp, datum = "fun y : Int => Value.lit (.int y)", "Datum.int x"
         if len(keys) == 2:
@@ -508,6 +541,13 @@ theorem orderedUses (live : Snapshot) {pinned} :
         names.extend([ns + ".orderedUses", ns + ".orderedArguments"])
         if compiler_operands:
             names.append(ns + ".compilerArguments")
+    if domain == "Nat":
+        checks += """
+private theorem rootLookup (live : Snapshot)
+    (h0 : (live.get? key0).map Canon.encObject = some raw0) :
+    live.get? key0 = some (.defn decl0) := by
+  obtain ⟨o, h, enc⟩ := Option.map_eq_some_iff.mp h0
+  exact h.trans (congrArg some (Canon.encObject_injective (enc.trans bytes0.symm)))"""
     if binary:
         decl = records[keys[0]]["defn"]
         arrow = {"arrow": ["int", [], "int"]}
@@ -518,9 +558,14 @@ theorem orderedUses (live : Snapshot) {pinned} :
                 fn.get("dom") != "int" or fn.get("cod") != arrow or inner.get("dom") != "int" or
                 inner.get("cod") != "int"):
             raise ValueError("expected a pure curried binary Nat head")
-        law = _nat_meaning(inner.get("body"), binary=True)
-        checks += _nat_head(name, pre, pinned, law, binary=True)
-        names.extend([ns + ".binaryMeaning", ns + ".binaryHead"])
+        if len(keys) == 1:
+            law = _nat_meaning(inner.get("body"), binary=True)
+            checks += _nat_head(name, pre, pinned, law, binary=True)
+            names.append(ns + ".binaryMeaning")
+        else:
+            checks += _binary_calls(name, pre, pinned, args, len(keys))
+            names.append(ns + ".binaryCalls")
+        names.append(ns + ".binaryHead")
     elif unary_nat_head:
         decl = records[keys[0]]["defn"]
         fn = decl.get("body", {}).get("fn")
@@ -546,14 +591,36 @@ theorem allFuel (live : Snapshot) {pinned} ({xs} : {domain}) :
         prepare = "prepare_binaryNat" if binary else "prepare_nat"
         inputs = "[input x, input y]" if binary else "[input x]"
         wire = "[Api.encValue (input x), Api.encValue (input y)]" if binary else "[Api.encValue (input x)]"
+        ty = ".arrow .int [] (.arrow .int [] .int)" if binary else ".arrow .int [] .int"
+        domains = "[.int, .int]" if binary else "[.int]"
+        typed_args = ".cons (.lit (l := .int (.ofNat x))) " + (
+            "(.cons (.lit (l := .int (.ofNat y))) .nil)" if binary else ".nil")
         checks += f"""
+-- Nat is represented by precisely the nonnegative integers. Negative machine
+-- values are outside this source domain, even though their erased type is int.
+theorem natCoverage (live : Snapshot) {pinned} :
+    live.get? key0 = some (.defn decl0) ∧ decl0.params = 0 ∧ decl0.ty = {ty} ∧
+    Function.Injective input ∧ Function.Injective output ∧
+    (∀ v, (∃ n, input n = v) ↔ ∃ i : Int, 0 ≤ i ∧ v = .lit (.int i)) ∧
+    ∀ {xs} : Nat, ValsTy live.toProgram {inputs} {domains} ∧
+      ValTy live.toProgram (output {src}) .int ∧ {source} ∧ {lowered} ∧
+      ({success("live.toProgram")}) := by
+  refine ⟨rootLookup live h0, rfl, rfl,
+    inputFaithful, outputFaithful, ?_, ?_⟩
+  · intro v
+    constructor
+    · rintro ⟨n, rfl⟩
+      exact ⟨.ofNat n, Int.ofNat_nonneg n, rfl⟩
+    · rintro ⟨i, hi, rfl⟩
+      exact ⟨i.toNat, congrArg (fun z => Value.lit (.int z)) (Int.toNat_of_nonneg hi)⟩
+  · intro {xs}
+    exact ⟨{typed_args}, .lit (l := .int (.ofNat {src})), source {xs}, lowered,
+      (execution live {args} {xs}).1⟩
 def table : DataVal := LeanElab.Finite.{table} {_symbol(name)} key0 {content}
 theorem prepared (live : Snapshot) {pinned} ({xs} : Nat) :
     LeanElab.Finite.prepare live table {wire} =
       .ok (some ⟨key0, {inputs}, .int, none⟩) := by
-  have pins : LiveBytes.Pins live objects := {pins}
-  have found : live.get? key0 = some (.defn decl0) :=
-    LiveBytes.Pins.lookup (slice := slice) pins rfl
+  have found := (natCoverage live {args}).1
   exact LeanElab.Finite.{prepare} (body := decl0.body) found {_symbol(name)} {content} {xs}
 theorem invocation (live : Snapshot) {pinned} ({xs} : Nat) :
     LeanElab.Finite.invoke live table {wire} =
@@ -579,7 +646,7 @@ theorem boundForAll (step : Snapshot) {projected}
   intro {xs}
   exact ⟨⟨_, _, _, _, _, _, _, verified, checked, programs⟩, storedTable,
     ⟨_, _, _, rfl⟩, replay, prepared (LeanElab.Finite.programOfStep step) {args} {xs}⟩"""
-        names.extend([ns + ".prepared", ns + ".boundForAll"])
+        names.extend([ns + ".natCoverage", ns + ".prepared", ns + ".boundForAll"])
     else:
         checks += f"""
 theorem invocation (step : Snapshot) {projected} (x : {domain})
