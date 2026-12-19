@@ -4334,6 +4334,20 @@
     "The linked verifier audits LeanElab.Finite.invoke_sound, LeanElab.Finite.invoke_exact and LeanElab.Application.invocation, plus LeanElab.Finite.prepare_nat for natural calls. Plugin declarations are outside the pure Noema theorem registry."],
    "capability":
    "Verify applications of a linked Lean translation at every fuel, including escaped and nested callbacks in the live polymorphic list map."},
+  {"status": "partial",
+   "source": "WG-7203.json",
+   "modules": ["Noema.Ingest.MutualCalls"],
+   "limitations":
+   ["Each case requires exact monomorphic live lookups, well-founded smaller calls and a body evaluation against the chosen source and encodings. No compiler trust is discharged by the induction rule itself."],
+   "capability":
+   "Evaluate a group of mutually recursive unary functions by induction on tagged arguments."},
+  {"status": "partial",
+   "source": "WG-7203.json",
+   "modules": ["Noema.Ingest.AppendSemantics"],
+   "limitations":
+   ["Requires the exact linked append declaration and operands represented by the chosen list encoding. The theorem does not establish frontend or compiler agreement."],
+   "capability":
+   "Verify curried polymorphic list append under arbitrary element encodings."},
   {"status": "implemented",
    "source": "WG-7206.json",
    "modules":
@@ -4526,6 +4540,6 @@
    "Check every definition of an isolated Lean natural arithmetic module against its stored executable, including helper calls and signed machine arguments."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 508,
-  "exported_theorems": 2571,
-  "constants_audited": 70747}}
+  "modules_audited": 510,
+  "exported_theorems": 2575,
+  "constants_audited": 70753}}
