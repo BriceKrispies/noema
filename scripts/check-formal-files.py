@@ -39,7 +39,7 @@ def checker():
     return dict(library=digest(encode({p.relative_to(LIB).as_posix(): _digest(p) for p in files})),
                 syntax=_digest(SYNTAX), scripts={p.name: _digest(p) for p in
                 (Path(__file__), HERE / "formal_scoring.py", HERE / "formal_replay.py",
-                 HERE / "FormalReplay.lean")})
+                 HERE / "FormalReplay.lean", HERE / "LeanSourceReplay.lean")})
 
 
 def graph(path, doc):

@@ -707,16 +707,26 @@ theorem mapCaptured (P : Program) (hl : P.type? tid = some (listDefinition tid))
             prove = prove.replace("extracted,", f"extracted, {extract},")
     ordered = prove.replace("translate, ", "").replace("List.map_cons, List.map_nil, ", "")
     translated = prove.replace("LiveLink.lowerRows, ", "")
-    on_slice = (f"stored {variable}" if dom in ("Nat", ["Nat", "Nat"]) and ids == sorted(ids)
+    if dom in ("Nat", ["Nat", "Nat"]) and len(ids) > 1:
+        # Check the ordered rows, sorted listing and distinct keys separately.
+        # The general lemma recovers map equality without rebuilding the tree.
+        linking = f"""theorem lowered : translate {ty} extracted = .ok objects := by {translated}
+theorem linked : LiveLink.checkLowering {ty} extracted slice slice key0 = true := by
+  refine LiveLink.check_of_translation (rows := {rows}) ?_ lowered
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+  {ordered}"""
+    else:
+        linking = f"""theorem linked : LiveLink.checkLowering {ty} extracted slice slice key0 = true := by
+  refine LiveLink.check_of_rows (rows := {rows}) ?_ ?_ (by decide) (by decide) rfl
+  · {ordered}
+  · {translated}
+theorem lowered : translate {ty} extracted = .ok objects := (LiveLink.lowering linked).1"""
+    on_slice = (f"stored {variable}" if dom in ("Nat", ["Nat", "Nat"])
                 else f"agreement slice.toProgram {' '.join(['(by rfl)'] * len(ids))} {variable}")
     lines.append(f"""theorem source {binders} : {source} := {code}
 def objects : List (ObjId × SemObject) := [{entries}]
 def slice := Snapshot.ofList objects
-theorem linked : LiveLink.checkLowering {ty} extracted slice slice key0 = true := by
-  refine LiveLink.check_of_rows (rows := {rows}) ?_ ?_ (by decide) (by decide) rfl
-  · {ordered}
-  · {translated}
-theorem lowered : translate {ty} extracted = .ok objects := (LiveLink.lowering linked).1
+{linking}
 theorem closed : LiveLink.checkContext slice slice key0 [] {extra} = true := by decide +kernel
 theorem liveAgreement (live : Snapshot)
     (h : LiveLink.checkContext slice live key0 [] {extra} = true) {binders} :
@@ -836,7 +846,8 @@ def proof_task(t, records, linked=False, canonical=None):
     if linked and domain in ("Nat", ["Nat", "Nat"]) and len(ids) > 1:
         # Unfolding the balanced tree for each long, common-prefix key can
         # overwhelm elaboration. Prove membership once in the construction list.
-        lines += [f"private def members := [{', '.join(entries)}]",
+        order = sorted(range(len(ids)), key=ids.__getitem__)
+        lines += [f"private def members := [{', '.join(entries[i] for i in order)}]",
                   "def actual := (Snapshot.ofList members).toProgram",
                   "private theorem distinct : (members.map Prod.fst).Nodup := by decide +kernel",
                   """private theorem programMember {id : ObjId} {d : DefDecl}
@@ -845,7 +856,7 @@ def proof_task(t, records, linked=False, canonical=None):
   have found := get?_of_objects distinct h
   simp only [actual, Snapshot.toProgram, found]"""]
         mem = "(.head _)"
-        for i in range(len(ids)):
+        for i in order:
             lookups[i] = f"(programMember (id := key{i}) (d := decl{i}) {mem})"
             mem = f"(.tail _ {mem})"
     else:
@@ -1620,7 +1631,7 @@ def has_records(batch):
     return any(record_domain(t) is not None for t in batch["tasks"])
 
 
-def render_linked(batch, records, canonical, *, compiler_operands=False, unary_nat_head=False):
+def render_linked(batch, records, canonical, *, compiler_operands=False, unary_nat_head=False, signed_nat=False):
     """Trusted command renderer. The external producer supplies data only.
 
     No proof source, command, identifier list or tactic text from the producer
@@ -1631,7 +1642,8 @@ def render_linked(batch, records, canonical, *, compiler_operands=False, unary_n
     import linked_obligations
     linked_batch(batch, True)
     prologue, replay, required = linked_obligations.emit(
-        batch, records, canonical, compiler_operands=compiler_operands, unary_nat_head=unary_nat_head)
+        batch, records, canonical, compiler_operands=compiler_operands, unary_nat_head=unary_nat_head,
+        signed_nat=signed_nat)
     require(required and replay and prologue, "missing independent replay")
     modules = {t["module"] for t in batch["tasks"]} | {
         "LeanElab.Application", "LeanElab.BoundedEval", "LeanElab.ExtractClosure", "LeanElab.ExtractNat",
@@ -1642,10 +1654,12 @@ def render_linked(batch, records, canonical, *, compiler_operands=False, unary_n
         "Noema.Ingest.RecursiveCalls", "Noema.Ingest.ScalarCoverage", "Noema.Ingest.Translation"}
     if compiler_operands:
         modules.add("LeanElab.CallOperands")
+    if signed_nat:
+        modules.add("Noema.Ingest.SignedApplication")
     if unary_nat_head or any(t["domain"] == ["Nat", "Nat"] for t in batch["tasks"]):
         modules.add("Noema.Ingest.ApplicationTransport")
     lines = ["import " + m for m in sorted(modules)]
-    lines += ["open Noema Noema.Ingest Noema.Parallel", "set_option autoImplicit false",
+    lines += ["open Noema Noema.Ingest Noema.Parallel", "set_option autoImplicit false", "set_option Elab.async false",
               "set_option maxRecDepth 4000", "set_option maxHeartbeats 2000000", prologue]
     names = []
     for t in batch["tasks"]:
@@ -1775,8 +1789,11 @@ def check_import(root, path, out, expected):
 
 
 def render_verification(batch, records, extraction=False, canonical=None, catalog_calls=None, *,
-                        compiler_operands=False, unary_nat_head=False):
+                        compiler_operands=False, unary_nat_head=False, signed_nat=False):
     """Assemble the exact proof and audit list, including any bound catalog equations."""
+    if signed_nat:
+        require(extraction and canonical is not None and catalog_calls is not None,
+                "signed replay requires authenticated extraction and catalog calls")
     if unary_nat_head:
         require(extraction and canonical is not None, "unary Nat head requires pinned extraction")
     if compiler_operands:
@@ -1786,7 +1803,7 @@ def render_verification(batch, records, extraction=False, canonical=None, catalo
     if canonical is not None:
         require(extraction, "expected linked extraction")
         source, names = render_linked(batch, records, canonical, compiler_operands=compiler_operands,
-                                      unary_nat_head=unary_nat_head)
+                                      unary_nat_head=unary_nat_head, signed_nat=signed_nat)
     else:
         source, names = generate(batch, records, extraction, compiler_operands=compiler_operands)
     if compiler_operands:
@@ -1919,7 +1936,7 @@ def check_source(batch, source, names, extraction=False, *, linked=False, compil
                         **replay_scope(batch, linked))
 
 
-def inventory_targets(batch, path, pin, doc, ids):
+def inventory_targets(batch, path, pin, doc, ids, *, complete_owner=None):
     """Bind replay to a separately pinned, previously verified inventory.
 
     Never import a caller's success report. A role key is an index into the
@@ -1927,7 +1944,7 @@ def inventory_targets(batch, path, pin, doc, ids):
     """
     from hashlib import sha256
     from inventory_evidence import key_of, declaration_id
-    from inventory_audit import parse
+    from inventory_audit import encode, parse
 
     selected, declarations = {}, {}
     for t in batch["tasks"]:
@@ -1938,6 +1955,14 @@ def inventory_targets(batch, path, pin, doc, ids):
         selected[key] = t
         declarations[declaration_id(owner, name)] = key
 
+    if complete_owner is not None:
+        target, graph_id, members = complete_owner
+        expected = {d["name"]: d for d in members}
+        require(len(expected) == len(members) == len(selected)
+                and all(t["path"] == target for t in selected.values())
+                and sorted(expected) == sorted(doc["paths"][target]["agreements"])
+                == sorted(t["name"] for t in selected.values()), "different owner inventory")
+
     graph = sha256()
     found, count = {}, 0
     with path.with_name("obligations.jsonl").open("rb") as f:
@@ -1946,6 +1971,12 @@ def inventory_targets(batch, path, pin, doc, ids):
             row = parse(line)
             key = row["key"]
             count += row["kind"] == "allInputs"
+            if complete_owner is not None and row["owner"] == target:
+                if row["kind"] == "allInputs":
+                    require(key in selected, "unclaimed owner behavior")
+                if row["kind"] == "source" and row["statement"].startswith("declaration "):
+                    require(key in declarations, "unclaimed owner declaration")
+                require(row["kind"] != "unsupported", "unsupported module obligation")
             if key in selected or key in declarations:
                 require(key not in found and ids[row["objectId"]] == row["content"],
                         "duplicate or stale source binding")
@@ -1960,6 +1991,10 @@ def inventory_targets(batch, path, pin, doc, ids):
         dk = declaration_id(owner, name)
         decl = found[dk]
         entry = base.eval_prefix(t) + name
+        if complete_owner is not None:
+            require(decl["objectId"] == graph_id and
+                    encode(decl["details"]["compiler"]) == encode(expected[name]),
+                    "declaration differs from authenticated compiler graph")
         require(claim["kind"] == "allInputs" and claim["statement"] == "behavior " + name
                 and claim["owner"] == decl["owner"] == owner and dk in claim["deps"]
                 and decl["kind"] == "source" and decl["statement"] == "declaration " + name

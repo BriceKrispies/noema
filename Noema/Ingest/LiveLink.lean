@@ -287,6 +287,23 @@ theorem check_of_rows {rows : List (ObjId × SemObject)}
   rw [same]
   exact get?_of_objects unique h
 
+/-- Reuse the translator's sorted output without reducing the map representation
+or relying on any particular traversal order of the extractor. -/
+theorem check_of_translation {rows objects : List (ObjId × SemObject)}
+    (ordered : lowerRows pre (Sig.ofDecls ds) ds = some rows)
+    (output : translate pre ds = .ok objects)
+    (sorted : SortedL objects)
+    (member : id ∈ rows.map Prod.fst)
+    (unique : ((StrBytes.link rows ++ rows).map Prod.fst).Nodup) :
+    checkLowering pre ds (Snapshot.ofList objects) (Snapshot.ofList objects) id = true := by
+  have listing := Snapshot.ofList_entries sorted
+  have same := translate_entries (lowerRows_sound ordered)
+  refine check_of_rows ordered ?_ member unique ?_
+  · rw [listing]
+    exact output
+  · rw [listing]
+    exact Except.ok.inj (output.symm.trans same)
+
 /-- Replay recovers the exact linked program and the original declarations
 paired in order with their live objects. -/
 theorem lowering (h : checkLowering pre ds slice live id = true) :

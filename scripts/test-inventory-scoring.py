@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from formal_scoring import score
-from formal_replay import PROGRAM, _proofs
+from formal_replay import PROGRAM, LEAN_GRAMMAR, _proofs, replay_files
 from inventory_audit import encode, parse
 from inventory_evidence import inventory, key_of, root_key
 from inventory_store import digest
@@ -35,6 +35,51 @@ def fixture(edges):
     report = dict(leanVersion="v", snapshot="a" * 64, entries=entries, files=len(entries))
     items, summary = inventory(report, sources, {}, [], regions, ids, None)
     return (report, sources, items, ids, None), proofs, summary
+
+
+class LeanWriter(unittest.TestCase):
+    def setUp(self):
+        self.path = "Example.lean"
+        self.src = b"def f := 1\r\n"
+        self.sha = digest(self.src)
+        self.keys = ["schema", "lean.grammar.source:" + self.sha, "schema"]
+        self.ids = {k: digest(k.encode()) for k in ["source", "step", *self.keys]}
+        self.step = dict(id="step", content=self.ids["step"], plugin=LEAN_GRAMMAR, level="syntax",
+                         outputs=[dict(id=k, content=self.ids[k]) for k in self.keys])
+        entry = dict(path=self.path, sha256=self.sha, writer=LEAN_GRAMMAR, exactWrite=True,
+                     source="source", sourceContent=self.ids["source"], steps=[self.step])
+        self.report = dict(entries=[entry], leanVersion="v", snapshot="a" * 64)
+
+    def replay(self):
+        return replay_files(self.report, {self.path: self.src}, self.ids, lambda k, *args: k.encode(),
+                            claims={self.path: {"model": "leanGrammarWriter"}})
+
+    @patch("formal_replay.run_worker")
+    def test_repeated_outputs_are_ordered_and_reader_stays_open(self, worker):
+        worker.return_value = [[self.path, True]]
+        proofs = self.replay()[self.path]
+        request, = worker.call_args.args[0]
+        self.assertEqual(request["outputs"], self.keys)
+        self.assertEqual(len(request["objects"]), 2)
+        self.assertEqual(set(proofs), {
+            key_of(self.path, "source", f"Git source [0,{len(self.src)}) {self.sha}"),
+            key_of(self.path, "reconstruction", "exact writer")})
+        for answer in (False, 1, "true"):
+            worker.return_value = [[self.path, answer]]
+            with self.assertRaises(ValueError):
+                self.replay()
+
+    @patch("formal_replay.run_worker")
+    def test_wrong_cid_and_duplicate_tree(self, worker):
+        rows = self.step["outputs"]
+        rows.append(rows[1])
+        with self.assertRaises(ValueError):
+            self.replay()
+        rows.pop()
+        rows[0]["content"] = "c" * 64
+        with self.assertRaises(ValueError):
+            self.replay()
+        worker.assert_not_called()
 
 
 class Scoring(unittest.TestCase):

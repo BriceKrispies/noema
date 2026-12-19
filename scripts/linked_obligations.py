@@ -347,7 +347,7 @@ theorem binaryHead (live : Snapshot) {pinned} :
     (f := _root_.{name}) lookup typed (fun x y => (execution live {args} x y).1)"""
 
 
-def _task(t, records, canonical, *, compiler_operands=False, unary_nat_head=False):
+def _task(t, records, canonical, *, compiler_operands=False, unary_nat_head=False, signed_nat=False):
     ident, name, sha = t["id"], t["name"], t["sha256"]
     # GitTask derives this attribute from the pinned blob. The source receipt
     # and verifyStep still use the digest of the original file bytes.
@@ -395,7 +395,10 @@ def _task(t, records, canonical, *, compiler_operands=False, unary_nat_head=Fals
         check(f"encoded{i}", f"Api.encObject (.defn decl{i}) = wire{i}")
         premises.append(f"P.def? key{i} = some decl{i} → ")
         rows[key] = (f"key{i}", f"(SemObject.defn decl{i})")
-    defs = ", ".join(f"({k}, {obj})" for k, obj in rows.values())
+    # The lowered natural program is stored in canonical key order. Keep
+    # root-first binder indices independent of that physical ordering.
+    definitions = sorted(rows.items()) if domain == "Nat" else rows.items()
+    defs = ", ".join(f"({k}, {obj})" for _, (k, obj) in definitions)
     if listed:
         tag = prefix + "List"
         layout = "ListLayout_" + ident
@@ -610,7 +613,7 @@ theorem natCoverage (live : Snapshot) {pinned} :
   · intro v
     constructor
     · rintro ⟨n, rfl⟩
-      exact ⟨.ofNat n, Int.ofNat_nonneg n, rfl⟩
+      exact ⟨.ofNat n, Int.natCast_nonneg n, rfl⟩
     · rintro ⟨i, hi, rfl⟩
       exact ⟨i.toNat, congrArg (fun z => Value.lit (.int z)) (Int.toNat_of_nonneg hi)⟩
   · intro {xs}
@@ -679,12 +682,19 @@ theorem coverage (live : Snapshot) {pinned} (origin : SourceDecl) :
     FormalCoverage.AllInputs live key0 origin (FormalCoverage.intNatSpec _root_.{name} decl0) :=
   FormalCoverage.intNat_allInputs rfl rfl (fun x => (execution live {args} x).1)"""
         names.append(ns + ".coverage")
+    if signed_nat:
+        from signed_application import emit as emit_signed
+        if domain != "Nat" or result != "Nat":
+            raise ValueError("signed extension requires unary or binary natural arithmetic")
+        extension, labels = emit_signed(name, prefix, keys, records, pinned, args)
+        checks += extension
+        names.extend(ns + "." + label for label in labels)
     replay = [f"namespace {ns}", "open Noema.Ingest.RecursiveCalls", *proofs, checks, f"end {ns}"]
     replay.extend("#print axioms " + label for label in names)
     return "\n".join(lines), "\n".join(replay), names, set(rows)
 
 
-def emit(batch, records, canonical, *, compiler_operands=False, unary_nat_head=False):
+def emit(batch, records, canonical, *, compiler_operands=False, unary_nat_head=False, signed_nat=False):
     """Return (trusted prologue, trusted replay, replay audit names) as text and a list."""
     if not batch["tasks"] or canonical is None or set(canonical) != set(records):
         raise ValueError("missing linked obligations or canonical evidence")
@@ -707,7 +717,7 @@ def emit(batch, records, canonical, *, compiler_operands=False, unary_nat_head=F
             raise ValueError("duplicate linked challenge")
         seen.add(t["id"])
         prologue, replay, audits, members = _task(t, records, canonical, compiler_operands=compiler_operands,
-                                                 unary_nat_head=unary_nat_head)
+                                                 unary_nat_head=unary_nat_head, signed_nat=signed_nat)
         covered.update(members)
         before.append(prologue)
         after.append(replay)

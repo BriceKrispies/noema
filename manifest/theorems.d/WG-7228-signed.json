@@ -1,0 +1,86 @@
+[
+  {
+    "id": "Noema.Ingest.SignedApplication.ev_add",
+    "statement": "∀ {P : Noema.Program} {env : List Noema.Value} {a b : Noema.Expr} {x y : Int}, Noema.Parallel.Ev P env a (Noema.Ingest.SignedApplication.encode x) → Noema.Parallel.Ev P env b (Noema.Ingest.SignedApplication.encode y) → Noema.Parallel.Ev P env (Noema.Expr.prim Noema.Prim.intAdd [a, b]) (Noema.Ingest.SignedApplication.encode (x + y))",
+    "intent": "Evaluate signed integer addition in the current environment.",
+    "module": "Noema.Ingest.SignedApplication",
+    "depends_on": [],
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.SignedApplication.ev_mul",
+    "statement": "∀ {P : Noema.Program} {env : List Noema.Value} {a b : Noema.Expr} {x y : Int}, Noema.Parallel.Ev P env a (Noema.Ingest.SignedApplication.encode x) → Noema.Parallel.Ev P env b (Noema.Ingest.SignedApplication.encode y) → Noema.Parallel.Ev P env (Noema.Expr.prim Noema.Prim.intMul [a, b]) (Noema.Ingest.SignedApplication.encode (x * y))",
+    "intent": "Evaluate signed integer multiplication in the current environment.",
+    "module": "Noema.Ingest.SignedApplication",
+    "depends_on": [],
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.SignedApplication.ev_sub",
+    "statement": "∀ {P : Noema.Program} {env : List Noema.Value} {a b : Noema.Expr} {x y : Int}, Noema.Parallel.Ev P env a (Noema.Ingest.SignedApplication.encode x) → Noema.Parallel.Ev P (Noema.Ingest.SignedApplication.encode x :: env) b (Noema.Ingest.SignedApplication.encode y) → Noema.Parallel.Ev P env (a.letE (b.letE ((Noema.Expr.prim Noema.Prim.intLe [Noema.Expr.var 1, Noema.Expr.var 0]).ite (Noema.Expr.lit (Noema.Lit.int 0)) (Noema.Expr.prim Noema.Prim.intSub [Noema.Expr.var 1, Noema.Expr.var 0])))) (Noema.Ingest.SignedApplication.encode (Noema.Ingest.SignedApplication.sub x y))",
+    "intent": "Evaluate the lowered natural subtraction guard on every signed pair, saturating when the left operand is smaller.",
+    "module": "Noema.Ingest.SignedApplication",
+    "depends_on": [],
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.SignedApplication.resolve",
+    "statement": "∀ {s : Noema.Snapshot} {key : Noema.ObjId} {d : Noema.DefDecl} {raw : Noema.Canon.Bytes}, Noema.Canon.encObject (Noema.SemObject.defn d) = raw → Option.map Noema.Canon.encObject (s.get? key) = some raw → s.toProgram.def? key = some d",
+    "intent": "Resolve a live machine definition from an exact canonical encoding and a content pin.",
+    "module": "Noema.Ingest.SignedApplication",
+    "depends_on": [],
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.SignedApplication.unary",
+    "statement": "∀ {s : Noema.Snapshot} {key : Noema.ObjId} {src : Noema.SourceDecl} {d : Noema.DefDecl} {f : Int → Int} {g : Nat → Nat}, d.params = 0 → d.ty = Noema.Ty.int.arrow [] Noema.Ty.int → Noema.Ingest.UnaryCall s.toProgram key Noema.Ingest.SignedApplication.encode Noema.Ingest.SignedApplication.encode f → Noema.Ingest.UnaryCall s.toProgram key Noema.Ingest.natValue Noema.Ingest.natValue g → Noema.Ingest.FormalCoverage.AllInputs s key src (Noema.Ingest.SignedApplication.unarySpec f d) ∧ ∀ (n : Nat), f (Int.ofNat n) = Int.ofNat (g n)",
+    "intent": "Cover every well-typed signed argument and prove agreement with the original natural function on every natural input.",
+    "module": "Noema.Ingest.SignedApplication",
+    "depends_on": [],
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.SignedApplication.binary",
+    "statement": "∀ {s : Noema.Snapshot} {key : Noema.ObjId} {src : Noema.SourceDecl} {d : Noema.DefDecl} {f : Int → Int → Int} {g : Nat → Nat → Nat}, d.params = 0 → d.ty = Noema.Ty.int.arrow [] (Noema.Ty.int.arrow [] Noema.Ty.int) → Noema.Ingest.BinaryCall s.toProgram key Noema.Ingest.SignedApplication.encode Noema.Ingest.SignedApplication.encode Noema.Ingest.SignedApplication.encode f → Noema.Ingest.BinaryCall s.toProgram key Noema.Ingest.natValue Noema.Ingest.natValue Noema.Ingest.natValue g → Noema.Ingest.FormalCoverage.AllInputs s key src (Noema.Ingest.SignedApplication.binarySpec f d) ∧ ∀ (n m : Nat), f (Int.ofNat n) (Int.ofNat m) = Int.ofNat (g n m)",
+    "intent": "Cover every well-typed signed argument pair and prove agreement with the original natural function on every natural pair.",
+    "module": "Noema.Ingest.SignedApplication",
+    "depends_on": [],
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "assumptions": [],
+    "status": "proven"
+  }
+]
