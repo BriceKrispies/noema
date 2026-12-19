@@ -1,4 +1,5 @@
 import Noema.Api.Handle
+import Noema.Optimize.Append
 import Noema.Optimize.Search
 /-!
 # `optimize.propose`: bounded self-optimisation over the machine API
@@ -18,6 +19,10 @@ can dispatch `optimizeMethods` without this module editing `Handle.lean`.
 Committing the returned transaction needs a verifier that replays rewrite
 certificates (`certVerifier`); `Noema.Api.verifier` (`checkEvidence`) answers
 `unresolved` for them.
+
+`optimize.appendCandidates` is a separate, read-only discovery query.
+Its results are uncertified suggestions for one definition, with no
+transaction, evidence, cost claim or permission to replace the definition.
 -/
 namespace Noema.Api.Optimize
 open Noema.Json Noema.Optimize
@@ -112,7 +117,26 @@ def mPropose : OMethod :=
                  ("guarantee", .str "Noema.Optimize.search_cert_ok, search_obsEq, search_refs, search_cost_lt, checkEvidenceCert_proven_sound"),
                  ("next", strs ["txn.commit with the 'txn' fields"])]) }
 
-def optimizeMethods : List OMethod := [mPropose]
+/-- Return the single-site rotations in expression preorder. The original
+revision is used for every candidate, including the operator lookups. -/
+def mAppendCandidates : OMethod :=
+  { name := "optimize.appendCandidates",
+    summary := "List uncertified append reassociations in one stored definition (read only).",
+    params := [("rev", "revision number"), ("id", "one eligible definition id")],
+    run := fun s p => do
+      let .obj fields := p | fail eParams "expected an object with rev and id"
+      unless fields.countP (·.1 == "id") == 1 && fields.countP (·.1 == "rev") == 1 do
+        fail eParams "expected exactly one rev and one id"
+      let some rev := (← param p "rev").getNat? | fail eParams "rev must be a natural number"
+      let id ← pStr p "id"
+      let some rv := s.getRev rev | fail eNotFound s!"no revision {rev}"
+      let some (.defn _) := rv.snapshot.get? id | fail eNotFound s!"no definition '{id}' in revision {rev}"
+      unless eligible id do fail eParams s!"ineligible optimization target '{id}'"
+      let edits := (Noema.Optimize.Append.candidates rv.snapshot (some id)).map fun (_, path, obj) =>
+        J.obj [("path", .arr (path.map fun i => .num (.ofNat i))), ("object", encObject obj)]
+      return .obj [("rev", .num rv.id), ("id", .str id), ("candidates", .arr edits)] }
+
+def optimizeMethods : List OMethod := [mPropose, mAppendCandidates]
 
 /-- Dispatch one optimisation method by name. -/
 def callOptimize (s : Store) (m : String) (p : J) : Option (R J) :=

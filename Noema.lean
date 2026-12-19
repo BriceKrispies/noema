@@ -149,6 +149,7 @@ import Noema.Wasm.Gen
 import Noema.Wasm.Diff
 import Noema.Optimize.Cert
 import Noema.Optimize.Search
+import Noema.Optimize.Append
 import Noema.Api.Optimize
 import Noema.Evidence.Obligation
 import Noema.Tool.Tree
