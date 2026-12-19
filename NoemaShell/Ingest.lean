@@ -28,6 +28,13 @@ use) from a *compiled* Lean environment and produces the language-neutral IR of
   tests when the successful transport has a constant motive and the fallback ignores its proof.
 * The reducible wrapper `Nat.cast` at `Int` lowers through `Int.ofNat` only when
   the supplied instance is definitionally equal to Lean's natural inclusion.
+* Local definitions of propositions and types are substituted before translation.
+  A use such as `decide p` still checks its supplied instance. Neither sorts nor
+  proofs acquire a runtime representation.
+* A nonrecursive wrapper with closed type arguments and one closed dictionary
+  can be specialized at that prefix. Its body must be a function, and the
+  kernel must confirm the specialization. Ordinary arguments are kept as
+  applications. Nested specialization is refused.
 * Class-projection applications (`a + b`, `a < b`, `xs ++ ys`, `toString n`, ...) are unfolded
   with `Meta.unfoldProjInst?` to the underlying function, so the *actual* instance decides the
   meaning: `Nat.add`, `String.append`, `List.append`, ... are then primitives or ingested
@@ -71,6 +78,7 @@ structure St where
   unsupported : Array Unsupported := #[]
   seen : Std.HashSet Name := {}
   pending : List Name := []
+  specializing : Bool := false
 
 abbrev M := ExceptT Unsupp (StateT St MetaM)
 
@@ -242,6 +250,30 @@ where
 def hasInstBinder : Expr → Bool
   | .forallE _ _ b bi => bi.isInstImplicit || hasInstBinder b
   | _ => false
+
+/-- Specialize just the static prefix of a safe wrapper. A dynamic dictionary,
+an unsupplied instance or a later instance binder cannot be lowered this way.
+Inspect the supplied dictionary, never a replacement from instance search. -/
+private def staticWrapper? (dv : DefinitionVal) (us : List Level) (args : Array Expr) :
+    MetaM (Option (Expr × Array Expr)) := do
+  let env ← getEnv
+  if dv.safety != .safe || env.contains (dv.name ++ `_unsafe_rec) then return none
+  let k := countTParams dv.type
+  if k == 0 || args.size ≤ k then return none
+  let staticArgs := args.extract 0 (k + 1)
+  if staticArgs.any (fun a => a.hasFVar || a.hasMVar || a.hasLooseBVars) then return none
+  let head := mkConst dv.name us
+  let .forallE _ _ rest bi ← inferType (mkAppN head (args.extract 0 k)) | return none
+  unless bi.isInstImplicit && !hasInstBinder rest do return none
+  let some inst := args[k]? | return none
+  let .const ctor _ := (← withReducibleAndInstances <| whnf inst).getAppFn | return none
+  let some (.ctorInfo ci) := env.find? ctor | return none
+  if ci.isUnsafe || (← isProof inst) then return none
+  let wrapper := mkAppN head staticArgs
+  let body := (dv.value.instantiateLevelParams dv.levelParams us).beta staticArgs
+  unless body.isLambda do return none
+  let .ok true := Kernel.isDefEq env {} wrapper body | return none
+  return some (body, args.extract (k + 1) args.size)
 
 /-- A data-only environment has no assembled instance search index. For
 primitive comparisons we can build the same decision procedure from
@@ -514,7 +546,11 @@ partial def trConst (tv : TV) (e : Expr) (n : Name) (us : List Level) (args : Ar
   -- class projections: unfold through the instance
   if let some { fromClass := true, .. } ← getProjectionFnInfo? n then
     match ← unfoldProjInst? e with
-    | some e' => return ← tr tv e'
+    | some e' =>
+      if (← get).specializing then
+        let .ok true := Kernel.isDefEq env (← getLCtx) e e'
+          | fail' n.toString "specialized method differs from the supplied instance"
+      return ← tr tv e'
     | none => fail' n.toString "class method whose instance does not reduce to a known function"
   if isMachinery n then
     fail' n.toString "recursor or recursion machinery (structural recursion was not recovered)"
@@ -539,7 +575,19 @@ partial def trConst (tv : TV) (e : Expr) (n : Name) (us : List Level) (args : Ar
   | some (.recInfo _) => fail' n.toString "recursor (structural recursion was not recovered)"
   | some (.defnInfo dv) =>
     if isCasesOnRecursor env n then return ← trCases tv n us args
-    if hasInstBinder dv.type then fail' n.toString "typeclass-polymorphic function"
+    if hasInstBinder dv.type then
+      if (← get).specializing then fail' n.toString "typeclass-polymorphic function"
+      let some (body, rest) ← staticWrapper? dv us args
+        | fail' n.toString "typeclass-polymorphic function"
+      -- A method supplied by a dictionary might itself call a wrapper.
+      -- Limit expansion to one layer, even through class projections.
+      let fn ← try
+          modify fun s => { s with specializing := true }
+          tr tv body
+        finally
+          modify fun s => { s with specializing := false }
+      if rest.isEmpty then return fn
+      return .app fn (← rest.toList.mapM (tr tv))
     else
       let k := countTParams dv.type
       if args.size < k then fail' n.toString "partially applied type parameters"
@@ -627,6 +675,9 @@ partial def tr (tv : TV) (e : Expr) : M IngestTerm := do
   | .lit (.natVal n) => return .natLit n
   | .lit (.strVal s) => return .strLit s
   | .letE x t v b _ =>
+    -- Zeta reduction is confined to local type and proposition aliases.
+    -- The body still goes through ordinary term and dependency checks.
+    if t.consumeMData.isSort then return ← tr tv (b.instantiate1 v)
     let ty ← trTy tv t
     let _ := ty
     let v' ← tr tv v
