@@ -98,6 +98,7 @@ Types: `int` `bool` `str` `unit` `u64` `u8` `u16` `u32` `i32` `i64` `i8` `i16` `
 | `noema-lang show` | `--db DB --prefix P [--home H] [--out FILE]` | stored objects as Tier 1 text |
 | `noema-lang gates` | `--db DB` | the Datalog gate audit of the whole store |
 | `noema-lang holes` | `--db DB --root ID...` | refuse (exit 1) when a hole or refusal is reachable from a root |
+| `noema-lang eval` | `--in FILE [--db DB] --root ID... [--fuel N]` | read a file against the store and run each root definition, of type `unit -> T`, on the reference machine: `ID = value`; exit 1 when one fails, gets stuck or runs out of fuel |
 | `noema-lang std` | `[--out FILE]` | the standard library as Tier 1 text, checked to read back to the same objects |
 
 | flag | argument | meaning |
@@ -113,6 +114,7 @@ Types: `int` `bool` `str` `unit` `u64` `u8` `u16` `u32` `i32` `i64` `i8` `i16` `
 | `--home` | `H` | the module prefix `$x` is printed against |
 | `--root` | `ID` | a root definition for the emission check (repeatable) |
 | `--batch` | `LIST` | a file listing one input file a line |
+| `--fuel` | `N` | the step budget of `eval` (default 10000000) |
 <!-- end generated -->
 
 ## Primitives

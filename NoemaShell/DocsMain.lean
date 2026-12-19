@@ -303,7 +303,7 @@ def run (write : Bool) : IO UInt32 := do
   let words := wordCount (if write then (regenerate card).1 else card)
   IO.println s!"{cardPath}: {words} words (limit {cardBudget})"
   if words > cardBudget then errs := errs ++ [s!"{cardPath}: {words} words, over the {cardBudget} limit"]
-  let exe := ((← IO.appPath).parent.getD ".").toString ++ "/noema-lang.exe"
+  let exe := (((← IO.appPath).parent.getD ".") / ("noema-lang" ++ (if System.Platform.isWindows then ".exe" else ""))).toString
   for e in examples do
     if let some m ← runExample exe e then errs := errs ++ [m]
   IO.println s!"{examples.length} examples checked with noema-lang check"
