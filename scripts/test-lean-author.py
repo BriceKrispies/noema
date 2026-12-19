@@ -95,6 +95,11 @@ def twice := 2
 
 
 class AuthorTests(TestCase):
+    def test_module_path_components(self):
+        self.assertEqual(author.module_parts("Lib.«V.X»"), ("Lib", "V.X"))
+        self.assertEqual(author.module_parts("«Lib.V»"), ("Lib.V",))
+        self.assertEqual(author.module_parts("Lib.V"), ("Lib", "V"))
+
     def setUp(self):
         self.cmd = "def x := 1"
         self.src = ("-- π\n" + self.cmd + "\nend A\n").encode()
@@ -105,7 +110,7 @@ class AuthorTests(TestCase):
         self.keep = dict(names=[], kind="Lean.Parser.Command.end", sha256=author.digest(b"end A"))
         self.edit = dict(name="x", old=self.span["sha256"],
                          new=[dict(name="y", command="def y := 2"), dict(name="x", command="def x := y")])
-        self.receipt = dict(files={"A.lean": dict(content="model", source="bytes")},
+        self.receipt = dict(files={"A.lean": dict(content="model", source="bytes", grammarModules={})},
                             origin="parent", snapshot="candidate", revision=3)
         self.successor = dict(files=deepcopy(self.receipt["files"]), snapshot="child", root="R", base="B")
 
@@ -160,10 +165,18 @@ class AuthorTests(TestCase):
     def test_successor_requires_both_identities_and_complete_selection(self):
         self.assertEqual(author.verify(self.receipt, self.successor)["files"], ["A.lean"])
         for changed in [dict(self.successor, files={}), dict(self.successor, snapshot="parent"),
-                        dict(self.successor, files={"A.lean": dict(content="other", source="bytes")}),
-                        dict(self.successor, files={"A.lean": dict(content="model", source="other")})]:
+                        dict(self.successor, files={"A.lean": dict(content="other", source="bytes", grammarModules={})}),
+                        dict(self.successor, files={"A.lean": dict(content="model", source="other", grammarModules={})})]:
             with self.assertRaises(ValueError):
                 author.verify(self.receipt, changed)
+
+    def test_legacy_records_cannot_claim_grammar_verification(self):
+        legacy = deepcopy(self.receipt)
+        del legacy["files"]["A.lean"]["grammarModules"]
+        with self.assertRaisesRegex(ValueError, "missing grammar pins"):
+            author.verify(legacy, self.successor)
+        with self.assertRaisesRegex(ValueError, "missing grammar pins"):
+            author.parse_candidate(None, "A.lean", b"", legacy, set())
 
 
 if __name__ == "__main__":

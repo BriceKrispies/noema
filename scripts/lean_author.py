@@ -84,6 +84,12 @@ def grammar_stream(raw):
     return kinds, s, length
 
 
+def module_parts(name):
+    """Separate module path components without splitting a quoted dot."""
+    return tuple(part[1:-1] if part.startswith("«") and part.endswith("»") else part
+                 for part in re.findall(r"«[^»]*»|[^.]+", name))
+
+
 def bind_grammar_modules(rows, files, get):
     """Pin transitively imported project grammars, even on a parser fast path.
 
@@ -96,7 +102,7 @@ def bind_grammar_modules(rows, files, get):
         if p.endswith(".lean"):
             parts = p[:-5].split("/")
             for i in range(len(parts)):
-                modules.setdefault(".".join(parts[i:]), []).append(p)
+                modules.setdefault(tuple(parts[i:]), []).append(p)
     cache = {}
 
     def module_info(path):
@@ -118,8 +124,8 @@ def bind_grammar_modules(rows, files, get):
             elif form in (0, 2):
                 token = stream.blob()
                 if form == 0 and kinds[code] == "ident":
-                    name = name_key(token.decode())
-                    matches = modules.get(name, [])
+                    name = token.decode()
+                    matches = modules.get(module_parts(name), [])
                     require(len(matches) <= 1, "ambiguous project import " + name)
                     deps.extend(matches)
         extends = any(COMMAND + form in kinds for form in ("macro", "syntax", "elab"))
@@ -393,9 +399,15 @@ def capture_imports(worker, files, sources, rows):
     return imports
 
 
+def grammar_pins(row):
+    pins = row.get("grammarModules")
+    require(isinstance(pins, dict), "missing grammar pins, recapture the source")
+    return pins
+
+
 def parse_candidate(proc, path, data, parent, edited):
     deps = parent["files"][path].get("dependencies", {})
-    require(not set(edited).intersection(parent["files"][path].get("grammarModules", {})),
+    require(not set(edited).intersection(grammar_pins(parent["files"][path])),
             "edited grammar dependency for " + path)
     used = set()
 
@@ -423,13 +435,14 @@ def stage(a):
     exe = a.exe.resolve(strict=True)
     require(digest(exe.read_bytes()) == parent["reader"], "wrong reader")
     worker = exe.with_name("noema-lean-index" + exe.suffix)
-    require(digest(worker.read_bytes()) == a.parser_sha256 == parent.get("parser", a.parser_sha256),
+    require(digest(worker.read_bytes()) == a.parser_sha256 == parent.get("parser"),
             "wrong grammar worker")
     require(not a.out.exists() and not a.db.exists() and not a.receipt.exists(),
             "expected fresh candidate and destination")
     rows = schema()
     for p in plan["files"]:
         src = parent["files"][p]
+        grammar_pins(src)
         require(digest(PREFIX + bytes.fromhex(src["model"])) == src["content"], "stale compiler value")
         rows.append(["lean.author.parent:" + p, value(MODEL, src["model"])])
     base, original = commit(exe, a.db, 1, rows)
@@ -449,8 +462,7 @@ def stage(a):
                 writes.append(["lean.author.candidate:" + p, value(MODEL, hexval)])
                 if old.get("dependencies"):
                     expected[p]["dependencies"] = old["dependencies"]
-                if "grammarModules" in old:
-                    expected[p]["grammarModules"] = old["grammarModules"]
+                expected[p]["grammarModules"] = grammar_pins(old)
                 for edit in edits:
                     fields = [parent["root"], parent["snapshot"], p, old["content"], anchor(edit),
                               edit["old"], expected[p]["content"], a.edits_sha256]
@@ -504,9 +516,8 @@ def verify(receipt, successor):
             receipt["files"].keys() == successor["files"].keys(), "expected fresh, complete ingest")
     for path, row in receipt["files"].items():
         current = successor["files"][path]
-        if "grammarModules" in row:
-            require(row["grammarModules"] == current.get("grammarModules"),
-                    "changed successor grammar dependencies " + path)
+        require(grammar_pins(row) == grammar_pins(current),
+                "changed successor grammar dependencies " + path)
         require(row.get("dependencies", {}) == current.get("dependencies", {}),
                 "changed successor grammar dependencies " + path)
         require(row["content"] == current["content"] and row["source"] == current["source"],
