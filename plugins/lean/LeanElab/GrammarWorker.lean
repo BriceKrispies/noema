@@ -171,7 +171,7 @@ private def importsOf (env : Environment) (seen : IO.Ref NameSet) (path src : St
         let .str .anonymous s := part | throw (IO.userError s!"invalid grammar module {mn}")
         pure (Noema.Json.J.str s)
       let out ← IO.getStdout
-      out.putStrLn (Noema.Json.J.obj [("import",.str mn.toString),("components",.arr components)]).render
+      out.putStrLn (Noema.Json.J.obj [("import",.str (Lean.Name.toStringWithSep "." true mn)),("components",.arr components)]).render
       out.flush
       let reply ← IO.ofExcept (Noema.Json.parse (← (← IO.getStdin).getLine))
       let .arr [.str name,.str text] := reply | throw (IO.userError s!"unresolved grammar import {mn}")

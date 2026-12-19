@@ -101,6 +101,12 @@ class AuthorTests(TestCase):
         self.assertEqual(author.module_parts("Lib.«V.X»"), ("Lib", "V.X"))
         self.assertEqual(author.module_parts("«Lib.V»"), ("Lib.V",))
         self.assertEqual(author.module_parts("Lib.V"), ("Lib", "V"))
+        for name in ("#Lib.V", "?Lib.V"):
+            with self.assertRaisesRegex(ValueError, "ambiguous legacy"):
+                author.import_parts(name, {})
+        for path in ("../Lib.V.lean", "C:/Lib.V.lean", "/Lib.V.lean", "dir\\bad/Lib.V.lean"):
+            with self.assertRaisesRegex(ValueError, "unsafe source path"):
+                author.grammar_dependencies(dict(dependencies={"«Lib.V»": dict(path=path)}))
         self.assertEqual(author.module_parts("«if».«two words».«A.B»"), ("if", "two words", "A.B"))
         for name in ("A..B", "«A.B", "«A»B", "A.«»", "«A/B»"):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "invalid grammar import"):

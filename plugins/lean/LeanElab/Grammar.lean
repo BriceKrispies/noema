@@ -156,23 +156,25 @@ theorem replayExact_sound {path compiler : String} {source : ByteArray}
 
 private abbrev ParserProcess := IO.Process.Child {stdin := .piped,stdout := .piped}
 
-/-- Resolve a Lean module in a tracked source census. A component may contain
-a dot. Only the compiler's component boundaries introduce directories. -/
-def moduleSource? (files : Array String) (mod : String)
-    (components : List Noema.Json.J) : Option String := Id.run do
-  let some parts := components.mapM Noema.Json.J.getStr? | return none
-  unless !parts.isEmpty && parts.all (fun s => Ingest.safePath s && !s.contains '/' && !s.contains '\x00') &&
-      (parts.foldl Lean.Name.str .anonymous).toString == mod do return none
+/-- Resolve a module in a tracked source census. Each component is one filename
+segment. A root match and a second suffix match are ambiguous. -/
+def moduleSource? (files : Array String) (parts : List String) : Option String := Id.run do
+  let valid := fun (s : String) => s != "" && s != "." && s != ".." &&
+    s.toList.all (fun c => !['/', '\\', ':', '\x00'].contains c)
+  unless !parts.isEmpty && parts.all valid do return none
   let suffix := String.intercalate "/" parts ++ ".lean"
-  let #[path] := files.filter (fun f => f == suffix || f.endsWith ("/" ++ suffix)) | return none
-  unless Ingest.safePath path && !path.contains '\x00' do return none
+  let nested := ("/" ++ suffix).toList
+  let #[path] := files.filter (fun f => f == suffix || nested.isSuffixOf f.toList) | return none
   return some path
 
 /-- Resolve only unambiguous project modules from the Git tree. The walk and
 all imported blobs become dependencies of this file's incremental step. -/
 private def sourceOf (inputs : SourceInputs) (files : Array String) (mod : String)
     (components : List Noema.Json.J) : IO Noema.Json.J := do
-  let some path := moduleSource? files mod components | return .null
+  let some parts := components.mapM Noema.Json.J.getStr? | return .null
+  unless Lean.Name.toStringWithSep "." true (parts.foldl Lean.Name.str .anonymous) == mod do return .null
+  let some path := moduleSource? files parts | return .null
+  unless Ingest.safePath path && !path.contains '\x00' do return .null
   let .ok b ← inputs.bytes path | return .null
   let some text := String.fromUTF8? b | return .null
   return .arr [.str path,.str text]

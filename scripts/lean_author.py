@@ -23,7 +23,7 @@ import subprocess
 from types import SimpleNamespace
 from inventory_store import Reader, digest, encode, fields_of, nat, require, snapshot_view, string
 from inventory_regions import _Stream
-from successor_tree import check_paths, render
+from successor_tree import check_paths, render, safe
 
 MODEL = "lean.grammar.Syntax"
 WRITER = "elaborator:lean-compiler-syntax"
@@ -102,7 +102,13 @@ def module_parts(name):
 def import_parts(mod, row):
     # The compiler's Name components are authoritative. Only older pinned
     # workers and their captures have a display string alone.
-    return checked_parts(row["components"]) if "components" in row else module_parts(mod)
+    if "components" in row:
+        return checked_parts(row["components"])
+    # Lean's old display formatter disabled escaping for pseudo-syntax.
+    # A displayed #A.B could mean either one filename or two components.
+    require(not (mod.startswith(("#", "?")) and "." in mod),
+            "ambiguous legacy grammar import, recapture the source")
+    return module_parts(mod)
 
 
 def module_index(files):
@@ -434,6 +440,7 @@ def grammar_dependencies(row):
         require(isinstance(path, str) and path.endswith(".lean") and
                 tuple(path[:-5].split("/")[-len(parts):]) == parts,
                 "wrong grammar dependency path for " + mod)
+        safe(path)
         deps[mod] = dict(dep, components=list(parts))
     return deps
 

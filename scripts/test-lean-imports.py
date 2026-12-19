@@ -32,6 +32,11 @@ class GrammarImports(unittest.TestCase):
             (repo / "Lib.V.lean").write_bytes(vocab.encode())
             other = 'macro "finishOther" : tactic => `(tactic| trivial)\n'
             (repo / "Lib/V.lean").write_bytes(other.encode())
+            (repo / "#Lib").mkdir()
+            dotted = vocab.replace("finishHere", "finishDotted")
+            split = vocab.replace("finishHere", "finishSplit")
+            (repo / "#Lib.V.lean").write_bytes(dotted.encode())
+            (repo / "#Lib/V.lean").write_bytes(split.encode())
             wrapper = "src/Pkg/A.B/C D.lean"
             (repo / wrapper).parent.mkdir(parents=True)
             (repo / wrapper).write_bytes(b"import Lib.V\n")
@@ -39,6 +44,8 @@ class GrammarImports(unittest.TestCase):
             (repo / "Plain.lean").write_bytes(b"import Word\n")
             (repo / "term.lean").write_bytes(b"import Plain\ndef y := fortyTwo\n")
             source = ("import «Lib.V»\nimport Pkg.«A.B».«C D»\n"
+                      "import «#Lib.V»\nimport «#Lib».V\n"
+                      "example : True := by finishDotted\nexample : True := by finishSplit\n"
                       "example : True := by finishHere\nexample : True := by finishOther\ndef x := 1\n").encode()
             (repo / "use.lean").write_bytes(source)
 
@@ -62,11 +69,15 @@ class GrammarImports(unittest.TestCase):
 
             parent = capture("before")
             self.assertEqual(parent["imports"], {"Lib.V.lean": vocab, "Lib/V.lean": other,
+                                                 "#Lib.V.lean": dotted, "#Lib/V.lean": split,
                                                  wrapper: "import Lib.V\n"})
             use = parent["files"]["use.lean"]
-            self.assertEqual(set(use["grammarModules"]), {"Lib.V.lean", "Lib/V.lean"})
+            self.assertEqual(set(use["grammarModules"]),
+                             {"Lib.V.lean", "Lib/V.lean", "#Lib.V.lean", "#Lib/V.lean"})
             self.assertEqual({k: (d["path"], d["components"]) for k, d in use["dependencies"].items()},
                              {"«Lib.V»": ("Lib.V.lean", ["Lib.V"]),
+                              "«#Lib.V»": ("#Lib.V.lean", ["#Lib.V"]),
+                              "«#Lib».V": ("#Lib/V.lean", ["#Lib", "V"]),
                               "Lib.V": ("Lib/V.lean", ["Lib", "V"]),
                               "Pkg.«A.B».«C D»": (wrapper, ["Pkg", "A.B", "C D"])})
             term = parent["files"]["term.lean"]
