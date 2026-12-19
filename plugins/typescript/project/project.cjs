@@ -168,20 +168,20 @@ function applyEdit(ts, before, texts, step) {
 
 async function main(args) {
   const {values:o,positionals:[cmd]} = parseArgs({args,allowPositionals:true,
-    options:Object.fromEntries(["db","repo","bin","tslib","root","ts7","focus","preview","out","file","symbol","value","base","at","name","cases","old","expression","plan","receipt","regression","key"].map(k=>[k,{type:"string"}]))});
+    options:Object.fromEntries(["db","repo","bin","tslib","root","ts7","focus","preview","demand-ms","out","file","symbol","value","base","at","name","cases","old","expression","plan","receipt","regression","key"].map(k=>[k,{type:"string"}]))});
   if (!["ingest","write","show","set-constant","rename","replace-expression","edit","verify","observe","census","native-census","native-export","native-read","native-probe","native-preview","native-apply"].includes(cmd) || !o.db || !o.repo)
     throw Error("usage: noema-ts project COMMAND --db DB --repo NAME (see noema-ts project --help)");
   const exe = o.bin || process.env.NOEMA_TS || "noema-ts";
   const db=path.resolve(o.db);
   let observed;
-  if (o.ts7!==undefined || o.preview!==undefined || o.focus!==undefined) {
+  if (o.ts7!==undefined || o.preview!==undefined || o.focus!==undefined || o["demand-ms"]!==undefined) {
     if (cmd!=="ingest" || !o.ts7 || !o.preview || !o.root) throw Error("expected ingest --root DIR --ts7 NODE_MODULES --preview NEW_DIR [--focus FILE]");
     const root=fs.realpathSync(o.root), out=path.resolve(o.preview);
     const rel=path.relative(root,path.join(fs.realpathSync(path.dirname(out)),path.basename(out)));
     if (!rel.startsWith(".."+path.sep) && rel!==".." && !path.isAbsolute(rel))
       throw Error("preview directory must be outside the project");
     observed=await require("../export/preview.cjs").preview({modules:o.ts7,config:path.join(root,"tsconfig.json"),
-      out,focus:o.focus?[o.focus]:[]});
+      out,focus:o.focus?[o.focus]:[],demandMs:o["demand-ms"]});
   }
   async function readStore(file, sourceOnly = false) {
     const args = ["project-read","--db",db,"--repo",o.repo,

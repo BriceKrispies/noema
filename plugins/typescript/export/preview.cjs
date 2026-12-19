@@ -45,16 +45,14 @@ async function compiler(modules) {
     exe:path.join(native,"lib",process.platform==="win32"?"tsc.exe":"tsc")};
 }
 
-function atomic(dir,name,value) {
-  const dest=path.join(dir,name);
-  const tmp=dest+".tmp";
-  fs.writeFileSync(tmp,JSON.stringify(value)+"\n",{flag:"wx"});
-  fs.renameSync(tmp,dest);
-}
+const {atomic,provider}=require("./demand.cjs");
 const relation=(name,arity,rows)=>({name:"preview_"+name,arity,rows});
 
-async function preview({modules,config,out,focus=[],checkout}) {
+async function preview({modules,config,out,focus=[],checkout,demandMs}) {
   const start=performance.now();
+  const demand=demandMs!==undefined;
+  if (demand && (!/^[1-9]\d*$/.test(demandMs) || Number(demandMs)>600000))
+    throw Error("expected --demand-ms 1..600000");
   const project=path.resolve(config), root=path.dirname(project);
   const relative=file=>slash(path.relative(root,file));
   const snapshot=crypto.randomUUID();
@@ -73,11 +71,20 @@ async function preview({modules,config,out,focus=[],checkout}) {
     const configBytes=fs.readFileSync(project);
     const parsed=tel.span("ts7.config",()=>api.parseConfigFile(slash(project)));
     if (parsed.errors?.length) throw Error(parsed.errors.map(d=>ts.flattenDiagnosticMessage(d,"\n")).join("\n"));
-    snap=tel.span("ts7.program",()=>api.createSnapshot({createPrograms:[{
-      rootFiles:parsed.fileNames,compilerOptions:parsed.options,
-      options:{projectReferences:parsed.projectReferences}
-    }]}));
-    const [{program,checker}]=snap.getProjects();
+    // Checker lookups can change subsequent diagnostic results in the native
+    // API. Reserve a second program in the SAME filesystem snapshot for all
+    // diagnostics, so the choice and timing of queries cannot prime its checker.
+    const spec={rootFiles:parsed.fileNames,compilerOptions:parsed.options,
+      options:{projectReferences:parsed.projectReferences}};
+    snap=tel.span("ts7.program",()=>api.createSnapshot({createPrograms:demand?[spec,spec]:[spec]}));
+    const [{program,checker},reference]=snap.getProjects();
+    const checked=demand?reference?.program:program;
+    if (demand) {
+      const same=(a,b)=>a.length===b.length && a.every((path,i)=>path===b[i]);
+      if (!checked || checked===program || !same(checked.getRootFileNames(),program.getRootFileNames()) ||
+          !same([...checked.getSourceFileNames()].sort(),[...program.getSourceFileNames()].sort()))
+        throw Error("diagnostic and query programs disagree on compiler inputs");
+    }
     const roots=new Map(program.getRootFileNames().map(f=>[relative(f),f]));
     const priority=[...new Set(focus.map(f=>relative(path.resolve(root,f))))];
     for (const f of priority) if(!roots.has(f)) throw Error("focus file outside compiler roots: "+f);
@@ -93,8 +100,9 @@ async function preview({modules,config,out,focus=[],checkout}) {
     const inputs=new Map();
     const configHash=digest(configBytes);
     const metadata=relation("project",4,[[slash(project),configHash,files.length,program.getSourceFileNames().length]]);
-    publish("roots.json","roots","loaded",[metadata,relation("root",2,files.map((f,i)=>[f,i])),
-      relation("included",1,program.getSourceFileNames().map(f=>[relative(f)]))]);
+    const rootFacts=[metadata,relation("root",2,files.map((f,i)=>[f,i])),
+      relation("included",1,program.getSourceFileNames().map(f=>[relative(f)]))];
+    publish("roots.json","roots","loaded",rootFacts);
     tel.count("ts7.roots",files.length);
     const printed=new Map();
     function renderAll(types) {
@@ -106,14 +114,21 @@ async function preview({modules,config,out,focus=[],checkout}) {
         batch.forEach((ty,i)=>printed.set(ty,results[i]));
       }
     }
-    function extract(i) {
+    function source(i) {
       const f=files[i], file=roots.get(f);
       const sf=program.getSourceFile(file);
       if (!sf) throw Error("missing compiler source: "+f);
+      const hash=checkSource(file,sf.text);
+      if (inputs.has(f) && inputs.get(f)!==hash) throw Error("source changed: "+f);
+      inputs.set(f,hash);
+      return sf;
+    }
+    function extract(i,wantSymbols=true,wantTypes=true) {
+      const f=files[i], sf=source(i);
       const ids=[], nodes=[];
       function visit(n) {
-        if (ts.isIdentifier(n)) ids.push(n);
-        if (ts.isExpression(n)||ts.isIdentifier(n)) nodes.push(n);
+        if (wantSymbols && ts.isIdentifier(n)) ids.push(n);
+        if (wantTypes && (ts.isExpression(n)||ts.isIdentifier(n))) nodes.push(n);
         n.forEachChild(visit);
       }
       visit(sf);
@@ -147,41 +162,90 @@ async function preview({modules,config,out,focus=[],checkout}) {
         sites.push([f,n.getStart(sf),n.end,n.getText(sf),ts.SyntaxKind[n.parent.kind],key]);
         if(s) addSymbol(s);
       }
-      const hash=checkSource(file,sf.text);
-      inputs.set(f,hash);
-      publish(i+".json","file:"+f,"observed",[
-        metadata,relation("source",2,[[f,hash]]),relation("identifier",6,sites),
-        relation("type",4,typed),relation("symbol",3,symbols),relation("declaration",4,declarations),relation("alias",2,aliases)
-      ]);
+      const symbolFacts=[relation("identifier",6,sites),relation("symbol",3,symbols),
+        relation("declaration",4,declarations),relation("alias",2,aliases)];
+      const typeFacts=relation("type",4,typed);
       tel.count("ts7.files",1);
       tel.count("ts7.types",typed.length);
+      if (demand) return wantTypes?[typeFacts]:symbolFacts;
+      publish(i+".json","file:"+f,"observed",[
+        metadata,relation("source",2,[[f,inputs.get(f)]]),symbolFacts[0],typeFacts,...symbolFacts.slice(1)
+      ]);
       if (i===0) {
         status("queryable",{first:f,ms:performance.now()-start});
         tel.count("ts7.first_ms",Math.round(performance.now()-start));
       }
     }
-    // Answer the requested files before requesting whole-program diagnostics.
+    let service,diagnosticFacts;
     const first=Math.min(files.length,Math.max(1,priority.length));
-    for(let i=0;i<first;i++) tel.span("ts7.extract",()=>extract(i));
+    if (demand) {
+      const spec=(name,arity,key=0)=>({name:"preview_"+name,arity,key});
+      service=provider({dir:out,snapshot,producer,keys:files,tel,groups:[
+        {partitioned:false,relations:[spec("project",4),spec("root",2),spec("included",1)],produce:()=>rootFacts},
+        {partitioned:false,relations:[spec("diagnostic",8)],produce:()=>diagnosticFacts},
+        {partitioned:true,relations:[spec("source",2,1)],produce:(i,f)=>{
+          source(i);
+          return [relation("source",2,[[f,inputs.get(f)]])];
+        }},
+        {partitioned:true,relations:[spec("identifier",6,1),spec("symbol",3),spec("declaration",4),spec("alias",2)],
+          produce:i=>extract(i,true,false)},
+        {partitioned:true,relations:[spec("type",4,1)],produce:i=>extract(i,false,true)}
+      ]});
+      service.drain();
+    } else {
+      for(let i=0;i<first;i++) tel.span("ts7.extract",()=>extract(i));
+    }
     const diagnostics=tel.span("ts7.diagnostics",()=>{
       const rows=[];
+      if (service) {
+        // Earlier diagnostic phases can themselves force a whole-program
+        // check. Warm the isolated checker's cache before ANY of those calls.
+        // Only the complete diagnostic passes below supply published results.
+        const filesToCheck=checked.getSourceFileNames();
+        if (filesToCheck.length>64) for(let i=0;i<filesToCheck.length;i+=64) {
+          tel.span("ts7.check-group",()=>checked.getSemanticDiagnostics(filesToCheck.slice(i,i+64)));
+          service.drain();
+        }
+      }
       for(const phase of ["ConfigFileParsing","Program","Global","Syntactic","Semantic"]) {
-        for(const d of program["get"+phase+"Diagnostics"]())
+        service?.drain();
+        for(const d of tel.span("ts7.diagnostics."+phase,()=>checked["get"+phase+"Diagnostics"]()))
           rows.push([phase,d.fileName?relative(d.fileName):"",String(d.pos),String(d.end),
             d.code,d.category,ts.flattenDiagnosticMessage(d,"\n"),JSON.stringify(d)]);
       }
       return rows;
     });
-    publish("diagnostics.json","diagnostics","diagnosed",[metadata,relation("diagnostic",8,diagnostics)]);
+    diagnosticFacts=[relation("diagnostic",8,diagnostics)];
+    publish("diagnostics.json","diagnostics","diagnosed",[metadata,...diagnosticFacts]);
     tel.count("ts7.diagnostics",diagnostics.length);
-    for(let i=first;i<files.length;i++) tel.span("ts7.extract",()=>extract(i));
+    if (service) {
+      // Compare every root with the compiler text, even if no query asked
+      // about it. Only requested scopes require a semantic tree walk.
+      tel.span("ts7.validate-sources",()=>{
+        for(let i=0;i<files.length;i++) {
+          if (i%8===0) service.drain();
+          if (!inputs.has(files[i])) source(i);
+        }
+      });
+      service.drain();
+      const details={roots:inputs.size,diagnostics:diagnostics.length,ms:performance.now()-start};
+      service.status("checked-inputs",details);
+      await service.serveUntil(start+Number(demandMs),path.join(out,"stop"));
+    } else {
+      for(let i=first;i<files.length;i++) tel.span("ts7.extract",()=>extract(i));
+    }
     tel.span("ts7.recheck",()=>{
       transport?.validate();
       if (!fs.readFileSync(project).equals(configBytes)) throw Error("configuration changed");
       for(const [f,hash] of inputs) if(digest(fs.readFileSync(roots.get(f)))!==hash)
         throw Error("source changed: "+f);
     });
-    status("observations-complete",{roots:files.length,diagnostics:diagnostics.length,ms:performance.now()-start});
+    const details={roots:inputs.size,diagnostics:diagnostics.length,ms:performance.now()-start};
+    if (service) {
+      publish("sources.json","sources","validated",[relation("source",2,files.map(f=>[f,inputs.get(f)]))]);
+      service.status("closed",details);
+    }
+    else status("observations-complete",details);
     return {inputs,configHash};
   } catch(err) {
     status("failed",{message:String(err.message)});
@@ -193,7 +257,7 @@ async function preview({modules,config,out,focus=[],checkout}) {
 module.exports={preview};
 if(require.main===module) {
   const args=process.argv.slice(2).filter(a=>!a.startsWith("--telemetry=")&&!a.startsWith("--telemetry-run="));
-  const {values}=parseArgs({args,options:{checkout:{type:"string"},modules:{type:"string"},config:{type:"string"},
+  const {values}=parseArgs({args,options:{"demand-ms":{type:"string"},checkout:{type:"string"},modules:{type:"string"},config:{type:"string"},
     out:{type:"string"},focus:{type:"string",multiple:true}}});
-  tel.spanAsync("ts7.preview",()=>preview(values)).catch(e=>{console.error(e);process.exitCode=1;});
+  tel.spanAsync("ts7.preview",()=>preview({...values,demandMs:values["demand-ms"]})).catch(e=>{console.error(e);process.exitCode=1;});
 }

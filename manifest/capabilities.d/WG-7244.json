@@ -1,0 +1,15 @@
+[
+  {
+    "capability": "Plan Datalog fact requests by relation and partition, validate complete blocks and reuse them within one provider snapshot",
+    "status": "implemented",
+    "modules": [
+      "NoemaShell.Demand",
+      "NoemaShell.QueryMain",
+      "TypeScriptMain",
+      "runtime/demand/node.cjs"
+    ],
+    "limitations": [
+      "An explicit scope restricts the observation universe. Open partition variables and relations without a declared key require every selected partition. Closed providers answer only from materialized blocks. Observations remain separate from verified revisions."
+    ]
+  }
+]

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # NOEMA_TS7=.../node_modules optionally publishes read-only compiler observations
-# under OUT/early/preview. NOEMA_TS7_CONFIG and NOEMA_TS7_FOCUS are project paths.
+# under OUT/early/preview. Set NOEMA_TS7_DEMAND_MS to serve on-demand facts
+# for a bounded window instead of extracting every root. NOEMA_TS7_CONFIG and NOEMA_TS7_FOCUS are project paths.
 # The whole ingest of one TypeScript project, every stage traced (WG-6711). Any TypeScript project in a git checkout:
 #   TSLIB=<dir of the pinned typescript lib> scripts/ts-ingest.sh PROJECT OUT [BUDGET_MS]
 # PROJECT is a directory holding tsconfig.json inside a git checkout; OUT must not exist. Stages, in dependency order:
@@ -62,6 +63,9 @@ join_preview() {
   if [ -n "$preview_pid" ]; then
     local pid="$preview_pid"
     preview_pid=
+    if [ -n "${NOEMA_TS7_DEMAND_MS:-}" ] && [ -d "$OUT/early/preview" ]; then
+      : > "$OUT/early/preview/stop"
+    fi
     if ! wait "$pid" || ! grep -q '^EXIT 0 ' "$OUT/00-preview.out"; then
       echo "TypeScript 7 preview failed (see 00-preview.err and 00-preview.out)" >&2
       return 1
@@ -131,12 +135,13 @@ if [ -n "${NOEMA_TS7:-}" ]; then
   cfg="${NOEMA_TS7_CONFIG:-tsconfig.json}"
   focus=()
   if [ -n "${NOEMA_TS7_FOCUS:-}" ]; then focus=(--focus "$NOEMA_TS7_FOCUS"); fi
+  if [ -n "${NOEMA_TS7_DEMAND_MS:-}" ]; then focus+=(--demand-ms "$NOEMA_TS7_DEMAND_MS"); fi
   mkdir "$OUT/early"
   preview_wall=$BUDGET
   if [ "$preview_wall" -eq 0 ]; then preview_wall=600000; fi
   NOEMA_LAUNCHER_TELEMETRY="" .lake/build/bin/noema-sandbox-demo.exe "$NODE" \
     --grant-tree-r "$(w "$ROOT")" --grant-tree-r "$(w "$PWD/plugins/typescript")" \
-    --grant-r "$(w "$PWD/runtime/telemetry")" --grant-tree-r "$(w "$modules/typescript")" \
+    --grant-r "$(w "$PWD/runtime/demand")" --grant-r "$(w "$PWD/runtime/telemetry")" --grant-tree-r "$(w "$modules/typescript")" \
     --grant-tree-r "$(w "$modules/@typescript/typescript-win32-x64")" --grant-w "$(w "$OUT/early")" --grant-w "$(w "$T")" \
     --child-pipes --procs 2 --mem 5000000000 --cpu 1800000 --wall "$preview_wall" --temp -- \
     --preserve-symlinks --preserve-symlinks-main "$(w "$PWD/plugins/typescript/export/preview.cjs")" \

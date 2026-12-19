@@ -1,4 +1,5 @@
 import NoemaShell.Computation
+import NoemaShell.Demand
 import NoemaShell.FactStore
 import NoemaShell.TelemetryQuery
 import Noema.Query.Branches
@@ -62,6 +63,9 @@ structure Cfg where
   headDb : String := ""
   runs : List String := []
   previews : List String := []
+  demand : List String := []
+  scopes : List String := []
+  waitMs : Nat := 180000
   rest : List String := []
 
 def parseArgs : List String → Cfg → Cfg
@@ -70,6 +74,9 @@ def parseArgs : List String → Cfg → Cfg
   | "--rules" :: v :: r, c => parseArgs r { c with rules := v }
   | "--check" :: r, c => parseArgs r { c with check := true }
   | "--write-expected" :: r, c => parseArgs r { c with write := true }
+  | "--demand" :: v :: r, c => parseArgs r { c with demand := v :: c.demand }
+  | "--scope" :: v :: r, c => parseArgs r { c with scopes := v :: c.scopes }
+  | "--wait-ms" :: v :: r, c => parseArgs r { c with waitMs := v.toNat?.getD 0 }
   | "--preview" :: v :: r, c => parseArgs r { c with previews := c.previews ++ [v] }
   | "--run" :: v :: r, c => parseArgs r { c with runs := c.runs ++ [v] }
   | "--stats" :: r, c => parseArgs r { c with stats := true }
@@ -374,9 +381,13 @@ private def readPreviews (files : List String) : IO (List (String × Datalog.Rel
 
 def main (args : List String) : IO UInt32 := do
   let c := parseArgs args {}
-  if !c.previews.isEmpty && (c.rest.head? != some "datalog" || !c.db.isEmpty || !c.runs.isEmpty ||
+  if (!c.scopes.isEmpty && c.demand.isEmpty) || c.demand.length > 1 ||
+      (!c.demand.isEmpty && (!c.previews.isEmpty || c.waitMs == 0 || c.waitMs > 595000)) then
+    IO.eprintln "expected one --demand DIR [--scope KEY ...] [--wait-ms 1..595000]"
+    return 2
+  if (!c.previews.isEmpty || !c.demand.isEmpty) && (c.rest.head? != some "datalog" || !c.db.isEmpty || !c.runs.isEmpty ||
       !c.baseDb.isEmpty || !c.headDb.isEmpty || !c.base.isEmpty || !c.head.isEmpty || !c.repo.isEmpty) then
-    IO.eprintln "--preview takes datalog and only reads the named preview files"
+    IO.eprintln "--preview or --demand takes datalog and only reads one observation source"
     return 2
   let c := match c.rest with
     | "telemetry" :: run :: rest =>
@@ -386,6 +397,7 @@ def main (args : List String) : IO UInt32 := do
   match c.rest with
   | ["--help"] | ["-h"] =>
     IO.println "noema-query --db DB (callers|references|types|users|readers|effects) NAME"
+    IO.println "noema-query --demand DIR [--scope KEY ...] [--wait-ms N] datalog -e PROGRAM"
     IO.println "noema-query --preview FILE [--preview FILE...] datalog -e PROGRAM   read observations from one snapshot"
     IO.println "Other commands: unknowns, stats, check, constructs, file-census, literals, datalog, batch, commit-facts, report, commit-report."
     IO.println "noema-query telemetry RUN [-e PROGRAM | FILE]  or  [--db DB] datalog --run RUN... -e PROGRAM"
@@ -451,7 +463,13 @@ def main (args : List String) : IO UInt32 := do
     let parsed ← input.node.derive "query.parse" fun s => pure (Datalog.prepareProgram s)
     let obs ← try TelemetryQuery.load c.runs catch e => do IO.eprintln e; return 1
     let mut base : List (String × Datalog.Rel) := [("fact", #[]), ("derived", #[]), ("construct", #[])]
-    if !c.previews.isEmpty then
+    if let [dir] := c.demand then
+      match ← parsed.get with
+      | .error e => IO.eprintln e; return 1
+      | .ok p =>
+        try base ← Telemetry.stage "query.demand" (Demand.load dir p c.scopes c.waitMs)
+        catch e => IO.eprintln e; return 1
+    else if !c.previews.isEmpty then
       try base ← Telemetry.stage "query.preview" (readPreviews c.previews)
       catch e => IO.eprintln e; return 1
     else if !c.db.isEmpty || c.runs.isEmpty then

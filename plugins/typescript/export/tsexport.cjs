@@ -278,7 +278,9 @@ else for (const idx of unitDoc.programs) {
   // `<out>.retry.tsv`), and carries their diagnostics on
   if (prog.rank > 0) {
     const f = visible(outFor(idx - 1) + ".retry.tsv");
-    const exists = inputs ? inputs.observe(f,()=>fs.existsSync(f)) : fs.existsSync(f);
+    // Replay only the path lookup. A closure created here would keep the
+    // whole runUnit lexical environment (including the checker) until finish.
+    const exists = inputs ? inputs.observe(f,fs.existsSync.bind(fs,f)) : fs.existsSync(f);
     priorRows = exists ? load(()=>fs.readFileSync(f,"utf8")).split("\n").filter(l=>l!=="") : [];
     const offered = new Set(priorRows.map((l) => l.split("\t")[0]));
     own = own.filter((x) => offered.has(x));

@@ -68,6 +68,32 @@ writes, reconstruction, verified revision comparisons and behavior checks.
 The preview cannot advance a store revision. Run `scripts/test.sh` with
 `NOEMA_TS7` set to exercise both native transports and checked-store refusal.
 
+## Request only the semantic facts a query uses
+
+Set `NOEMA_TS7_DEMAND_MS=240000` alongside `NOEMA_TS7` for the repository
+driver. For the project frontend add `--demand-ms 240000` to the ingest command.
+Use `--demand` with the preview directory. A query can start once the directory
+has an opening status. The compiler stays resident for the selected window
+measured from preview startup. The driver also requests shutdown before store
+commit. The project frontend waits for this window and the rechecks before
+publishing a revision. Creating an empty `stop` file there releases the provider
+early. All required input checks still run.
+
+```sh
+noema-query --demand ../angular-run/early/preview \
+  --scope core/src/render3/reactivity/signal.ts datalog -e \
+  'answer(F,P,T) :- preview_identifier(F,P,E,"signal","FunctionDeclaration",I), preview_type(F,P,E,T). ? answer(F,P,T).'
+```
+
+Queries can bind the file column directly instead of using `--scope`.
+A symbol lookup requests identifiers, symbols, declarations and aliases for
+the selected files. Types are an independent family. Unbound queries can
+require the whole program. Roots and diagnostics are global. All roots still
+undergo compiler text comparison and final hash checks. `sources.json`
+contains the resulting hashes. A closed snapshot serves cached requests only.
+See [the demand protocol](../../docs/design/query-datalog.md) for scope,
+lifecycle and failure semantics.
+
 ## Selecting the checked compiler
 
 The checker export (`export/tsexport.cjs`) checks a program with the TypeScript compiler the repository declares, in
