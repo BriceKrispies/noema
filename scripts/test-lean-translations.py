@@ -1857,6 +1857,7 @@ run_meta do
                     "CheckMutualTraversal": self.traversal_axioms,
                     "CheckTermContract": [],
                     "CheckArrayRefCases": [],
+                    "AppendTree": [],
                     "CheckTermTraversal": [
                         "ArrayRefCases.ev_refs", "TermTraversal.layouts",
                         "TermTraversal.reject_substitution", "TermTraversal.complete",

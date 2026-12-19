@@ -1,8 +1,10 @@
 """Replay two store-directed edits on the production reference traversal.
 
 Run from a trusted built checkout with --allow-build --out NEW_DIR --base REV.
-Use a revision before the two edits with the same dependencies. Only the traversal and
-its translated closure are under test. This never promotes a store revision.
+Use --base to pin the built dependencies. With --source REV, replay that
+revision's IR.lean in this environment (for example --base HEAD --source b1e1662c).
+Only the traversal and its translated closure are under test. This never
+promotes a store revision.
 """
 import argparse
 from hashlib import sha256
@@ -99,7 +101,7 @@ def compile_ir(gen):
     shutil.copyfile(LIB / "Noema.olean", lib / "Noema.olean")
     env = environment(gen, lib)
     lean(env, "-R", gen, "-o", lib / obj, gen / MODULE)
-    for mod in ("ReadbackProgram", "CheckArrayRefCases", "CheckMutualTraversal", "CheckTermContract"):
+    for mod in ("ReadbackProgram", "CheckArrayRefCases", "CheckMutualTraversal", "CheckTermContract", "AppendTree"):
         audit = lean(env, "-R", HERE, "-o", gen / (mod + ".olean"), HERE / (mod + ".lean"))
         if mod == "CheckMutualTraversal":
             tr.audit(audit.splitlines(), ["Traversal." + k for k in
@@ -226,37 +228,49 @@ def measure_ingested(env, out, *, modules=False):
             require(all(a <= b for a, b in zip(result["steps"], previous)), "per-call regression")
         previous = result["steps"]
         totals.append(sum(result["steps"]))
-    report = dict(roots=sample["roots"], names=sample["names"], refusals=sample["refusals"], steps=totals)
+    report = dict(roots=sample["roots"], names=sample["names"], refusals=sample["refusals"],
+                  blockers=sample["blockers"], acceptedRoots=sample["acceptedRoots"], steps=totals)
     write(out / f"{tag}-report.json", report)
     if modules:
         require(totals[-1] < totals[0], "no improvement on the module workload")
     print(f"{tag}: {len(original)} bodies, steps {totals}, {len(sample['refusals'])} refusals", flush=True)
 
 
-def choose(query, measured):
+def check_selection(query, measured, decision):
+    # Noema chooses the edit. Independently replay every candidate from
+    # readback and require that the returned path and minimum agree.
     baseline = measured["baseline"]
-    best, ordinal, score = None, None, sum(baseline["steps"])
+    require(decision["rev"] == query["rev"] and decision["id"] == query["id"] and
+            decision["family"] == "append" and decision["baseline"] == baseline["steps"],
+            "unbound optimizer result")
     available = [c for c in measured["candidates"] if c["id"] == KEY]
-    require(len(available) == len(query["candidates"]), "candidate count changed")
+    require(len(available) == len(query["candidates"]) == decision["count"], "candidate count changed")
+    eligible = []
     for i, candidate in enumerate(query["candidates"]):
         item = available[i]
         require(candidate == {"path": item["path"], "object": item["object"]},
                 "candidate differs from its measurement")
         require(item["outputs"] == baseline["outputs"], "candidate changed workload result")
         require(len(item["steps"]) == len(baseline["steps"]), "missing cost")
-        if (sum(item["steps"]) < score and
+        if (sum(item["steps"]) < sum(baseline["steps"]) and
                 all(x <= y for x, y in zip(item["steps"], baseline["steps"]))):
-            best = dict(candidate, steps=item["steps"], outputs=item["outputs"])
-            ordinal, score = i, sum(item["steps"])
-    require(best is not None, "no measured improvement")
-    return best, ordinal
+            eligible.append((sum(item["steps"]), i))
+    selected = decision["selected"]
+    if not eligible:
+        require(selected is None, "selected a non-improving edit")
+        return None
+    _, i = min(eligible)
+    require(selected == dict(query["candidates"][i], ordinal=i, rule="List.append_assoc",
+                             steps=available[i]["steps"]), "wrong measured choice")
+    return dict(selected, outputs=baseline["outputs"])
 
 
-def cycle(out, base):
+def cycle(out, base, source=None):
     out.mkdir(parents=True)
     db, calls = out / "cycle.db", out / "calls.json"
     write(calls, inputs())
     original = run("git", "rev-parse", "--verify", base + "^{commit}").decode().strip()
+    source_rev = run("git", "rev-parse", "--verify", (source or original) + "^{commit}").decode().strip()
     require(not run("git", "diff", "--name-only", original, "--", "Noema", "NoemaShell",
                     "plugins/lean", "lean-toolchain", "lakefile.lean", ":!" + MODULE.as_posix()),
             "baseline dependencies changed")
@@ -266,11 +280,12 @@ def cycle(out, base):
         gen = out / str(n)
         src = gen / MODULE
         src.parent.mkdir(parents=True)
-        log = {"generation": n, "base": original}
+        log = {"generation": n, "base": original, "sourceRevision": source_rev}
         if n == 0:
-            src.write_bytes(run("git", "show", original + ":" + MODULE.as_posix()))
+            src.write_bytes(run("git", "show", source_rev + ":" + MODULE.as_posix()))
         else:
-            proposal, ordinal = choose(query, measured)
+            require(selected is not None, "no measured improvement")
+            proposal, ordinal = selected, selected["ordinal"]
             # Source order is a hint only. The candidate must round-trip to
             # the exact proposed object and every other entry must match.
             anchor = json.loads(lean(env, "--run", HERE / "LeanReassociate.lean",
@@ -309,7 +324,11 @@ def cycle(out, base):
             require(path.read_bytes() == (gen / "proposal.json").read_bytes(),
                     "readback does not match the proved revision")
         query = call(db, "optimize.appendCandidates", rev=rev, id=KEY)
+        decision = call(db, "optimize.select", rev=rev, id=KEY, family="append",
+                        calls=json.loads(calls.read_bytes()), fuel=1000000)
         measured = measure(env, path, calls)
+        selected = check_selection(query, measured, decision)
+        write(gen / "selection.json", decision)
         candidates = [{"path": c["path"], "object": c["object"]}
                       for c in measured["candidates"] if c["id"] == KEY]
         require(query == {"rev": rev, "id": KEY, "candidates": candidates},
@@ -340,6 +359,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--base", required=True)
+    parser.add_argument("--source", help="trusted historical revision supplying only the original IR source")
     parser.add_argument("--allow-build", action="store_true", required=True)
     args = parser.parse_args()
-    cycle(args.out.resolve(), args.base)
+    cycle(args.out.resolve(), args.base, args.source)

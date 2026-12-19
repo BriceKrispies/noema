@@ -10,5 +10,22 @@
       "Discovery requires the exact linked generic append definition and list layout, with both append calls using the same operator and element type.",
       "The query is read-only. Candidates are uncertified and carry no cost guarantee, evidence or authorization to commit an edit."
     ]
+  },
+  {
+    "capability": "Measure registry rewrites and list append reassociations on ordered calls to a stored revision and select a minimum-cost qualifying alternative with optimize.select.",
+    "status": "implemented",
+    "modules": ["Noema.Optimize.Workload", "Noema.Api.Optimize"],
+    "limitations": [
+      "Only completed first-order observations on the supplied calls are compared. Cost counts reference machine steps.",
+      "Selection is read-only. It supplies no authorization or proof about other inputs."
+    ]
+  },
+  {
+    "capability": "Rank direct extraction refusals by the requested roots that depend on them through complete pre-closure declarations.",
+    "status": "implemented",
+    "modules": ["Noema.Ingest.Refusals", "NoemaShell.Ingest"],
+    "limitations": [
+      "The first refusal in an incomplete declaration can hide further blockers. Counts for different capabilities can overlap."
+    ]
   }
 ]

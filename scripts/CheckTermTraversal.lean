@@ -1,5 +1,6 @@
 import CheckTermContract
 import CheckArrayRefCases
+import AppendTree
 
 /-! WG-7203. Apply the general simultaneous call rule to three original
 Lean functions. The bodies below come from the extracted dependency closure.
@@ -49,18 +50,6 @@ theorem linked {p : Program}
   have ty (j : Traversal.Input) {env e} (he : Ev p env e (Traversal.arg j)) :
       Ev p env (.app (.ref (Traversal.target j) []) e) (out (Traversal.source j)) :=
     ev_call (ht j).1 (.cons he .nil)
-  have cat {env x y xs ys} (hx : Ev p env x (out xs)) (hy : Ev p env y (out ys)) :
-      Ev p env (.app (.app (.ref ap [.str]) x) y) (out (xs ++ ys)) :=
-    ev_list_append (a := .str) (enc := stringVal) hd hx hy
-  -- Reassociating two applications changes the stored expression, while
-  -- the original source still specifies a left-associated result. Evaluate
-  -- all three operands in order, using the same live append declaration.
-  have catRight {env x y z xs ys zs} (hx : Ev p env x (out xs)) (hy : Ev p env y (out ys))
-      (hz : Ev p env z (out zs)) :
-      Ev p env (.app (.app (.ref ap [.str]) x) (.app (.app (.ref ap [.str]) y) z))
-        (out ((xs ++ ys) ++ zs)) := by
-    rw [List.append_assoc]
-    exact cat hx (cat hy hz)
   refine MutualCalls.unary_run (measure weight).wf target dom cod body arg out source live ?_ i
   intro j ih
   change (∀ k, weight k < weight j → _) at ih
@@ -85,40 +74,53 @@ theorem linked {p : Program}
   | .term (.lam n d c b) =>
     refine ev_case (t := t) (i := 8)
       (vs := [stringVal n, Traversal.encode d, Traversal.encode c, encode b]) (ev_var rfl) rfl ?_
-    first | refine cat (cat ?_ ?_) ?_ | refine catRight ?_ ?_ ?_ | refine cat ?_ (cat ?_ ?_)
+    simp only [source, IngestTerm.refs]
+    append_tree hd .str stringVal
     · exact ty (.inl d) (ev_var rfl)
     · exact ty (.inl c) (ev_var rfl)
     · exact ih (.term b) (by simp [weight] <;> omega) (ev_var rfl)
   | .term (.app f xs) =>
     refine ev_case (t := t) (i := 9) (vs := [encode f, terms xs]) (ev_var rfl) rfl ?_
-    refine cat (ih (.term f) (by simp [weight] <;> omega) (ev_var rfl)) (ih (.terms xs) (by simp [weight] <;> omega) (ev_var rfl))
+    append_tree hd .str stringVal
+    · exact ih (.term f) (by simp [weight] <;> omega) (ev_var rfl)
+    · exact ih (.terms xs) (by simp [weight] <;> omega) (ev_var rfl)
   | .term (.letE n v b) =>
     refine ev_case (t := t) (i := 10) (vs := [stringVal n, encode v, encode b]) (ev_var rfl) rfl ?_
-    refine cat (ih (.term v) (by simp [weight] <;> omega) (ev_var rfl)) (ih (.term b) (by simp [weight] <;> omega) (ev_var rfl))
+    append_tree hd .str stringVal
+    · exact ih (.term v) (by simp [weight] <;> omega) (ev_var rfl)
+    · exact ih (.term b) (by simp [weight] <;> omega) (ev_var rfl)
   | .term (.call n ts xs) =>
     refine ev_case (t := t) (i := 11)
       (vs := [stringVal n, Traversal.encodeList ts, terms xs]) (ev_var rfl) rfl ?_
-    refine ev_con2 (ev_var rfl)
-      (cat (ty (.inr ts) (ev_var rfl)) (ih (.terms xs) (by simp [weight] <;> omega) (ev_var rfl)))
+    refine ev_con2 (ev_var rfl) ?_
+    append_tree hd .str stringVal
+    · exact ty (.inr ts) (ev_var rfl)
+    · exact ih (.terms xs) (by simp [weight] <;> omega) (ev_var rfl)
   | .term (.con n ts k xs) =>
     refine ev_case (t := t) (i := 12)
       (vs := [stringVal n, Traversal.encodeList ts, stringVal k, terms xs]) (ev_var rfl) rfl ?_
-    refine ev_con2 (ev_var rfl)
-      (cat (ty (.inr ts) (ev_var rfl)) (ih (.terms xs) (by simp [weight] <;> omega) (ev_var rfl)))
+    refine ev_con2 (ev_var rfl) ?_
+    append_tree hd .str stringVal
+    · exact ty (.inr ts) (ev_var rfl)
+    · exact ih (.terms xs) (by simp [weight] <;> omega) (ev_var rfl)
   | .term (.matchE n x ys) =>
     refine ev_case (t := t) (i := 13) (vs := [stringVal n, encode x, alts ys]) (ev_var rfl) rfl ?_
-    refine ev_con2 (ev_var rfl)
-      (cat (ih (.term x) (by simp [weight] <;> omega) (ev_var rfl)) (ih (.alts ys) (by simp [weight] <;> omega) (ev_var rfl)))
+    refine ev_con2 (ev_var rfl) ?_
+    append_tree hd .str stringVal
+    · exact ih (.term x) (by simp [weight] <;> omega) (ev_var rfl)
+    · exact ih (.alts ys) (by simp [weight] <;> omega) (ev_var rfl)
   | .term (.ite c x y) =>
     refine ev_case (t := t) (i := 14) (vs := [encode c, encode x, encode y]) (ev_var rfl) rfl ?_
-    first | refine cat (cat ?_ ?_) ?_ | refine catRight ?_ ?_ ?_ | refine cat ?_ (cat ?_ ?_)
+    simp only [source, IngestTerm.refs]
+    append_tree hd .str stringVal
     · exact ih (.term c) (by simp [weight] <;> omega) (ev_var rfl)
     · exact ih (.term x) (by simp [weight] <;> omega) (ev_var rfl)
     · exact ih (.term y) (by simp [weight] <;> omega) (ev_var rfl)
   | .term (.arr n d xs) =>
     refine ev_case (t := t) (i := 15)
       (vs := [stringVal n, Traversal.encode d, terms xs]) (ev_var rfl) rfl ?_
-    first | refine cat (cat ?_ ?_) ?_ | refine catRight ?_ ?_ ?_ | refine cat ?_ (cat ?_ ?_)
+    simp only [source, IngestTerm.refs]
+    append_tree hd .str stringVal
     · exact ArrayRefCases.ev_refs (s := n) hop (ev_var rfl)
     · exact ty (.inl d) (ev_var rfl)
     · exact ih (.terms xs) (by simp [weight] <;> omega) (ev_var rfl)
@@ -126,14 +128,18 @@ theorem linked {p : Program}
     exact ev_case (t := l) (i := 0) (vs := []) (ev_var rfl) rfl ev_con0
   | .terms (x :: xs) =>
     refine ev_case (t := l) (i := 1) (vs := [encode x, terms xs]) (ev_var rfl) rfl ?_
-    refine cat (ih (.term x) (by simp [weight] <;> omega) (ev_var rfl)) (ih (.terms xs) (by simp [weight] <;> omega) (ev_var rfl))
+    append_tree hd .str stringVal
+    · exact ih (.term x) (by simp [weight] <;> omega) (ev_var rfl)
+    · exact ih (.terms xs) (by simp [weight] <;> omega) (ev_var rfl)
   | .alts [] =>
     exact ev_case (t := l) (i := 0) (vs := []) (ev_var rfl) rfl ev_con0
   | .alts (.mk k fs b :: ys) =>
     refine ev_case (t := l) (i := 1)
       (vs := [.con a 0 [stringVal k, out fs, encode b], alts ys]) (ev_var rfl) rfl ?_
     refine ev_case (t := a) (i := 0) (vs := [stringVal k, out fs, encode b]) (ev_var rfl) rfl ?_
-    refine cat (ih (.term b) (by simp [weight] <;> omega) (ev_var rfl)) (ih (.alts ys) (by simp [weight] <;> omega) (ev_var rfl))
+    append_tree hd .str stringVal
+    · exact ih (.term b) (by simp [weight] <;> omega) (ev_var rfl)
+    · exact ih (.alts ys) (by simp [weight] <;> omega) (ev_var rfl)
 
 -- A larger store may add other definitions, but must preserve every entry
 -- needed by the traversal, including the polymorphic append and type codecs.
