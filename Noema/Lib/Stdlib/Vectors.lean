@@ -146,5 +146,55 @@ def strs? : Outcome → Option (List String)
 #guard lit? (run (callT "std.char.simple_fold" [] [chr '\u212A'])) == some (.char 'k')
 #guard lit? (run (callT "std.char.simple_fold" [] [chr 'ẞ'])) == some (.char 'ß')
 #guard lit? (run (callT "std.char.simple_fold" [] [chr 'ß'])) == some (.char 'ß')
+/-! ## JSON (serde_json 1.0.154 outcomes; the whole corpus is `NoemaTests/JsonCorpus.lean`) -/
+
+def jparse (t : String) : B := callT "std.json.parse" [] [strB t]
+/-- The error text of `parse t`, or the empty string when it succeeds. -/
+def jerr (t : String) : Option Lit :=
+  lit? (run (caseB (jparse t) [(1, fun _ => strB ""), (1, fun fs => callT "std.json.error_text" [] [fs.headD unitB])]))
+/-- `f` of the parsed value (`parse t` must succeed). -/
+def jget (t : String) (f : B → B) : Outcome :=
+  run (caseB (jparse t) [(1, fun fs => f (fs.headD unitB)), (1, fun _ => failB .unit "json.parse failed")])
+def jsome? (o : Outcome) : Option Lit :=
+  match o with | .value (.con "std.Option" 1 [.lit l]) => some l | _ => none
+def jnone? (o : Outcome) : Bool :=
+  match o with | .value (.con "std.Option" 0 []) => true | _ => false
+
+#guard jerr "" == some (.str "EOF while parsing a value at line 1 column 0")
+#guard jerr "[1," == some (.str "EOF while parsing a value at line 1 column 3")
+#guard jerr "[1 2]" == some (.str "expected `,` or `]` at line 1 column 4")
+#guard jerr "[1,]" == some (.str "trailing comma at line 1 column 4")
+#guard jerr "{1:2}" == some (.str "key must be a string at line 1 column 2")
+#guard jerr "{\"a\" 1}" == some (.str "expected `:` at line 1 column 6")
+#guard jerr "\"\\x\"" == some (.str "invalid escape at line 1 column 3")
+#guard jerr "\"\\uDE00\"" == some (.str "lone leading surrogate in hex escape at line 1 column 7")
+#guard jerr "\"a\nb\"" == some (.str "control character (\\u0000-\\u001F) found while parsing a string at line 2 column 0")
+#guard jerr "[\n1,\n2\n,]" == some (.str "trailing comma at line 4 column 2")
+#guard jerr "1e400" == some (.str "number out of range at line 1 column 5")
+#guard jerr "\uFEFFnull" == some (.str "expected value at line 1 column 1")
+#guard jerr "null x" == some (.str "trailing characters at line 1 column 6")
+#guard jerr (String.ofList (List.replicate 127 '[') ++ String.ofList (List.replicate 127 ']')) == some (.str "")
+#guard jerr (String.ofList (List.replicate 128 '[') ++ String.ofList (List.replicate 128 ']')) == some (.str "recursion limit exceeded at line 1 column 128")
+-- classification and accessors (serde_json's `Number::as_u64`, `as_i64`, `as_f64`)
+#guard jsome? (jget "18446744073709551615" fun v => callT "std.json.as_u64" [] [v]) == some (.u64 18446744073709551615)
+#guard jnone? (jget "18446744073709551615" fun v => callT "std.json.as_i64" [] [v])
+#guard jnone? (jget "18446744073709551616" fun v => callT "std.json.as_u64" [] [v])
+#guard lit? (jget "18446744073709551616" fun v => callT "std.json.is_f64" [] [v]) == some (.bool true)
+#guard jsome? (jget "-9223372036854775808" fun v => callT "std.json.as_i64" [] [v]) == some (.i64 0x8000000000000000)
+#guard jnone? (jget "-1" fun v => callT "std.json.as_u64" [] [v])
+#guard jsome? (jget "-0" fun v => callT "std.json.as_f64" [] [v]) == some (.f64 0x8000000000000000)
+#guard jsome? (jget "0.1" fun v => callT "std.json.as_f64" [] [v]) == some (.f64 0x3FB999999999999A)
+#guard jsome? (jget "7" fun v => callT "std.json.as_f64" [] [v]) == some (.f64 0x401C000000000000)
+#guard jsome? (jget "[1.50e1]" fun v => caseB (callT "std.json.get_index" [] [v, intB 0])
+  [(0, fun _ => failB (optT .str) "none"), (1, fun fs => caseB (fs.headD unitB)
+    [(0, fun _ => noneB .str), (1, fun _ => noneB .str), (1, fun fs => someB .str (callT "std.json.number_text" [] [fs.headD unitB])),
+     (1, fun _ => noneB .str), (1, fun _ => noneB .str), (1, fun _ => noneB .str)])]) == some (.str "1.50e1")
+-- a repeated key keeps its last value; keys are sorted
+#guard jsome? (jget "{\"b\":1,\"a\":2,\"b\":\"x\"}" fun v => caseB (callT "std.json.get" [] [v, strB "b"])
+  [(0, fun _ => noneB .str), (1, fun fs => callT "std.json.as_str" [] [fs.headD unitB])]) == some (.str "x")
+#guard jsome? (jget "\"\\ud83d\\ude00\"" fun v => callT "std.json.as_str" [] [v]) == some (.str "😀")
+-- the error messages of `std.json.error_message` are the table the corpus test renders with
+#guard Json.codes.length == 19 && (List.range 19).all fun k =>
+  lit? (run (callT "std.json.error_message" [] [conT "std.json.ErrorCode" [] k []])) == ((Json.codes[k]?).map fun c => .str c.2)
 
 end Noema.Stdlib.Vectors

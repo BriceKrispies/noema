@@ -1,6 +1,6 @@
 import Noema.Lib.Stdlib.Derive
 /-!
-# The standard library: ordering, options, tuples, arrays, maps and sets (WG-6706)
+# The standard library: ordering, options, results, tuples, arrays, maps and sets (WG-6706)
 
 Types (ordinary algebraic types; a tuple and a map are values like any other):
 
@@ -8,6 +8,7 @@ Types (ordinary algebraic types; a tuple and a map are values like any other):
 |---|---|
 | `std.Ordering` | `Lt \| Eq \| Gt` |
 | `std.Option(A)` | `None \| Some(A)` |
+| `std.Result(A, E)` | `Ok(A) \| Err(E)` |
 | `std.Tuple2(A, B)` .. `std.Tuple8(..)` | `Mk(A, B, ..)` |
 | `std.Map(K, V)` | `Mk(array(std.Tuple2(K, V)))`: the entries, strictly increasing by key |
 | `std.Set(K)` | `Mk(array(K))`: the elements, strictly increasing |
@@ -40,6 +41,7 @@ open Noema Noema.Regex.Dsl
 
 def orderingDecl : TypeDecl := ⟨0, [⟨"Lt", []⟩, ⟨"Eq", []⟩, ⟨"Gt", []⟩]⟩
 def optionDecl : TypeDecl := ⟨1, [⟨"None", []⟩, ⟨"Some", [tv 0]⟩]⟩
+def resultDecl : TypeDecl := ⟨2, [⟨"Ok", [tv 0]⟩, ⟨"Err", [tv 1]⟩]⟩
 def tupleDecl (n : Nat) : TypeDecl := ⟨n, [⟨"Mk", (List.range n).map tv⟩]⟩
 def mapDecl : TypeDecl := ⟨2, [⟨"Mk", [.array (tup2T (tv 0) (tv 1))]⟩]⟩
 def setDecl : TypeDecl := ⟨1, [⟨"Mk", [.array (tv 0)]⟩]⟩
@@ -50,7 +52,7 @@ def maxTuple : Nat := 8
 def stdTypes : List (TypeId × TypeDecl) :=
   [("std.Ordering", orderingDecl), ("std.Option", optionDecl)] ++
   ((List.range (maxTuple - 1)).map fun i => (tupId (i + 2), tupleDecl (i + 2))) ++
-  [("std.Map", mapDecl), ("std.Set", setDecl)]
+  [("std.Map", mapDecl), ("std.Set", setDecl), ("std.Result", resultDecl)]
 
 def stdLook (n : TypeId) : Option TypeDecl := stdTypes.lookup n
 

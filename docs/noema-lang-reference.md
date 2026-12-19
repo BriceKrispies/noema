@@ -204,13 +204,14 @@ Parameter values, written as atoms: IntWidth: `u8` `u16` `u32` `u64` `i32` `i64`
 The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 
 <!-- generated:std -->
-55 types and 266 definitions.
+60 types and 313 definitions.
 
 | type | constructors |
 | --- | --- |
 | `std.Map(A, B)` | `Mk(array(tuple(A, B)))` |
 | `std.Option(A)` | `None() \| Some(A)` |
 | `std.Ordering` | `Lt() \| Eq() \| Gt()` |
+| `std.Result(A, B)` | `Ok(A) \| Err(B)` |
 | `std.Set(A)` | `Mk(array(A))` |
 | `std.Tuple2(A, B)` | `Mk(A, B)` |
 | `std.Tuple3(A, B, C)` | `Mk(A, B, C)` |
@@ -226,6 +227,10 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.app.Event` | `Click(u32, adt(std.app.ClickInfo, [])) \| NumberChanged(u32, i64) \| TextChanged(u32, str) \| MenuPick(u32) \| CanvasPointer(u32, u32, u32, bool, u8) \| Tick() \| StoreDone(u64) \| FilePicked(u64, str) \| FilePickCancelled(u64) \| FileWritten(u64) \| HostRefused(u64, str) \| Started(u64) \| FieldCommitted(u32, str) \| NumberCommitted(u32, i64) \| Wheel(i32, i32, i32, i32, i32, i32, u8, u8) \| Key(str, bool, bool, u8) \| Fault(u8, u64, str, str) \| SurfacePointer(u32, i64, i64, u8, u8, u8, u32) \| Toggled(u32, bool) \| Choice(u32, u32)` |
 | `std.app.Mods` | `Mk(bool, bool, bool, bool)` |
 | `std.app.MouseButton` | `Primary() \| Secondary() \| Middle() \| Back() \| Forward()` |
+| `std.json.Error` | `Mk(adt(std.json.ErrorCode, []), int, int)` |
+| `std.json.ErrorCode` | `EofWhileParsingList() \| EofWhileParsingObject() \| EofWhileParsingString() \| EofWhileParsingValue() \| ExpectedColon() \| ExpectedListCommaOrEnd() \| ExpectedObjectCommaOrEnd() \| ExpectedSomeIdent() \| ExpectedSomeValue() \| InvalidEscape() \| InvalidNumber() \| NumberOutOfRange() \| ControlCharacterWhileParsingString() \| KeyMustBeAString() \| LoneLeadingSurrogateInHexEscape() \| TrailingComma() \| TrailingCharacters() \| UnexpectedEndOfHexEscape() \| RecursionLimitExceeded()` |
+| `std.json.Number` | `PosInt(u64, str) \| NegInt(i64, str) \| Float(f64, str)` |
+| `std.json.Value` | `Null() \| Bool(bool) \| Number(adt(std.json.Number, [])) \| String(str) \| Array(array(adt(std.json.Value, []))) \| Object(map(str, adt(std.json.Value, [])))` |
 | `std.ui.Align` | `Start() \| Center() \| End()` |
 | `std.ui.At` | `Mk(adt(std.ui.Name, []), adt(std.ui.Key, []), adt(std.ui.Role, []), u32)` |
 | `std.ui.Backdrop` | `NoBackdrop() \| Checker(adt(std.ui.Color, []), adt(std.ui.Color, []), u32)` |
@@ -272,6 +277,8 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.Option#eq` | `arrow(arrow(A, [], arrow(A, [], bool)), [], arrow(option(A), [], arrow(option(A), [], bool)))` |
 | `std.Ordering#cmp` | `arrow(ordering, [], arrow(ordering, [], ordering))` |
 | `std.Ordering#eq` | `arrow(ordering, [], arrow(ordering, [], bool))` |
+| `std.Result#cmp` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(arrow(B, [], arrow(B, [], ordering)), [], arrow(adt(std.Result, [A, B]), [], arrow(adt(std.Result, [A, B]), [], ordering))))` |
+| `std.Result#eq` | `arrow(arrow(A, [], arrow(A, [], bool)), [], arrow(arrow(B, [], arrow(B, [], bool)), [], arrow(adt(std.Result, [A, B]), [], arrow(adt(std.Result, [A, B]), [], bool))))` |
 | `std.Set#cmp` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(set(A), [], arrow(set(A), [], ordering)))` |
 | `std.Set#eq` | `arrow(arrow(A, [], arrow(A, [], bool)), [], arrow(set(A), [], arrow(set(A), [], bool)))` |
 | `std.Tuple2#cmp` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(arrow(B, [], arrow(B, [], ordering)), [], arrow(tuple(A, B), [], arrow(tuple(A, B), [], ordering))))` |
@@ -436,6 +443,51 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.int.shr` | `arrow(int, [], arrow(int, [], int))` |
 | `std.int.xor` | `arrow(int, [], arrow(int, [], int))` |
 | `std.int.xor_go` | `arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
+| `std.json.array` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(bool, [], arrow(array(adt(std.json.Value, [])), [], (adt(std.Result, [tuple(adt(std.json.Value, []), int), tuple(adt(std.json.ErrorCode, []), int)])))))))` |
+| `std.json.as_array` | `arrow(adt(std.json.Value, []), [], option(array(adt(std.json.Value, []))))` |
+| `std.json.as_bool` | `arrow(adt(std.json.Value, []), [], option(bool))` |
+| `std.json.as_f64` | `arrow(adt(std.json.Value, []), [], option(f64))` |
+| `std.json.as_i64` | `arrow(adt(std.json.Value, []), [], option(i64))` |
+| `std.json.as_object` | `arrow(adt(std.json.Value, []), [], option(map(str, adt(std.json.Value, []))))` |
+| `std.json.as_str` | `arrow(adt(std.json.Value, []), [], option(str))` |
+| `std.json.as_u64` | `arrow(adt(std.json.Value, []), [], option(u64))` |
+| `std.json.count_nl` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
+| `std.json.decimal_go` | `arrow(str, [], arrow(int, [], arrow(bool, [], arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], (adt(std.Result, [tuple(adt(std.json.Number, []), int), tuple(adt(std.json.ErrorCode, []), int)])))))))))` |
+| `std.json.error_at` | `arrow(str, [], arrow(adt(std.json.ErrorCode, []), [], arrow(int, [], adt(std.json.Error, []))))` |
+| `std.json.error_message` | `arrow(adt(std.json.ErrorCode, []), [], str)` |
+| `std.json.error_text` | `arrow(adt(std.json.Error, []), [], str)` |
+| `std.json.escape` | `arrow(str, [], arrow(int, [], arrow(str, [], adt(std.Result, [tuple(str, int), tuple(adt(std.json.ErrorCode, []), int)]))))` |
+| `std.json.exp_go` | `arrow(str, [], arrow(int, [], arrow(bool, [], arrow(int, [], arrow(int, [], arrow(bool, [], arrow(int, [], arrow(int, [], (adt(std.Result, [tuple(adt(std.json.Number, []), int), tuple(adt(std.json.ErrorCode, []), int)]))))))))))` |
+| `std.json.exponent` | `arrow(str, [], arrow(int, [], arrow(bool, [], arrow(int, [], arrow(int, [], arrow(int, [], (adt(std.Result, [tuple(adt(std.json.Number, []), int), tuple(adt(std.json.ErrorCode, []), int)]))))))))` |
+| `std.json.get` | `arrow(adt(std.json.Value, []), [], arrow(str, [], option(adt(std.json.Value, []))))` |
+| `std.json.get_index` | `arrow(adt(std.json.Value, []), [], arrow(int, [], option(adt(std.json.Value, []))))` |
+| `std.json.hex4` | `arrow(str, [], arrow(int, [], adt(std.Result, [tuple(int, int), tuple(adt(std.json.ErrorCode, []), int)])))` |
+| `std.json.hex_digit` | `arrow(int, [], int)` |
+| `std.json.ident` | `arrow(str, [], arrow(int, [], arrow(str, [], arrow(int, [], adt(std.Result, [tuple(unit, int), tuple(adt(std.json.ErrorCode, []), int)])))))` |
+| `std.json.int_digits` | `arrow(str, [], arrow(int, [], arrow(bool, [], arrow(int, [], arrow(int, [], (adt(std.Result, [tuple(adt(std.json.Number, []), int), tuple(adt(std.json.ErrorCode, []), int)])))))))` |
+| `std.json.integer` | `arrow(str, [], arrow(int, [], arrow(bool, [], arrow(int, [], (adt(std.Result, [tuple(adt(std.json.Number, []), int), tuple(adt(std.json.ErrorCode, []), int)]))))))` |
+| `std.json.is_f64` | `arrow(adt(std.json.Value, []), [], bool)` |
+| `std.json.is_i64` | `arrow(adt(std.json.Value, []), [], bool)` |
+| `std.json.is_null` | `arrow(adt(std.json.Value, []), [], bool)` |
+| `std.json.is_u64` | `arrow(adt(std.json.Value, []), [], bool)` |
+| `std.json.line_start` | `arrow(str, [], arrow(int, [], int))` |
+| `std.json.long_int` | `arrow(str, [], arrow(int, [], arrow(bool, [], arrow(int, [], arrow(int, [], arrow(int, [], (adt(std.Result, [tuple(adt(std.json.Number, []), int), tuple(adt(std.json.ErrorCode, []), int)]))))))))` |
+| `std.json.member` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(map(str, adt(std.json.Value, [])), [], (adt(std.Result, [tuple(adt(std.json.Value, []), int), tuple(adt(std.json.ErrorCode, []), int)]))))))` |
+| `std.json.number` | `arrow(str, [], arrow(int, [], arrow(bool, [], arrow(int, [], arrow(int, [], (adt(std.Result, [tuple(adt(std.json.Number, []), int), tuple(adt(std.json.ErrorCode, []), int)])))))))` |
+| `std.json.number_as_f64` | `arrow(adt(std.json.Number, []), [], option(f64))` |
+| `std.json.number_as_i64` | `arrow(adt(std.json.Number, []), [], option(i64))` |
+| `std.json.number_as_u64` | `arrow(adt(std.json.Number, []), [], option(u64))` |
+| `std.json.number_text` | `arrow(adt(std.json.Number, []), [], str)` |
+| `std.json.object` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(bool, [], arrow(map(str, adt(std.json.Value, [])), [], (adt(std.Result, [tuple(adt(std.json.Value, []), int), tuple(adt(std.json.ErrorCode, []), int)])))))))` |
+| `std.json.parse` | `arrow(str, [], adt(std.Result, [adt(std.json.Value, []), adt(std.json.Error, [])]))` |
+| `std.json.pow10` | `array(f64)` |
+| `std.json.scale` | `arrow(str, [], arrow(int, [], arrow(bool, [], arrow(f64, [], arrow(int, [], arrow(int, [], (adt(std.Result, [tuple(adt(std.json.Number, []), int), tuple(adt(std.json.ErrorCode, []), int)]))))))))` |
+| `std.json.skip_digits` | `arrow(str, [], arrow(int, [], int))` |
+| `std.json.skip_ws` | `arrow(str, [], arrow(int, [], int))` |
+| `std.json.str_scan` | `arrow(str, [], arrow(int, [], int))` |
+| `std.json.string` | `arrow(str, [], arrow(int, [], arrow(str, [], adt(std.Result, [tuple(str, int), tuple(adt(std.json.ErrorCode, []), int)]))))` |
+| `std.json.unicode` | `arrow(str, [], arrow(int, [], arrow(str, [], adt(std.Result, [tuple(str, int), tuple(adt(std.json.ErrorCode, []), int)]))))` |
+| `std.json.value` | `arrow(str, [], arrow(int, [], arrow(int, [], (adt(std.Result, [tuple(adt(std.json.Value, []), int), tuple(adt(std.json.ErrorCode, []), int)])))))` |
 | `std.map.empty` | `map(A, B)` |
 | `std.map.entries` | `arrow(map(A, B), [], array(tuple(A, B)))` |
 | `std.map.get` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(map(A, B), [], arrow(A, [], option(B))))` |
