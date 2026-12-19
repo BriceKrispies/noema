@@ -1,4 +1,5 @@
 import NoemaShell.Telemetry
+import NoemaShell.Computation
 import Noema
 import NoemaShell.ExecMethods
 import NoemaShell.ToolRun
@@ -57,9 +58,33 @@ def toolObj : ToolDecl :=
     staged := [("f.dll", String.ofList (List.replicate 64 'b'))],
     limits := ⟨1, 2, 3, 4⟩ }
 
+private def checkComputation : IO Bool := do
+  let calls ← IO.mkRef 0
+  let input ← NoemaShell.Computation.source 3
+  let scale ← NoemaShell.Computation.source 5
+  let twice ← input.node.derive "test.twice" fun n => do
+    calls.modify (· + 1)
+    return n + n
+  let pair ← twice.zipWith scale.node "test.product" fun x y => pure (x * y)
+  unless (← pair.get) == 30 && (← pair.get) == 30 && (← calls.get) == 1 do return false
+  scale.replace 7
+  unless (← pair.get) == 42 && (← calls.get) == 1 do return false
+  input.replace 4
+  unless (← pair.get) == 56 && (← calls.get) == 2 do return false
+  let retry ← input.node.derive "test.retry" fun n => do
+    calls.modify (· + 1)
+    if (← calls.get) == 3 then throw (IO.userError "retry")
+    return n
+  try
+    let _ ← retry.get
+    return false
+  catch _ => pure ()
+  return (← retry.get) == 4 && (← calls.get) == 4
+
 def main : IO UInt32 := do
   let repo ← IO.currentDir
   let mut bad := 0
+  bad := bad + tally (← report (← checkComputation) "computation reuse, dependency refresh and failure isolation")
   -- codec round trips
   let o : SemObject := .tool toolObj
   bad := bad + tally (← report (Canon.decodeObject (Canon.encObject o) == some o) "tool object: canonical round trip")

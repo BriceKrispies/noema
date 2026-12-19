@@ -19,6 +19,8 @@ inputs(F,N,V) :- telemetry_count(_,F,N,V), N = "input.fills".
 inputs(F,N,V) :- telemetry_count(_,F,N,V), N = "input.rechecks".
 inputs(F,N,V) :- telemetry_count(_,F,N,V), N = "input.bytes_reused".
 
+computation(F,Event,V) :- telemetry_count(_,F,N,V), strip_prefix(N,"compute.",Event).
+
 ? telemetry_run(R,Status,Exit).
 ? telemetry_accounting(R,Wall,Ops,Leaves,WaitOnly,Gap,Missing).
 ? telemetry_process(R,F,N,P,E,T).
@@ -29,5 +31,6 @@ inputs(F,N,V) :- telemetry_count(_,F,N,V), N = "input.bytes_reused".
 ? telemetry_allocation(R,F,K,Bytes).
 ? resources(F,N,L).
 ? inputs(F,N,V).
+? computation(F,Event,V).
 ? cost(F,N,T,D,S).
 ? unfinished(F,N,T).

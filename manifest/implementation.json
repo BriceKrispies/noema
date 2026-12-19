@@ -3861,9 +3861,20 @@
    "limitations":
    ["Only duplicate content-addressed inputs within a request are eligible for blob reuse. Mutable inputs, authority checks and independent integrity checks retain their own boundaries."],
    "capability":
-   "Share checked input bytes within one tool request and check a Lean batch header and first body from one read"}],
+   "Share checked input bytes within one tool request and check a Lean batch header and first body from one read"},
+  {"status": "partial",
+   "source": "WG-7237.json",
+   "modules":
+   ["NoemaShell.Computation",
+    "Noema.Query.Datalog.Base",
+    "NoemaShell.QueryMain",
+    "TypeScriptMain"],
+   "limitations":
+   ["Sequential, request-local reuse only. Checker results stay with the owning checker. Authorization, mutable input revalidation, diagnostics and publication remain outside the cache."],
+   "capability":
+   "Reuse request-local computations against exact dependencies in query planning, compiler batches and native reports"}],
  "audit":
  {"violation_count": 0,
   "modules_audited": 475,
   "exported_theorems": 2288,
-  "constants_audited": 66878}}
+  "constants_audited": 66880}}

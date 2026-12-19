@@ -32,9 +32,16 @@ const crypto = require("crypto");
 const tel = require("./telemetry.cjs");
 const T = tel.span;
 
-function u16(s) {
+const {memo} = require("./compute.cjs");
+const hex = Array.from({length:256},(_,i)=>i.toString(16).padStart(2,"0"));
+function encode(s) {
+  // Preserve individual code units, including unpaired surrogates.
+  if (s.length > 128) return Buffer.from(s,"utf16le").swap16().toString("hex");
   let r = "";
-  for (let i = 0; i < s.length; i++) r += s.charCodeAt(i).toString(16).padStart(4, "0");
+  for (let i=0; i<s.length; i++) {
+    const c = s.charCodeAt(i);
+    r += hex[c >>> 8] + hex[c & 255];
+  }
   return r;
 }
 
@@ -202,40 +209,45 @@ const pending = io && io.outputs(outDir);
 const load = f => inputs ? inputs.wrap(f)() : f();
 const output = name => pending ? pending.output(name) : path.join(outDir,name);
 const visible = file => pending ? pending.visible(file) : file;
-// the parsed files of this process, shared by the units whose options parse a file the same way: a unit's program takes a
-// file's syntax tree from here instead of reading and parsing the file again. A file's tree depends on the language version,
-// the module format it implies and the options that affect a source file or its binding; the document registry's key for
-// the compilation settings names exactly those, so two programs under one key get one tree.
+// Parser inputs are scoped to this compiler and batch. Always read the text
+// through the host, so even a hit participates in input revalidation.
+const enabled = process.env.NOEMA_COMPUTE !== "off" && !process.argv.includes("--no-compute");
+const shareSources = enabled && inputs && process.argv.includes("--share-sources");
 const registry = ts.createDocumentRegistry();
-const parsedFiles = new Map();
-// A tree is kept while the last `--share-window N` units (default 2) have used it, then released: which files a unit loads
-// is known only when its program has been created (module resolution), so the last unit to use a tree cannot be named ahead,
-// and a released tree is simply parsed again by a later unit. 0 keeps every tree to the end of the process.
+const parsedFiles = memo(tel,"ts.parse",{maxEntries:6000,maxWeight:24*1024*1024});
+const strings = memo(tel,"utf16",{enabled,maxEntries:16384,maxWeight:4*1024*1024});
+const u16 = s => strings.get(s,[],()=>encode(s),s.length*4);
 let unitSeq = 0;
-const releasedKeys = new Set();
 const shareWindow = process.argv.includes("--share-window") ? Number(flag("--share-window")) : 2;
-const sharedHost = (options) => {
+const sharedHost = options => {
   const host = ts.createCompilerHost(options);
-  const settingsKey = registry.getKeyForCompilationSettings(options);
+  const settings = registry.getKeyForCompilationSettings(options);
   const original = host.getSourceFile.bind(host);
   host.getSourceFile = (fileName, langOrOpts, onError, shouldCreate) => {
-    const o = typeof langOrOpts === "object" ? langOrOpts : { languageVersion: langOrOpts };
-    const k = [fileName, settingsKey, o.languageVersion, o.impliedNodeFormat, o.jsDocParsingMode].join("\0");
-    const e = parsedFiles.get(k);
-    if (e === undefined) {
-      const sf = original(fileName, langOrOpts, onError, shouldCreate);
-      if (sf !== undefined) parsedFiles.set(k, { sf, seq: unitSeq });
-      tel.count("ts.source.parsed", 1);
-      if (releasedKeys.has(k)) tel.count("ts.source.reparsed", 1);
-      return sf;
+    const o = typeof langOrOpts === "object" ? langOrOpts : {languageVersion:langOrOpts};
+    if (shouldCreate) {
+      parsedFiles.invalidate(fileName);
+      return original(fileName,langOrOpts,onError,shouldCreate);
     }
-    e.seq = unitSeq;
-    tel.count("ts.source.shared", 1);
-    return e.sf;
+    let text;
+    try { text = host.readFile(fileName); }
+    catch (e) {
+      if (onError) onError(e.message);
+      return ts.createSourceFile(fileName,"",langOrOpts,false);
+    }
+    if (text === undefined) return undefined;
+    const deps = [text, settings, options.moduleDetection, options.module, options.jsx,
+      o.languageVersion, o.impliedNodeFormat, o.jsDocParsingMode];
+    let hit = true;
+    const sf = parsedFiles.get(fileName,deps,()=>{
+      hit = false;
+      return ts.createSourceFile(fileName,text,langOrOpts,false);
+    },text.length,unitSeq);
+    tel.count(hit ? "ts.source.shared" : "ts.source.parsed",1);
+    return sf;
   };
   return host;
 };
-const shareSources = process.argv.includes("--share-sources");
 function runUnit(unitNo) {
 if (planDoc && !(unitNo >= 0 && unitNo < planDoc.units.length)) throw new Error("no unit " + unitNo + " in the plan");
 const unitDoc = planDoc ? planDoc.units[unitNo] : null;
@@ -354,7 +366,11 @@ if (planDoc && entriesAll && planDoc.programs.some((q) => q.aliasOf !== null && 
     diags: diags.filter((d) => !d.file || !inBase(path.resolve(d.file.fileName))).map((d) => diagLine(d, 0)) }) + "\n");
 }
 
+// A type object is meaningful only within its owning checker. Never reuse
+// numbering or file indices across exports, even for identical source text.
+const rendered = memo(tel,"ts.render",{enabled,maxEntries:32768,maxWeight:8*1024*1024});
 runs.forEach((R, i) => T("ts.export.program", () => emitProgram(R, shares[i])));
+rendered.flush();
 
 function emitProgram(R, shared) {
   const { prog, priorRows, out, exportsFile } = R;
@@ -433,7 +449,7 @@ function emitProgram(R, shared) {
     }
   }
   const {nodeCount, types, symbols} = writeExport({
-    ts, program, checker, options, files, relPath, prog, toolchain, out,
+    ts, program, checker, options, files, relPath, prog, toolchain, out, u16, rendered,
     bytesOf: sf => inputs ? inputs.fresh(sf.fileName) : fs.readFileSync(sf.fileName),
     resolve: (sf, literal) => ts.resolveModuleName(literal.text, sf.fileName, options, ts.sys).resolvedModule,
     diagnostics(fileIndex) {
@@ -452,7 +468,9 @@ const heapMb = () => { if (global.gc) global.gc(); return Math.round(process.mem
 for (const u of unitNos) {
   unitSeq += 1;
   T("ts.unit", () => runUnit(u));
-  if (shareWindow > 0) for (const [k, e] of parsedFiles) if (e.seq <= unitSeq - shareWindow) { parsedFiles.delete(k); releasedKeys.add(k); }
+  if (shareWindow > 0) parsedFiles.expire(unitSeq-shareWindow);
+  parsedFiles.flush();
+  strings.flush();
   tel.count("heap.after-unit-" + u + " MiB", heapMb());
   tel.count("heap.shared-trees after-unit-" + u, parsedFiles.size);
 }
@@ -460,7 +478,7 @@ if (pending) pending.publish(inputs);
 tel.end(root);
 }
 
-const writeExport = require("./checked.cjs")({crypto, path, fs, tel, T, u16});
+const writeExport = require("./checked.cjs")({crypto, path, fs, tel, T});
 
 /** Export the project compiler's already checked Program. No CLI flags, staging
  * directory or second compiler invocation participate in this path. */
@@ -468,7 +486,7 @@ function exportProgram(tools, result, outPath) {
   return T("ts.export.program", () => {
     const {program, files, manifest, relPath, resolve} = result.checkedExport(tools);
     const {text} = writeExport({
-      ts:tools.ts, program, checker:program.getTypeChecker(), options:program.getCompilerOptions(),
+      ts:tools.ts, u16:encode, program, checker:program.getTypeChecker(), options:program.getCompilerOptions(),
       files, relPath, resolve, out:outPath, bytesOf:sf => Buffer.from(sf.text), diagnostics:() => [],
     });
     return {text, manifest};

@@ -124,6 +124,25 @@ noema-query telemetry RUN -e 'hot(Op,K,V,N,T) :- telemetry_repeat(_,Op,K,V,N,T),
   sum includes overlap. Check configuration and effects before reusing work.
   External programs without an adapter expose only host observations.
 
+### Computation reuse (WG-7237)
+
+`scripts/profile-runtime.dl` reads `compute.hit.NAME`, `compute.miss.NAME`,
+`compute.invalidate.NAME` and `compute.evict.NAME` from `telemetry_count`.
+A hit is a saved derivation. Its cost varies with the input, so compare
+enclosing spans for the same completed work. A miss counts an attempt,
+including one that throws. The Node runtime flushes counters at export or
+unit boundaries. An interrupted unit can have incomplete counts.
+
+`NoemaShell.Computation` derives typed values from request-local sources.
+Replacing a source advances its revision. A derived value depends on the
+revisions of its direct inputs, including other derivations. During Datalog
+queries, fact selection and evaluation share a parsed program while evaluation
+still reads the selected facts. The Node equivalent in `runtime/compute/node.cjs`
+checks a tuple of primitive values or scoped identities and bounds retention
+by entries and weight. Use immutable inputs, one sequential owner, and a fixed
+derivation for each key. Keep authorization, validation of live inputs,
+side effects and publication outside the derivation.
+
 ### Input batches (WG-7236)
 
 `scripts/profile-runtime.dl` reports `input.hits` for reused byte buffers,

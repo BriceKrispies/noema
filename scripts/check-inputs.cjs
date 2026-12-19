@@ -10,10 +10,32 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(),"noema-inputs-"));
 const counts = new Map();
 const tel = {span:(_,f)=>f(), attr:()=>{}, count:(n,v)=>counts.set(n,(counts.get(n)||0)+v)};
 function run(exe,args,mode) {
-  const env = {...process.env,NOEMA_INPUTS:mode,NOEMA_JOURNAL:"off"};
+  const env = {...process.env,NOEMA_INPUTS:mode,NOEMA_COMPUTE:mode,NOEMA_JOURNAL:"off"};
   return execFileSync(exe,args,{env,timeout:30000,encoding:"utf8",windowsHide:true});
 }
 try {
+  const {memo} = require("../runtime/compute/node.cjs");
+  const cache = memo(tel,"example",{maxEntries:2,maxWeight:4});
+  let calls = 0;
+  const calc = () => ++calls;
+  const deps = ["text",{}];
+  assert.equal(cache.get("key",deps,calc,2),1);
+  assert.equal(cache.get("key",deps,calc,2),1);
+  deps[1] = {};
+  assert.equal(cache.get("key",deps,calc,2),2);
+  deps[0] = "changed";
+  assert.throws(()=>cache.get("key",deps,()=>{throw Error("retry");}),/retry/);
+  assert.equal(cache.get("key",deps,calc,2),3);
+  cache.get("large",[],calc,4,1);
+  assert.equal(cache.size,1);
+  cache.get("oversize",[],calc,5,2);
+  assert.equal(cache.size,1);
+  cache.expire(1);
+  assert.equal(cache.size,0);
+  cache.flush();
+  assert.equal(counts.get("compute.hit.example"),1);
+  assert.equal(counts.get("compute.invalidate.example"),2);
+  assert.equal(counts.get("compute.evict.example"),2);
   const file = path.join(root,"shared.txt");
   const original = Buffer.from([0xff,0xfe,65,0,13,0,10,0]);
   fs.writeFileSync(file,original);
@@ -92,30 +114,59 @@ try {
   const compiler = path.resolve("plugins/typescript/export/tsexport.cjs");
   const project = path.join(root,"tsconfig.json");
   const config = {compilerOptions:{strict:true,noLib:true,types:[]},files:["source.ts","bad.ts","globals.d.ts"]};
-  fs.writeFileSync(project,JSON.stringify(config));
-  fs.writeFileSync(path.join(root,"other.json"),JSON.stringify(config));
+  for (const [name,type] of [["tsconfig","number"],["other","string"]]) {
+    const decl = name+".d.ts";
+    fs.writeFileSync(path.join(root,decl),"declare const ambient: "+type+";");
+    fs.writeFileSync(path.join(root,name+".json"),JSON.stringify({...config,files:[...config.files,decl]}));
+  }
   fs.writeFileSync(path.join(root,"globals.d.ts"),
     "interface Object {} interface Array<T> {} interface Boolean {} interface Function {} "+
     "interface IArguments {} interface Number {} interface RegExp {} interface String {}");
   fs.writeFileSync(path.join(root,"dep.ts"),Buffer.from("\ufeffexport const x = 4;\r\n","utf16le"));
-  fs.writeFileSync(path.join(root,"source.ts"),"import {x} from './dep'; export const y = x + 1;\r\n");
+  fs.writeFileSync(path.join(root,"source.ts"),"import {x} from './dep'; export const y = x + 1; export const a = ambient;\r\n");
   fs.writeFileSync(path.join(root,"bad.ts"),"export const z: number = 'error';\n");
   const units = ["tsconfig.json","other.json"].map((name,i)=>({name,programs:[i]}));
   const programs = units.map(({name},i)=>({unit:name,unitIndex:i,group:i,rank:0,ranks:1,
     aliasOf:null,files:["source.ts","bad.ts"]}));
+  units[0].programs.push(2);
+  programs.push({...programs[0],group:2,files:["source.ts"]});
   const plan = path.join(root,"plan.json");
   fs.writeFileSync(plan,JSON.stringify({base:".",units,programs}));
   function compile(mode) {
     const dir = fs.mkdtempSync(path.join(root,"exports-"));
     const trace = path.join(root,mode+".jsonl");
     run(process.execPath,[compiler,"--project",project,"--tslib",lib,"--plan",plan,
-      "--unit","0,1","--out-dir",dir,"--telemetry="+trace],mode);
+      "--unit","0,1","--share-sources","--out-dir",dir,"--telemetry="+trace],mode);
     const records = fs.readFileSync(trace,"utf8").trim().split("\n").map(JSON.parse);
     assert.equal(records.some(r=>r.n==="input.hits"), mode==="on");
     assert.equal(records.some(r=>r.n==="input.rechecks"), mode==="on");
+    for (const key of ["ts.parse","ts.render","utf16"])
+      assert.equal(records.some(r=>r.n==="compute.hit."+key && r.v>0),mode==="on",key);
     const files = Object.fromEntries(fs.readdirSync(dir).map(n=>[n,fs.readFileSync(path.join(dir,n))]));
     assert.match(files["export-1.tsx1.refused.tsv"].toString(),/TS2322/);
     assert.match(files["export-1.tsx1"].toString(),/^FILE /m);
+    const types = i=>files["export-"+i+".tsx1"].toString().match(/^TYPE .*$/gm);
+    assert.notDeepEqual(types(0),types(1),"changed ambient type must reach the second checker");
+    if (mode === "on") {
+      const exe = path.resolve(process.env.NOEMA_BIN_DIR || ".lake/build/bin","noema-ts.exe");
+      const input = path.join(dir,"export-0.tsx1");
+      const up = path.join(root,"up.tsv");
+      const log = path.join(root,"both.jsonl");
+      const invoke = (cmd,...args)=>run(exe,[cmd,input,root,...args],mode).replace(/\r\n/g,"\n");
+      const syntax = invoke("census");
+      const js = invoke("js-census",up);
+      const original = fs.readFileSync(up);
+      fs.unlinkSync(up);
+      assert.equal(invoke("census-both",up,"--telemetry="+log),syntax+"NOEMA-JS-CENSUS-BEGIN\n"+js);
+      assert.deepEqual(fs.readFileSync(up),original);
+      const events = fs.readFileSync(log,"utf8").trim().split("\n").map(JSON.parse);
+      for (const key of ["ts.translate","ts.verdicts"]) {
+        assert.equal(events.filter(r=>r.n==="compute.miss."+key).length,1);
+        assert(events.some(r=>r.n==="compute.hit."+key));
+      }
+      fs.writeFileSync(input,"TSX1\nbroken\n");
+      assert.throws(()=>invoke("census-both",up),e=>e.status===1);
+    }
     return files;
   }
   assert.deepEqual(compile("on"),compile("off"));

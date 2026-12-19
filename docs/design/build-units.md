@@ -113,7 +113,8 @@ programs. Per-file checks equal exported plus refused plus rejections that pass 
 A unit's program parses every file it loads, so a file that several units load (the library, the packages every unit imports)
 is read and parsed again for each unit: `ts.program` was 66 s over 17 programs. The units run in one process per compiler
 (`--unit 0,1,2,...`, in plan order; the driver starts a new process when a unit declares another compiler), and with
-`--share-sources` a unit's program takes a file's syntax tree from a registry keyed by the file, the language version, the
+`--share-sources` a unit's program takes a file's syntax tree from a registry keyed by file name, exact decoded source,
+language version, module and JSX settings, the
 implied module format, the JS doc parsing mode and the document registry's key for the compilation settings (the options that
 affect a source file or its binding). Two programs under one key get one tree. The registry is the compiler host's
 `getSourceFile`; nothing else in the program changes. The counters `ts.source.parsed` and `ts.source.shared` in the journal
@@ -148,10 +149,25 @@ the plan knows each unit's roots, not what module resolution reaches. A tree is 
 by the last `--share-window` units (default 2); a released tree is parsed again if a later unit needs it, so the policy changes
 the time, never the bytes.
 
-### Sharing is off by default
+### Request-local reuse (WG-7237)
 
-Measured on Angular (15 units, one process): sharing parsed trees saves 13 to 19 s of `ts.program` and 8 to 27 s of export wall
-and costs 0.7 to 1.4 GB more peak memory than parsing every file in each unit (3.14 GB without sharing, 3.85 GB with a window of 2,
-4.57 GB unlimited; with a window of 2, 27% of the parses are a tree parsed again after its release). The gain does not justify
-the memory, so `ts-ingest.sh` passes `--share-sources` only with `NOEMA_SHARE_SOURCES=1`. WG-6790 (the loaded set of each unit
-known from the plan stage, so a tree is freed after its true last user) is what turns it on.
+The driver enables source sharing within a compiler batch. Every request
+still reads through the compiler host and participates in input validation.
+A changed dependency, a forced fresh source, a missing file or an exception
+cannot produce a cache hit. The registry retains at most 6,000 files and
+24 Mi UTF-16 code units of source. Tree memory depends on the syntax.
+Earlier Angular measurements with the unbounded registry showed an additional
+0.7 to 1.4 GB of peak memory. Use `NOEMA_SHARE_SOURCES=0` to disable tree reuse.
+
+Each active unit creates its own program and checker. Diagnostics, refusal
+chains, file hashes and per-export identifiers are computed as before.
+Type rendering depends on checker identity, type identity and formatting
+flags. Only code-unit encoding can cross checker boundaries, keyed by the
+exact string. The driver runs `census-both` to check and translate each
+export once, then emits both reports, checks the native definitions and
+writes the same up-rows. The combined launcher result is in `04-both-N.out`.
+
+Use `NOEMA_COMPUTE=off` with `scripts/ts-ingest.sh` for a comparison with
+separate census processes and no compiler computation reuse. Input byte
+verification is independent of this setting. See [telemetry](../telemetry.md)
+for the counters.

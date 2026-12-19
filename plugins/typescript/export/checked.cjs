@@ -1,7 +1,7 @@
 "use strict";
 // A checked project and a CLI unit share the complete TSX1 encoding. Only the CLI
 // reads source bytes from disk or resolves modules through the ambient filesystem.
-module.exports = ({crypto, path, fs, tel, T, u16}) => function writeExport({ts, program, checker, options, files, relPath, prog, toolchain, out,
+module.exports = ({crypto, path, fs, tel, T}) => function writeExport({u16, rendered, ts, program, checker, options, files, relPath, prog, toolchain, out,
                       bytesOf, resolve, diagnostics}) {
   const fileIndex = new Map();
   files.forEach((sf, i) => fileIndex.set(sf, i + 1));
@@ -29,8 +29,10 @@ module.exports = ({crypto, path, fs, tel, T, u16}) => function writeExport({ts, 
     if (id === undefined) {
       id = typeIds.size + 1;
       typeIds.set(t, id);
-      const text = checker.typeToString(t, undefined, ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.InTypeAlias);
-      typeLines.push(`TYPE ${id} ${u16(text)} ${t.flags}`);
+      const flags = ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.InTypeAlias;
+      const render = () => u16(checker.typeToString(t, undefined, flags));
+      const text = rendered ? rendered.get(t,[checker,flags],render,s=>s.length) : render();
+      typeLines.push(`TYPE ${id} ${text} ${t.flags}`);
     }
     return id;
   }

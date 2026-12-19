@@ -13,6 +13,7 @@ import TypeScriptPlugin.ProjectRuntime
 import Noema.Lang.Gate
 import NoemaShell.FactStore
 import NoemaShell.Telemetry
+import NoemaShell.Computation
 /-!
 # `noema-ts`: the TypeScript checker export, decoded and checked (WG-6541)
 
@@ -558,6 +559,7 @@ private def projectFrontend (args : List String) : IO UInt32 :=
       ("agreement/driver.mjs",include_str "agreement/driver.mjs"),
       ("project/syntax.cjs",include_str "project/syntax.cjs"),("pins.json",include_str "pins.json"),
       ("export/checked.cjs",include_str "export/checked.cjs"),
+      ("export/compute.cjs",include_str "../../runtime/compute/node.cjs"),
       ("export/tsexport.cjs",include_str "export/tsexport.cjs"),("export/telemetry.cjs",include_str "../../runtime/telemetry/node.cjs")]
     IO.FS.createDirAll (dir / "project")
     IO.FS.createDirAll (dir / "export")
@@ -603,11 +605,52 @@ For rename or replace-expression, use --at LINE:COLUMN (plan field "at")
 instead of --symbol for one-based UTF-16 coordinates. Use --tslib DIR to
 select the pinned TypeScript lib directory."#
 
+/-- One immutable tree owns the dependency graph for both reports. Output and
+    validation are consumers, never cache entries. -/
+private def censusReports (path proj : String) (syntaxReport : Bool) (up : Option String) : IO UInt32 := do
+  let result ← loadDoc path
+  let .ok d := result | do
+    if let .error e := result then
+      if syntaxReport then IO.eprintln s!"CENSUS-FAIL decode: {e}"
+      else IO.eprintln s!"JS-CENSUS-FAIL {e}"
+    return 1
+  if syntaxReport then
+    let problems ← NoemaShell.Telemetry.stagePure "ts.export.check" fun _ => d.check
+    if !problems.isEmpty then
+      for p in problems do IO.eprintln s!"CHECK {p}"
+      return 1
+  let src ← NoemaShell.Computation.source (← treeOf d proj)
+  let tree := src.node
+  let translated ← tree.derive "ts.translate" TsTel.runTimed
+  let verdicts ← tree.zipWith translated "ts.verdicts" fun t r =>
+    NoemaShell.Telemetry.stagePure "ts.verdicts" fun _ => verdictMap t r
+  if syntaxReport then
+    let vmap ← verdicts.get
+    let verdictOf (n : NodeRec) : Verdict := (vmap.get? n.id).getD { cls := .lexical }
+    let lines ← NoemaShell.Telemetry.stagePure "ts.census.report" fun _ => TypeScriptPlugin.Census.report path d verdictOf
+    for l in lines do IO.println l
+  if let some out := up then
+    if syntaxReport then IO.println "NOEMA-JS-CENSUS-BEGIN"
+    let t ← tree.get
+    let r ← translated.get
+    let rows := r.rows
+    let defs := defsOf r
+    let P := program defs
+    let vmap ← verdicts.get
+    let lines ← NoemaShell.Telemetry.stagePure "ts.jscensus.report" fun _ => TypeScriptPlugin.JsCensus.report path t rows vmap
+    for l in lines do IO.println l
+    let unty ← NoemaShell.Telemetry.stagePure "ts.typecheck" fun _ => untyped P defs
+    for l in unty do IO.println l
+    IO.FS.writeFile out (String.join (upRows rows |>.map (· ++ "\n")))
+    IO.println s!"JS-CENSUS-OK upRows={rows.length} wrote {out}"
+    return if unty.isEmpty then 0 else 1
+  return 0
+
 def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun args => do
   match args with
   | ["--help"] | ["-h"] => do
     IO.println "noema-ts project --help   read, query and edit a stored TypeScript project"
-    IO.println "noema-ts roundtrip EXPORT | census EXPORT PROJECT | query-batch --db DB --repo R --list LIST --out DIR"
+    IO.println "noema-ts roundtrip EXPORT | census EXPORT PROJECT | census-both EXPORT PROJECT UP.tsv | query-batch --db DB --repo R --list LIST --out DIR"
     IO.println projectHelp
     return 0
   | ["project"] | ["project","--help"] | ["project","-h"] => do
@@ -645,24 +688,8 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
         else
           IO.eprintln "ROUNDTRIP-FAIL re-encoding differs from the input"
           pure 1
-  | ["census", path, proj] =>
-    match ← loadDoc path with
-    | .error e =>
-      IO.eprintln s!"CENSUS-FAIL decode: {e}"
-      pure 1
-    | .ok d =>
-      let problems ← NoemaShell.Telemetry.stagePure "ts.export.check" fun _ => d.check
-      if !problems.isEmpty then
-        for p in problems do IO.eprintln s!"CHECK {p}"
-        pure 1
-      else
-        let t ← treeOf d proj
-        let r ← TsTel.runTimed t
-        let vmap ← NoemaShell.Telemetry.stagePure "ts.verdicts" fun _ => verdictMap t r
-        let verdictOf (n : NodeRec) : Verdict := (vmap.get? n.id).getD { cls := .lexical }
-        let lines ← NoemaShell.Telemetry.stagePure "ts.census.report" fun _ => TypeScriptPlugin.Census.report path d verdictOf
-        for l in lines do IO.println l
-        pure 0
+  | ["census", path, proj] => censusReports path proj true none
+  | ["census-both", path, proj, out] => censusReports path proj true (some out)
   | ["numbers", path] =>
     let text ← IO.FS.readFile path
     match TypeScriptPlugin.NumStr.check text with
@@ -672,25 +699,7 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
     | .ok (n, s) =>
       IO.println s!"NUMBERS-OK numbers={n} strings={s} selftest=ok"
       pure 0
-  | ["js-census", exp, proj, out] =>
-    match ← loadTree exp proj with
-    | .error e =>
-      IO.eprintln s!"JS-CENSUS-FAIL {e}"
-      pure 1
-    | .ok t =>
-      let r ← TsTel.runTimed t
-      let rows := r.rows
-      let defs := defsOf r
-      let P := program defs
-      let vmap ← NoemaShell.Telemetry.stagePure "ts.verdicts" fun _ => verdictMap t r
-      let lines ← NoemaShell.Telemetry.stagePure "ts.jscensus.report" fun _ => TypeScriptPlugin.JsCensus.report exp t rows vmap
-      for l in lines do IO.println l
-      let unty ← NoemaShell.Telemetry.stagePure "ts.typecheck" fun _ => untyped P defs
-      for l in unty do IO.println l
-      IO.FS.writeFile out (String.join (upRows rows |>.map (· ++ "
-")))
-      IO.println s!"JS-CENSUS-OK upRows={rows.length} wrote {out}"
-      pure (if unty.isEmpty then 0 else 1)
+  | ["js-census", exp, proj, out] => censusReports exp proj false (some out)
   | ["host-boundary", exp, proj, out] =>
     -- the host boundary the program compiles against (WG-6643): the globals and host-module bindings it refers to, from
     -- which the Node driver generates its recording stub host

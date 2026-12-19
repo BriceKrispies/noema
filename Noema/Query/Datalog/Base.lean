@@ -326,13 +326,20 @@ writes(A, X) :- derived(\"writes\", A, X, _, _, _).
 lines(F, L) :- construct(F, _, _, S, E), S > 0, L = E - S + 1.
 "
 
-/-- Parse a program after the prelude, evaluate it over the base relations, and give each query's rows. -/
-def run (base : List (String × Rel)) (text : String) : Except String (List (Query × List Tuple)) := do
+/-- Parse the prelude separately so user query lines remain relative to the input. -/
+def prepareProgram (text : String) : Except String Program := do
   let pre ← parse prelude
   let p ← parse text
-  let prog : Program := { rules := pre.rules ++ p.rules, queries := p.queries }
+  return { rules := pre.rules ++ p.rules, queries := p.queries }
+
+/-- Evaluate a prepared query against the caller's current facts. -/
+def runProgram (base : List (String × Rel)) (prog : Program) : Except String (List (Query × List Tuple)) := do
   let d ← evaluate base prog
   return prog.queries.map fun q => (q, answer d q)
+
+/-- Parse a program after the prelude, evaluate it over the base relations, and give each query's rows. -/
+def run (base : List (String × Rel)) (text : String) : Except String (List (Query × List Tuple)) := do
+  runProgram base (← prepareProgram text)
 
 private def demo : List (String × Rel) :=
   [("construct", #[[s "f", s "fn", s "a.ts", .nat 1, .nat 3], [s "g", s "fn", s "b.ts", .nat 1, .nat 9],
