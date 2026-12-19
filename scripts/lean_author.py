@@ -106,7 +106,9 @@ def import_parts(mod, row):
         return checked_parts(row["components"])
     # Lean's old display formatter disabled escaping for pseudo-syntax.
     # A displayed #A.B could mean either one filename or two components.
-    require(not (mod.startswith(("#", "?")) and "." in mod),
+    lossy = (mod.startswith(("#", "?")) or "✝" in mod or
+             (mod.count(".") >= 2 and mod.endswith(("._inaccessible", "._hyg"))))
+    require(not (lossy and "." in mod and "«" not in mod),
             "ambiguous legacy grammar import, recapture the source")
     return module_parts(mod)
 

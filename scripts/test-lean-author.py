@@ -101,7 +101,7 @@ class AuthorTests(TestCase):
         self.assertEqual(author.module_parts("Lib.«V.X»"), ("Lib", "V.X"))
         self.assertEqual(author.module_parts("«Lib.V»"), ("Lib.V",))
         self.assertEqual(author.module_parts("Lib.V"), ("Lib", "V"))
-        for name in ("#Lib.V", "?Lib.V"):
+        for name in ("#Lib.V", "?Lib.V", "Lib.V._inaccessible", "Lib.V._hyg", "Lib✝.V"):
             with self.assertRaisesRegex(ValueError, "ambiguous legacy"):
                 author.import_parts(name, {})
         for path in ("../Lib.V.lean", "C:/Lib.V.lean", "/Lib.V.lean", "dir\\bad/Lib.V.lean"):
