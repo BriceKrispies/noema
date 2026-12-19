@@ -29,6 +29,7 @@ import shutil
 import sqlite3
 import subprocess
 import tempfile
+import time
 
 from inventory_audit import authenticate, git_sources, parse
 from inventory_native import _digest
@@ -427,6 +428,24 @@ def project(call, reply, evidence=None, strict=None):
     return ["ok", sorted(MODULES[r["module"]] + NAMES[r["name"]] for r in result["affectedProofs"])]
 
 
+def release_host(exe):
+    """Release only the private host copy after verifying its exit and bytes.
+
+    Windows can briefly retain an image mapping after the process exits.
+    Retry unlink alone, never the RPC, snapshot check or verdict. Propagate
+    persistent failures before the caller writes a transcript or seal.
+    """
+    for delay in (0, 0.05, 0.2, 0.5, 1.0):
+        if delay:
+            time.sleep(delay)
+        try:
+            exe.unlink()
+            return
+        except OSError as error:
+            if getattr(error, "winerror", None) not in (5, 32, 33) or delay == 1.0:
+                raise
+
+
 def run_call(directory, db, batch, call):
     directory.mkdir()
     local = directory / "store.db"
@@ -441,6 +460,7 @@ def run_call(directory, db, batch, call):
     proc = subprocess.run([exe, "--db", local, "rpc"], cwd=directory, env=env,
                           input=b"".join(encode(r) + b"\n" for r in requests), capture_output=True)
     require(proc.returncode == 0 and _digest(exe) == batch["tools"][HOST], "host failed or changed")
+    release_host(exe)
     first, response, last = proc.stdout.splitlines()
     for serial, raw in [(0, first), (2, last)]:
         item = parse(raw)

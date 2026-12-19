@@ -3,6 +3,7 @@ from copy import deepcopy
 from pathlib import Path
 import runpy
 import unittest
+from unittest.mock import Mock, patch
 
 from inventory_receipts import _data_hash, _data_parts
 from inventory_store import digest, string
@@ -55,6 +56,22 @@ def strict_fixture():
 
 
 class DependencyChallenge(unittest.TestCase):
+    def test_release_retries_only_transient_windows_image_locks(self):
+        locked = PermissionError("image still mapped")
+        locked.winerror = 5
+        with patch.object(probe["time"], "sleep") as pause:
+            host = Mock()
+            host.unlink.side_effect = [locked, None]
+            probe["release_host"](host)
+            self.assertEqual(host.unlink.call_count, 2)
+            pause.assert_called_once()
+            for error, attempts in ((locked, 5), (PermissionError(), 1), (FileNotFoundError(), 1)):
+                host = Mock()
+                host.unlink.side_effect = error
+                with self.assertRaises(type(error)):
+                    probe["release_host"](host)
+                self.assertEqual(host.unlink.call_count, attempts)
+
     def test_strict_impact_uses_all_compiler_steps_and_exact_qualified_edges(self):
         report, modules, sources, ids, objects = strict_fixture()
         target = ("Fixture.Right", "shared")
