@@ -229,13 +229,17 @@ def applyArgs (f : B) (args : List B) : B :=
 /-- The projections of the place that a getter `fn f(&mut self) -> &mut T` returns, found from its body: the body returns
 a borrow of `(*self).a.b` (through reborrow temporaries).  Only getters of the same crate (the field types are indices
 into that crate's table) whose parameter and result types are closed: lifetime parameters (`impl<'a> Checker<'a>`) are
-allowed, type and const parameters are not. -/
+allowed, type and const parameters are not. Substitution eliminates the call, so the entire body must
+be a single returning projection chain. Tracing only the result could discard a write, panic or loop. -/
 def getterProjs? (x : BCtx) (path : String) : Option (List Proj) := do
   let l ← x.t.w.body.get? path
   let cv ← x.t.w.crates[l.crate]?
   guard (cv.name == x.t.cv.name)
   let b ← cv.bodies[l.idx]?
-  guard (b.argCount ≥ 1 && b.generics.params.all fun p => match p.kind with | .lifetime => true | _ => false)
+  guard (b.argCount == 1 && b.generics.params.all fun p => match p.kind with | .lifetime => true | _ => false)
+  let [blk] := b.blocks | none
+  guard (!blk.cleanup)
+  let .return_ := blk.term.kind | none
   let c : TCtx := { x.t with cv }
   -- An ordinary identity function has the same copy from local 1 to local 0.
   -- Only mutable references can justify substituting a place of the receiver.
@@ -243,52 +247,45 @@ def getterProjs? (x : BCtx) (path : String) : Option (List Proj) := do
   let receiver ← b.locals[1]?
   guard (isMutRef c result.ty && isMutRef c receiver.ty)
   guard ((b.locals.take (b.argCount + 1)).all fun l => tyClosed c 16 l.ty)
-  let mut assigns : List (Nat × Rvalue) := []
-  let mut other : List Nat := []
-  for blk in b.blocks do
-    for st in blk.stmts do
-      match st.kind with
-      | .assign p rv => if p.projs.isEmpty then assigns := (p.loc, rv) :: assigns else other := p.loc :: other
-      | _ => pure ()
-    match blk.term.kind with
-    | .call _ _ dest _ _ _ _ => other := dest.loc :: other
-    | _ => pure ()
-  let single := fun (loc : Nat) =>
-    if other.contains loc then none
-    else match assigns.filter (·.1 == loc) with
-      | [(_, rv)] => some rv
-      | _ => none
   -- fields, and a dereference of a field that is itself a `&mut` (`&mut *self.arena`): the value holds the referent
-  let mutField := fun (t : Nat) => match c.cv.tys[t]? with | some (.ref true _) => true | _ => false
   let rec fieldsOk : List Proj → Bool
     | [] => true
-    | .field _ t :: .deref :: r => mutField t && fieldsOk r
+    | .field _ t :: .deref :: r => isMutRef c t && fieldsOk r
     | .field _ _ :: r => fieldsOk r
     | _ => false
-  let rec go : Nat → Nat → Option (List Proj)
-    | 0, _ => none
-    | fuel + 1, loc => do
-      match ← single loc with
+  -- Each assignment must use the immediately preceding reference and define a fresh
+  -- local. Thus there can be no assignment outside the chain that reaches the result.
+  let mut loc := 1
+  let mut seen := [loc]
+  let mut ps := [Proj.deref]
+  for st in blk.stmts do
+    match st.kind with
+    | .nop => pure ()
+    | .storageLive i | .storageDead i => guard (i > 1 && i != loc && i < b.locals.length)
+    | .assign p rv =>
+      guard (loc != 0 && p.projs.isEmpty && !seen.contains p.loc)
+      let dst ← b.locals[p.loc]?
+      guard (isMutRef c dst.ty)
+      match rv with
       | .use (.copy m) | .use (.move m) =>
-        if m.projs.isEmpty then
-          if m.loc == 1 then some [.deref] else go fuel m.loc
-        else
+        guard (m.loc == loc)
+        if !m.projs.isEmpty then
           -- a copy of a `&mut` field of `self` (`self.arena`): the place that field borrows
           guard (m.loc == 1)
           let rest ← match m.projs with | .deref :: r => some r | _ => none
-          guard ((match rest.getLast? with | some (.field _ t) => mutField t | _ => false) == true)
           guard (fieldsOk (rest ++ [.deref]))
-          some (.deref :: rest ++ [.deref])
+          ps := ps ++ rest ++ [.deref]
       | .ref bk q =>
-        guard (bk.val ≥ 3)
+        guard (bk.val ≥ 3 && q.loc == loc)
         let rest ← match q.projs with | .deref :: r => some r | _ => none
         guard (fieldsOk rest)
-        if q.loc == 1 then some (.deref :: rest)
-        else do
-          let base ← go fuel q.loc
-          some (base ++ rest)
+        ps := ps ++ rest
       | _ => none
-  go 8 0
+      loc := p.loc
+      seen := loc :: seen
+    | _ => none
+  guard (loc == 0)
+  return ps
 
 /-- The place that the `&mut` returned by a call aliases, for the callees whose result is a projection of an argument:
 `Vec::deref_mut` is the vector, `index_mut` with a scalar index is that element, a non-generic getter returns the field
