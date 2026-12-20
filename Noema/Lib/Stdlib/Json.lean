@@ -24,8 +24,8 @@ refused and the position reported follow from the same steps:
   each with the number's source text. The `f64` is computed as serde_json computes it without its `float_roundtrip`
   feature: the first 19 or 20 significant digits as a `u64`, converted, then multiplied or divided by a power of ten
   from a table (`std.json.pow10`, the correctly rounded `1e0 ..= 1e308`), so the bits are serde_json's own, and a
-  value that overflows is refused with `number out of range`. Turning an `f64` back into text is not part of this
-  module (owner decision D2 is open); the source text is kept so a caller can choose.
+  value that overflows is refused with `number out of range`. The source text is kept as well. An `f64` is written
+  as serde_json writes it by `std.json.f64_text` (`Noema.Stdlib.FloatText`, owner decision D2).
 
 The accessors follow `serde_json::Value`: `as_u64`, `as_i64`, `as_f64`, `is_u64`, `is_i64`, `is_f64`, `as_str`,
 `as_bool`, `as_array`, `as_object`, `is_null`, `get` (an object member) and `get_index` (an array element), and for a

@@ -10,7 +10,7 @@ reference machine's.  Floats are observed as their bit patterns (`u64`), so agre
 The cases cover ordered maps (insertion order differs from key order), sets, tuples and options with derived
 equality and order, a phantom type parameter, `array.range`/`tabulate`, the `int` bitwise operations and divisions,
 the PRNG and BLAKE3 seed derivation, the `f64` functions (and the named failure of a large trigonometric argument),
-`f64` total order, the text functions, and the Unicode properties, lowercasing and grapheme clusters.
+`f64` total order, the text functions, and the Unicode properties, lowercasing, uppercasing and grapheme clusters.
 -/
 namespace NoemaTests.StdCorpus
 
@@ -179,7 +179,7 @@ def textBody : B :=
     iteB (callT "std.char.is_whitespace" [] [litB (.char ' ')]) (s "ws") (s "-"), sep,
     iteB (callT "std.str.ends_with" [] [s "atlas.png", s ".png"]) (s "png") (s "-")]
 
-/-- Unicode properties, lowercasing and grapheme clusters: the clusters joined by `|`, then the other results. -/
+/-- Unicode properties, lowercasing, uppercasing and grapheme clusters: the clusters joined by `|`, then the other results. -/
 def unicodeBody : B :=
   let s (x : String) : B := strB x
   let yn (b : B) : B := iteB b (s "y") (s "n")
@@ -189,6 +189,9 @@ def unicodeBody : B :=
     showI (callT "std.str.grapheme_count" [] [s "👨‍👩‍👧e\u0301🇫🇷"]), sep,
     callT "std.str.to_lowercase" [] [s "ΟΔΟΣ ΣΑ AΣ'. İ HÉLLO"], sep,
     arrFoldB .char .str (callT "std.char.to_lowercase_chars" [] [ch 'İ']) (s "")
+      (lam2 .str .char .str fun acc c => strCat [acc, showI (codeB c), s ";"]), sep,
+    callT "std.str.to_uppercase" [] [s "stra\u00DFe \u0149 \uFB01nd \u03C3\u03C2 caf\u00E9 \u0130"], sep,
+    arrFoldB .char .str (callT "std.char.to_uppercase_chars" [] [ch '\uFB03']) (s "")
       (lam2 .str .char .str fun acc c => strCat [acc, showI (codeB c), s ";"]), sep,
     yn (callT "std.char.is_alphanumeric" [] [ch '٣']), yn (callT "std.char.is_alphabetic" [] [ch 'é']),
     yn (callT "std.char.is_numeric" [] [ch '½']), yn (callT "std.char.is_emoji" [] [ch '#']),
@@ -230,7 +233,7 @@ def cases : List Case := [
   std "f64 powi" (.array .u64) powiBody,
   std "f64 total order" .str floatOrderBody,
   std "text" .str textBody,
-  std "unicode properties, lowercase, graphemes" .str unicodeBody,
+  std "unicode properties, lowercase, uppercase, graphemes" .str unicodeBody,
   std "failure: large trigonometric argument" .u64 (f1 "sin" 0x7E37E43C8800759C),
   std "failure: negative powi exponent" .u64 (fbits (callT "std.f64.powi" [] [fx 0x3FF8000000000000, intB (-1)])),
   std "failure: negative tabulate" .int (sumArr (callT "std.array.tabulate" [.int] [intB (-1), fnB .int .int fun j => j]))]

@@ -70,6 +70,7 @@ import NynPlugin.FxDevSess
 import NynPlugin.FxDevProbe
 import Codegen.Spirv
 import Codegen.Kernel
+import Codegen.FirstOrder
 import Codegen.Partition
 import Codegen.RustCrates
 import Codegen.App

@@ -70,11 +70,11 @@ decompositions): 1120. Hangul syllables and Hangul composition are algorithmic a
 * The whole file (20171 rows) measured 304.7 s compiled, over the five-minute budget, so it is not the routine check.
   `lake exe noemanormtest <path>` runs any file in the same format.
 
-# Unicode data for std properties, lowercasing and grapheme clusters
+# Unicode data for std properties, lowercasing, uppercasing and grapheme clusters
 
 `std.char.is_alphabetic`, `is_numeric`, `is_alphanumeric`, the emoji predicates (`is_emoji`, `is_emoji_presentation`,
 `is_emoji_modifier`, `is_emoji_modifier_base`, `is_emoji_component`, `is_extended_pictographic`), `std.char.to_lowercase`,
-`std.char.to_lowercase_chars`, `std.char.simple_fold`, `std.str.to_lowercase`, `std.str.graphemes` and `std.str.grapheme_count`
+`std.char.to_lowercase_chars`, `std.char.simple_fold`, `std.str.to_lowercase`, `std.char.to_uppercase_chars`, `std.str.to_uppercase`, `std.str.graphemes` and `std.str.grapheme_count`
 (`Noema/Lib/Stdlib/UnicodeProps.lean`) use the same pinned version, **Unicode 18.0.0**. The generated tables are
 `Noema/Lib/Stdlib/UnicodePropTables.lean`, produced by `tools/unicode-normalization/gen_unicode_props.py` (run with
 `python -I`), which refuses any input whose SHA-256 is not the pin below.
@@ -126,6 +126,7 @@ hard-codes (`Noema/Lib/Stdlib/Text.lean`); U+0020..U+007E must have grapheme cla
 | `emojiRanges`, `emojiPresentationRanges`, `emojiModifierRanges`, `emojiModifierBaseRanges`, `emojiComponentRanges`, `extendedPictographicRanges` | 150, 80, 1, 40, 10, 156 | the properties of `emoji-data.txt` |
 | `graphemeRanges` | 1641 | Grapheme_Cluster_Break, Indic_Conjunct_Break (DerivedCoreProperties.txt) and Extended_Pictographic, one class per range |
 | `lowerData`, `lowerText` | 1508 | full default lowercase mapping: UnicodeData's simple mapping, replaced by the unconditional SpecialCasing entries |
+| `upperData`, `upperText` | 1601 | full default uppercase mapping: UnicodeData's simple uppercase mapping, replaced by the unconditional SpecialCasing entries (`ß` gives `SS`, `ŉ` gives `ʼN`, `ﬁ` gives `FI`); 1601 mapped characters, 3 uppercase characters at most per mapping |
 | `foldData` | 1533 | simple case folding: CaseFolding.txt statuses C and S |
 
 Range tables hold maximal ranges and are searched by binary search (`std.unicode.range_find`).
@@ -138,6 +139,12 @@ Range tables hold maximal ranges and are searched by binary search (`std.unicode
   (`char::to_lowercase`), except U+03A3, which becomes U+03C2 when, skipping `Case_Ignorable` characters, a `Cased`
   character precedes it and none follows it, and U+03C3 otherwise. No other conditional SpecialCasing rule (language
   or context) applies.
+* `std.str.to_uppercase` follows Rust's `str::to_uppercase`: every character by its full mapping without context
+  (`char::to_uppercase`). There is no conditional rule at all (no final-sigma analogue; the locale-dependent entries of
+  SpecialCasing, Lithuanian, Turkish and Azeri, are not applied). `std.char.to_uppercase_chars` is Rust's
+  `ToUppercase` collected; ASCII maps `a`..`z` to `A`..`Z` and nothing else (the std's fast path, checked by the
+  generator). Only the array-of-char form of the character function exists: a string-valued one would build a string
+  from a character through a byte buffer, as `std.char.to_lowercase` does.
 * GB9c is the rule as Unicode 18.0.0 states it: `Linker [Extend Linker]* × Consonant` (InCB values), with no consonant
   required before the linker. GraphemeBreakTest-18.0.0.txt line 179 (`÷ 094D × 0915 ÷`) and line 859
   (`÷ 0061 × 094D × 0924 ÷`) require it; the earlier statement of the rule (`Consonant [Extend Linker]* Linker
@@ -147,7 +154,11 @@ Range tables hold maximal ranges and are searched by binary search (`std.unicode
   refuses (as for `std.str.nfc`). `std.char.to_lowercase_chars` (char to array of char, Rust's `ToLowercase` collected)
   and `std.str.to_lowercase` need no byte buffer and lower to Rust.
 * A Rust program built with an older Unicode version than 18.0.0 can differ from the std on characters whose properties
-  changed since; the std follows the pinned version.
+  changed since; the std follows the pinned version. The Rust oracle for uppercase (below) is Rust 1.97's standard
+  library, Unicode 17.0.0: it differs from the table at exactly 21 characters (U+0277, U+027C, U+AB4B, U+AB4C,
+  U+1DF41, U+1DF49, U+1DF4B, U+1DF4E, U+1DF52, U+1DF69, U+1DF6B, U+1DF6D, U+1DF6F, U+1DF73, U+1DF75, U+1DF77, U+1DF79,
+  U+1DF7B, U+1DF7D, U+1DF7F, U+1DF95), whose uppercase mapping Unicode 18.0.0 adds. The generator pins that set and
+  refuses any other disagreement.
 
 ## Tests
 
@@ -155,6 +166,16 @@ Range tables hold maximal ranges and are searched by binary search (`std.unicode
   module, about two minutes): every line of `GraphemeBreakTest.txt` (853 rows; `graphemes` and `grapheme_count`), every
   boolean table and the grapheme class table at every range boundary (first, last and the code points just outside),
   `std.char.is_whitespace` at every `White_Space` boundary, `std.char.to_lowercase` and `to_lowercase_chars` of all 1508 mapped characters and
-  `std.char.simple_fold` of all 1533 folded ones. All pass.
+  `std.char.simple_fold` of all 1533 folded ones; `std.char.to_uppercase_chars` of all 1601 characters with an
+  uppercase mapping and of every other BMP scalar value (626 ranges, each character must map to itself); and the Rust
+  oracle (next item). All pass; the module now takes about seven minutes to build (the BMP identity check is most of it).
+* `tools/unicode-normalization/rust_upper_oracle.rs` and its dump `rust-upper-oracle.txt` (regenerate: the command in
+  the program's header): Rust's own `char::to_uppercase` of all 1,114,112 scalar values (1580 with a mapping) and
+  `str::to_uppercase` of 19 sample strings (`ß`, `ŉ`, `ﬁ`, `ǰ`, `ΐ`, Greek final sigma, `ı`/`İ`, Greek with iota subscript,
+  Armenian `և`, Georgian, Deseret, ligatures, mixed text), computed by Rust 1.97.0. The generated tests check each
+  against the std. The `tests` mode takes it with `--rust-oracle` (default: the file beside the generator).
+* `NoemaTests/StdCorpus.lean` (case `std: unicode properties, lowercase, uppercase, graphemes`) runs `std.str.to_uppercase`
+  and `std.char.to_uppercase_chars` through the lowered Rust target (`noema-rust-agree --run`), which compiles them with
+  rustc and compares with the reference machine; `Vectors.lean` has hand-written vectors.
 * `Noema/Lib/Stdlib/Vectors.lean`: hand-written vectors (ZWJ family, combining mark, flags, Final_Sigma, `İ`,
   `is_alphanumeric` of `é`, `٣`, `_`).

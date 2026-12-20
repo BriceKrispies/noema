@@ -4776,13 +4776,20 @@
    "capability":
    "Report local Rust MIR translations and named refusals with dependency witnesses."},
   {"status": "partial",
-   "source": "WG-7276.json",
-   "modules": ["Codegen.TypeScript"],
+   "source": "WG-7275.json",
+   "modules": ["RustTranslate.Account", "RustTranslate.Export"],
    "limitations":
-   ["Single-return functions over signed and unsigned 8-, 16- and 32-bit integers, with wrapping addition, subtraction and multiplication. Refuse unsupported shapes and operators.",
-    "The source target does not build projects. The agreement harness uses pinned TypeScript and Node for pointwise checks."],
+   ["Only the selected kernel dependencies are checked. Missing definitions, foreign models and unsupported type declarations block export. Source inventory completeness and agreement with rustc are separate obligations."],
    "capability":
-   "Emit TypeScript from typed fixed-width integer expressions using the common code target."},
+   "Export a kernel-checked closure from selected local Rust MIR bodies as a canonical snapshot with object identities and source provenance."},
+  {"status": "partial",
+   "source": "WG-7276.json",
+   "modules": ["Codegen.FirstOrder", "Codegen.TypeScript"],
+   "limitations":
+   ["Public integer arguments and results use signed or unsigned 8, 16 and 32 bit numbers. Direct acyclic calls, immediate internal products, selected arithmetic, comparisons and branches are supported within the declared target bounds. Refuse effects, unsupported operations, malformed graphs and recursive calls.",
+    "Emits source only. Callers must supply inputs in the declared domains. Compiler agreement checks are pointwise and do not prove all-input equivalence or whole-project conversion."],
+   "capability":
+   "Lower checked first-order definitions and emit a TypeScript module from a pinned canonical snapshot with per-symbol origins."},
   {"status": "implemented",
    "source": "WG-7283.json",
    "modules":
@@ -4853,9 +4860,41 @@
    "limitations":
    ["Reader identity, settings and source content constrain reuse within each compiler session. Live filesystem checks still run."],
    "capability":
-   "Keep multiple exact input variants under a shared bounded computation budget and recheck every input observation before publishing compiler results."}],
+   "Keep multiple exact input variants under a shared bounded computation budget and recheck every input observation before publishing compiler results."},
+  {"status": "implemented",
+   "source": "WG-7298.json",
+   "modules":
+   ["Noema.Lib.Stdlib.UnicodeProps", "Noema.Lib.Stdlib.UnicodePropTables"],
+   "limitations":
+   ["Uses the pinned Unicode 18 default mappings. Locale-specific casing is outside this operation."],
+   "capability":
+   "Convert strings and individual characters to Unicode uppercase, including mappings to more than one character."},
+  {"status": "implemented",
+   "source": "WG-7298.json",
+   "modules": ["Codegen.Kernel", "NoemaTests.AppEmit", "NoemaTests.EmitApp"],
+   "limitations":
+   ["Library mode is opt-in. Callers must handle panics and recursion depth. Reachable holes remain errors and application emission retains its totality checks."],
+   "capability":
+   "Emit a Rust library from selected exports with a mapping between program types and generated Rust types."},
+  {"status": "implemented",
+   "source": "WG-7298.json",
+   "modules":
+   ["Noema.Lib.Stdlib.FloatText",
+    "Noema.Lib.Stdlib.Json",
+    "NoemaTests.JsonCorpus"],
+   "limitations":
+   ["JSON formatting maps nonfinite values to null. Corpus agreement with serde_json 1.0.154 does not establish equivalence for every input."],
+   "capability":
+   "Format binary64 values as text or JSON and compare number parsing and formatting against pinned serde_json cases."},
+  {"status": "implemented",
+   "source": "WG-7299.json",
+   "modules": ["Codegen.Totality", "Codegen.Kernel"],
+   "limitations":
+   ["Non-tail recursion and partial self calls remain subject to the existing recursion checks. If traversal or fresh-name search fails, the original definition is retained."],
+   "capability":
+   "Lift local functions whose recursive calls are saturated and in tail position into named definitions shared by totality checking and loop lowering."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 525,
+  "modules_audited": 527,
   "exported_theorems": 2592,
-  "constants_audited": 71818}}
+  "constants_audited": 72196}}

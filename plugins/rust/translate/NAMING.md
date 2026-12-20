@@ -354,3 +354,29 @@ thread is `rust.std.std::thread::scoped::scope@main` with the schedule `rust.std
 inside a thread, `spawn`, `join`, `scope` and `for_each` are the `@thr` models. A `ScopedJoinHandle` is the thread's id,
 a `u64`. A `OnceLock<T>` cell holds `rust.std.h.OnceSt[T]` (empty, busy, full). Refusals: `call:effect-thread` (a thread
 body with host effects), `call:thread-inout` (a thread closure capturing a `&mut`), `item:const-heap`.
+
+## Portable kernel exports (WG-7275, WG-7276)
+
+Run `noema-rust-translate snapshot crate::entry -- crate.lib.nmrx` with one
+or more body paths before `--` and the workspace compiler exports after it.
+The command uses only locally translated definitions and synthetic kernel
+product types. Each source item reserves its identity even if its body was
+refused. A generated helper cannot fill that slot. The command checks every
+reachable kernel object for closure, well-formed types and body typing.
+
+Decode the JSON field `snapshot_hex` into a binary file. Keep its `sha256`
+and its inventory alongside it. The stable `snapshot_id` identifies the kernel
+objects, while `sha256` pins the exact canonical bytes. For example, invoke
+`noema-rust-translate typescript program.bin SHA256 entry=rust.crate::entry`
+with the actual digest. Further `NAME=DEFINITION` arguments select more exports.
+The second command takes no Rust files. It validates the canonical input and
+emits a JSON module whose `source` is strict TypeScript. Join each symbol to
+the input inventory by `id` and `content_id`. Helpers stay module-private.
+A refused request returns a nonzero status and publishes no partial module.
+
+The public calling convention uses numbers in each declared integer domain.
+A sole unit argument is erased. The TypeScript target checks its supported
+widths, operators and graph bounds. A successful export says nothing about
+unselected Rust bodies, build flags, or whether the source was translated
+faithfully. The coordinator comparison in `scripts/check-rust-typescript.py`
+uses one explicit rustc profile and a fixed corpus.

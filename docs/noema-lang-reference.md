@@ -204,7 +204,7 @@ Parameter values, written as atoms: IntWidth: `u8` `u16` `u32` `u64` `i32` `i64`
 The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 
 <!-- generated:std -->
-60 types and 313 definitions.
+60 types and 324 definitions.
 
 | type | constructors |
 | --- | --- |
@@ -339,6 +339,7 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.char.simple_fold` | `arrow(char, [], char)` |
 | `std.char.to_lowercase` | `arrow(char, [], str)` |
 | `std.char.to_lowercase_chars` | `arrow(char, [], array(char))` |
+| `std.char.to_uppercase_chars` | `arrow(char, [], array(char))` |
 | `std.cmp.array` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(array(A), [], arrow(array(A), [], ordering)))` |
 | `std.cmp.bool` | `arrow(bool, [], arrow(bool, [], ordering))` |
 | `std.cmp.char` | `arrow(char, [], arrow(char, [], ordering))` |
@@ -407,9 +408,15 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.f64.rem_pio2_medium` | `arrow(f64, [], arrow(int, [], tuple(int, f64, f64)))` |
 | `std.f64.round` | `arrow(f64, [], f64)` |
 | `std.f64.round_half_even` | `arrow(f64, [], f64)` |
+| `std.f64.ryu` | `arrow(int, [], arrow(int, [], tuple(int, int)))` |
+| `std.f64.ryu_common` | `arrow(int, [], arrow(int, [], arrow(int, [], arrow(bool, [], arrow(int, [], tuple(int, int))))))` |
+| `std.f64.ryu_general` | `arrow(int, [], arrow(int, [], arrow(int, [], arrow(bool, [], arrow(bool, [], arrow(int, [], arrow(int, [], arrow(bool, [], tuple(int, int)))))))))` |
+| `std.f64.ryu_round` | `arrow(int, [], arrow(int, [], arrow(bool, [], arrow(bool, [], arrow(int, [], arrow(int, [], arrow(bool, [], tuple(int, int))))))))` |
+| `std.f64.ryu_trailing` | `arrow(int, [], arrow(int, [], arrow(int, [], arrow(bool, [], arrow(int, [], arrow(int, [], arrow(bool, [], tuple(int, int))))))))` |
 | `std.f64.scalbn` | `arrow(f64, [], arrow(int, [], f64))` |
 | `std.f64.sin` | `arrow(f64, [], f64)` |
 | `std.f64.tan` | `arrow(f64, [], f64)` |
+| `std.f64.to_text` | `arrow(f64, [], str)` |
 | `std.f64.trunc` | `arrow(f64, [], f64)` |
 | `std.fst` | `arrow(tuple(A, B), [], A)` |
 | `std.hash.blake3` | `arrow(array(u8), [], array(u8))` |
@@ -459,6 +466,7 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.json.escape` | `arrow(str, [], arrow(int, [], arrow(str, [], adt(std.Result, [tuple(str, int), tuple(adt(std.json.ErrorCode, []), int)]))))` |
 | `std.json.exp_go` | `arrow(str, [], arrow(int, [], arrow(bool, [], arrow(int, [], arrow(int, [], arrow(bool, [], arrow(int, [], arrow(int, [], (adt(std.Result, [tuple(adt(std.json.Number, []), int), tuple(adt(std.json.ErrorCode, []), int)]))))))))))` |
 | `std.json.exponent` | `arrow(str, [], arrow(int, [], arrow(bool, [], arrow(int, [], arrow(int, [], arrow(int, [], (adt(std.Result, [tuple(adt(std.json.Number, []), int), tuple(adt(std.json.ErrorCode, []), int)]))))))))` |
+| `std.json.f64_text` | `arrow(f64, [], str)` |
 | `std.json.get` | `arrow(adt(std.json.Value, []), [], arrow(str, [], option(adt(std.json.Value, []))))` |
 | `std.json.get_index` | `arrow(adt(std.json.Value, []), [], arrow(int, [], option(adt(std.json.Value, []))))` |
 | `std.json.hex4` | `arrow(str, [], arrow(int, [], adt(std.Result, [tuple(int, int), tuple(adt(std.json.ErrorCode, []), int)])))` |
@@ -552,6 +560,8 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.str.starts_with` | `arrow(str, [], arrow(str, [], bool))` |
 | `std.str.to_lowercase` | `arrow(str, [], str)` |
 | `std.str.to_lowercase_from` | `arrow(str, [], arrow(int, [], arrow(str, [], str)))` |
+| `std.str.to_uppercase` | `arrow(str, [], str)` |
+| `std.str.to_uppercase_from` | `arrow(str, [], arrow(int, [], arrow(str, [], str)))` |
 | `std.str.trim` | `arrow(str, [], str)` |
 | `std.str.trim_end` | `arrow(str, [], str)` |
 | `std.str.trim_start` | `arrow(str, [], str)` |
@@ -582,6 +592,7 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.unicode.range_find` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], int)))))` |
 | `std.unicode.reorder` | `arrow(array(int), [], array(int))` |
 | `std.unicode.reorder_step` | `arrow(tuple(array(int), array(int)), [], arrow(int, [], tuple(array(int), array(int))))` |
+| `std.unicode.upper_find` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
 | `std.unicode.utf8_all` | `arrow(array(int), [], array(u8))` |
 | `std.utf8.width` | `arrow(str, [], arrow(int, [], int))` |
 <!-- end generated -->

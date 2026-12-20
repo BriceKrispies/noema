@@ -9,3 +9,16 @@ Built with:  rustc 1.97.0 (2d8144b78 2026-07-07)
 Cases:       857
 SHA-256:     29ee62625013c62890b81ef4a6c79cea6c8296f68fc75755f359ef68f7b0fb53
 Checked by:  noema-lang-test (NoemaTests/JsonCorpus.lean)
+
+serde_json_floats.json is generated, not edited: it is the output of tools/serde-json-floats (a Rust program whose
+sample rule, with a fixed seed, is in its src/main.rs). Its "write" cases are serde_json::to_string of f64 values
+(serde_json formats a finite f64 with zmij, null for NaN and the infinities); its "read" cases are
+serde_json::from_str::<serde_json::Value> of number texts, rendered as in serde_json_corpus.json. Regenerate with:
+
+  cargo run --release --manifest-path tools/serde-json-floats/Cargo.toml > NoemaTests/fixtures/json/serde_json_floats.json
+
+serde_json:  1.0.154 from crates.io, default features; zmij 1.0.23 (pinned by Cargo.toml and Cargo.lock beside it)
+Built with:  rustc 1.97.0 (2d8144b78 2026-07-07)
+Cases:       1541 write, 505 read
+SHA-256:     e718f747558e940617d9159825414ead2fbbfc309a5942692b12e3aa2bd9b4f0
+Checked by:  noema-lang-test (NoemaTests/JsonCorpus.lean, runFloats)

@@ -424,10 +424,18 @@ def constTr (x : BCtx) : Constant → Tr B
     | some (.param _ _) => refuse "const:generic-param"
     | _ => refuse "const:unevaluated-type"
 
+/-- NMRX records which check an operand asks for, but its header records a
+setting only for overflow checks. A missing setting cannot be inferred from
+that bit. Use the same refusals when the caller asks for the operand type first. -/
+private def runtimeCheck (cv : CV) : Fin 3 → Tr Bool
+  | 0 => refuse "rvalue:ub-checks-unrecorded" "RuntimeChecks::UbChecks"
+  | 1 => refuse "rvalue:contract-checks-unrecorded" "RuntimeChecks::ContractChecks"
+  | 2 => pure cv.overflow
+
 def opTr (x : BCtx) : Operand → Tr B
   | .copy p | .move p => readPlace x p
   | .const c => constTr x c
-  | .runtimeCheck k => pure (B.lit (.lit (.bool (k.val == 2 && x.t.cv.overflow))))
+  | .runtimeCheck k => do pure (B.lit (.lit (.bool (← runtimeCheck x.t.cv k))))
 
 def constTyIx : Constant → Nat
   | .value t _ => t
@@ -437,7 +445,11 @@ def constTyIx : Constant → Nat
 def opTy (x : BCtx) : Operand → Tr Nat
   | .copy p | .move p => placeTy x p
   | .const c => pure (constTyIx c)
-  | .runtimeCheck _ => refuse "rvalue:binary-type"
+  | .runtimeCheck k => do
+    let _ ← runtimeCheck x.t.cv k
+    let some i := x.t.cv.tys.findIdx? (fun | .bool => true | _ => false)
+      | refuse "type:unbound" "runtime check operand needs a bool type index"
+    pure i
 
 /-! ## Rvalues -/
 

@@ -36,6 +36,7 @@ def Refusal.names : List String :=
     "rvalue:coroutine", "rvalue:unsafe-binder", "rvalue:repeat-length",
     "rvalue:discriminant-shape", "rvalue:binary-type", "rvalue:unary-type", "rvalue:cast-type",
     "rvalue:borrow-interior-mutable", "rvalue:closure-env",
+    "rvalue:ub-checks-unrecorded", "rvalue:contract-checks-unrecorded",
     -- constants
     "const:indirect", "const:pointer", "const:promoted", "const:generic-param", "const:unevaluated-type",
     "const:slice-type", "const:invalid-utf8", "const:scalar-type", "const:zero-sized-type", "const:fn-item-std-value",

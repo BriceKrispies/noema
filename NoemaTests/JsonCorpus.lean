@@ -11,6 +11,11 @@ byte in four positions) the outcome of `serde_json::from_str::<serde_json::Value
 input is parsed on the reference machine by `std.json.parse` and its outcome rendered the same way; the two lines must
 be identical. The rendering (`ok <tree>` or `err <Display text>`) is described in the generator's source; a number is
 shown as its class and value (`u64:N`, `i64:N`, `f64:<bits in hex>`), never as decimal float text.
+
+`NoemaTests/fixtures/json/serde_json_floats.json` is written by `tools/serde-json-floats`: its `write` cases are the
+text `serde_json::to_string` gives each `f64` of a sample (bit patterns), which `std.json.f64_text` must give; its
+`read` cases are number texts, rendered as above, which `std.json.parse` must read to the same bits or refuse with the
+same error.
 -/
 namespace NoemaTests.JsonCorpus
 
@@ -86,5 +91,37 @@ def run (log : IO.Ref (Array String)) (path : System.FilePath) : IO Nat := do
         if got != want then
           log.modify (·.push s!"FAIL json corpus {hex}: std.json.parse gives `{got}`, serde_json `{want}`")
     return cases.size
+
+def hexNat (h : String) : Nat :=
+  h.foldl (fun a c => a * 16 + (if '0' ≤ c && c ≤ '9' then c.toNat - 48 else c.toNat - 87)) 0
+
+/-- `std.json.f64_text` of the float with these bits, on the reference machine. -/
+def f64Text (bits : UInt64) : Option String :=
+  match (runFast program 1000000 (.start (callT "std.json.f64_text" [] [fB bits]).run)).1 with
+  | .value (.lit (.str s)) => some s
+  | _ => none
+
+/-- Runs every case of the float fixture (both directions); returns the number of write and read cases. -/
+def runFloats (log : IO.Ref (Array String)) (path : System.FilePath) : IO (Nat × Nat) := do
+  let txt ← IO.FS.readFile path
+  match Lean.Json.parse txt with
+  | .error e => log.modify (·.push s!"FAIL json floats: {e}"); return (0, 0)
+  | .ok j =>
+    let ws := (j.getObjValAs? (Array Lean.Json) "write").toOption.getD #[]
+    let rs := (j.getObjValAs? (Array Lean.Json) "read").toOption.getD #[]
+    if ws.isEmpty || rs.isEmpty then log.modify (·.push "FAIL json floats: no cases")
+    for c in ws do
+      let bits := (c.getObjValAs? String "bits").toOption.getD ""
+      let want := (c.getObjValAs? String "text").toOption.getD "?"
+      let got := f64Text (UInt64.ofNat (hexNat bits))
+      if got != some want then
+        log.modify (·.push s!"FAIL json floats {bits}: std.json.f64_text gives `{got.getD "no text"}`, serde_json `{want}`")
+    for c in rs do
+      let input := (c.getObjValAs? String "input").toOption.getD ""
+      let want := (c.getObjValAs? String "expect").toOption.getD "?"
+      let got := outcome input
+      if got != want then
+        log.modify (·.push s!"FAIL json floats {input}: std.json.parse gives `{got}`, serde_json `{want}`")
+    return (ws.size, rs.size)
 
 end NoemaTests.JsonCorpus

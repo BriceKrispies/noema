@@ -18,6 +18,10 @@ refusal (`Refusal.names`), never an approximation: the body is not translated an
 * **Rvalues**. Use, repeat, shared reference, discriminant, aggregates (tuples, arrays, ADTs, closures), unary and
   binary operators for all 26 binary codes, and casts (`IntRules.lean`, one rule each). Unchecked and overflow-checking
   operators follow the model's integer section.
+* **Runtime check operands** (WG-7290). The NMRX header supplies the boolean value of
+  `RuntimeChecks::OverflowChecks`. The other two operand tags identify a setting whose
+  value is absent from the export. They give `rvalue:ub-checks-unrecorded` or
+  `rvalue:contract-checks-unrecorded` until the exporter and wire format carry those settings.
 * **Terminators** (`Fn.lean`). Every reachable block is a definition `<body>::bbN` over the body's type parameters; its
   one parameter is the live-in locals (none: `unit`, one: itself, more: a tuple). Liveness is a backward fixpoint.
   `goto` and a fall-through are calls of the successor; `switchInt` is `ite` or `case` on the scrutinee; `assert` is

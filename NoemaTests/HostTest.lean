@@ -106,6 +106,10 @@ def $even :: arrow(int, [], arrow(bool, [], bool)).
 $even(N, B) := ( prim(intLe, [N, lit(int(0))]) -> B ; app(ref($odd), prim(intSub, [N, lit(int(1))]), B) ).
 def $odd :: arrow(int, [], arrow(bool, [], bool)).
 $odd(N, B) := ( prim(intLe, [N, lit(int(0))]) -> lit(bool(false)) ; app(ref($even), prim(intSub, [N, lit(int(1))]), B) ).
+def $count :: arrow(int, [], int).
+$count(N) := (LP is fn(Lp, I, int, [], arrow(int, [], int), fn(G, A, int, [], int, ( prim(intLe, [I, lit(int(0))]) -> A ; app(app(Lp, prim(intSub, [I, lit(int(1))])), prim(intAdd, [A, N])) ))), app(app(LP, N), lit(int(0)))).
+def $local :: arrow(int, [], int).
+$local(N) := app(fn(Lp, I, int, [], int, ( prim(intLe, [I, lit(int(0))]) -> lit(int(0)) ; prim(intAdd, [N, app(Lp, prim(intSub, [I, lit(int(1))]))]) )), N).
 "
 
 def totalityChecks : IO Nat := do
@@ -130,6 +134,18 @@ def totalityChecks : IO Nat := do
   let h := run ["tot.t.bad"]
   bad := bad + (← report (h.refusals == ["totality.abort: def tot.t.bad: a hole \"hole:later\" is reachable from tot.t.bad"])
     "a reachable hole is refused with its path" (toString h.refusals))
+  -- a library (`noema-emit-app --library`): the totality findings do not stop the emission, a hole still does
+  let isOk : Except (List String) NoemaTests.AppEmit.Emitted → Bool | .ok _ => true | .error _ => false
+  bad := bad + (← report (!isOk (NoemaTests.AppEmit.emit snap [("tot.t.deep", "deep")] "")) "an application refuses an unbounded recursion" "")
+  bad := bad + (← report (isOk (NoemaTests.AppEmit.emit snap [("tot.t.deep", "deep")] "" (library := true)))
+    "a library admits an unbounded recursion" "")
+  bad := bad + (← report (!isOk (NoemaTests.AppEmit.emit snap [("tot.t.bad", "bad")] "" (library := true)))
+    "a library still refuses a reachable hole" "")
+  bad := bad + (← report (((NoemaTests.AppEmit.checks snap [("tot.t.deep", "deep")] "" true).1).isEmpty)
+    "a library's check lists no totality refusal" "")
+  let libBox := NoemaTests.AppEmit.emit snap [("tot.t.viaBox", "via")] "" (library := true)
+  bad := bad + (← report (match libBox with | .ok e => (e.iface.splitOn "\n").contains "type Ttot_t_Box = tot.t.Box[]" | .error _ => false)
+    "a library's interface names the code type of each program type" (match libBox with | .ok e => e.iface | .error rs => toString rs))
   -- a mutual tail cycle is admitted and lowered to one loop per member: a loop over the member tag
   let m := run ["tot.t.even"]
   let cyc := m.plan.tailOnly.find? (·.length == 2)
@@ -144,11 +160,69 @@ def totalityChecks : IO Nat := do
     | .error _ => false
   bad := bad + (← report (m.refusals.isEmpty && cyc.isSome && lowered) "a mutual tail cycle is admitted and lowered to one loop"
     (toString m.refusals ++ " " ++ toString m.plan.tailOnly))
+  -- a local function that calls itself only in tail position (a loop translated from Rust) is lifted to a definition:
+  -- admitted as tail-only and lowered as a loop; a local function that recurses otherwise stays refused
+  let c := run ["tot.t.count"]
+  let hasLoop : Codegen.St → Bool
+    | .loop _ _ => true
+    | _ => false
+  let countLowered := match Codegen.Kernel.lowerExportsPlaced snap.toProgram [("tot.t.count", "count")]
+      ["tot.t.count/loop0"] with
+    | .ok (.mk ds, _) => ds.any fun
+      | .func (.mk _ link _ _ _ _ _ bs) => link.startsWith "tot.t.count/loop0#" && bs.any fun (.mk _ sts) => sts.any hasLoop
+      | _ => false
+    | .error _ => false
+  bad := bad + (← report (c.refusals.isEmpty && c.plan.tailOnly == [["tot.t.count/loop0"]] && countLowered)
+    "a local tail loop is lifted, admitted as tail-only and lowered to a loop" (toString c.refusals ++ " " ++ toString c.plan.tailOnly))
+  let owner := "tot.t.count"
+  let src := snap.toProgram
+  let some dd := src.def? owner | throw (IO.userError "missing local loop fixture")
+  let occupied := Codegen.Totality.withDefs src (({} : Std.HashMap DefId DefDecl).insert (owner ++ "/loop0") dd)
+  let shifted := Codegen.Totality.check occupied [(owner, "count")] (fun _ => none)
+  bad := bad + (← report (shifted.refusals.isEmpty && shifted.plan.tailOnly == [[owner ++ "/loop1"]])
+    "a lifted loop skips an existing definition" (toString shifted.plan.tailOnly))
+  let full := { src with def? := fun _ => some dd }
+  let exhausted := (Codegen.Totality.loopName full).run { owner, params := 0, extra := {} }
+  bad := bad + (← report (match exhausted with | .error _ => true | .ok _ => false)
+    "an exhausted name search never returns an unchecked definition" "")
+  bad := bad + (← report (isOk (NoemaTests.AppEmit.emit snap [(owner, "count")] "" (library := true)))
+    "the typed library path emits a lifted local loop" "")
+  let lr := run ["tot.t.local"]
+  bad := bad + (← report (lr.refusals.length == 1 &&
+      (lr.refusals.headD "").startsWith "totality.recursion: def tot.t.local: a local function is recursive")
+    "a local function that recurses other than in tail position is refused" (toString lr.refusals))
   -- its Rust, for a compile by hand (`rustc --crate-type lib out/wg6874-merged/lib.rs`)
   if let .ok (md, _) := Codegen.Kernel.lowerExportsPlaced snap.toProgram [("tot.t.even", "even")] [] [] [["tot.t.even", "tot.t.odd"]] then
     if let .ok t := Codegen.Rust.emit md then
       IO.FS.createDirAll "out/wg6874-merged"
       IO.FS.writeFile "out/wg6874-merged/lib.rs" (Text.render t)
+  pure bad
+
+/-- A record rebuilt with some fields unchanged is a record update only at the same type arguments: rebuilding a
+`P(int, str)` as a `P(str, str)` changes the type, which `S { f_0: x, ..base }` cannot. -/
+def recUpdSource : String := "module upd.t.
+type $P(A, B) :: P(a: A, b: B).
+def $bump :: arrow(adt($P, [int, str]), [], adt($P, [int, str])).
+$bump(P(A, B)) := con($P, [int, str], 'P', [prim(intAdd, [A, lit(int(1))]), B]).
+def $retype :: arrow(adt($P, [int, str]), [], adt($P, [str, str])).
+$retype(P(A, B)) := con($P, [str, str], 'P', [prim(strOfInt, [A]), B]).
+"
+
+def recUpdChecks : IO Nat := do
+  let p ← match Noema.Lang.elabFile { checkSpec := false } recUpdSource with
+    | .error e => throw (IO.userError s!"record update fixture: {e.render}")
+    | .ok p => pure p
+  let snap := Snapshot.ofList (Noema.Stdlib.objects ++ p.objs.toList)
+  let rust (d : String) : String :=
+    match Codegen.Kernel.lowerExportsPlaced snap.toProgram [(d, "f")] with
+    | .ok (md, _) => match Codegen.Rust.emit md with | .ok t => Text.render t | .refused _ => "(print refused)"
+    | .error e => "(lowering error) " ++ e
+  let mut bad := 0
+  let b := rust "upd.t.bump"
+  bad := bad + (← report ((b.splitOn ", ..").length > 1) "a record rebuilt at its own type is a record update" b)
+  let r := rust "upd.t.retype"
+  bad := bad + (← report (!r.startsWith "(" && (r.splitOn ", ..").length == 1)
+    "a record rebuilt at other type arguments is built whole" r)
   pure bad
 
 /-- The address fixture (WG-6968): one definition per refusal of `Codegen.Address`, and the patterns it admits. -/
@@ -341,6 +415,7 @@ def checks (write : Bool) : IO Nat := do
   bad := bad + (← report (rt.sourceSha256 == src) "declared source hash equals the crate's files" s!"declared {rt.sourceSha256}, files {src}")
   bad := bad + (← report (rt.lockSha256 == lock) "declared lock hash equals Cargo.lock" s!"declared {rt.lockSha256}, file {lock}")
   bad := bad + (← totalityChecks)
+  bad := bad + (← recUpdChecks)
   bad := bad + (← addressChecks)
   pure bad
 

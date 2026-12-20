@@ -28,13 +28,14 @@ open Noema Codegen NativeTest NoemaTests.Agreement
 
 namespace NoemaTests.RustAgree
 
-/-- The program's `main`: `nm_entry` on a large stack; a store failure (`__nm_fail` unwinds with the payload
-`(definition, message)`, WG-6874) prints the `failed` outcome line and exits 10, any other panic exits 101 (a trap). -/
-def driver : String :=
+/-- The program's `main`: `nm_entry` on a thread with a stack of `2^stackLog2` bytes (large by default); a store
+failure (`__nm_fail` unwinds with the payload `(definition, message)`, WG-6874) prints the `failed` outcome line and
+exits 10, any other panic exits 101 (a trap). -/
+def driver (stackLog2 : Nat := 30) : String :=
   "fn main() {\n" ++
   "    let prev = std::panic::take_hook();\n" ++
   "    std::panic::set_hook(Box::new(move |i| { if i.payload().downcast_ref::<(&'static str, String)>().is_none() { prev(i) } }));\n" ++
-  "    let h = std::thread::Builder::new().stack_size(1usize << 30).spawn(|| { let l = nm_entry(); println!(\"\n{}\", l); });\n" ++
+  s!"    let h = std::thread::Builder::new().stack_size(1usize << {stackLog2}).spawn(|| \{ let l = nm_entry(); println!(\"\n\{}\", l); });\n" ++
   "    match h { Ok(h) => match h.join() { Ok(()) => {}, Err(p) => match p.downcast_ref::<(&'static str, String)>() {\n" ++
   "        Some((_, m)) => { use std::io::Write; let mut o = std::io::stdout(); let _ = o.write_all(__nm_fault_line(m).as_bytes()); let _ = o.flush(); std::process::exit(10) }\n" ++
   "        None => std::process::exit(101) } }, Err(_) => std::process::exit(101) }\n" ++
@@ -54,7 +55,8 @@ def lowerCase (r : Reference) (root : String) : Lowered :=
                  else .refused (rs.map (·.construct))
   | .ok m =>
     match Codegen.Rust.emit m with
-    | .ok t => .ok (Text.render t ++ driver)
+    -- a local tail loop (`AgreementCorpus.localLoopCases`) runs on a 2 MiB stack: one frame per iteration overflows it
+    | .ok t => .ok (Text.render t ++ driver (if r.name.startsWith "loop:" then 21 else 30))
     | .refused rs => .refused (rs.map (·.construct))
 
 def observe (res : NoemaShell.Sandbox.SandboxResult) : Codegen.Target.Observation :=
@@ -123,7 +125,7 @@ def runMain (args : List String) : IO UInt32 := do
   let mut work : List (String × Except String Reference) := []
   if store.isEmpty then
     for c in NoemaTests.AgreementCorpus.cases ++ NoemaTests.AgreementCorpus.wideIntCases ++
-        NoemaTests.AgreementCorpus.bufferCases ++ NoemaTests.StdCorpus.cases do
+        NoemaTests.AgreementCorpus.bufferCases ++ NoemaTests.AgreementCorpus.localLoopCases ++ NoemaTests.StdCorpus.cases do
       if !only.isEmpty && (c.name.splitOn only).length < 2 then continue
       work := work ++ [(c.name, reference c)]
   else

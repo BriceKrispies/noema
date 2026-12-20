@@ -222,6 +222,40 @@ def wideIntCases : List Case :=
   , k "k: failure i128 below its minimum" .i128 (.prim (.iOfInt .i128) [i (-170141183460469231731687303715884105729)])
   , k "k: failure u128 above its maximum" .u128 (.prim (.iOfInt .u128) [i 340282366920938463463374607431768211456]) ]
 
+/-- Local tail loops: a loop translated from Rust is a local function that calls itself in tail position, lowered as a
+loop (`Codegen.Totality.liftLoops`).  `noema-rust-agree --run` runs these (names `loop: ..`) on a 2 MiB stack, so a
+loop that took one frame per iteration overflows there.  The non-tail local recursion stays a call:
+`k: local recursion captures` above. -/
+def localLoopCases : List Case :=
+  let i2i := Ty.arrow .int [] .int
+  let lp := fun (a b : NExpr) => NExpr.app (.app (v "lp") a) b
+  [ -- a counter over a million iterations, a curried chain of two parameters
+    { withDefs "loop: counter over a million iterations" [] .int
+        (.letE "lp" (.fn "lp" "i" .int [] i2i (.fn "g" "acc" .int [] .int
+            (.ite (le (v "i") (i 0)) (v "acc") (lp (sub (v "i") (i 1)) (add (v "acc") (i 3))))))
+          (lp (i 1000000) (i 0))) with fuel := 400000000 }
+    -- a record as the state, a captured value and a captured closure
+  , withDefs "loop: record state and captured values" [] RGB
+      (.letE "step" (i 7) (.letE "f" (N.lam "x" .int .int (mul (v "x") (i 2)))
+        (.letE "lp" (.fn "lp" "st" RGB [] RGB (.case (v "st") [(["a", "b", "c"],
+            .ite (le (v "a") (i 0)) (v "st")
+              (.app (v "lp") (rgb (sub (v "a") (i 1)) (add (v "b") (v "step")) (add (.app (v "f") (v "c")) (i 1)) )))]))
+          (.app (v "lp") (rgb (i 20) (i 0) (i 1))))))
+    -- the loop's value comes out of a case alternative; the next iteration is in the other
+  , withDefs "loop: exit with a value from inside a case" [] .int
+      (.letE "lim" (i 5000)
+        (.app (.fn "lp" "n" .int [] .int
+            (.case (.ite (lt (mul (v "n") (v "n")) (v "lim")) (.con "Opt" [.int] 0 []) (.con "Opt" [.int] 1 [v "n"]))
+              [([], .app (v "lp") (add (v "n") (i 1))), (["x"], add (v "x") (i 1000))]))
+          (i 1)))
+    -- the body fails: the first argument of the self call fails before the second is evaluated
+  , { withDefs "loop: failure inside the body" [] .int
+        (.letE "lp" (.fn "lp" "i" .int [] i2i (.fn "g" "acc" .int [] .int
+            (.ite (le (v "i") (i 0)) (v "acc")
+              (lp (.ite (eq (v "i") (i 5)) (.fail .int "loop: stopped at five") (sub (v "i") (i 1)))
+                (add (v "acc") (.prim .intDiv [i 100, sub (v "i") (i 5)]))))))
+          (lp (i 100000) (i 0))) with expect := "{\"outcome\":\"failed\"" } ]
+
 /-- The whole agreement corpus. -/
 def cases : List Case := NoemaTests.CBackendCorpus.cases ++ kernelCases
 

@@ -7,7 +7,8 @@ files is imported:
     python -I tools/unicode-normalization/gen_unicode_props.py tables \\
         --ucd-dir <UCD 18.0.0 directory> --out Noema/Lib/Stdlib/UnicodePropTables.lean
     python -I tools/unicode-normalization/gen_unicode_props.py tests \\
-        --ucd-dir <UCD 18.0.0 directory> --out Noema/Lib/Stdlib/UnicodePropTest.lean
+        --ucd-dir <UCD 18.0.0 directory> --out Noema/Lib/Stdlib/UnicodePropTest.lean \\
+        [--rust-oracle tools/unicode-normalization/rust-upper-oracle.txt]
     python -I tools/unicode-normalization/gen_unicode_props.py verify --ucd-dir <UCD 18.0.0 directory>
 
 <UCD 18.0.0 directory> has the layout of https://www.unicode.org/Public/18.0.0/ucd/ (the files below, with
@@ -26,6 +27,9 @@ Tables (Unicode 18.0.0), every record ASCII hexadecimal and fixed width, sorted 
   * the lowercase table (code point 6, offset 5, byte length 1): the full default lowercase mapping (UnicodeData's
     simple mapping, replaced by the unconditional SpecialCasing entry where there is one), as the UTF-8 slice
     [offset, offset + length) of the lowercase text; the text is listed as code points (6 each);
+  * the uppercase table (same layout, own text): the full default uppercase mapping (UnicodeData's simple
+    uppercase mapping, replaced by the unconditional SpecialCasing entry where there is one: U+00DF gives "SS"), as
+    Rust's char::to_uppercase;
   * the simple case folding table (code point 6, folded 6): CaseFolding.txt statuses C and S.
 """
 
@@ -91,6 +95,14 @@ BOOL_PREDICATES = {
 
 MAX_CP = 0x10FFFF
 
+# The Rust oracle (rust_upper_oracle.rs and its dump, rust-upper-oracle.txt) was produced by a Rust standard library
+# whose Unicode version is older than the one pinned here. These are the code points whose uppercase mapping Unicode
+# 18.0.0 adds to what that Rust gives (the generator refuses any other disagreement, in either direction).
+RUST_ORACLE_UNICODE = "17.0.0"
+UPPER_NEWER_THAN_ORACLE = {0x277, 0x27C, 0xAB4B, 0xAB4C, 0x1DF41, 0x1DF49, 0x1DF4B, 0x1DF4E, 0x1DF52, 0x1DF69,
+                           0x1DF6B, 0x1DF6D, 0x1DF6F, 0x1DF73, 0x1DF75, 0x1DF77, 0x1DF79, 0x1DF7B, 0x1DF7D, 0x1DF7F,
+                           0x1DF95}
+
 
 def read_pinned(ucd_dir: str, rel: str) -> bytes:
     path = os.path.join(ucd_dir, *rel.split("/"))
@@ -136,9 +148,10 @@ def property_set(data: bytes, prop: str) -> set[int]:
 
 
 def unicode_data(data: bytes):
-    """(general category of every listed code point, simple lowercase mapping)."""
+    """(general category of every listed code point, simple lowercase mapping, simple uppercase mapping)."""
     gc: dict[int, str] = {}
     lower: dict[int, int] = {}
+    upper: dict[int, int] = {}
     first: int | None = None
     for line in lines_of(data):
         if not line:
@@ -159,7 +172,10 @@ def unicode_data(data: bytes):
         if f[13]:
             assert len(span) == 1
             lower[cp] = int(f[13], 16)
-    return gc, lower
+        if f[12]:
+            assert len(span) == 1
+            upper[cp] = int(f[12], 16)
+    return gc, lower, upper
 
 
 def ranges_of(cps: set[int]) -> list[tuple[int, int]]:
@@ -185,9 +201,30 @@ def valued_ranges(value: dict[int, int]) -> list[tuple[int, int, int]]:
     return out
 
 
+def full_mapping(special: bytes, simple: dict[int, int], field: int) -> dict[int, list[int]]:
+    """The full default mapping: the simple one, replaced by the unconditional SpecialCasing entry (`field` 1 for
+    lower, 3 for upper; the fields are code; lower; title; upper; condition) where there is one."""
+    out: dict[int, list[int]] = {c: [m] for c, m in simple.items() if m != c}
+    for line in lines_of(special):
+        body = line.split("#", 1)[0].strip()
+        if not body:
+            continue
+        f = [x.strip() for x in body.split(";")]
+        cond = f[4] if len(f) > 4 else ""
+        if cond:
+            continue
+        cp = int(f[0], 16)
+        m = [int(x, 16) for x in f[field].split()]
+        if m == [cp]:
+            out.pop(cp, None)
+        else:
+            out[cp] = m
+    return out
+
+
 def build(ucd_dir: str) -> dict:
     files = {rel: read_pinned(ucd_dir, rel) for rel in PINNED_SHA256 if rel != "auxiliary/GraphemeBreakTest.txt"}
-    gc, simple_lower = unicode_data(files["UnicodeData.txt"])
+    gc, simple_lower, simple_upper = unicode_data(files["UnicodeData.txt"])
 
     white = ranges_of(property_set(files["PropList.txt"], "White_Space"))
     if white != WHITE_SPACE_EXPECTED:
@@ -225,24 +262,13 @@ def build(ucd_dir: str) -> dict:
     assert all(value.get(c, 0) == 0 for c in range(0x20, 0x7F))
     grapheme = valued_ranges(value)
 
-    # full default lowercase mapping: simple, then the unconditional SpecialCasing entries
-    lower: dict[int, list[int]] = {c: [m] for c, m in simple_lower.items() if m != c}
-    for line in lines_of(files["SpecialCasing.txt"]):
-        body = line.split("#", 1)[0].strip()
-        if not body:
-            continue
-        f = [x.strip() for x in body.split(";")]
-        cond = f[4] if len(f) > 4 else ""
-        if cond:
-            continue
-        cp = int(f[0], 16)
-        m = [int(x, 16) for x in f[1].split()]
-        if m == [cp]:
-            lower.pop(cp, None)
-        else:
-            lower[cp] = m
+    # full default lowercase and uppercase mappings: simple, then the unconditional SpecialCasing entries
+    lower = full_mapping(files["SpecialCasing.txt"], simple_lower, 1)
+    upper = full_mapping(files["SpecialCasing.txt"], simple_upper, 3)
     # the std's fast path: ASCII maps A..Z to a..z and nothing else
     assert {c: m for c, m in lower.items() if c < 0x80} == {c: [c + 32] for c in range(0x41, 0x5B)}
+    # the same for uppercase: a..z to A..Z and nothing else
+    assert {c: m for c, m in upper.items() if c < 0x80} == {c: [c - 32] for c in range(0x61, 0x7B)}
 
     fold: dict[int, int] = {}
     for span, fields in property_lines(files["CaseFolding.txt"]):
@@ -250,7 +276,7 @@ def build(ucd_dir: str) -> dict:
             (c,) = span
             fold[c] = int(fields[1], 16)
 
-    return {"white": white, "bools": bools, "grapheme": grapheme, "lower": lower, "fold": fold, "gc": gc}
+    return {"white": white, "bools": bools, "grapheme": grapheme, "lower": lower, "upper": upper, "fold": fold, "gc": gc}
 
 
 def hx(value: int, digits: int) -> str:
@@ -271,7 +297,7 @@ def block(name: str, records: list[str], per_line: int = 16) -> list[str]:
     return body
 
 
-def lower_layout(lower: dict[int, list[int]]):
+def case_layout(lower: dict[int, list[int]]):
     """(records, text code points): each record is code point, UTF-8 offset and byte length into the text."""
     records, text = [], []
     off = 0
@@ -302,6 +328,7 @@ def render_tables(t: dict) -> str:
         "  11 T, 12 LV, 13 LVT, 0 any other; incb: 1 Consonant, 2 Extend, 3 Linker; extpict: Extended_Pictographic).",
         "* `lowerData`: 12 characters per record: code point (6), offset (5) and byte length (1) of its full lowercase",
         "  mapping in the UTF-8 text whose code points `lowerText` lists (6 characters each).",
+        "* `upperData`: the same for the full uppercase mapping, in the text whose code points `upperText` lists.",
         "* `foldData`: 12 characters per record: code point (6), simple case folding (6) (statuses C and S).",
         "-/",
         "namespace Noema.Stdlib.UnicodePropTables",
@@ -311,11 +338,14 @@ def render_tables(t: dict) -> str:
     ]
     for name, _, _ in BOOL_TABLES:
         out.append(f"def {name}Count : Nat := {len(t['bools'][name])}")
-    lower_records, lower_text = lower_layout(t["lower"])
+    lower_records, lower_text = case_layout(t["lower"])
+    upper_records, upper_text = case_layout(t["upper"])
     out += [
         f"def graphemeCount : Nat := {len(t['grapheme'])}",
         f"def lowerCount : Nat := {len(lower_records)}",
         f"def lowerTextCount : Nat := {len(lower_text)}",
+        f"def upperCount : Nat := {len(upper_records)}",
+        f"def upperTextCount : Nat := {len(upper_text)}",
         f"def foldCount : Nat := {len(t['fold'])}",
         "",
     ]
@@ -327,6 +357,10 @@ def render_tables(t: dict) -> str:
     out += block("lowerData", lower_records)
     out.append("")
     out += block("lowerText", [hx(c, 6) for c in lower_text])
+    out.append("")
+    out += block("upperData", upper_records)
+    out.append("")
+    out += block("upperText", [hx(c, 6) for c in upper_text])
     out.append("")
     out += block("foldData", [hx(c, 6) + hx(f, 6) for c, f in sorted(t["fold"].items())])
     out += ["", "end Noema.Stdlib.UnicodePropTables", ""]
@@ -345,7 +379,7 @@ def cmd_tables(args) -> int:
     with open(args.out, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(render_tables(t))
     sizes = ", ".join(f"{name} {len(t['bools'][name])}" for name, _, _ in BOOL_TABLES)
-    print(f"unicode {UNICODE_VERSION}: ranges {sizes}, grapheme {len(t['grapheme'])}, lowercase {len(t['lower'])}, "
+    print(f"unicode {UNICODE_VERSION}: ranges {sizes}, grapheme {len(t['grapheme'])}, lowercase {len(t['lower'])}, uppercase {len(t['upper'])}, "
           f"fold {len(t['fold'])}")
     return 0
 
@@ -390,6 +424,27 @@ def grapheme_rows(data: bytes):
         yield clusters, n
 
 
+def read_rust_oracle(path: str):
+    """(Unicode version, {code point: uppercase code points}, [(string, uppercase)]) of the Rust oracle dump."""
+    version, chars, strings = None, {}, []
+    with open(path, encoding="ascii") as fh:
+        for line in fh.read().split("\n"):
+            if not line:
+                continue
+            kind, rest = line[0], line[2:]
+            if kind == "V":
+                version = rest
+            elif kind == "C":
+                a, b = rest.split(";")
+                chars[int(a, 16)] = [int(x, 16) for x in b.split()]
+            elif kind == "S":
+                a, b = rest.split(";")
+                strings.append(([int(x, 16) for x in a.split()], [int(x, 16) for x in b.split()]))
+            else:
+                sys.exit(f"refused: unknown record {line!r} in {path}")
+    return version, chars, strings
+
+
 def lean_cps(cps: list[int]) -> str:
     return "[" + ", ".join(f"0x{c:X}" for c in cps) + "]"
 
@@ -411,6 +466,17 @@ def cases_def(name: str, ty: str, check: str, cases: list[str], per_line: int = 
 
 def cmd_tests(args) -> int:
     t = build(args.ucd_dir)
+    rust_version, rust_upper, rust_strings = read_rust_oracle(args.rust_oracle)
+    if rust_version != RUST_ORACLE_UNICODE:
+        sys.exit(f"refused: the Rust oracle is Unicode {rust_version}, the generator expects {RUST_ORACLE_UNICODE}")
+    upper = t["upper"]
+    differ = {c for c in set(upper) | set(rust_upper) if upper.get(c) != rust_upper.get(c)}
+    if differ != UPPER_NEWER_THAN_ORACLE or any(c in rust_upper for c in differ):
+        sys.exit("refused: the uppercase table and Rust's char::to_uppercase disagree at "
+                 + ", ".join(f"U+{c:04X}" for c in sorted(differ ^ UPPER_NEWER_THAN_ORACLE | {c for c in differ if c in rust_upper})))
+    # every Unicode scalar value of the BMP that Rust leaves unchanged (the std must too), as ranges
+    unmapped = sorted(c for c in range(0x10000) if is_scalar(c) and c not in rust_upper and c not in upper)
+    unmapped_ranges = ranges_of(set(unmapped))
     rows = list(grapheme_rows(read_pinned(args.ucd_dir, "auxiliary/GraphemeBreakTest.txt")))
     out = [
         "import Noema.Core.Machine",
@@ -428,7 +494,14 @@ def cmd_tests(args) -> int:
         "* `std.char.is_whitespace` at every boundary of `White_Space` (PropList.txt);",
         "* the grapheme class at every boundary of its table;",
         "* `std.char.to_lowercase` and `to_lowercase_chars` of every character with a lowercase mapping, and",
-        "  `std.char.simple_fold` of every character with a simple folding.",
+        "  `std.char.simple_fold` of every character with a simple folding;",
+        f"* `std.char.to_uppercase_chars` of every character with an uppercase mapping ({len(upper)}), and of every other",
+        "  Unicode scalar value of the Basic Multilingual Plane (it maps to itself);",
+        f"* the Rust oracle `rust-upper-oracle.txt` (Unicode {rust_version}, `rust_upper_oracle.rs`): `char::to_uppercase`",
+        f"  of {len(rust_upper)} characters and `str::to_uppercase` of {len(rust_strings)} sample strings as Rust computed",
+        "  them, each checked against `std.char.to_uppercase_chars` and `std.str.to_uppercase`. The generator refuses any",
+        f"  disagreement between Rust and the table except the {len(UPPER_NEWER_THAN_ORACLE)} characters whose uppercase",
+        f"  mapping Unicode {UNICODE_VERSION} adds, which the table cases cover.",
         "-/",
         "namespace Noema.Stdlib.UnicodePropTest",
         "",
@@ -457,6 +530,13 @@ def cmd_tests(args) -> int:
         "def lower (cases : List (Nat × List Nat)) : Bool :=",
         "  cases.all fun (c, m) => lit? (run (callT \"std.char.to_lowercase\" [] [chB c])) == some (.str (str m)) &&",
         "    chars? (run (callT \"std.char.to_lowercase_chars\" [] [chB c])) == some (m.map Char.ofNat)",
+        "def upperChars (cases : List (Nat × List Nat)) : Bool :=",
+        "  cases.all fun (c, m) => chars? (run (callT \"std.char.to_uppercase_chars\" [] [chB c])) == some (m.map Char.ofNat)",
+        "def upperSame (ranges : List (Nat × Nat)) : Bool :=",
+        "  ranges.all fun (a, b) => (List.range (b + 1 - a)).all fun i =>",
+        "    chars? (run (callT \"std.char.to_uppercase_chars\" [] [chB (a + i)])) == some [Char.ofNat (a + i)]",
+        "def upperStr (cases : List (List Nat × List Nat)) : Bool :=",
+        "  cases.all fun (s, u) => lit? (run (callT \"std.str.to_uppercase\" [] [strB (str s)])) == some (.str (str u))",
         "def fold (cases : List (Nat × Nat)) : Bool :=",
         "  cases.all fun (c, f) => lit? (run (callT \"std.char.simple_fold\" [] [chB c])) == some (.char (Char.ofNat f))",
         "",
@@ -489,10 +569,22 @@ def cmd_tests(args) -> int:
     out += cases_def("lowerCases", "List (Nat × List Nat)", "lower", cases) + [""]
     cases = [f"(0x{c:X}, 0x{f:X})" for c, f in sorted(t["fold"].items())]
     out += cases_def("foldCases", "List (Nat × Nat)", "fold", cases) + [""]
+    out += ["/-! ## Uppercase: every entry of the table, then every other BMP scalar value -/", ""]
+    cases = [f"(0x{c:X}, {lean_cps(m)})" for c, m in sorted(upper.items())]
+    out += cases_def("upperCases", "List (Nat × List Nat)", "upperChars", cases) + [""]
+    cases = [f"(0x{a:X}, 0x{b:X})" for a, b in unmapped_ranges]
+    out += cases_def("upperSameRanges", "List (Nat × Nat)", "upperSame", cases, per_line=6) + [""]
+    out += [f"/-! ## Rust's own results (Unicode {rust_version}, `rust_upper_oracle.rs`) -/", ""]
+    cases = [f"(0x{c:X}, {lean_cps(m)})" for c, m in sorted(rust_upper.items())]
+    out += cases_def("rustUpperCases", "List (Nat × List Nat)", "upperChars", cases) + [""]
+    cases = [f"({lean_cps(a)}, {lean_cps(b)})" for a, b in rust_strings]
+    out += cases_def("rustUpperStrings", "List (List Nat × List Nat)", "upperStr", cases, per_line=2) + [""]
     out += ["end Noema.Stdlib.UnicodePropTest", ""]
     with open(args.out, "w", encoding="utf-8", newline="\n") as fh:
         fh.write("\n".join(out))
-    print(f"grapheme rows {len(rows)}, lowercase {len(t['lower'])}, fold {len(t['fold'])}")
+    print(f"grapheme rows {len(rows)}, lowercase {len(t['lower'])}, uppercase {len(upper)}, rust oracle "
+          f"{len(rust_upper)} chars and {len(rust_strings)} strings, BMP identity ranges {len(unmapped_ranges)}, "
+          f"fold {len(t['fold'])}")
     return 0
 
 
@@ -506,6 +598,8 @@ def main(argv: list[str]) -> int:
     v = sub.add_parser("tests", help="write Noema/Lib/Stdlib/UnicodePropTest.lean")
     v.add_argument("--ucd-dir", required=True)
     v.add_argument("--out", required=True)
+    v.add_argument("--rust-oracle", default=os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                                         "rust-upper-oracle.txt"))
     v.set_defaults(fn=cmd_tests)
     f = sub.add_parser("verify", help="check the pinned SHA-256 digests of the inputs")
     f.add_argument("--ucd-dir", required=True)

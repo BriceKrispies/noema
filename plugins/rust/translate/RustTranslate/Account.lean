@@ -92,10 +92,17 @@ private def externalCalls (t : TCtx) (blocks : List Block) : Except String (List
       if intrinsic || !t.w.body.contains di.path then items := di.path :: items
   return items
 
+/-- Optional payload for callers that need the actual definitions. Keep the owner together
+with the definition from this exact translation, without a second pass using different models. -/
+structure Definitions where
+  bodies : Std.HashMap String (String × Json × Noema.DefDecl) := {}
+  rejected : Std.HashMap String (List Refusal) := {}
+
 private structure Inventory where
+  payload : Option Definitions := none
   rows : Array (String × Json) := #[]
   paths : Std.HashMap String Unit := {}
-  defs : Std.HashMap String Unit := {}
+  defs : Std.HashMap String String := {}
   translated : Nat := 0
   refused : Nat := 0
   unselected : Nat := 0
@@ -106,9 +113,15 @@ private def Inventory.add (acc : Inventory) (t : TCtx) (path kind : String) (src
   let ok := o.refusals.isEmpty
   if ok == o.defs.isEmpty then throw s!"account: inconsistent translation outcome for {path}"
   let mut defs := acc.defs
-  for (id, _) in o.defs do
+  let mut payload := acc.payload
+  for (id, d) in o.defs do
     if defs.contains id then throw s!"account: duplicate emitted definition {id} at {path}"
-    defs := defs.insert id ()
+    defs := defs.insert id path
+    if let some db := payload then
+      payload := some { db with bodies := db.bodies.insert id (path, src, d) }
+  if !ok then
+    if let some db := payload then
+      payload := some { db with rejected := db.rejected.insert path o.refusals }
   let wants := wantsOf t.w t.cv path g ls bs
   let items ← externalCalls t bs
   let reasons := o.refusals.map fun r => Json.mkObj [("name", .str r.name), ("detail", .str r.detail)]
@@ -119,6 +132,7 @@ private def Inventory.add (acc : Inventory) (t : TCtx) (path kind : String) (src
     ("traits", names (wants.traits.map Prod.fst)), ("definitions", names (o.defs.map Prod.fst)),
     ("references", names (o.defs.flatMap fun (_, d) => refsOf d.body))]
   return { acc with
+    payload
     rows := acc.rows.push (path, row)
     paths := acc.paths.insert path ()
     defs
@@ -170,16 +184,40 @@ private def accountCrate (acc : Inventory) (w : World) (cv : CV) (c : Crate) : E
 
 /-- Build the world from precisely the inputs being counted. Count the raw records independently
 of the prepared world's path maps, which collapse duplicates. -/
-def report (raw : Array Crate) (std : Option Models := none) : Except String Json := do
+private def inventory (raw : Array Crate) (std : Option Models) (retain : Bool) : Except String Inventory := do
   let cs ← orderCrates raw
   let w := prepareWorld cs std
-  let mut inv : Inventory := {}
+  let mut inv : Inventory := { payload := if retain then some {} else none }
   let mut expected := 0
   for (c, cv) in cs.zip w.crates do
     expected := expected + c.bodies.length + c.promoted.length + c.instances.length
     inv ← accountCrate inv w cv c
   if inv.rows.size != expected || inv.paths.size != expected || inv.translated + inv.refused != expected then
     throw s!"account: expected {expected} body records, accounted for {inv.rows.size}"
+  -- A generated helper may have the same spelling as a nested source item.
+  -- Reserve all item names, even when a body was refused or never exported.
+  -- Check after collecting every crate so the result is independent of input order.
+  for (id, owner) in inv.defs.toList.mergeSort (fun a b => a.1 ≤ b.1) do
+    if id.startsWith "rust." then
+      let path := (id.drop 5).toString
+      if path != owner && inv.paths.contains path then
+        throw s!"account: generated identity {id} of {owner} collides with a body"
+  for (c, cv) in cs.zip w.crates do
+    for di in cv.defs.extract 0 c.defs.length do
+      let id := defName di
+      if let some owner := inv.defs.get? id then
+        if di.path != owner then
+          throw s!"account: generated identity {id} of {owner} collides with a source item"
+  return inv
+
+/-- The closed-snapshot path never substitutes agreement stand-ins for missing library code. -/
+def definitions (raw : Array Crate) : Except String Definitions := do
+  let some db := (← inventory raw none true).payload | throw "account: missing definition payload"
+  return db
+
+def report (raw : Array Crate) (std : Option Models := none) : Except String Json := do
+  let inv ← inventory raw std false
+  let expected := inv.rows.size
   let totals := Json.mkObj [("bodies", toJson expected), ("translated", toJson inv.translated),
     ("refused", toJson inv.refused), ("unselected_instances", toJson inv.unselected)]
   return Json.mkObj [("schema", .str "noema.rust.account.v1"), ("scope", .str "local-translation"),

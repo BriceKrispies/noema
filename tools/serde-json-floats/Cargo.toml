@@ -1,0 +1,13 @@
+[package]
+name = "serde-json-floats"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Writes NoemaTests/fixtures/json/serde_json_floats.json: serde_json's text of f64 values and its f64 of number texts"
+
+# Pinned to the serde_json the Rust clients use (default features: no float_roundtrip, no arbitrary_precision). Its
+# f64 text comes from zmij 1.0.23, pinned by Cargo.lock.
+[dependencies]
+serde_json = "=1.0.154"
+
+[workspace]
