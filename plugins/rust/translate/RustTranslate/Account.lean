@@ -102,7 +102,7 @@ private structure Inventory where
   payload : Option Definitions := none
   rows : Array (String × Json) := #[]
   paths : Std.HashMap String Unit := {}
-  defs : Std.HashMap String Unit := {}
+  defs : Std.HashMap String String := {}
   translated : Nat := 0
   refused : Nat := 0
   unselected : Nat := 0
@@ -116,7 +116,7 @@ private def Inventory.add (acc : Inventory) (t : TCtx) (path kind : String) (src
   let mut payload := acc.payload
   for (id, d) in o.defs do
     if defs.contains id then throw s!"account: duplicate emitted definition {id} at {path}"
-    defs := defs.insert id ()
+    defs := defs.insert id path
     if let some db := payload then
       payload := some { db with bodies := db.bodies.insert id (path, src, d) }
   if !ok then
@@ -194,6 +194,20 @@ private def inventory (raw : Array Crate) (std : Option Models) (retain : Bool) 
     inv ← accountCrate inv w cv c
   if inv.rows.size != expected || inv.paths.size != expected || inv.translated + inv.refused != expected then
     throw s!"account: expected {expected} body records, accounted for {inv.rows.size}"
+  -- A generated helper may have the same spelling as a nested source item.
+  -- Reserve all item names, even when a body was refused or never exported.
+  -- Check after collecting every crate so the result is independent of input order.
+  for (id, owner) in inv.defs.toList.mergeSort (fun a b => a.1 ≤ b.1) do
+    if id.startsWith "rust." then
+      let path := (id.drop 5).toString
+      if path != owner && inv.paths.contains path then
+        throw s!"account: generated identity {id} of {owner} collides with a body"
+  for (c, cv) in cs.zip w.crates do
+    for di in cv.defs.extract 0 c.defs.length do
+      let id := defName di
+      if let some owner := inv.defs.get? id then
+        if di.path != owner then
+          throw s!"account: generated identity {id} of {owner} collides with a source item"
   return inv
 
 /-- The closed-snapshot path never substitutes agreement stand-ins for missing library code. -/
