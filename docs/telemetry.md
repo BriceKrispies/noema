@@ -304,7 +304,7 @@ noema --db store.db --telemetry=t.jsonl call txn.commit '{...}'
 - Every Noema executable takes it (and records into the journal when it is not given): `noema` (all subcommands), `noema-audit`, `noema-ingest`,
   `noema-sandbox-demo`, `noema-evidence-test`, `noema-nmir-test`, `noema-tests` and the other
   `noema-*-test` executables, `noema-cemit-probe`, and the programs Noema generates.
-- A generated program (`out/native/<hash>/prog.exe`, from `compile.native` or `exec.native`) takes the same
+- A generated program (`out/native/<hash>/<build-id>/prog.exe`, from `compile.native` or `exec.native`) takes the same
   switch when run directly. `exec.native` does not forward the switch to the program it runs in the sandbox.
 - Without the switch, the process is recorded in the run journal (above), unless `NOEMA_JOURNAL=off`.
 - If the file cannot be created, the executable exits with status 2 and a message on stderr.

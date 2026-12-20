@@ -173,9 +173,11 @@ def runCase (repo root : System.FilePath) (o : Opts) (c : Case) (size : Int) (n 
   -- native backend
   let man : AuthorityManifest :=
     { defaultManifest with requested := [], executionPolicy := "measurement", artifactId := c.name }
-  let built ← match ← (NativeBuild.buildNative repo (genLean prog man) (ensure := false) : IO _) with
+  let buildStart ← IO.monoNanosNow
+  let built ← match ← (NativeBuild.buildWithRuntime repo (root / "builds") (genLean prog man) : IO _) with
     | .ok b => pure b
     | .error f => throw f.render
+  let buildEnd ← IO.monoNanosNow
   let dir := root / s!"{c.name.replace " " "-"}-{n}"
   IO.FS.createDirAll dir
   let limits : NativeRun.RunLimits :=
@@ -184,7 +186,7 @@ def runCase (repo root : System.FilePath) (o : Opts) (c : Case) (size : Int) (n 
   let r ← (NativeRun.runNative built.exe man.authority dir limits : IO _)
   let t5 ← IO.monoNanosNow
   let nok := (r.outcome.splitOn s!"\"int\":{want}}").length > 1
-  IO.println s!"{c.name}	n={n}	{kn} {ms t0 t1} ms ({steps} steps{if kok then "" else ", WRONG"}){irText}	native {ms t4 t5} ms{if nok then "" else s!" (WRONG: {r.outcome} exit {r.exitCode} {r.stderr.take 300})"}"
+  IO.println s!"{c.name}	n={n}	{kn} {ms t0 t1} ms ({steps} steps{if kok then "" else ", WRONG"}){irText}	native {ms t4 t5} ms (build {ms buildStart buildEnd} ms){if nok then "" else s!" (WRONG: {r.outcome} exit {r.exitCode} {r.stderr.take 300})"}"
 
 /-- The buffer-ownership probe: `n` updates of a `size`-byte buffer, three ways of holding it. -/
 def probeCases (size : Int) : List Case :=
@@ -200,7 +202,7 @@ def probeCases (size : Int) : List Case :=
 end ArrayBench
 
 open ArrayBench in
-def main (args : List String) : IO UInt32 := do
+def main (args : List String) : IO UInt32 := IO.FS.withTempDir fun root => do
   let o : Opts := ⟨args.contains "--ref", args.contains "--no-native", args.contains "--no-ir"⟩
   let repo ← IO.currentDir
   if args.contains "--probe" then
@@ -217,8 +219,6 @@ def main (args : List String) : IO UInt32 := do
     match ← (NativeBuild.ensureRuntime repo).run with
     | .error f => IO.println s!"FAIL runtime: {f.render}"; return 1
     | .ok () => pure ()
-  let root := repo / "out" / "array-bench" / toString (← IO.monoMsNow)
-  IO.FS.createDirAll root
   for c in cases size0 do
     for n in ns.filter (fun n => c.shape != .first || n ≤ 100000) do
       match ← (runCase repo root o c size0 n).run with

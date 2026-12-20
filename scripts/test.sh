@@ -66,17 +66,14 @@ auto-telemetry A
 # part of the timed run.  The caches, and what fills each:
 #   - the native runtime archives (the targets NativeBuild.ensureRuntime builds): the lake build below;
 #   - the persistent staged toolchain (ProofCheck.ensureStage, keyed on lean.exe): `noema-evidence-test --warm`;
-#   - the native program cache out/native/<sha256> (keyed on the generated source and the runtime archive
-#     hashes): `noema-native-test --warm` builds every case's program without running it;
+#   - native tests compile and link fresh programs on every run (WG-7308).
 #   - the pinned gcc's data copy (PinnedGcc.provision) and the compiled executables of the C backend test's batches
 #     (out/cbackend-cache, keyed on the pinned tool object and the C text; the runs are never cached):
 #     `noema-cbackend-test --warm`;
-#   - the primitive test's exec.native program, which has no warm mode: that test runs once here, untimed.
 #   - the first sandboxed Lean launch on freshly built Noema oleans (WG-6405): measured at 80-200 s, against
 #     4-7 s for every later launch of the same content (the machine's antivirus is busy examining the new
 #     content).  The primitive run below is the first such launch, so it pays that once, untimed; each
 #     warm-up step's seconds are printed so a slow warm-up shows where it went.
-# The verdict cache of the Lean checker is per process, on purpose: no verdict is reused across runs.
 build_start=$(date +%s%N)
 # the lake target of an exe is its name without the hyphens (noema-gate-test -> noemagatetest), except where the
 # lakefile names the target differently: noema-rust-target-test is the lean_exe noemaruststarget
@@ -148,11 +145,6 @@ if ! ./.lake/build/bin/noema-evidence-test.exe --warm >> out-test-build.log 2>&1
   echo "cache warm-up failed (see out-test-build.log)"
   exit 1
 fi
-if ! ./.lake/build/bin/noema-native-test.exe --warm >> out-test-build.log 2>&1; then
-  tail -5 out-test-build.log
-  echo "native cache warm-up failed (see out-test-build.log)"
-  exit 1
-fi
 for t in noema-filemeta-test noema-startup-test; do
   if ! ./.lake/build/bin/$t.exe --warm >> out-test-build.log 2>&1; then
     tail -5 out-test-build.log
@@ -165,7 +157,7 @@ if ! ./.lake/build/bin/noema-cbackend-test.exe --warm >> out-test-build.log 2>&1
   echo "pinned gcc provisioning failed (see out-test-build.log)"
   exit 1
 fi
-step_done "gcc, native, evidence warm-ups"
+step_done "gcc and evidence warm-ups"
 ./.lake/build/bin/noema-primitive-test.exe >> out-test-build.log 2>&1
 step_done "primitive test"
 echo "primitive warm-up rc=$? (its failures show in the timed run)" >> out-test-build.log

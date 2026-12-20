@@ -18,9 +18,9 @@ native executable:
    sandbox extern objects never enter user programs).  The result depends only on
    system DLLs, as the sandbox requires.
 
-The build directory is content addressed: `out/native/<sha256>/` where the hash covers
-the source and runtime build identifiers. Live builds always link a fresh executable
-in a private child directory. Differential tests compare their warmed executable against the reference.  Every failure is reported with its stage and output.
+The source and runtime identifiers label a build. Each call creates an exclusive
+child directory and runs both the elaborator and linker. No prior executable
+can satisfy a new request. Failures report the stage and its output.
 -/
 namespace NoemaShell.NativeBuild
 
@@ -34,7 +34,6 @@ structure Built where
   dir : System.FilePath
   exe : System.FilePath
   hash : String
-  cached : Bool
 
 def run (cmd : String) (args : Array String) (cwd : Option System.FilePath := none)
     (env : Array (String × Option String) := #[]) : IO IO.Process.Output :=
@@ -67,25 +66,22 @@ def ensureRuntime (repo : System.FilePath) : ExceptT BuildFailure IO Unit := do
 def readOr (p : System.FilePath) : IO String := do
   if ← p.pathExists then IO.FS.readFile p else pure ""
 
-/-- Build (or reuse) the executable of a generated module. -/
-def buildNative (repo : System.FilePath) (src : String) (ensure : Bool := true) :
+/-- An input label for reporting and grouping artifacts, never evidence of a build. -/
+def inputHash (repo : System.FilePath) (src : String) : IO String := do
+  let libHashes ← (runtimeLibs repo).mapM fun l => readOr (System.FilePath.mk (l.toString ++ ".hash"))
+  return Noema.Hash.sha256Hex (String.intercalate "\n" (src :: libHashes)).toUTF8.data.toList
+
+/-- Compile and link once in a fresh directory. Batch callers prepare the
+runtime archives once with `ensureRuntime` and supply their own output root. -/
+def buildWithRuntime (repo root : System.FilePath) (src : String) :
     IO (Except BuildFailure Built) := ExceptT.run do
   let repo ← IO.FS.realPath repo
-  if ensure then ensureRuntime repo
-  let libHashes ← (runtimeLibs repo).mapM fun l => readOr (System.FilePath.mk (l.toString ++ ".hash"))
-  let hash := Noema.Hash.sha256Hex (String.intercalate "\n" (src :: libHashes)).toUTF8.data.toList
-  let base := repo / "out" / "native" / hash
+  let hash ← inputHash repo src
+  let base := root / hash
   IO.FS.createDirAll base
-  -- A path, even a content-addressed one, cannot attest mutable output.
-  -- Only the differential harness (ensure=false) has a separate oracle.
-  let dir ← if ensure then do
-      let d := base / Noema.Canon.toHex (← IO.getRandomBytes 16).data.toList
-      IO.FS.createDir d
-      pure d
-    else pure base
+  let dir := base / Noema.Canon.toHex (← IO.getRandomBytes 16).data.toList
+  IO.FS.createDir dir
   let exe := dir / "prog.exe"
-  if !ensure && (← exe.pathExists) && (← readOr (dir / "Main.lean")) == src then
-    return ⟨dir, exe, hash, true⟩
   IO.FS.writeFile (dir / "Main.lean") src
   let pfx ← toolchainPrefix repo
   let leanPath := (libDir repo / "lean").toString
@@ -97,6 +93,13 @@ def buildNative (repo : System.FilePath) (src : String) (ensure : Bool := true) 
   let lk ← ExceptT.lift (Telemetry.span "native.link" (run (pfx / "bin" / "leanc.exe").toString args (some dir)))
   if lk.exitCode != 0 then throw ⟨"link", outText lk⟩
   unless ← exe.pathExists do throw ⟨"link", "leanc reported success but produced no prog.exe"⟩
-  return ⟨dir, exe, hash, false⟩
+  return ⟨dir, exe, hash⟩
+
+/-- Prepare the runtime archives, then build a new executable. -/
+def buildNative (repo : System.FilePath) (src : String) : IO (Except BuildFailure Built) := do
+  let repo ← IO.FS.realPath repo
+  match ← (ensureRuntime repo).run with
+  | .error failure => return .error failure
+  | .ok () => buildWithRuntime repo (repo / "out" / "native") src
 
 end NoemaShell.NativeBuild

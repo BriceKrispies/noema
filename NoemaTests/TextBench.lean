@@ -94,7 +94,7 @@ def runCase (repo root : System.FilePath) (s : Snapshot) (n : Nat) (nativeOnly r
   let man : AuthorityManifest :=
     { defaultManifest with requested := [], executionPolicy := "measurement", artifactId := s!"text-{n}" }
   let t2 ← IO.monoNanosNow
-  let built ← match ← (NativeBuild.buildNative repo (genLean prog man) (ensure := false) : IO _) with
+  let built ← match ← (NativeBuild.buildWithRuntime repo (root / "builds") (genLean prog man) : IO _) with
     | .ok b => pure b
     | .error f => throw f.render
   let dir := root / s!"text-{n}"
@@ -110,7 +110,7 @@ def runCase (repo root : System.FilePath) (s : Snapshot) (n : Nat) (nativeOnly r
 end TextBench
 
 open TextBench in
-def main (args : List String) : IO UInt32 := do
+def main (args : List String) : IO UInt32 := IO.FS.withTempDir fun root => do
   let nativeOnly := args.contains "--native-only"
   let ref := args.contains "--ref"
   let noNative := args.contains "--no-native"
@@ -120,8 +120,6 @@ def main (args : List String) : IO UInt32 := do
   match ← (NativeBuild.ensureRuntime repo).run with
   | .error f => IO.println s!"FAIL runtime: {f.render}"; return 1
   | .ok () => pure ()
-  let root := repo / "out" / "text-bench" / toString (← IO.monoMsNow)
-  IO.FS.createDirAll root
   let s ← ingestSnapshot
   for n in ns do
     match ← (runCase repo root s n nativeOnly ref noNative).run with

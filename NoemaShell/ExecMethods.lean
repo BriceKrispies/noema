@@ -161,7 +161,7 @@ def compileNative (repo : System.FilePath) (sv : Server) (permitted : Policy) (p
     | .ok src =>
     match ← NativeBuild.buildNative repo src with
     | .error f => failJ eRejected f.render (.obj [("stage", .str f.stage)])
-    | .ok b => pure (.ok (.obj [("artifact", .str b.hash), ("exe", .str b.exe.toString), ("cached", .bool b.cached),
+    | .ok b => pure (.ok (.obj [("artifact", .str b.hash), ("exe", .str b.exe.toString), ("cached", .bool false),
                                ("input", match input? with | some t => encTy t | none => .null),
                                ("manifest", manifestJ man), ("primitives", primRep),
                                ("kernelChecked", .str "generated definitions elaborated by the Lean kernel"),

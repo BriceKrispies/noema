@@ -173,7 +173,7 @@ def runNativeBench (repo : System.FilePath) (sv : Server) (permitted : Authority
           else if r.outcome != outcome then return .error "outcome changed between repetitions"
           if i ≥ sp.warmup then samples := samples.push ns
         pure (.ok { samples := samples.toList, outcome,
-                    extra := [("buildNs", .num buildNs), ("cachedBuild", .bool b.cached), ("exe", .str b.hash)] })
+                    extra := [("buildNs", .num buildNs), ("cachedBuild", .bool false), ("exe", .str b.hash)] })
 
 /-- The `Gen.chain` (or `Gen.wide`) snapshot of `n` definitions with definition `target` changed:
 its literal rises by 1000, and for `target = 0` the body of `d0` gains an addition. -/

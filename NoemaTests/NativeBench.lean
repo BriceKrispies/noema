@@ -13,8 +13,8 @@ A fixed set of programs, each a snapshot whose `main : unit -> τ` is run as `ma
   returns the length.
 
 Method: each program is type checked, lowered (`Noema.Compile.lower`), generated
-(`Noema.Backend.genLean`) and built (`NoemaShell.NativeBuild.buildNative`, `-O2`; the build
-is cached by content hash and not timed).  The executable is then run directly (no
+(`Noema.Backend.genLean`) and built (`NoemaShell.NativeBuild.buildWithRuntime`, `-O2`; the build
+is timed separately for each program).  The executable is then run directly (no
 sandbox, no host effects) `runs` times; the wall time of each run (process start to exit,
 `IO.monoMsNow`) is recorded and the minimum and median are printed.  The outcome line must
 contain the expected value, computed here in Lean.  A run that crashes (for example a stack
@@ -103,7 +103,7 @@ def snapshotOf (b : Bench) : Except String Snapshot := do
 
 def entry : Expr := .app (.ref "main" []) (.lit .unit)
 
-def prepare (repo : System.FilePath) (b : Bench) : ExceptT String IO System.FilePath := do
+def prepare (repo root : System.FilePath) (b : Bench) : ExceptT String IO (System.FilePath × Nat) := do
   let s ← match snapshotOf b with
     | .ok s => pure s
     | .error e => throw s!"construction: {e}"
@@ -111,8 +111,9 @@ def prepare (repo : System.FilePath) (b : Bench) : ExceptT String IO System.File
   let prog ← match lower s entry with
     | .ok p => pure p
     | .error _ => throw "lowering failed"
-  match ← (NativeBuild.buildNative repo (genLean prog defaultManifest (snapshotTypes s prog)) (ensure := false) : IO _) with
-  | .ok built => pure built.exe
+  let start ← IO.monoMsNow
+  match ← (NativeBuild.buildWithRuntime repo root (genLean prog defaultManifest (snapshotTypes s prog)) : IO _) with
+  | .ok built => pure (built.exe, (← IO.monoMsNow) - start)
   | .error f => throw f.render
 
 def median (xs : List Nat) : Nat :=
@@ -122,7 +123,7 @@ def median (xs : List Nat) : Nat :=
 end NativeBench
 
 open NativeBench in
-def main (args : List String) : IO UInt32 := do
+def main (args : List String) : IO UInt32 := IO.FS.withTempDir fun root => do
   let runs := (args.head?.bind String.toNat?).getD 3
   let repo ← IO.currentDir
   match ← (NativeBuild.ensureRuntime repo).run with
@@ -130,9 +131,10 @@ def main (args : List String) : IO UInt32 := do
   | .ok () => pure ()
   let mut failures := 0
   for b in benches do
-    match ← (prepare repo b).run with
+    match ← (prepare repo root b).run with
     | .error e => failures := failures + 1; IO.println s!"FAIL {b.name}: {e}"
-    | .ok exe =>
+    | .ok (exe, buildMs) =>
+      IO.println s!"BUILD {b.name}: {buildMs} ms"
       let mut times : List Nat := []
       let mut bad : Option String := none
       for _ in [0:runs] do

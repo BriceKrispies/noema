@@ -12,7 +12,7 @@ is run as `main ()`:
 2. lower it (`Noema.Compile.lower`) and run the **reference**: the verified IR machine
    driven by `Noema.Backend.refRun` (host requests answered through the same pure
    `hostPlan` and a model host);
-3. generate Lean (`genLean`), build it (`NativeBuild.buildNative`) and run the
+3. generate Lean (`genLean`), build it (`NativeBuild.buildWithRuntime`) and run the
    executable in the sandbox (`NativeRun.runNative`) with grants derived from the
    effective authority;
 4. compare the JSON outcome line, the console output and the exit code, check the
@@ -123,10 +123,9 @@ def entry : Expr := .app (.ref "main" []) (.lit .unit)
 
 def check (b : Bool) (msg : String) : ExceptT String IO Unit := unless b do throw msg
 
-/-- One case.  With `warm`, the case stops once its program is built (the same generated source and
-the same `buildNative` call, so the content-addressed cache entry is the one the timed run reuses);
-nothing runs and no reference is computed (`--warm`, used by `scripts/test.sh` in its untimed step). -/
-def runCase (repo root : System.FilePath) (c : Case) (warm : Bool := false) : ExceptT String IO String := do
+/-- Exercise the former cache location using only this test's temporary files.
+Even with matching source, the old executable must never be selected or overwritten. -/
+def runCase (repo root : System.FilePath) (c : Case) : ExceptT String IO String := do
   let s ← match snapshotOf c with
     | .ok s => pure s
     | .error e => throw s!"construction: {e}"
@@ -149,15 +148,26 @@ def runCase (repo root : System.FilePath) (c : Case) (warm : Bool := false) : Ex
   let refJson := ro.json
   check (refJson.startsWith c.expect) s!"reference outcome {refJson} does not start with {c.expect}"
   check (rh.console == c.console) s!"reference console {rh.console.quote} expected {c.console.quote}"
-  -- native
-  let built ← match ← (NativeBuild.buildNative repo (genLean prog man (snapshotTypes s prog)) (ensure := false) : IO _) with
+  let src := genLean prog man (snapshotTypes s prog)
+  let builds := root / "builds"
+  let legacy := builds / (← NativeBuild.inputHash repo src)
+  IO.FS.createDirAll legacy
+  IO.FS.writeFile (legacy / "Main.lean") src
+  let stale := legacy / "prog.exe"
+  IO.FS.writeFile stale "stale native output"
+  let start ← IO.monoMsNow
+  let built ← match ← (NativeBuild.buildWithRuntime repo builds src : IO _) with
     | .ok b => pure b
     | .error f => throw f.render
-  if warm then return s!"built{if built.cached then " (cached)" else ""}"
+  let buildMs := (← IO.monoMsNow) - start
+  check (built.dir.parent == some legacy && built.exe != stale && (← IO.FS.readFile stale) == "stale native output")
+    "native build reused or overwrote a stale artifact"
   let dir := root / (String.ofList (c.name.toList.map fun ch => if ch.isAlphanum then ch else '-'))
   IO.FS.createDirAll dir
   for d in c.dirs do IO.FS.createDirAll (dir / d)
+  let runStart ← IO.monoMsNow
   let r ← (NativeRun.runNative built.exe eff dir : IO _)
+  let runMs := (← IO.monoMsNow) - runStart
   check (!r.timedOut && !r.memoryLimitHit && !r.cpuLimitHit) "native run hit a sandbox limit"
   check (r.outcome == refJson) s!"native outcome {r.outcome.quote} differs from reference {refJson} (exit {r.exitCode}, stderr {r.stderr.quote})"
   check (r.console == rh.console) s!"native console {r.console.quote} differs from reference {rh.console.quote}"
@@ -170,23 +180,22 @@ def runCase (repo root : System.FilePath) (c : Case) (warm : Bool := false) : Ex
       let got ← IO.FS.readFile f
       check (got == content) s!"file {p}: {got.quote} expected {content.quote}"
     | none => check (!(← f.pathExists)) s!"file {p} must not exist"
-  return s!"{r.outcome} exit={r.exitCode}{if built.cached then " (cached build)" else ""}"
+  return s!"{r.outcome} exit={r.exitCode} (build {buildMs} ms, run {runMs} ms)"
 
 end NativeTest
 
 open NativeTest in
 def runMain (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun rest => do
-  let warm := rest.contains "--warm"
+  unless rest.isEmpty do IO.eprintln "usage: noema-native-test"; return 2
   let repo ← IO.currentDir
   match ← (NativeBuild.ensureRuntime repo).run with
   | .error f => IO.println s!"FAIL runtime: {f.render}"; return 1
   | .ok () => pure ()
-  let root := repo / "out" / "native-test" / toString (← IO.monoMsNow)
-  unless warm do IO.FS.createDirAll root
   let mut failures := 0
-  -- the cases are independent (each has its own directory and a cached program): they run side by
-  -- side, one task each, and are reported in order (WG-6324)
-  let tasks ← cases.mapM fun c => do pure (c, ← IO.asTask ((runCase repo root c warm).run) .dedicated)
+  -- Each case owns all of its output, including the stale-file control.
+  let tasks ← cases.mapM fun c => do
+    let t ← IO.asTask (IO.FS.withTempDir fun root => (runCase repo root c).run) .dedicated
+    pure (c, t)
   for (c, t) in tasks do
     match ← IO.ofExcept (← IO.wait t) with
     | .ok info => IO.println s!"PASS {c.name}: {info}"
