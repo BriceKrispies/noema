@@ -25,8 +25,14 @@ path is the more durable choice, and the translation reports both.
 `noema-rust-translate [--std DIR] account FILE.nmrx...` writes one JSON object to stdout with
 `schema` set to `noema.rust.account.v1` and `scope` set to `local-translation`. The command orders the
 crates by name before translation and sorts `rows` by unique Rust `path`. A missing or duplicate
-body identity, including a shared instance exported twice, fails the command without a report.
-Run separate inventories to inspect exports with overlapping names.
+body identity, a missing entry block, or an out-of-range block target fails the command without
+a report. Target checks cover ordinary, cleanup and imaginary edges, including unreachable blocks.
+These checks do not validate every MIR operand or table reference.
+
+The canonical instance key below omits lifetimes and some compiler-generated arguments.
+It is not a lossless identity for exported records. A collision, including a shared instance
+exported twice, is a named refusal (`account: duplicate body identity`). The command never picks
+one record as the representative of several. Separate inventories can inspect overlapping exports.
 
 Each row gives the exporting `crate`, `kind` (`body`, `instance`, or `promoted`), and `source` with
 the NMRX file, line and column range when available. A promoted constant has no item span and
@@ -35,7 +41,7 @@ all refusal occurrences in `refusals` (each has `name` and `detail`). A translat
 no claim about linking, type checking, execution or agreement with Rust.
 
 - `dependencies` lists direct Rust body paths from the MIR reach analysis. `items` includes
-  unresolved calls and dispatch candidates. `traits` lists trait requirements from that analysis.
+  compiler intrinsics, unresolved calls and dispatch candidates. `traits` lists trait requirements.
   These sets precede dispatch resolution and do not describe a complete call graph.
 - `definitions` lists every emitted Noema definition id, including blocks. `references` lists
   definition references in their expressions, including internal edges. These sets do not include
