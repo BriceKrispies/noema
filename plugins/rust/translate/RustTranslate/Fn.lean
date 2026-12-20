@@ -237,6 +237,11 @@ def getterProjs? (x : BCtx) (path : String) : Option (List Proj) := do
   let b ← cv.bodies[l.idx]?
   guard (b.argCount ≥ 1 && b.generics.params.all fun p => match p.kind with | .lifetime => true | _ => false)
   let c : TCtx := { x.t with cv }
+  -- An ordinary identity function has the same copy from local 1 to local 0.
+  -- Only mutable references can justify substituting a place of the receiver.
+  let result ← b.locals[0]?
+  let receiver ← b.locals[1]?
+  guard (isMutRef c result.ty && isMutRef c receiver.ty)
   guard ((b.locals.take (b.argCount + 1)).all fun l => tyClosed c 16 l.ty)
   let mut assigns : List (Nat × Rvalue) := []
   let mut other : List Nat := []

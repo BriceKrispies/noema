@@ -18,6 +18,8 @@ TRANSLATE = ROOT / ".lake/build/bin" / ("noema-rust-translate" + EXE)
 SOURCES = {
     "alpha": """pub fn leaf(x: u32) -> u32 { x }
 pub fn caller(x: u32) -> u32 { leaf(leaf(x)) }
+pub fn borrow(x: &mut u32) -> &mut u32 { x }
+pub fn write(x: &mut u32) { *borrow(x) = 17; }
 pub fn pid() -> u32 { std::process::id() }
 """,
     "zeta": """pub fn leaf<T>(x: T) -> T { x }
@@ -81,7 +83,7 @@ class RustAccount(unittest.TestCase):
     def test_paths_and_decisions(self):
         rows = {r["path"]: r for r in self.report["rows"]}
         self.assertEqual(set(rows), {
-            "alpha::leaf", "alpha::caller", "alpha::pid", "zeta::leaf", "zeta::concrete",
+            "alpha::leaf", "alpha::caller", "alpha::pid", "alpha::borrow", "alpha::write", "zeta::leaf", "zeta::concrete",
             "zeta::leaf@u32", "zeta::borrowed", "zeta::borrowed::{promoted#0}",
         })
         caller = rows["alpha::caller"]
@@ -91,6 +93,10 @@ class RustAccount(unittest.TestCase):
         self.assertIn("rust.alpha::leaf", caller["references"])
         self.assertIn("rust.alpha::leaf", rows["alpha::leaf"]["definitions"])
         self.assertIn("rust.alpha::caller::bb0", caller["definitions"])
+        writer = rows["alpha::write"]
+        self.assertEqual(writer["dependencies"], ["alpha::borrow"])
+        self.assertEqual(writer["status"], "translated", writer["refusals"])
+        self.assertNotIn("rust.alpha::borrow", writer["references"])
         pid = rows["alpha::pid"]
         self.assertIn("std::process::id", pid["items"])
         self.assertIn("call:effect-item", [r["name"] for r in pid["refusals"]])
