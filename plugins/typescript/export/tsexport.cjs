@@ -214,10 +214,22 @@ function sourceSettings(options) {
   }
   return settings;
 }
-// Alternating consumers can use the same file with incompatible settings.
-// Retain both trees within the existing global budget. The text and the
-// complete parser dependency tuple are checked separately for each hit.
-const parsedFiles = memo(tel,"ts.parse",{maxEntries:6000,maxWeight:24*1024*1024,maxVariants:2});
+// Keep the compiler's mutable binding and resolution state out of identity.
+// A redirect or a tree whose parser-owned root changed must be parsed again.
+const parserFields = ["languageVersion","impliedNodeFormat","jsDocParsingMode","scriptKind",
+  "isDeclarationFile","statements","endOfFileToken","externalModuleIndicator","nodeCount"];
+const sourceArguments = new Set(["languageVersion","impliedNodeFormat","jsDocParsingMode",
+  "setExternalModuleIndicator","packageJsonLocations","packageJsonScope"]);
+const parsedFiles = memo(tel,"ts.parse",{
+  maxEntries:6000,maxWeight:24*1024*1024,maxVariants:2,
+  // Rank by syntax work per retained character. A fixed allowance models
+  // per-file setup. Quantize scores so similar inputs keep a stable order.
+  priority:({sf},chars)=>Math.floor(4*Math.log2(((sf.nodeCount || 0)+128)/Math.max(1,chars))),
+  reusable:({sf,fields,statements},name,deps)=>!sf.redirectInfo && sf.fileName===name &&
+    sf.text===deps.at(-1) && parserFields.every((key,i)=>Object.is(sf[key],fields[i])) &&
+    sf.statements.length===statements.length && statements.every((stmt,i)=>sf.statements[i]===stmt)
+});
+let sharedNodes = 0, parsedNodes = 0;
 const strings = memo(tel,"utf16",{enabled,validate,maxEntries:16384,maxWeight:4*1024*1024});
 const empty = [];
 const u16 = s => strings.get(s,empty,()=>encode(s),s.length*4);
@@ -227,11 +239,13 @@ const sharedHost = options => {
   const host = observeHost(ts.createCompilerHost(options));
   if (!shareSources) return host;
   const settings = sourceSettings(options);
+  if (settings) parsedFiles.focus(settings);
   const original = host.getSourceFile.bind(host);
   host.getSourceFile = (fileName, langOrOpts, onError, shouldCreate) => {
     const o = typeof langOrOpts === "object" ? langOrOpts : {languageVersion:langOrOpts};
-    if (shouldCreate || !settings) {
+    if (shouldCreate || !settings || Object.keys(o).some(key=>!sourceArguments.has(key))) {
       parsedFiles.invalidate(fileName);
+      tel.count("ts.source.forced",1);
       return original(fileName,langOrOpts,onError,shouldCreate);
     }
     let text;
@@ -241,12 +255,16 @@ const sharedHost = options => {
       return ts.createSourceFile(fileName,"",langOrOpts,false);
     }
     if (text === undefined) return undefined;
-    const deps = [text, ...settings, o.languageVersion, o.impliedNodeFormat, o.jsDocParsingMode];
+    const deps = [...settings, o.languageVersion, o.impliedNodeFormat, o.jsDocParsingMode, text];
     let hit = true;
-    const sf = parsedFiles.get(fileName,deps,()=>{
+    const {sf} = parsedFiles.get(fileName,deps,()=>{
       hit = false;
-      return ts.createSourceFile(fileName,text,langOrOpts,false);
+      const sf = ts.createSourceFile(fileName,text,langOrOpts,false);
+      // A statement list can be edited in place without replacing the root.
+      return {sf,fields:parserFields.map(key=>sf[key]),statements:sf.statements.slice()};
     },text.length,unitSeq);
+    if (hit) sharedNodes += sf.nodeCount || 0;
+    else parsedNodes += sf.nodeCount || 0;
     tel.count(hit ? "ts.source.shared" : "ts.source.parsed",1);
     return sf;
   };
@@ -485,6 +503,12 @@ for (const u of unitNos) {
   T("ts.unit", () => runUnit(u));
   if (shareWindow > 0) parsedFiles.expire(unitSeq-shareWindow);
   parsedFiles.flush();
+  if (shareSources) {
+    tel.count("ts.source.shared_nodes",sharedNodes);
+    tel.count("ts.source.parsed_nodes",parsedNodes);
+    tel.count("ts.source.retained_chars",parsedFiles.weight);
+    sharedNodes = parsedNodes = 0;
+  }
   strings.flush();
   tel.count("heap.after-unit-" + u + " MiB", heapMb());
   tel.count("heap.shared-trees after-unit-" + u, parsedFiles.size);

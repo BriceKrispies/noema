@@ -85,93 +85,154 @@ def gib (b : Nat) : String :=
 
 def sec (ns : Nat) : String := ms3 (ns / 1000) ++ " s"
 
-/-- One trace file: its process record and its spans (open spans closed at the last record, marked truncated). -/
-def readTrace (path : String) (procIx : Nat) : IO (Proc × Array Span × Std.HashMap String Nat) := do
-  let h ← IO.FS.Handle.mk path .read
-  let mut p : Proc := { file := path, name := (System.FilePath.mk path).fileName.getD path, pid := 0, epoch := 0, run := "" }
-  let mut open_ : Std.HashMap Nat (String × Nat × Nat × Nat) := {}
-  let mut done : Array Span := #[]
-  let mut attrs : Std.HashMap Nat (Array (String × V)) := {}
-  let mut counters : Std.HashMap String Nat := {}
-  let mut first := true
+/-- Inclusive durations can be aggregated as each span closes, even if
+a child ends after its parent. Self time and late attributes require the
+whole trace. Keep truncated calls visible, as in the detailed report. -/
+structure Totals where
+  calls : Nat := 0
+  elapsed : Nat := 0
+  longest : Nat := 0
+  truncated : Nat := 0
+  deriving Inhabited
+
+abbrev Summary := Std.HashMap String Totals
+
+def Summary.add (s : Summary) (name : String) (d : Totals) : Summary :=
+  s.alter name fun prior =>
+    let p := prior.getD {}
+    some ⟨p.calls + d.calls, p.elapsed + d.elapsed, max p.longest d.longest, p.truncated + d.truncated⟩
+
+def Summary.record (s : Summary) (d : Span) : Summary :=
+  s.add d.name ⟨1, d.dur, d.dur, if d.truncated then 1 else 0⟩
+
+/-- A live trace is an ordered stream, local to one writer. No cache
+survives a new read of a possibly replaced file. -/
+structure Stream where
+  proc : Proc
+  openSpans : Std.HashMap Nat (String × Nat × Nat × Nat) := {}
+  done : Array Span := #[]
+  attrs : Std.HashMap Nat (Array (String × V)) := {}
+  counters : Std.HashMap String Nat := {}
+  first : Bool := true
+  childSum : Std.HashMap Nat Nat := {}
+  totals : Summary := {}
+
+def Stream.start (path : String) : Stream :=
+  { proc := { file := path, name := (System.FilePath.mk path).fileName.getD path, pid := 0, epoch := 0, run := "" } }
+
+/-- Feed one record. Only discard detail for a query that cannot read it.
+All records still go through the same parser and validation. -/
+def Stream.feed (st : Stream) (line : String) (summaryOnly : Bool) : Stream := Id.run do
+  let l := line.trimAscii.toString
+  if l.isEmpty then return st
+  let mut p := st.proc
+  let mut open_ := st.openSpans
+  let mut done := st.done
+  let mut attrs := st.attrs
+  let mut counters := st.counters
+  let mut first := st.first
+  let mut childSum := st.childSum
+  let mut totals := st.totals
+  match parse l with
+  | .error _ => p := { p with badLines := p.badLines + 1 }
+  | .ok j =>
+    if first then
+      first := false
+      if (fStr j "schema") == some "noema-telemetry" then
+        p := { p with hasHeader := true, pid := (fNat j "pid").getD 0, epoch := (fNat j "epoch_ns").getD 0, run := (fStr j "run").getD "",
+                      name := (fStr j "process").getD p.name }
+        return { st with proc := p, first }
+    let t := (fNat j "t").getD 0
+    p := { p with tmax := max p.tmax t }
+    match fStr j "k" with
+    | some "b" =>
+      match fNat j "id", fStr j "n" with
+      | some id, some n => open_ := open_.insert id (n, (fNat j "p").getD 0, t, (fNat j "tid").getD 0)
+      | _, _ => p := { p with badLines := p.badLines + 1 }
+    | some "e" =>
+      match fNat j "id" with
+      | some id =>
+        match open_.get? id with
+        | some (n, par, t0, tid) =>
+          open_ := open_.erase id
+          let d : Span := { name := n, id, parent := par, tid, t0, dur := t - min t t0, proc := 0 }
+          totals := totals.record d
+          if !summaryOnly then
+            done := done.push d
+            if par != 0 then childSum := childSum.insert par (childSum.getD par 0 + d.dur)
+        | none => pure ()
+      | none => p := { p with badLines := p.badLines + 1 }
+    | some "a" =>
+      match fNat j "id", fStr j "n" with
+      | some id, some k =>
+        let v : V := match fStr j "s" with | some s => .s s | none => .n ((fNat j "v").getD 0)
+        if !summaryOnly then attrs := attrs.alter id fun prev => some ((prev.getD #[]).push (k, v))
+      | _, _ => pure ()
+    | some "c" =>
+      match fStr j "n", fNat j "v" with
+      | some n, some v => counters := counters.insert n (counters.getD n 0 + v)
+      | _, _ => pure ()
+    | some "g" =>
+      match fStr j "n", fNat j "v" with
+      | some n, some v =>
+        p := { p with gaugeMax := p.gaugeMax.insert n (max v (p.gaugeMax.getD n 0)), gaugeLast := p.gaugeLast.insert n v }
+        if !summaryOnly && (n == "proc.private_bytes" || (n == "proc.ws_bytes" && !p.gaugeMax.contains "proc.private_bytes")) then
+          p := { p with memSeries := p.memSeries.push (t, v) }
+      | _, _ => pure ()
+    | some "stack" =>
+      match fNat j "t", fNat j "tid", fStr j "n", j.get? "frames" >>= J.getArr? with
+      | some time, some tid, some kind, some fs =>
+        let frames := fs.take 64 |>.map fun v =>
+          match v.getNat? with
+          | some rva => V.n rva
+          | none => V.s (v.getStr?.getD "[unknown]")
+        let weight := (fNat j "v").getD 0
+        if frames.isEmpty || fs.length > 64 then p := { p with badLines := p.badLines + 1 }
+        else if !summaryOnly then p := { p with stacks := p.stacks.push { time, tid, kind, weight, frames } }
+      | _, _, _, _ => p := { p with badLines := p.badLines + 1 }
+    | some "sample" =>
+      match fNat j "t", fNat j "tid", fNat j "rva" with
+      | some atNs, some tid, some rva => unless summaryOnly do p := { p with samples := p.samples.push (atNs, tid, rva) }
+      | _, _, _ => p := { p with badLines := p.badLines + 1 }
+    | some "symbol" =>
+      match fNat j "rva", fStr j "n" with
+      | some rva, some name => unless summaryOnly do p := { p with symbols := p.symbols.insert rva name }
+      | _, _ => p := { p with badLines := p.badLines + 1 }
+    | some "drop" => p := { p with drops := p.drops + (fNat j "n").getD 0 }
+    | _ => pure ()
+  return ⟨p, open_, done, attrs, counters, first, childSum, totals⟩
+
+/-- Closing a snapshot of the stream does not consume the open calls of
+the running writer. Use the final maximum clock, including late gauges. -/
+def Stream.finish (st : Stream) (procIx : Nat) (summaryOnly : Bool) :
+    Proc × Array Span × Std.HashMap String Nat × Summary := Id.run do
+  let mut done := st.done
+  let mut totals := st.totals
+  let mut childSum := st.childSum
+  for (id, (n, par, t0, tid)) in st.openSpans.toList do
+    let d : Span := { name := n, id, parent := par, tid, t0, dur := st.proc.tmax - t0, truncated := true, proc := procIx }
+    totals := totals.record d
+    if !summaryOnly then
+      done := done.push d
+      if par != 0 then childSum := childSum.insert par (childSum.getD par 0 + d.dur)
+  let spans := done.map fun d => { d with proc := procIx, self := d.dur - childSum.getD d.id 0, attrs := st.attrs.getD d.id #[] }
+  let p := { st.proc with spans := totals.fold (fun n _ d => n + d.calls) 0, truncated := st.openSpans.size }
+  return (p, spans, st.counters, totals)
+
+private def readTail (h : IO.FS.Handle) (initial : Stream) (summaryOnly : Bool) : IO Stream := do
+  let mut state := initial
   repeat
     let line ← h.getLine
     if line.isEmpty then break
-    let l := line.trimAscii.toString
-    if l.isEmpty then continue
-    match parse l with
-    | .error _ => p := { p with badLines := p.badLines + 1 }
-    | .ok j =>
-      if first then
-        first := false
-        if (fStr j "schema") == some "noema-telemetry" then
-          p := { p with hasHeader := true, pid := (fNat j "pid").getD 0, epoch := (fNat j "epoch_ns").getD 0, run := (fStr j "run").getD "",
-                        name := (fStr j "process").getD p.name }
-          continue
-      let t := (fNat j "t").getD 0
-      p := { p with tmax := max p.tmax t }
-      match fStr j "k" with
-      | some "b" =>
-        match fNat j "id", fStr j "n" with
-        | some id, some n => open_ := open_.insert id (n, (fNat j "p").getD 0, t, (fNat j "tid").getD 0)
-        | _, _ => p := { p with badLines := p.badLines + 1 }
-      | some "e" =>
-        match fNat j "id" with
-        | some id =>
-          match open_.get? id with
-          | some (n, par, t0, tid) =>
-            open_ := open_.erase id
-            done := done.push { name := n, id, parent := par, tid, t0, dur := t - min t t0, proc := procIx }
-          | none => pure ()
-        | none => p := { p with badLines := p.badLines + 1 }
-      | some "a" =>
-        match fNat j "id", fStr j "n" with
-        | some id, some k =>
-          let v : V := match fStr j "s" with | some s => .s s | none => .n ((fNat j "v").getD 0)
-          attrs := attrs.insert id ((attrs.getD id #[]).push (k, v))
-        | _, _ => pure ()
-      | some "c" =>
-        match fStr j "n", fNat j "v" with
-        | some n, some v => counters := counters.insert n (counters.getD n 0 + v)
-        | _, _ => pure ()
-      | some "g" =>
-        match fStr j "n", fNat j "v" with
-        | some n, some v =>
-          p := { p with gaugeMax := p.gaugeMax.insert n (max v (p.gaugeMax.getD n 0)), gaugeLast := p.gaugeLast.insert n v }
-          if n == "proc.private_bytes" || (n == "proc.ws_bytes" && !p.gaugeMax.contains "proc.private_bytes") then
-            p := { p with memSeries := p.memSeries.push (t, v) }
-        | _, _ => pure ()
-      | some "stack" =>
-        match fNat j "t", fNat j "tid", fStr j "n", j.get? "frames" >>= J.getArr? with
-        | some time, some tid, some kind, some fs =>
-          let frames := fs.take 64 |>.map fun v =>
-            match v.getNat? with
-            | some rva => V.n rva
-            | none => V.s (v.getStr?.getD "[unknown]")
-          let weight := (fNat j "v").getD 0
-          if frames.isEmpty || fs.length > 64 then p := { p with badLines := p.badLines + 1 }
-          else p := { p with stacks := p.stacks.push { time, tid, kind, weight, frames } }
-        | _, _, _, _ => p := { p with badLines := p.badLines + 1 }
-      | some "sample" =>
-        match fNat j "t", fNat j "tid", fNat j "rva" with
-        | some atNs, some tid, some rva => p := { p with samples := p.samples.push (atNs, tid, rva) }
-        | _, _, _ => p := { p with badLines := p.badLines + 1 }
-      | some "symbol" =>
-        match fNat j "rva", fStr j "n" with
-        | some rva, some name => p := { p with symbols := p.symbols.insert rva name }
-        | _, _ => p := { p with badLines := p.badLines + 1 }
-      | some "drop" => p := { p with drops := p.drops + (fNat j "n").getD 0 }
-      | _ => pure ()
-  -- spans still open: the process ended (or was killed) inside them
-  for (id, (n, par, t0, tid)) in open_.toList do
-    done := done.push { name := n, id, parent := par, tid, t0, dur := p.tmax - min p.tmax t0, truncated := true, proc := procIx }
-  -- self time and attributes
-  let mut childSum : Std.HashMap Nat Nat := {}
-  for d in done do
-    if d.parent != 0 then childSum := childSum.insert d.parent (childSum.getD d.parent 0 + d.dur)
-  let spans := done.map fun d => { d with self := d.dur - min d.dur (childSum.getD d.id 0), attrs := attrs.getD d.id #[] }
-  p := { p with spans := spans.size, truncated := open_.size }
-  return (p, spans, counters)
+    state := state.feed line summaryOnly
+  return state
+
+def readStream (path : String) (summaryOnly := false) : IO Stream := do
+  readTail (← IO.FS.Handle.mk path .read) (Stream.start path) summaryOnly
+
+def readTrace (path : String) (procIx : Nat) : IO (Proc × Array Span × Std.HashMap String Nat) := do
+  let (p, spans, counts, _) := (← readStream path).finish procIx false
+  return (p, spans, counts)
 
 /-- The files of the arguments: a file, or every `*.jsonl` file of a directory (sorted). -/
 def traceFiles (args : List String) : IO (Array String) := do
@@ -183,6 +244,65 @@ def traceFiles (args : List String) : IO (Array String) := do
       out := out ++ fs.qsort (· < ·)
     else out := out.push a
   return out
+
+/-! A profiler can follow a directory while its writers run. Speculation
+only moves work earlier. The final reader still discovers every file, opens
+it with current permissions, and rechecks the *bytes* before using any
+accumulated state. Never commit a partial line, including a split codepoint.
+There is no persistent cache and no authority attached to a timestamp. -/
+private structure Cursor where
+  -- Include partial records in the scheduling watermark, never in bytes.
+  attempted : Nat
+  bytes : ByteArray
+  stream : Stream
+
+private abbrev Cursors := Std.HashMap String Cursor
+
+private def verifiedTrace (path : String) (cursor : Option Cursor) : IO Stream := do
+  if let some c := cursor then
+    let h ← IO.FS.Handle.mk path .read
+    if (← h.read c.bytes.size.toUSize) == c.bytes then
+      return ← readTail h c.stream false
+  readStream path
+
+/-- The file size is only a scheduling hint. Include the current prefix
+in each speculative read, with geometric growth to bound repeat work. -/
+private def advance (path : String) (prev : Option Cursor) (budget : Nat) : IO (Option Cursor) := do
+  let n := (prev.map (·.bytes.size)).getD 0
+  let hint := (← System.FilePath.metadata path).byteSize.toNat
+  let limit := min budget (min hint (128 * 1024 * 1024))
+  let tried := (prev.map (·.attempted)).getD 0
+  if limit < tried + max 262144 (tried / 8) then return prev
+  let h ← IO.FS.Handle.mk path .read
+  let bytes ← h.read limit.toUSize
+  let mut start := 0
+  let mut st := Stream.start path
+  if let some c := prev then
+    if bytes.extract 0 n == c.bytes then
+      st := c.stream
+      start := n
+  repeat
+    let some stop := bytes.findIdx? (· == 10) start | break
+    let some line := String.fromUTF8? (bytes.extract start stop) | break
+    st := st.feed line false
+    start := stop + 1
+  return some ⟨limit, bytes.extract 0 start, st⟩
+
+private def follow (args : List String) (signal : System.FilePath) : IO Cursors := do
+  let mut cached : Cursors := {}
+  let mut left := 256 * 1024 * 1024
+  repeat
+    if ← signal.pathExists then break
+    let files ← try traceFiles args catch _ => pure #[]
+    for path in files do
+      if ← signal.pathExists then return cached
+      let c := cached.get? path
+      let budget := left + (c.map (·.bytes.size)).getD 0
+      let next ← try advance path c budget catch _ => pure none
+      left := budget - (next.map (·.bytes.size)).getD 0
+      cached := cached.alter path (fun _ => next)
+    IO.sleep 500
+  return cached
 
 def pct (xs : Array Nat) (q : Nat) : Nat :=
   if xs.isEmpty then 0 else xs[min (xs.size - 1) (q * xs.size / 1000)]?.getD 0
@@ -260,16 +380,34 @@ def profile (args : List String) : IO UInt32 := do
     | "--min-calls" :: _ :: r => plain r
     | x :: r => x :: plain r
     | [] => []
-  let files ← traceFiles (plain args)
+  let (paths, cache) ← match plain args with
+    | "--follow-until" :: signal :: paths@(_ :: _) => do
+      let cache ← follow paths signal
+      pure (paths, cache)
+    | paths => pure (paths, ({} : Cursors))
+  let files ← traceFiles paths
   if files.isEmpty then
-    IO.eprintln "usage: noema telemetry profile [--top N] [--min-calls N] TRACE|DIR..."
+    IO.eprintln "usage: noema telemetry profile [--top N] [--min-calls N] [--follow-until FILE] TRACE|DIR..."
     return 2
+  let active : Std.HashSet String := Std.HashSet.ofArray files
+  let mut cursors := cache.filter fun path _ => active.contains path
   let mut procs : Array Proc := #[]
   let mut spans : Array Span := #[]
   let mut counters : Std.HashMap String Nat := {}
   let mut account : Attribution := {}
+  let mut byName : Summary := {}
+  let mut selfNs : Std.HashMap String Nat := {}
+  let mut groups : Std.HashMap String (Array Span) := {}
   for f in files do
-    let (p, ss, cs) ← readTrace f procs.size
+    let cursor := cursors.get? f
+    cursors := cursors.erase f
+    let (p, ss, cs, totals) := (← verifiedTrace f cursor).finish procs.size false
+    byName := totals.fold (fun a name t => Summary.add a name t) byName
+    for d in ss do
+      selfNs := selfNs.insert d.name (selfNs.getD d.name 0 + d.self)
+      -- Keep the bucket uniquely owned. Reading it before inserting
+      -- forces an array copy per sample for high frequency operations.
+      unless d.truncated do groups := groups.alter d.name fun prev => some ((prev.getD #[]).push d)
     account := account.includeTrace p ss
     procs := procs.push p
     spans := spans ++ ss
@@ -322,11 +460,8 @@ def profile (args : List String) : IO UInt32 := do
         (if n "cpu_limit_hit" == 1 then ["cpu"] else [])
       IO.println s!"  {padR (exe.take 34).toString 34} {padL (toString (n "exit")) 6} {padL (ms3 (n "wall_ms" * 1000000) ++ " ms") 10} {padL (toString (n "user_ms") ++ " ms") 10} {padL (toString (n "kernel_ms") ++ " ms") 10} {padL (gib (n "peak_mem_bytes")) 10}  {if lim.isEmpty then "none" else "HIT " ++ ", ".intercalate lim}"
   -- 3. top spans
-  let mut byName : Std.HashMap String (Nat × Nat × Nat × Nat × Nat) := {}  -- calls, total, self, max, truncated
-  for s in spans do
-    let (c, t, sf, mx, tr) := byName.getD s.name (0, 0, 0, 0, 0)
-    byName := byName.insert s.name (c + 1, t + s.dur, sf + s.self, max mx s.dur, tr + (if s.truncated then 1 else 0))
-  let rows := byName.toList.toArray
+  let rows := byName.toList.toArray.map fun (name, t) =>
+    (name, (t.calls, t.elapsed, selfNs.getD name 0, t.longest, t.truncated))
   let showTop (title : String) (key : Nat × Nat × Nat × Nat × Nat → Nat) : IO Unit := do
     IO.println ""
     IO.println title
@@ -339,9 +474,6 @@ def profile (args : List String) : IO UInt32 := do
   -- 4. distributions
   IO.println ""
   IO.println s!"distributions (span names with at least {minCalls} calls; per-unit columns from the span's bytes/chars/nodes attribute)"
-  let mut groups : Std.HashMap String (Array Span) := {}
-  for s in spans do
-    if !s.truncated then groups := groups.insert s.name ((groups.getD s.name #[]).push s)
   let gl := (groups.toList.filter (·.2.size ≥ minCalls)).toArray.qsort fun a b =>
     a.2.foldl (fun x s => x + s.dur) 0 > b.2.foldl (fun x s => x + s.dur) 0
   for (n, ss) in gl.toList do
@@ -367,7 +499,7 @@ def profile (args : List String) : IO UInt32 := do
     IO.println "memory by stage (private bytes at the stage's begin and end; delta = retained by the stage; peak = the process's peak so far)"
     IO.println s!"  {padR "stage" 34} {padL "calls" 7} {padL "begin" 10} {padL "end" 10} {padL "max delta" 10} {padL "peak" 10}"
     let mut sg : Std.HashMap String (Array Span) := {}
-    for s in stages do sg := sg.insert s.name ((sg.getD s.name #[]).push s)
+    for s in stages do sg := sg.alter s.name fun prev => some ((prev.getD #[]).push s)
     for (n, ss) in sg.toList.toArray.qsort (fun a b => a.1 < b.1) do
       let ss := ss.qsort fun a b => a.t0 < b.t0
       let g := fun (s : Span) (k : String) => (s.num? k).getD 0
@@ -404,7 +536,7 @@ def profile (args : List String) : IO UInt32 := do
   let mut paths : Std.HashMap String (Std.HashMap String Unit) := {}
   for s in spans do
     if let some (.s v) := s.attr? "path" then
-      paths := paths.insert s.name ((paths.getD s.name {}).insert v ())
+      paths := paths.alter s.name fun prior => some ((prior.getD {}).insert v ())
   for (n, m) in paths.toList.toArray.qsort (fun a b => a.1 < b.1) do
     IO.println s!"  {padR n 34} {padL (toString m.size) 8} files"
   pure 0

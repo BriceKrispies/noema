@@ -377,9 +377,62 @@ private def sharedClose (c : Counter) : IO Unit := do
   let stillClosed ← refuses db
   c.report "SQLite: close reaches retained aliases and repeated close is harmless" (closed && stillClosed)
 
+/-- Always compare against the original digest and canonical snapshot spec.
+The first block, final block, count varint and padding can change independently. -/
+private def revisionIdentities (c : Counter) : IO Unit := do
+  let bytes (n : Nat) (fill : UInt8) : ByteArray := ⟨Array.replicate n fill⟩
+  let lengths := [0, 1, 55, 56, 63, 64, 65, 127, 128, 16383, 16384, 32768, 32769]
+  c.report "identity: padding, unrelated prefixes, suffix changes and bounded checkpoints"
+    (lengths.all fun n =>
+      let start := bytes n 11
+      let prior := (Hash.resume (start.push 1) none).2
+      let inputs := [start, start.push 2, bytes n 12, (bytes 1 9) ++ start]
+      prior.bytes.size ≤ 16384 && inputs.all fun b =>
+        let got := Hash.resume b (some prior)
+        got.1 == Hash.sha256 b && got.2.bytes == (Hash.checkpoint b).bytes)
+  let V : Verifier := ⟨fun _ _ _ => (.unresolved, "")⟩
+  let P : CommitPolicy := { roles := [{ name := "dev", prefixes := ["app."] }], requireProofs := false }
+  let put (k text : String) := Op.put k (.note k text)
+  let seed := (List.range 127).map fun i => put s!"app.k{i}" "base"
+  let edit (s : Store) (ops : List Op) : IO Store := do
+    let t : Txn := { branch := "main", base := s.revs.length - 1, ops, author := "tester", role := "dev",
+                     authorizedChanges := ops.map Op.target }
+    let (next, n) ← okOr (Txn.commit V P s t)
+    let some r := next.getRev n | throw (IO.userError "new revision missing")
+    c.report s!"identity: checked revision {n} matches a full snapshot hash"
+      (r.snapId == Hash.snapshotId r.snapshot)
+    pure next
+  let first ← edit Store.initial seed
+  let added ← edit first [put "app.z" "added"]
+  let changed ← edit added [put "app.z" "overwritten"]
+  let front ← edit changed [put "app.a" "front", .remove "app.k3"]
+  let renamed ← edit front [.remove "app.a", put "app.very-long-✓" "replacement"]
+  let restored ← edit renamed [.remove "app.very-long-✓", put "app.k3" "base",
+    .remove "app.z", put "app.z" "temporary", .remove "app.z"]
+  let some original := first.getRev 1 | throw (IO.userError "first revision missing")
+  let some last := restored.getRev 6 | throw (IO.userError "restored revision missing")
+  c.report "identity: deletion and repeated writes restore the 127-entry listing"
+    (original.snapshot == last.snapshot && original.snapId == last.snapId)
+  let replay := Listing.advance last.listing.get last.cmap.get
+    ["app.z", "app.k3", "app.k3", "app.z"] (fun _ _ => rfl) true
+  c.report "identity: duplicate touched keys and absent rows preserve exact bytes"
+    (Listing.identity replay == Hash.snapshotId last.snapshot)
+  let invalid := { last with sid := Thunk.pure ⟨"untrusted"⟩ }
+  let forged := { restored with revs := restored.revs.take 6 ++ [invalid] }
+  discard <| edit forged [put "app.k3" "base"]
+  let key := "app.a" ++ String.ofList (List.replicate 32769 'x')
+  let big ← edit restored [put key "long key"]
+  let suffix ← edit big [put "app.k3" "suffix changed"]
+  let some a := big.getRev 7 | throw (IO.userError "large revision missing")
+  let some b := suffix.getRev 8 | throw (IO.userError "large edit missing")
+  c.report "identity: a single key crossing the sample limit preserves a full shared prefix"
+    (a.listing.get.hint.val.bytes.size == 16384 &&
+      a.listing.get.hint.val.bytes == b.listing.get.hint.val.bytes)
+
 def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun _ => do
   let c : Counter := ⟨← IO.mkRef 0, ← IO.mkRef 0⟩
   sharedClose c
+  revisionIdentities c
   let dir ← IO.FS.createTempDir
   let p (n : String) : String := (dir / n).toString
   IO.println s!"temp dir: {dir}"

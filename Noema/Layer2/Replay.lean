@@ -9,6 +9,33 @@ A sweep only grows its invalidation set: later changes cannot retroactively
 affect earlier decisions in the same ordered sweep. -/
 namespace Noema.Layer2
 
+/-- A pure derived value owned by its exact immutable source and analysis.
+The parameters are part of the type: neither a new source with matching
+metadata nor another derivation can consume the old result. The source
+contains every input, including any configuration or local edits. -/
+structure Analysis {α β : Type} (input : α) (derive : α → β) where
+  value : Thunk β
+  valid : value.get = derive input
+
+namespace Analysis
+variable {α β : Type} {input : α} {derive : α → β}
+
+/-- Allocate once at the owner, before passing the analysis to its readers. -/
+@[noinline] def share (input : α) (derive : α → β) : Analysis input derive :=
+  ⟨Thunk.mk fun _ => derive input, rfl⟩
+
+/-- Reference evaluations bypass the thunk without filling it. -/
+def read (a : Analysis input derive) (fresh : Bool := false) : β :=
+  if fresh then derive input else a.value.get
+
+theorem read_eq (a : Analysis input derive) (fresh : Bool) :
+    a.read fresh = derive input := by
+  cases fresh
+  · exact a.valid
+  · rfl
+
+end Analysis
+
 /-- Find the first matching binding and its index without constructing an
 indexed copy of a scope. The predicate decides whether a slot is named. -/
 @[specialize] def bindingFrom {α : Type} (p : α → Bool) :

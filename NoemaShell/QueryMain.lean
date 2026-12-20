@@ -461,7 +461,16 @@ def main (args : List String) : IO UInt32 := do
     let t0 ← IO.monoMsNow
     let input ← Computation.source text
     let parsed ← input.node.derive "query.parse" fun s => pure (Datalog.prepareProgram s)
-    let obs ← try TelemetryQuery.load c.runs catch e => do IO.eprintln e; return 1
+    -- Plan from every rule body (including negation and aggregates) and
+    -- query. Preserve full row statistics and the independent validation path.
+    let summaryOnly ← if c.runs.isEmpty || c.stats || (← Computation.validationEnabled) then pure false else do
+      match ← parsed.get with
+      | .error _ => pure false
+      | .ok p =>
+        let deps := Datalog.namedPreds p.rules ++ p.queries.map (·.atom.pred) ++ p.rules.map (·.head.pred)
+        pure (deps.contains "telemetry_summary" && deps.all fun n =>
+          !n.startsWith "telemetry_" || n == "telemetry_summary" || n == "telemetry_run")
+    let obs ← try TelemetryQuery.load c.runs summaryOnly catch e => do IO.eprintln e; return 1
     let mut base : List (String × Datalog.Rel) := [("fact", #[]), ("derived", #[]), ("construct", #[])]
     if let [dir] := c.demand then
       match ← parsed.get with

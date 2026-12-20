@@ -1,0 +1,9 @@
+[{"status": "proven",
+  "statement":
+  "∀ {α β : Type} {input : α} {derive : α → β} (a : Noema.Layer2.Analysis input derive) (fresh : Bool), a.read fresh = derive input",
+  "module": "Noema.Layer2.Replay",
+  "intent":
+  "Reading a shared analysis or bypassing it always yields the original derivation on the exact immutable input.",
+  "id": "Noema.Layer2.Analysis.read_eq",
+  "depends_on": [],
+  "assumptions": []}]

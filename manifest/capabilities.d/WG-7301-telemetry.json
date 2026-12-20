@@ -1,0 +1,14 @@
+[
+  {
+    "capability": "Fold live or closed telemetry into per-process span summaries for Datalog and exact profiles, with byte-verified reuse of complete journal lines.",
+    "status": "implemented",
+    "modules": [
+      "NoemaShell.TelProfile",
+      "NoemaShell.TelemetryQuery",
+      "NoemaShell.QueryMain"
+    ],
+    "limitations": [
+      "Open calls end provisionally at the last observed clock. Inclusive durations can overlap. A final profile rescans the directory and rechecks raw input bytes before reusing any accumulated state."
+    ]
+  }
+]

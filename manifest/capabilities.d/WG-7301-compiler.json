@@ -1,0 +1,13 @@
+[
+  {
+    "capability": "Retain reusable computations by work per unit of space across ordered workspace scans, checking exact input tuples and guarding compiler-owned syntax roots before reuse.",
+    "status": "implemented",
+    "modules": [
+      "runtime/compute/node.cjs",
+      "plugins/typescript/export/tsexport.cjs"
+    ],
+    "limitations": [
+      "Context and syntax density guide eviction only. The workspace remains bounded by the existing entry, variant, weight and generation limits. A cache hit still requires live input reads and compatible parser settings."
+    ]
+  }
+]

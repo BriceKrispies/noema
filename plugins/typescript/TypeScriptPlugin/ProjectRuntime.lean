@@ -128,8 +128,9 @@ def build (project : String) (texts : Std.HashMap String String) (query input : 
     ("sources", Lean.Json.mkObj (texts.toList.map fun (p,s) => (p,.str s)))]))
   validateInputs t texts manifest
   let t := if fresh then JsCensus.referenceTree t else t
-  let r := if fresh then JsCensus.runFresh t else JsCensus.run t
-  let vs := JsCensus.verdictMap t r
+  let inputs : JsCensus.TreeAnalysis t := {}
+  let r := if fresh then JsCensus.runFresh t else JsCensus.run t inputs
+  let vs := JsCensus.verdictMap t r inputs
   let counts := Lean.Json.mkObj ([Census.Cls.translated,.erased,.lexical,.refused].map fun cls =>
     (cls.name, Lean.toJson (vs.toList.countP fun (_,v) => v.cls == cls)))
   let base := Lean.Json.mkObj [("project",.str project),("compilerInputs",manifest),("nodes",counts),

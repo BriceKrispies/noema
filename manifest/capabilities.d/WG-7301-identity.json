@@ -1,0 +1,15 @@
+[
+  {
+    "capability": "Maintain canonical length-prefixed listing rows across checked revisions. Reuse SHA-256 prefix states only after validating every corresponding byte, with identical canonical snapshot identifiers.",
+    "status": "implemented",
+    "modules": [
+      "Noema.Graph.Hash",
+      "Noema.Rev.Listing",
+      "Noema.Rev.Store"
+    ],
+    "limitations": [
+      "The count precedes all entries. Count changes reuse ordered row encodings but require hashing the new message from the beginning.",
+      "The first write against a loaded revision builds its row index on demand. Each distinct checkpoint retains at most 16 KiB of prefix bytes."
+    ]
+  }
+]

@@ -248,6 +248,14 @@ checker unless it independently qualifies for the checked alias rule above.
 The `compute.alternate.ts.parse` counter records hits on an older retained
 variant. Validation compares every staged output with a fresh export.
 
+The workspace uses the active settings and syntax nodes per retained character
+to decide which entries to keep under pressure. These scores only affect
+eviction. Reuse also checks parser-owned root fields, top-level statement
+identity and order, and redirect status. Trees stay private to the compiler
+host. These checks do not certify arbitrary third-party edits within a tree.
+The `ts.source.parsed_nodes` and `ts.source.shared_nodes` counters count syntax
+work, while `ts.source.retained_chars` records the current weight after each unit.
+
 The input batch evaluates every live filesystem predicate. It records the
 reader, exact absolute path and answer together for ordered final replay.
 Changed negative answers, caught exceptions and restored inputs still block

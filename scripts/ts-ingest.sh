@@ -59,6 +59,8 @@ else
   export NOEMA_RUN_DIR="$RUNDIR_WIN"
 fi
 # the run ends (exit code, peaks, run.json) however the script ends
+profile_pid=
+profile_ctl=
 preview_pid=
 join_preview() {
   if [ -n "$preview_pid" ]; then
@@ -76,6 +78,7 @@ join_preview() {
 end_run() {
   local rc=$?
   trap - EXIT
+  if [ -n "$profile_pid" ]; then close_profile || true; fi
   join_preview || rc=1
   if [ -n "${RUNDIR_WIN:-}" ]; then "$NOEMA_CLI" runs end "$RUNDIR_WIN" "$rc" >/dev/null || true; fi
   exit "$rc"
@@ -128,10 +131,50 @@ stage() {
        if [[ "$name" == export-b* || "$name" == l2-batch ]]; then exit 1; fi;;
   esac
 }
+# The follower has read-only access. Keep its stop signal outside the
+# writers' grants. A failed or timed-out speculation always falls back to
+# the normal sandboxed report over the same journal.
+start_profile() {
+  [ "${NOEMA_COMPUTE:-on}" != off ] && [ "${NOEMA_PROFILE_FOLLOW:-1}" = 1 ] || return 0
+  profile_ctl=$(mktemp -d) || return 0
+  # TMPDIR can be configured inside a writer's output tree. Compare actual
+  # Windows paths (including junctions) before granting or accepting signals.
+  if ! "$NODE" -e '
+    const fs=require("node:fs"), path=require("node:path");
+    const [dir,...roots]=process.argv.slice(1).map(p=>fs.realpathSync.native(p));
+    for (const root of roots) {
+      const rel=path.relative(root,dir);
+      if (!path.isAbsolute(rel) && rel!==".." && !rel.startsWith(".."+path.sep)) process.exit(1);
+    }' "$(w "$profile_ctl")" "$(w "$OUT")" "$(w "$T")"; then
+    rmdir -- "$profile_ctl" || true
+    return 0
+  fi
+  # Record the observer separately so it never profiles its own open trace.
+  NOEMA_WALL_MS=590000 NOEMA_LAUNCHER_TELEMETRY="$(m "$profile_ctl/launcher.jsonl")" bash "$S" noema --ro "$T" --ro "$profile_ctl" -- \
+    telemetry profile --follow-until "$(m "$profile_ctl/done")" "$(m "$T")" > "$profile_ctl/result" &
+  profile_pid=$!
+}
+close_profile() {
+  [ -n "$profile_pid" ] || return 1
+  local pid="$profile_pid" ok=1
+  profile_pid=
+  : > "$profile_ctl/done"
+  if wait "$pid" && tr -d '\r' < "$profile_ctl/result" | tail -1 | grep -q '^EXIT 0 timedOut=false mem=false cpu=false '; then
+    if tr -d '\r' < "$profile_ctl/result" | grep -v '^EXIT' > "$OUT/profile.txt"; then ok=0; fi
+  fi
+  if [ -f "$profile_ctl/launcher.jsonl" ]; then
+    cp -- "$profile_ctl/launcher.jsonl" "$OUT/profile.launcher.jsonl" || true
+  fi
+  rm -f -- "$profile_ctl/done" "$profile_ctl/result" "$profile_ctl/launcher.jsonl"
+  rmdir -- "$profile_ctl" || true
+  return "$ok"
+}
 finish() {
   echo "== profile"
-  NOEMA_WALL_MS=600000 NOEMA_LAUNCHER_TELEMETRY="" bash "$S" noema --ro "$T" -- telemetry profile "$(m "$T")" \
-    | tr -d '\r' | grep -v '^EXIT' > "$OUT/profile.txt" || true
+  if ! close_profile; then
+    NOEMA_WALL_MS=600000 NOEMA_LAUNCHER_TELEMETRY="$(m "$OUT/profile-replay.launcher.jsonl")" bash "$S" noema --ro "$T" -- telemetry profile "$(m "$T")" \
+      | tr -d '\r' | grep -v '^EXIT' > "$OUT/profile.txt" || true
+  fi
   echo "profile: $OUT/profile.txt"
   exit 0
 }
@@ -268,6 +311,7 @@ done
 flush_batch
 
 join_preview
+start_profile
 stage 03 commit bash "$S" noema-syntax --ro-tree "$ROOT" --ro "$OUT" --rw "$OUT" "${trace_stage[@]}" -- commit --db "$(m "$OUT/store.db")" \
   --repo "$REPO" --commit "$REV" --base "$(m "$ROOT")" --files "$(m "$OUT/lsfiles.bin")" --bundle "$(m "$OUT/l1.nsyb")" \
   --refusals "$(m "$OUT/refusals.tsv")" --kinds "$(m "$OUT/kinds")" --batch 50 "--telemetry=$(trace_file 03-commit)" "--telemetry-run=$RUN"

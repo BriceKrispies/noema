@@ -331,17 +331,33 @@ def roundM {m : Type → Type} [Monad m] (P : Probe m) (each : Bool) (t : Tree) 
   if each then cs.mapM fun cn => P.span "js.translate.construct" (fun _ => constructAttrs t cn) fun _ => one cn
   else P.span "js.round.translate" (fun _ => [("constructs", .n cs.length)]) fun _ => cs.map one
 
+/-- Top-level statements that run when a module is evaluated, in files that are not declaration files. -/
+def moduleStmts (t : Tree) : List NodeRec :=
+  t.nodes.toList.filter fun n =>
+    moduleStmtKinds.contains n.kind && (t.node? n.parent).any (·.kind == "SourceFile") && !JsClasses.isAmbient t n
+
+/-- Derivations shared across one tree's passes. All depend on the actual
+immutable tree, never its path, node count or a revision counter. Dynamic
+callee data and checks that change between rounds stay outside this record. -/
+structure TreeAnalysis (t : Tree) where
+  boundary : Analysis t JsHost.Boundary.of := Analysis.share t JsHost.Boundary.of
+  declarations : Analysis t declIndex := Analysis.share t declIndex
+  definitions : Analysis t constructs := Analysis.share t constructs
+  order : Analysis t JsModules.evalOrder := Analysis.share t JsModules.evalOrder
+  statements : Analysis t moduleStmts := Analysis.share t moduleStmts
+
 /-- The translated module constants, by declaration node, in evaluation order: the modules in the order of
 `JsModules.evalOrder`, a module's constants in source order. A constant is translated with the constants evaluated
 before it, so a reference to a constant that is not yet evaluated (a later one, or one of a module still being
 evaluated) is not in scope and is refused. -/
-def constsOf (t : Tree) (excl : List Nat := []) : List (NodeRec × String × Except Refusal (DefDecl × Sh × Flags)) :=
-  let decls := declIndex t
+def constsOf (t : Tree) (excl : List Nat := []) (a : TreeAnalysis t := {}) (fresh := false) :
+    List (NodeRec × String × Except Refusal (DefDecl × Sh × Flags)) :=
+  let decls := a.declarations.read fresh
   -- the constants grouped by file once, in source order (WG-6731: scanning every node once per file was quadratic)
   let exclS : Std.HashSet Nat := excl.foldl (fun s i => s.insert i) {}
   let byFile : Std.HashMap Nat (Array (NodeRec × String)) := (moduleConsts t).foldl (fun m p =>
     if exclS.contains p.1.id then m else m.insert p.1.file ((m.getD p.1.file #[]).push p)) {}
-  let ordered := (JsModules.evalOrder t).flatMap fun f => (byFile.getD f #[]).toList
+  let ordered := (a.order.read fresh).flatMap fun f => (byFile.getD f #[]).toList
   (ordered.foldl (fun (acc : Array (NodeRec × String × Except Refusal (DefDecl × Sh × Flags)) × Std.HashMap Nat ConstInfo)
       (p : NodeRec × String) =>
     let c : Ctx := { t := t, decls := decls, consts := acc.2 }
@@ -355,8 +371,8 @@ def constsOf (t : Tree) (excl : List Nat := []) : List (NodeRec × String × Exc
 
 /-- The declarations of the program whose object is changed in place somewhere (`x.k = v`, `x[i] = v`, `x.push(v)`): the
 roots of those writes, resolved to their declaration (an import is followed to the binding it names). -/
-def mutatedDecls (t : Tree) : List Nat :=
-  let c : Ctx := { t := t, decls := declIndex t }
+def mutatedDecls (t : Tree) (a : TreeAnalysis t := {}) (fresh := false) : List Nat :=
+  let c : Ctx := { t := t, decls := a.declarations.read fresh }
   (t.nodes.toList.filter (·.kind == "SourceFile")).flatMap (fun sf =>
     (mutatedInPlace t sf.id).filterMap fun r => (declOf c r).map (·.id)) |>.eraseDups
 
@@ -366,7 +382,8 @@ and, within a module, in source order, with their keys. A `let` or `var`; a `con
 constant translation does not carry). A constant that stays refused keeps the behaviour of a refused constant: a table
 read from its literal still translates. A binding of a pattern, an ambient declaration and a
 declaration of a namespace are not. -/
-def moduleCellDecls (t : Tree) (excl : List Nat) (cr : List (NodeRec × String × Except Refusal (DefDecl × Sh × Flags))) :
+def moduleCellDecls (t : Tree) (excl : List Nat) (cr : List (NodeRec × String × Except Refusal (DefDecl × Sh × Flags)))
+    (a : TreeAnalysis t := {}) (fresh := false) :
     List (NodeRec × String) :=
   -- sets and a per-file grouping, built once (WG-6731): list lookups and a scan of every node per file were quadratic
   let exclS : Std.HashSet Nat := excl.foldl (fun s i => s.insert i) {}
@@ -388,7 +405,7 @@ def moduleCellDecls (t : Tree) (excl : List Nat) (cr : List (NodeRec × String �
            else true)
       | none => false
     | none => false
-  (JsModules.evalOrder t).flatMap fun f =>
+  (a.order.read fresh).flatMap fun f =>
     ((varsByFile.getD f #[]).toList.filter isCell).filterMap fun n =>
       (t.nameSym? n.id).map fun sym => (n, t.fileName n.file ++ ":" ++ t.symName sym ++ "#cell")
 
@@ -407,15 +424,11 @@ def reachFiles (t : Tree) (f : Nat) : List Nat :=
         go fuel (deps ++ rest) (g :: seen, set.insert g)
   go (t.nodes.size + t.files.size + 10) [f] ([], {})
 
-/-- Top-level statements that run when a module is evaluated, in files that are not declaration files. -/
-def moduleStmts (t : Tree) : List NodeRec :=
-  t.nodes.toList.filter fun n =>
-    moduleStmtKinds.contains n.kind && (t.node? n.parent).any (·.kind == "SourceFile") && !JsClasses.isAmbient t n
-
 /-- The pieces of module evaluation that are constructs: the initialisers of the cells and the top-level statements. -/
-def initConstructs (t : Tree) (cells : List (NodeRec × String)) (needInit : NodeRec → Bool) : List Construct :=
+def initConstructs (t : Tree) (cells : List (NodeRec × String)) (needInit : NodeRec → Bool)
+    (a : TreeAnalysis t := {}) (fresh := false) : List Construct :=
   (cells.filter fun p => needInit p.1).map (fun p => ({ key := p.2, node := p.1 } : Construct)) ++
-    (moduleStmts t).map fun n => ({ key := t.fileName n.file ++ ":#stmt" ++ toString n.start, node := n } : Construct)
+    (a.statements.read fresh).map fun n => ({ key := t.fileName n.file ++ ":#stmt" ++ toString n.start, node := n } : Construct)
 
 /-- Whether a node can change state other than its own binding: it calls, constructs, assigns, increments, awaits or tags a
 template. -/
@@ -545,21 +558,26 @@ Each round records what changed (`js.fixpoint.changed`: the count, and the first
 after and the refusal that removed one). A fixpoint not reached within the round limit is not used as one (WG-6745): the
 rounds in full decide, and a construct still changing at the limit is refused (`js.refused.fixpoint-limit`). -/
 def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List Construct) (consts : Std.HashMap Nat ConstInfo)
-    (tb : JsClasses.Table) (boxed : Std.HashSet Nat) : m (List (Construct × Except Refusal DefDecl)) := do
+    (tb : JsClasses.Table) (boxed : Std.HashSet Nat) (a : TreeAnalysis t := {}) :
+    m (List (Construct × Except Refusal DefDecl)) := do
   let t ← P.span "js.fixpoint.syntax" (fun _ => [("roots", .n cs.length)]) fun _ =>
     if P.fullRounds then t else indexWalks t (cs.map fun cn => cn.node.id)
   let init : Std.HashMap Nat (Callee × Flags) ←
     P.span "js.fixpoint.init" (fun _ => []) fun _ =>
       cs.foldl (fun m cn => m.insert cn.node.id (calleeOf t cn.key cn.node {}, if cn.node.kind == "FunctionDeclaration" && !t.closureFns.contains cn.node.id then {} else { heap := true })) {}
   -- what does not change between rounds, once
-  let decls ← P.span "js.fixpoint.declIndex" (fun _ => []) fun _ => declIndex t
-  let hb ← P.span "js.fixpoint.hostBoundary" (fun _ => []) fun _ => JsHost.Boundary.of t
+  let decls ← P.span "js.fixpoint.declIndex" (fun _ => []) fun _ => a.declarations.read P.fullRounds
+  let hb ← P.span "js.fixpoint.hostBoundary" (fun _ => []) fun _ => a.boundary.read P.fullRounds
   let initIds := initializerIds tb cs
-  let scopeNodes (cn : Construct) : List NodeRec :=
-    match readScopes t tb cn.node with
+  let scopeNodes (roots : List NodeRec) : List NodeRec :=
+    match roots with
     | [root] => root :: descendants t root.id
     | roots => roots.flatMap fun root => root :: descendants t root.id
   let csA := cs.toArray
+  -- Share only roots. Descendant walks are indexed on t, so an inherited
+  -- class subtree need not be retained once for each of its subclasses.
+  -- The cold evaluator recomputes the roots for each scan.
+  let scopes := Analysis.share csA (fun xs => xs.map fun cn => (cn, readScopes t tb cn.node))
   let infoOf (rs : List (Construct × Except Refusal (DefDecl × Flags))) : Std.HashMap Nat (Callee × Flags) :=
     rs.foldl (fun m (p : Construct × Except Refusal (DefDecl × Flags)) =>
       match p.2 with
@@ -581,8 +599,8 @@ def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List 
   -- the constructs that name it
   let named : Std.HashMap Nat (Std.HashSet String × Std.HashSet Nat) ←
     P.span "js.fixpoint.names" (fun _ => []) fun _ =>
-      csA.foldl (fun (m : Std.HashMap Nat (Std.HashSet String × Std.HashSet Nat)) cn =>
-        m.insert cn.node.id ((scopeNodes cn).foldl (fun (acc : Std.HashSet String × Std.HashSet Nat) n =>
+      (scopes.read P.fullRounds).foldl (fun (m : Std.HashMap Nat (Std.HashSet String × Std.HashSet Nat)) (cn, roots) =>
+        m.insert cn.node.id ((scopeNodes roots).foldl (fun (acc : Std.HashSet String × Std.HashSet Nat) n =>
           let acc := if n.sym != 0 then (acc.1, acc.2.insert n.sym) else acc
           if n.kind == "Identifier" || n.kind == "PrivateIdentifier" then (acc.1.insert (t.nameOf n), acc.2) else acc) ({}, {}))) {}
   -- what each construct's translation looks up in the callees (WG-6741): the lookups the translation records as it runs
@@ -594,8 +612,8 @@ def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List 
   let cellDecls : Std.HashSet Nat := tb.cells.foldl (fun (s : Std.HashSet Nat) ci => s.insert ci.decl) {}
   let (statics, cellUsers) : Std.HashMap Nat (Array Nat) × Std.HashSet Nat ←
     P.span "js.fixpoint.deps" (fun _ => [("constructs", .n csA.size)]) fun _ =>
-      csA.foldl (fun (acc : Std.HashMap Nat (Array Nat) × Std.HashSet Nat) cn =>
-        let sub := scopeNodes cn
+      (scopes.read P.fullRounds).foldl (fun (acc : Std.HashMap Nat (Array Nat) × Std.HashSet Nat) (cn, roots) =>
+        let sub := scopeNodes roots
         let ds := sub.filterMap fun n => if n.kind == "Identifier" && n.sym != 0 then declOf c0 n else none
         let classKeys := (ds.filterMap fun d => tb.byNode? d.id).flatMap fun ci =>
           ci.node.id :: (ci.ctor.map (·.id)).toList ++ ci.members.map (·.node.id)
@@ -914,17 +932,19 @@ def missingDefsOf (P : Program) (d : DefDecl) : List DefId :=
 from the bodies `ds` is visited once, and the missing ones are propagated back along the reversed references. A body
 whose references meet this set needs a definition the program lacks, as `missingDefsOf` finds row by row; this answers
 for every row of a pass in one walk, where `missingDefsOf` walks the shared closure again for each row. -/
-def danglingGraph (P : Program) (ds : List DefDecl) :
+private def danglingGraphFrom (P : Program) (starts : List (List DefId)) :
     Std.HashSet DefId × Std.HashMap DefId (List DefId) := Id.run do
   -- Only the declarations found through this pass's P.def? enter the map.
   -- A missing key in the reachable subgraph denotes a missing definition.
   let mut edges : Std.HashMap DefId (List DefId) := {}
   let mut seen : Std.HashSet DefId := {}
-  let mut rev : Std.HashMap DefId (Array DefId) := {}
+  -- Prepending shares the old tail even when many callers reference
+  -- one helper. The reverse walk computes a set, never an ordered witness.
+  let mut rev : Std.HashMap DefId (List DefId) := {}
   let mut bad : Array DefId := #[]
   let mut todo : Array DefId := #[]
-  for d in ds do
-    for r in refDefsOf 100000000 d.body do
+  for refs in starts do
+    for r in refs do
       todo := todo.push r
   while true do
     let some x := todo.back? | break
@@ -937,7 +957,7 @@ def danglingGraph (P : Program) (ds : List DefDecl) :
         let refs := refDefsOf 100000000 dd.body
         edges := edges.insert x refs
         for r in refs do
-          rev := rev.insert r ((rev.getD r #[]).push x)
+          rev := rev.insert r (x :: rev.getD r [])
           todo := todo.push r
   let mut out : Std.HashSet DefId := {}
   while true do
@@ -945,9 +965,13 @@ def danglingGraph (P : Program) (ds : List DefDecl) :
     bad := bad.pop
     if !out.contains x then
       out := out.insert x
-      for u in rev.getD x #[] do
+      for u in rev.getD x [] do
         bad := bad.push u
   return (out, edges)
+
+def danglingGraph (P : Program) (ds : List DefDecl) :
+    Std.HashSet DefId × Std.HashMap DefId (List DefId) :=
+  danglingGraphFrom P (ds.map fun d => refDefsOf 100000000 d.body)
 
 def danglingDefs (P : Program) (ds : List DefDecl) : Std.HashSet DefId :=
   (danglingGraph P ds).1
@@ -955,11 +979,17 @@ def danglingDefs (P : Program) (ds : List DefDecl) : Std.HashSet DefId :=
 /-- The definitions missing from `P` that take rows down, for the telemetry (WG-6752): each row of `ds` whose references
 meet `dangling` is counted under the first missing definition found below it (walking only through `dangling`); the
 count is the number of rows it takes down, the most first, at most `n` of them. -/
-def danglingRoots (P : Program) (dangling : Std.HashSet DefId) (ds : List DefDecl) (n : Nat)
-    (edges : Option (Std.HashMap DefId (List DefId)) := none) : List (DefId × Nat) := Id.run do
+private def danglingRootsFrom (P : Program) (dangling : Std.HashSet DefId) (starts : List (List DefId)) (n : Nat)
+    (edges : Option (Std.HashMap DefId (List DefId))) : List (DefId × Nat) := Id.run do
+  -- A shared helper may have many children but just one failing route.
+  -- Filter each reachable adjacency list once, preserving its exact order
+  -- and distinguishing a present empty list from a missing definition.
+  let pruned := edges.map fun graph =>
+    graph.fold (fun (m : Std.HashMap DefId (List DefId)) k refs =>
+      if dangling.contains k then m.insert k (refs.filter dangling.contains) else m) {}
   let mut cnt : Std.HashMap DefId Nat := {}
-  for d in ds do
-    let start := (refDefsOf 100000000 d.body).filter dangling.contains
+  for refs in starts do
+    let start := refs.filter dangling.contains
     if start.isEmpty then continue
     let mut seen : Std.HashSet DefId := {}
     let mut todo : Array DefId := start.toArray
@@ -971,16 +1001,19 @@ def danglingRoots (P : Program) (dangling : Std.HashSet DefId) (ds : List DefDec
         seen := seen.insert x
         -- Keep the original stack order and cycle guard. In a cycle the
         -- first missing descendant can depend on the walk's starting node.
-        let refs := match edges with
+        let refs := match pruned with
           | some graph => graph.get? x
-          | none => (P.def? x).map fun (dd : DefDecl) => refDefsOf 100000000 dd.body
+          | none => (P.def? x).map fun (dd : DefDecl) => (refDefsOf 100000000 dd.body).filter dangling.contains
         match refs with
         | none => root := some x
         | some children =>
-          for r in children do
-            if dangling.contains r then todo := todo.push r
+          for r in children do todo := todo.push r
     if let some r := root then cnt := cnt.insert r (cnt.getD r 0 + 1)
   return ((cnt.toArray.qsort (fun a b => a.2 > b.2 || (a.2 == b.2 && a.1 < b.1))).toList.take n)
+
+def danglingRoots (P : Program) (dangling : Std.HashSet DefId) (ds : List DefDecl) (n : Nat)
+    (edges : Option (Std.HashMap DefId (List DefId)) := none) : List (DefId × Nat) :=
+  danglingRootsFrom P dangling (ds.map fun d => refDefsOf 100000000 d.body) n edges
 
 /-- The rows settled against the program they make: a translated row that needs a definition the program lacks is
 refused by name (`js.refused.dangling-definition`), one that does not have its declared type is refused as ill typed.
@@ -990,32 +1023,38 @@ def settleRowsM {m : Type → Type} [Monad m] (P : Probe m) (progOf : List (Cons
   | _, 0, rs => pure rs
   | k, fuel + 1, rs => do
     let P' ← P.span "js.settle.program" (fun _ => [("pass", .n k)]) fun _ => progOf rs
-    let defs := rs.filterMap fun (p : Construct × Except Refusal DefDecl) => match p.2 with | .ok d => some d | .error _ => none
+    -- Tie references to the body, not its name. A pass may contain duplicate
+    -- names, and the resolved declaration in P' may differ from a row.
+    let rows := Analysis.share rs fun xs => xs.map fun p =>
+      (p, match p.2 with | .ok d => refDefsOf 100000000 d.body | .error _ => [])
+    let starts := fun (_ : Unit) => (rows.read P.fullRounds).map Prod.snd
     let (dangling, graph) ← P.span "js.settle.dangling" (fun _ => [("pass", .n k)]) fun _ =>
-      danglingGraph P' defs
+      danglingGraphFrom P' (starts ())
     -- which missing definitions take the rows down (telemetry only: the attributes are computed when a probe records them)
     P.span "js.settle.dangling-roots" (fun _ =>
-      (danglingRoots P' dangling defs 60 (if P.fullRounds then none else some graph)).map
+      (danglingRootsFrom P' dangling (starts ()) 60 (if P.fullRounds then none else some graph)).map
         fun (r, k) => (r, AttrV.n k)) fun _ => ()
-    let check (p : Construct × Except Refusal DefDecl) : Construct × Except Refusal DefDecl :=
+    let check (row : (Construct × Except Refusal DefDecl) × List DefId) : Construct × Except Refusal DefDecl :=
+      let (p, refs) := row
       match p.2 with
       | .ok d =>
-        if (refDefsOf 100000000 d.body).any dangling.contains then (p.1, .error ⟨"js.refused.dangling-definition", p.1.node.id⟩)
+        if refs.any dangling.contains then (p.1, .error ⟨"js.refused.dangling-definition", p.1.node.id⟩)
         else if typeChecks P' d then p
         else (p.1, .error ⟨"js.refused.ill-typed-translation", p.1.node.id⟩)
       | .error _ => p
-    let rs' ← if k == 0 then rs.mapM fun p => P.span "js.settle.row" (fun _ => constructAttrs t p.1) fun _ => check p
-      else P.span "js.settle.pass" (fun _ => [("pass", .n k), ("rows", .n rs.length)]) fun _ => rs.map check
+    let checkedRows := rows.read P.fullRounds
+    let rs' ← if k == 0 then checkedRows.mapM fun p => P.span "js.settle.row" (fun _ => constructAttrs t p.1.1) fun _ => check p
+      else P.span "js.settle.pass" (fun _ => [("pass", .n k), ("rows", .n rs.length)]) fun _ => checkedRows.map check
     let okCount (xs : List (Construct × Except Refusal DefDecl)) : Nat :=
       (xs.filter fun (p : Construct × Except Refusal DefDecl) => match p.2 with | .ok _ => true | .error _ => false).length
     if okCount rs' == okCount rs then pure rs else settleRowsM P progOf t (k + 1) fuel rs'
 
 /-- Every construct of the program, translated (the module constants first, then the functions to a fixpoint), with a
 probe timing its phases (WG-6711). -/
-def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) : m Run := do
-  let excl ← P.span "js.run.mutatedDecls" (fun _ => []) fun _ => mutatedDecls t
-  let cr ← P.span "js.run.consts" (fun _ => []) fun _ => constsOf t excl
-  let cellDs ← P.span "js.run.cells" (fun _ => []) fun _ => moduleCellDecls t excl cr
+def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysis t := {}) : m Run := do
+  let excl ← P.span "js.run.mutatedDecls" (fun _ => []) fun _ => mutatedDecls t a P.fullRounds
+  let cr ← P.span "js.run.consts" (fun _ => []) fun _ => constsOf t excl a P.fullRounds
+  let cellDs ← P.span "js.run.cells" (fun _ => []) fun _ => moduleCellDecls t excl cr a P.fullRounds
   let infos : Std.HashMap Nat ConstInfo := cr.foldl (fun m (p : NodeRec × String × Except Refusal (DefDecl × Sh × Flags)) =>
     match p.2.2 with
     | .ok (_, sh, _) => m.insert p.1.id { defId := defId p.2.1, sh := sh }
@@ -1024,14 +1063,15 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) : m Run := do
     match p.2.2 with
     | .ok (d, _, _) => some (defId p.2.1, d)
     | .error _ => none
-  let classCs := (constructs t).filter (·.node.kind == "ClassDeclaration")
+  let classCs := (a.definitions.read P.fullRounds).filter (·.node.kind == "ClassDeclaration")
+  let boundary ← P.span "js.run.hostBoundary" (fun _ => []) fun _ => a.boundary.read P.fullRounds
   let tb0 ← P.span "js.run.classes" (fun _ => [("classes", .n classCs.length)]) fun _ =>
-    JsClasses.build t (declIndex t) (classCs.map fun cn => (cn.key, cn.node)) (JsHost.Boundary.of t).syms
+    JsClasses.build t (a.declarations.read P.fullRounds) (classCs.map fun cn => (cn.key, cn.node)) boundary.syms
   -- the temporal dead zone (ECMA-262 9.1.1.1.1): a `let` or `const` cell can be read before its declaration runs when a piece
   -- of module evaluation that can run code (it calls, constructs, assigns, ...) precedes the declaration, or is the
   -- declaration, in some entry module's evaluation order (WG-6979 S2), in a module that reaches the cell's module
   -- through imports. The global order below still ranks the cells and the starting-heap pieces.
-  let order ← P.span "js.run.evalOrder" (fun _ => [("files", .n t.files.size)]) fun _ => JsModules.evalOrder t
+  let order ← P.span "js.run.evalOrder" (fun _ => [("files", .n t.files.size)]) fun _ => a.order.read P.fullRounds
   -- Bind the data outside the function. Specialization can otherwise
   -- move index construction inside every lookup.
   let orderIx := if P.fullRounds then none else some (OrderIndex.ofList order)
@@ -1049,13 +1089,13 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) : m Run := do
   -- Over-marking within this set is safe: the runtime `cellHas` check decides, and an unsequenceable read is
   -- refused by name, never a silent `undefined`.
   let cellDeclIds : Std.HashSet Nat := cellDs.foldl (fun s p => s.insert p.1.id) {}
-  let decls0 := declIndex t
+  let decls0 := a.declarations.read P.fullRounds
   let refsCell (excludeId : Nat) (id : Nat) : Bool :=
     (descendants t id).any fun n =>
       n.kind == "Identifier" && n.id != excludeId && n.sym != 0 &&
       (declOf { t := t, decls := decls0 } n).any (fun d => cellDeclIds.contains d.id)
   let judgePieces : List (Nat × Nat) ← P.span "js.run.pieces" (fun _ => []) fun _ =>
-    ((moduleStmts t).filter (fun n => effectfulNode t n.id || refsCell 0 n.id)).map (fun n => (n.file, n.start)) ++
+    ((a.statements.read P.fullRounds).filter (fun n => effectfulNode t n.id || refsCell 0 n.id)).map (fun n => (n.file, n.start)) ++
     (cellDs.filter (fun p => effectfulNode t p.1.id ||
       refsCell ((t.children p.1.id).find? (·.kind == "Identifier") |>.map (·.id) |>.getD 0) p.1.id)).map
       (fun p => (p.1.file, p.1.start)) ++
@@ -1093,7 +1133,7 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) : m Run := do
   -- every cell has its piece of module evaluation (WG-6979): a declaration without an initialiser defines the slot
   -- `undefined` at its place in the evaluation order (`let`/`const`; a `var` piece is an identity, S1 below), so
   -- the declaration node itself carries a translation outcome instead of being a leftover binding
-  let inits ← P.span "js.run.inits" (fun _ => []) fun _ => initConstructs t cellDs (fun _ => true)
+  let inits ← P.span "js.run.inits" (fun _ => []) fun _ => initConstructs t cellDs (fun _ => true) a P.fullRounds
   let tb : JsClasses.Table :=
     { tb0 with
       cells := (cellDs.zipIdx.map fun (p, i) =>
@@ -1106,9 +1146,9 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) : m Run := do
       reach := reachMap, entryOrd := entryOrders, evaluation := evaluation }
   -- the table is final here: index it, so the lookups of the translation do not scan it (WG-6734)
   let tb ← P.span "js.run.tableIndex" (fun _ => []) fun _ => if P.fullRounds then tb else tb.withIndex t
-  let all ← P.span "js.run.constructs" (fun _ => []) fun _ => constructs t ++ memberConstructs tb ++ closureConstructs t ++ inits
+  let all ← P.span "js.run.constructs" (fun _ => []) fun _ => a.definitions.read P.fullRounds ++ memberConstructs tb ++ closureConstructs t ++ inits
   let boxed ← P.span "js.run.boxedSyms" (fun _ => []) fun _ => boxedSyms t
-  let rows0 ← fixpointM P t all infos tb boxed
+  let rows0 ← fixpointM P t all infos tb boxed a
   let extraOf (rs : List (Construct × Except Refusal DefDecl)) : List (DefId × DefDecl) :=
     let hostDefs : Std.HashSet DefId := rs.foldl (fun (s : Std.HashSet DefId) (p : Construct × Except Refusal DefDecl) =>
       match p.2 with | .ok d => if JsHost.performsHost d.ty then s.insert (defId p.1.key) else s | .error _ => s) {}
@@ -1255,7 +1295,7 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) : m Run := do
       fun (p : NodeRec × String × Except Refusal (DefDecl × Sh × Flags)) => (p.1, p.2.2.map fun _ => ()) }
 
 /-- Every construct of the program, translated (the module constants first, then the functions to a fixpoint). -/
-def run (t : Tree) : Run := Id.run (runM Probe.none t)
+def run (t : Tree) (a : TreeAnalysis t := {}) : Run := Id.run (runM Probe.none t a)
 
 /-- Use the same fuel and schedule but no dirty sets or carried lookup tables. -/
 def referenceTree (t : Tree) : Tree :=
@@ -1461,9 +1501,9 @@ namespace block and its declaration, an enum whose constant table the member rea
 at the group node too (WG-6979): the statement or block is translated exactly when its declarations are, because the
 initialisation pieces and constant definitions that carry them run in module evaluation. A runtime node in a
 type-only or ambient context is erased, as TypeScript erases it. -/
-def verdictMap (t : Tree) (r : Run) : Std.HashMap Nat Verdict :=
+def verdictMap (t : Tree) (r : Run) (a : TreeAnalysis t := {}) : Std.HashMap Nat Verdict :=
   let typeNames := typeNamesOf t
-  let hb := JsHost.Boundary.of t
+  let hb := a.boundary.read t.copyChildren
   -- the declaration files verified to hold declarations only (WG-6978, `JsAmbient`): their runtime nodes are
   -- host-boundary declaration entries, accounted below; a `.d.ts` file that fails the check keeps the ordinary
   -- verdicts, so a runtime statement in one still refuses by name
@@ -1641,6 +1681,44 @@ private def checkSemanticIndex : Bool := Id.run do
     !ifaceMethod { t := changed.withSemanticIndex } { (node 23 1 "Identifier" 0) with ty := 1 } "first"
 
 #guard checkSemanticIndex
+
+-- Keep path, node ID, symbol ID and counts constant across an edit. Both
+-- the host origin and binding position change. A stale shared result
+-- would answer at least one query incorrectly in the second pass.
+private def checkAnalysisInputs : Bool := Id.run do
+  let n : NodeRec := ⟨1, 1, 0, "VariableDeclaration", 3, 5, 1, 1, 0, 1, 0⟩
+  let t : Tree :=
+    { nodes := #[n], kids := #[#[]], texts := {}, files := #[],
+      syms := #[⟨1, utf16Units "binding", 0, 1, 3⟩], origins := ({} : Std.HashMap Nat String).insert 1 "lib/lib.es5.d.ts" }
+  let t' := { t with nodes := #[{ n with start := 4 }], origins := t.origins.insert 1 "lib/lib.dom.d.ts" }
+  let a : TreeAnalysis t := {}
+  let b : TreeAnalysis t' := {}
+  for fresh in [false, true, false] do
+    unless !(a.boundary.read fresh).syms.contains 1 && (b.boundary.read fresh).syms.contains 1 &&
+        (a.declarations.read fresh).get? (1,3) == some 1 && !(b.declarations.read fresh).contains (1,3) &&
+        (b.declarations.read fresh).get? (1,4) == some 1 do return false
+  return true
+
+#guard checkAnalysisInputs
+
+-- The two starting points in a cycle need different first witnesses. The
+-- shared graph must retain that order and distinguish a leaf from absence.
+private def checkDanglingAnalysis : Bool := Id.run do
+  let decl := fun (e : Expr) => ({ params := 0, ty := default, body := e } : DefDecl)
+  let edge := fun (missing next : DefId) =>
+    decl (.app (.ref missing []) (.app (.ref next []) (.ref "leaf" [])))
+  let lookup := fun (k : DefId) =>
+    if k == "a" then some (edge "x" "b")
+    else if k == "b" then some (edge "y" "a")
+    else if k == "leaf" then some (decl (.var 0)) else none
+  let p : Program := { type? := fun _ => none, eff? := fun _ => none, def? := lookup }
+  let ds := ["a", "b", "a", "leaf"].map fun k => decl (.ref k [])
+  let (bad, graph) := danglingGraph p ds
+  let cold := danglingRoots p bad ds 60
+  return cold == [("y", 2), ("x", 1)] && !bad.contains "leaf" &&
+    graph.get? "leaf" == some [] && danglingRoots p bad ds 60 (some graph) == cold
+
+#guard checkDanglingAnalysis
 
 -- A member decorator observes its class's other members. Its refusal
 -- can invalidate readers even if no ordinary initializer changes.

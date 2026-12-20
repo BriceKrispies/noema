@@ -60,6 +60,7 @@ def check(root):
                    'telemetry_sample("fixture",F,_,_,99,"named","work"), '
                    'telemetry_sample("fixture",F,_,_,0,"outside-image",_), '
                    'telemetry_span("fixture",F,_,_,_,"open",_,_,_,"truncated"), '
+                   'telemetry_summary("fixture",F,"open",1,55,55,1), '
                    'telemetry_revision(_,_, "abc"). ? detail(T,U).')
     if "30\t70" not in result:
         raise ValueError(("overlap, truncation, sampling or run join", result))
@@ -74,6 +75,15 @@ def check(root):
     report = query("telemetry", other, Path(__file__).with_name("profile-tests.dl"))
     if "fixture\tB\t14\n" not in report or "fixture\tcase.jsonl\t1\t3\t1" not in report:
         raise ValueError(("driver aggregation or trace loss", report))
+    # Both projections must include the same open span at the latest clock.
+    # A summary-only read must not freeze a file while it is still growing.
+    summary = '? telemetry_summary("fixture","case.jsonl","open",Calls,Ns,Longest,Truncated).'
+    if "1\t55\t55\t1" not in query("telemetry", other, "-e", summary):
+        raise ValueError("missing live total")
+    with (other / "case.jsonl").open("a", encoding="utf8") as f:
+        f.write('{"k":"e","id":4,"t":120}\n')
+    if "1\t75\t75\t0" not in query("telemetry", other, "-e", summary):
+        raise ValueError("stale open total")
     # Overlap across processes, wait-only time and an unfinished tail.
     merged = root / "overlap"
     merged.mkdir()
@@ -101,6 +111,7 @@ def check(root):
         (merged / (name + ".jsonl")).write_text("".join(json.dumps(r)+"\n" for r in data),encoding="utf8")
     joined = query("telemetry", merged, "-e",
         'ok(R) :- telemetry_accounting(R,100,60,60,20,20,0), '
+        'telemetry_summary(R,"worker.jsonl","io.read",2,50,35,0), '
         'telemetry_wait(R,_,_,"child",80,"closed"), telemetry_repeat(R,"io.read","path","input",2,50), '
         'telemetry_allocation(R,F,"sample-estimate",4096), telemetry_stack(R,F,I,9,72,"cpu",_), '
         'telemetry_frame(R,F,I,0,"leaf"),telemetry_frame(R,F,I,1,"caller"). ? ok(R).')

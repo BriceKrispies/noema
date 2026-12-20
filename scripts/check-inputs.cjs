@@ -194,6 +194,11 @@ export function count(n: number): number {return n===0?0:1+count(n-1);}`);
       assert.equal(records.some(r=>r.n==="compute.hit."+key && r.v>0),mode==="on",key);
     const files = Object.fromEntries(fs.readdirSync(dir).map(n=>[n,fs.readFileSync(path.join(dir,n))]));
     assert.equal(records.some(r=>r.n==="compute.alternate.ts.parse" && r.v>0),mode==="on");
+    assert.equal(records.some(r=>r.n==="compute.distinct.ts.parse" && r.v>0),mode==="on");
+    assert.equal(records.some(r=>r.n==="ts.source.shared_nodes" && r.v>0),mode==="on");
+    assert.equal(records.some(r=>r.n==="ts.source.parsed_nodes" && r.v>0),mode==="on");
+    for (const r of records.filter(r=>r.n==="ts.source.retained_chars"))
+      assert(r.v>=0 && r.v<=24*1024*1024);
     if (mode==="on") for (const {name} of units.slice(3)) {
       const i=records.findIndex(r=>r.k==="a" && r.n==="unit" && r.s===name);
       assert(i>=0,name);

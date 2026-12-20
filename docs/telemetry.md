@@ -28,6 +28,26 @@ noema-query datalog --run BEFORE --run AFTER -e 'slower(A,B,T,X,Y) :- telemetry_
 noema-query --db store.db --repo project datalog --run RUN -e 'observed(K,F) :- telemetry_attr(_,_,_,"path",F), construct(K,_,F,_,_). ? observed(K,F).'
 ```
 
+For a live or completed run, the following query selects operation totals without
+building the detailed span, sample or frame relations.
+
+```sh
+noema-query telemetry RUN -e '? telemetry_summary(R,F,Name,Calls,Ns,Longest,Open).'
+```
+
+Each trace contributes its own totals. Overlapping and nested durations count
+toward each span's inclusive time. Open spans are measured provisionally to
+the last clock observed in their file. Use `telemetry_accounting` for wall time.
+
+A driver can run `noema telemetry profile --follow-until FILE DIR` while writing
+traces, then create FILE after all writers finish. Keep this signal outside
+the writers' grants and record the observer separately. The reader folds
+complete JSON lines as the journal grows. At finalization it lists the files
+again, checks cached prefixes byte for byte and consumes the remaining records.
+Changed inputs use a fresh read. The speculative prefix budget is 128 MiB per
+file and 256 MiB in total. It limits retained bytes, not the size of decoded
+records. A normal profile always reads the full journal from scratch.
+
 Use a journal id or a folder path containing a separator. Relations are
 read-only and scoped to this query. A run key is the folder name, a file key
 is the trace basename within it. A matching path alone does not establish
@@ -37,6 +57,7 @@ conclusions about a particular checkout. Trace data never enters the checker.
 | Relation | Columns in order |
 | --- | --- |
 | `telemetry_run` | run, status, exit as text or `unknown` |
+| `telemetry_summary` | run, file, span name, calls, inclusive ns, longest ns, truncated calls |
 | `telemetry_process` | run, file, label, pid, epoch ns, last event ns |
 | `telemetry_gauge` | run, file, metric, last value, maximum |
 | `telemetry_span` | run, file, id, parent, thread, name, start ns, elapsed ns, self ns, closed/truncated |

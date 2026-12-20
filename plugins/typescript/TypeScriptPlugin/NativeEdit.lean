@@ -107,8 +107,8 @@ private def source (t : Tree) (c : Construct) (d : DefDecl) : J :=
     ("paths",Lean.toJson ((resultPaths (paramCount t c.node) (paramCount t c.node) d.body d.body).toOption.getD [])),
     ("leaves",Lean.toJson (NativeDelta.leaves d.body))]
 
-def view (t : Tree) (r : Run) (input : J) : Except String J := do
-  let s ← match checkedSnapshot t r with
+def view (t : Tree) (r : Run) (input : J) (a : TreeAnalysis t := {}) : Except String J := do
+  let s ← match checkedSnapshot t r (verdictMap t r a) with
     | .ok s => pure s
     | .error e => do
       if (input.getObjValAs? Bool "probe").toOption == some true && e.contains "js.refused." then
@@ -168,7 +168,7 @@ def view (t : Tree) (r : Run) (input : J) : Except String J := do
       lines := lines.push (Lean.Json.mkObj [("id",.str a.id),("key",.str a.key),("outcome",.str result)])
     return .arr lines
   let (text,_,_) := Lang.printFile { snap := snap } [(id,.defn d)]
-  let boundary := String.join ((JsHost.listing t (JsHost.Boundary.of t)).map (· ++ "\n"))
+  let boundary := String.join ((JsHost.listing t (a.boundary.read t.copyChildren)).map (· ++ "\n"))
   let delta := NativeDelta.changes old.body d.body
   return Lean.Json.mkObj [("text",.str text),("paths",Lean.toJson paths),
     ("source",source t c old),("delta",Lean.toJson delta.toOption),

@@ -1,0 +1,4 @@
+[{"capability": "Share pure analyses across readers of one immutable input. Tie the result to the input and derivation in its type and support independent evaluation that bypasses the shared thunk.",
+  "status": "implemented",
+  "modules": ["Noema.Layer2.Replay", "TypeScriptPlugin.JsCensus", "TypeScriptPlugin.JsClasses", "TypeScriptPlugin.NativeEdit", "TypeScriptPlugin.Agreement", "TypeScriptPlugin.ProjectRuntime", "TypeScriptMain"],
+  "limitations": ["The derivation must include all semantic inputs. A new tree or changed settlement pass receives its own analyses."]}]

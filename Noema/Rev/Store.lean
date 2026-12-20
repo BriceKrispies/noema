@@ -1,4 +1,4 @@
-import Noema.Rev.Cids
+import Noema.Rev.Listing
 import Noema.Txn.View
 /-!
 # Revisions, branches and the store
@@ -56,6 +56,10 @@ structure Revision where
   /-- A dormant revision never needs to materialize its validation index. -/
   validation : Thunk (Txn.ValidationView snap.get) :=
     Thunk.mk fun _ => Selection.fresh Txn.validationRow snap.get
+  /-- Loaded revisions need not build any derived row index or checkpoint
+  until the first write using them as a base. -/
+  listing : Thunk (Listing.Receipt cmap.get) :=
+    Thunk.mk fun _ => Listing.initial cmap.get
 
 @[simp] theorem thunk_get_pure {α : Type} (a : α) : (Thunk.pure a).get = a := rfl
 
@@ -69,11 +73,13 @@ def snapId (r : Revision) : Hash.ContentId := r.sid.get
 
 @[simp] theorem snapshot_mk (i : RevId) (p : List RevId) (s : Thunk Snapshot) (c : Thunk CidMap) (h : c.get.Of s.get)
     (d : Thunk Hash.ContentId) (m : RevInfo) (f : EntryDelta s.get)
-    (v : Thunk (Txn.ValidationView s.get)) : (Revision.mk i p s c h d m f v).snapshot = s.get := rfl
+    (v : Thunk (Txn.ValidationView s.get)) (q : Thunk (Listing.Receipt c.get)) :
+    (Revision.mk i p s c h d m f v q).snapshot = s.get := rfl
 
 @[simp] theorem snapId_mk (i : RevId) (p : List RevId) (s : Thunk Snapshot) (c : Thunk CidMap) (h : c.get.Of s.get)
     (d : Thunk Hash.ContentId) (m : RevInfo) (f : EntryDelta s.get)
-    (v : Thunk (Txn.ValidationView s.get)) : (Revision.mk i p s c h d m f v).snapId = d.get := rfl
+    (v : Thunk (Txn.ValidationView s.get)) (q : Thunk (Listing.Receipt c.get)) :
+    (Revision.mk i p s c h d m f v q).snapId = d.get := rfl
 
 /-- The content ids of the entries, in entry order. -/
 def cids (r : Revision) : List Hash.ContentId := r.cmap.get.toList.map Prod.snd
@@ -85,9 +91,9 @@ theorem cids_eq (self : Revision) : self.cids = self.snapshot.entries.map fun e 
 theorem ext {a b : Revision} (hi : a.id = b.id) (hp : a.parents = b.parents) (hs : a.snapshot = b.snapshot)
     (hd : a.snapId = b.snapId) (hm : a.info = b.info) : a = b := by
   cases a with
-  | mk ia pa sa ca hca da ma fa va =>
+  | mk ia pa sa ca hca da ma fa va qa =>
     cases b with
-    | mk ib pb sb cb hcb db mb fb vb =>
+    | mk ib pb sb cb hcb db mb fb vb qb =>
       simp only [snapshot, snapId] at hi hp hs hd hm
       have hs' : sa = sb := Thunk.ext hs
       subst hi hp hm hs'
@@ -98,6 +104,8 @@ theorem ext {a b : Revision} (hi : a.id = b.id) (hp : a.parents = b.parents) (hs
       subst hf
       have hv : va = vb := Thunk.ext (Selection.unique _ _)
       subst hv
+      have hq : qa = qb := Thunk.ext (Listing.unique _ _)
+      subst hq
       rfl
 
 instance : Repr Revision := ⟨fun r n => reprPrec (r.id, r.parents, r.snapshot, r.snapId, r.info) n⟩
@@ -321,6 +329,13 @@ theorem newRev_snapId (s : Store) (parents : List RevId) (snap : Snapshot) (auth
   simp only [newRev, Revision.snapId, Thunk.get]
   exact listingId_eq (cmapFor s.revs _ snap).2
 
+/-- Retain only the selected parent index and the current writes in the
+closure. Capturing the store would keep every prior list spine alive. -/
+@[noinline] private def deferredListing {old : CidMap} (prior : Thunk (Listing.Receipt old))
+    (next : CidMap) (keys : List ObjId) (frame : ∀ k, k ∉ keys → old.get? k = next.get? k)
+    (sameCount : Bool) : Thunk (Listing.Receipt next) :=
+  Thunk.mk fun _ => Listing.advance prior.get next keys frame sameCount
+
 /-- `newRev` when the ids at which `snap` can differ from its first parent's snapshot are known: only `touched` are
 written into the content-id map, instead of comparing the two snapshots (`newRevT_eq`). -/
 def newRevT (s : Store) (parents : List RevId) (snap : Snapshot)
@@ -328,29 +343,42 @@ def newRevT (s : Store) (parents : List RevId) (snap : Snapshot)
     (hu : ∀ p r, (parents.filter (· < s.revs.length)).head? = some p → s.revs[p]? = some r →
       ∀ k, k ∉ touched → r.snapshot.get? k = snap.get? k) : Revision :=
   let ps := parents.filter (· < s.revs.length)
+  -- Resolve once, outside every delayed computation. In particular, an
+  -- EntryDelta is a function and must never close over the revision list.
+  let parent : Option { r : Revision // ∀ k, k ∉ touched → r.snapshot.get? k = snap.get? k } :=
+    match hp : ps.head? with
+    | none => none
+    | some p =>
+      match hr : s.revs[p]? with
+      | none => none
+      | some r => some ⟨r, hu p r hp hr⟩
   let cm : { m : CidMap // m.Of snap } :=
-    match hp : ps.head? with
+    match parent with
     | none => cmapOf snap
-    | some p =>
-      match hr : s.revs[p]? with
-      | none => cmapOf snap
-      | some r => cmapWith r.snapshot r.cmap.get r.cmap_of snap touched (hu p r hp hr)
+    | some r => cmapWith r.val.snapshot r.val.cmap.get r.val.cmap_of snap touched r.property
+  let base : Option { b : Snapshot // ∀ k, k ∉ touched → b.get? k = snap.get? k } :=
+    parent.map fun r => ⟨r.val.snapshot, r.property⟩
   let delta : EntryDelta snap :=
-    match hp : ps.head? with
+    match base with
     | none => fullDelta snap
-    | some p =>
-      match hr : s.revs[p]? with
-      | none => fullDelta snap
-      | some r => touchedDelta r.snapshot snap touched (hu p r hp hr)
+    | some b => touchedDelta b.val snap touched b.property
   let validation : Thunk (Txn.ValidationView snap) :=
-    match hp : ps.head? with
+    match parent with
     | none => Thunk.mk fun _ => Selection.fresh Txn.validationRow snap
-    | some p =>
-      match hr : s.revs[p]? with
-      | none => Thunk.mk fun _ => Selection.fresh Txn.validationRow snap
-      | some r => Thunk.mk fun _ => Selection.refresh r.validation.get snap touched (hu p r hp hr)
+    | some r =>
+      let prior := r.val.validation
+      Thunk.mk fun _ => Selection.refresh prior.get snap touched r.property
+  let listing : Thunk (Listing.Receipt cm.1) :=
+    match parent with
+    | none => Thunk.mk fun _ => Listing.initial cm.1
+    | some r => deferredListing r.val.listing cm.1 touched
+        (fun k hk => by
+          rw [r.val.cmap_of k, cm.2 k]
+          exact congrArg (Option.map Hash.contentIdOf) (r.property k hk))
+        (r.val.snapshot.size == snap.size)
   { id := s.revs.length, parents := ps, snap := Thunk.pure snap, cmap := Thunk.pure cm.1, cmap_of := cm.2,
-    sid := Thunk.mk fun _ => listingId cm.1, delta := delta, validation := validation,
+    sid := Thunk.mk fun _ => Listing.identity listing.get, listing := listing,
+    delta := delta, validation := validation,
     info := { author, message, time, txnId := s.clock, summary } }
 
 theorem newRevT_eq (s : Store) (parents : List RevId) (snap : Snapshot) (author message : String) (time : Nat)
@@ -361,13 +389,12 @@ theorem newRevT_eq (s : Store) (parents : List RevId) (snap : Snapshot) (author 
   · rfl
   · rfl
   · rw [newRev_snapId]
-    simp only [newRevT, Revision.snapId, thunk_get_mk]
+    simp only [newRevT, Revision.snapId, thunk_get_mk, Listing.identity_eq]
+    change listingId _ = _
     split
     · exact listingId_eq (cmapOf snap).2
-    · split
-      · exact listingId_eq (cmapOf snap).2
-      · rename_i r _
-        exact listingId_eq (cmapWith r.snapshot r.cmap.get r.cmap_of snap touched _).2
+    · rename_i r _
+      exact listingId_eq (cmapWith r.val.snapshot r.val.cmap.get r.val.cmap_of snap touched r.property).2
   · rfl
 
 /-- `commitRev` with the ids the new snapshot can differ at (`commitRevT_eq`). -/

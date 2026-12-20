@@ -140,15 +140,24 @@ private theorem schedule_eq (w : Array UInt32) : expandWords 48 16 w = schedule 
   rw [eight 16 40, eight 24 32, eight 32 24, eight 40 16, eight 48 8, eight 56 0]
   rfl
 
-/-- Reserve the exact schedule size before filling it. -/
+/-- Expose constant indices to the native compiler, keeping the same grouped rounds. -/
+private def fixedRounds (w : Array UInt32) (h : Regs) : Regs :=
+  h |> runEight w 0 |> runEight w 8 |> runEight w 16 |> runEight w 24
+    |> runEight w 32 |> runEight w 40 |> runEight w 48 |> runEight w 56
+
+private theorem fixedRounds_eq (w : Array UInt32) (h : Regs) :
+    fixedRounds w h = groupedRounds w 8 0 h := by rfl
+
+/-- Preallocate the schedule, then use fixed indices for all 64 rounds.
+The original round-by-round specification remains the reference. -/
 def blockPass (h : Regs) (data : ByteArray) (off : Nat) : Regs :=
   let w := schedule (loadWords data off 16 0 (Array.mkEmpty 64))
-  let r := groupedRounds w 8 0 h
+  let r := fixedRounds w h
   ⟨h.a + r.a, h.b + r.b, h.c + r.c, h.d + r.d, h.e + r.e, h.f + r.f, h.g + r.g, h.h + r.h⟩
 
 @[csimp] theorem compress_eq_blockPass : @compress = @blockPass := by
   funext h data off
-  simp only [compress, blockPass, ← groupedRounds_eq, schedule_eq]
+  simp only [compress, blockPass, fixedRounds_eq, ← groupedRounds_eq, schedule_eq]
   <;> rfl
 
 /-- Compress `n` consecutive blocks of the padded message `msg` from offset `off`. -/
@@ -181,6 +190,124 @@ then each 64-byte block is compressed in place (no per-byte copies). -/
 def sha256 (data : ByteArray) : ByteArray :=
   let msg := pad data
   digestOf (hashBlocks msg (msg.size / 64) 0 initRegs)
+
+/-! ### Bounded, proof-carrying prefix reuse
+
+Only complete blocks may be shared. A candidate must supply the exact bytes
+of those blocks. No digest, length, or transaction metadata can substitute
+for their comparison. Padding is computed from the new byte string. -/
+
+private theorem byteAt_prefix (msg : ByteArray) (stop i : Nat)
+    (hi : i < stop) (hs : stop ≤ msg.size) :
+    byteAt (msg.extract 0 stop) i = byteAt msg i := by
+  have h : i < (msg.extract 0 stop).size := by
+    rw [ByteArray.size_extract]; omega
+  simp only [byteAt, h, Nat.lt_of_lt_of_le hi hs, ↓reduceDIte, ByteArray.getElem_extract, Nat.zero_add]
+
+private theorem word_prefix (msg : ByteArray) (stop i : Nat)
+    (hi : i + 4 ≤ stop) (hs : stop ≤ msg.size) :
+    be32 (msg.extract 0 stop) i = be32 msg i := by
+  unfold be32
+  rw [byteAt_prefix msg stop i (by omega) hs, byteAt_prefix msg stop (i+1) (by omega) hs,
+    byteAt_prefix msg stop (i+2) (by omega) hs, byteAt_prefix msg stop (i+3) (by omega) hs]
+
+private theorem load_prefix (msg : ByteArray) (stop off n t : Nat) (w : Array UInt32)
+    (hi : off + 4 * (t + n) ≤ stop) (hs : stop ≤ msg.size) :
+    loadWords (msg.extract 0 stop) off n t w = loadWords msg off n t w := by
+  induction n generalizing t w with
+  | zero => rfl
+  | succ n ih =>
+    rw [loadWords, loadWords, word_prefix msg stop (off + 4*t) (by omega) hs]
+    exact ih (t+1) _ (by omega)
+
+private theorem blocks_prefix (msg : ByteArray) (stop n off : Nat) (h : Regs)
+    (hi : off + 64*n ≤ stop) (hs : stop ≤ msg.size) :
+    hashBlocks (msg.extract 0 stop) n off h = hashBlocks msg n off h := by
+  induction n generalizing off h with
+  | zero => rfl
+  | succ n ih =>
+    have he : compress h (msg.extract 0 stop) off = compress h msg off := by
+      unfold compress
+      rw [load_prefix msg stop off 16 0 #[] (by omega) hs]
+    rw [hashBlocks, hashBlocks, he]
+    exact ih (off+64) _ (by omega)
+
+private theorem blocks_split (msg : ByteArray) (n m off : Nat) (h : Regs) :
+    hashBlocks msg (m + n) off h =
+      hashBlocks msg m (off + 64*n) (hashBlocks msg n off h) := by
+  induction n generalizing off h with
+  | zero => rfl
+  | succ n ih =>
+    rw [Nat.add_succ, hashBlocks, ih, hashBlocks]
+    rw [show off + 64*(n+1) = off + 64 + 64*n by omega]
+
+/-- The state at a complete-block boundary is a theorem about the stored
+bytes. This is an in-memory value, never a trusted field of a database. -/
+structure Checkpoint where
+  bytes : ByteArray
+  state : Thunk Regs
+  exactState : state.get = hashBlocks bytes (bytes.size / 64) 0 initRegs
+
+private def fromBytes (b : ByteArray) : Checkpoint :=
+  ⟨b, Thunk.mk fun _ => hashBlocks b (b.size / 64) 0 initRegs, rfl⟩
+
+private def capture (b : ByteArray) (old : Option Checkpoint) : Checkpoint :=
+  match old with
+  | none => fromBytes b
+  | some c => if c.bytes = b then c else fromBytes b
+
+private theorem capture_eq (b : ByteArray) (old : Option Checkpoint) :
+    capture b old = fromBytes b := by
+  cases old with
+  | none => rfl
+  | some c =>
+    rcases c with ⟨bytes, state, exactState⟩
+    have hs : state = Thunk.mk (fun _ => hashBlocks bytes (bytes.size / 64) 0 initRegs) :=
+      Thunk.ext exactState
+    subst hs
+    by_cases h : bytes = b
+    · subst bytes; simp [capture, fromBytes]
+    · simp [capture, h]
+
+/-- Retain at most 16 KiB per revision. An unchanged prefix shares the
+checkpoint itself. A length change anywhere is still reflected by padding. -/
+private def prefixBlocks (msg : ByteArray) := min 256 (msg.size / 128)
+
+def checkpoint (data : ByteArray) : Checkpoint :=
+  let msg := pad data
+  fromBytes (msg.extract 0 (64 * prefixBlocks msg))
+
+/-- Compare a bounded sample while building a listing, sharing the lazy state
+when possible. No candidate has to run its hash to participate. -/
+def remember (data : ByteArray) (old : Option Checkpoint) :
+    { q : Checkpoint // q = checkpoint data } :=
+  let msg := pad data
+  ⟨capture (msg.extract 0 (64 * prefixBlocks msg)) old, capture_eq ..⟩
+
+def resume (data : ByteArray) (old : Option Checkpoint) : ByteArray × Checkpoint :=
+  let msg := pad data
+  let k := prefixBlocks msg
+  let saved := capture (msg.extract 0 (64*k)) old
+  (digestOf (hashBlocks msg (msg.size / 64 - k) (64*k) saved.state.get), saved)
+
+/-- Resumption preserves both the digest and the canonical checkpoint for
+every new input and every prior candidate, even across unrelated inputs. -/
+theorem resume_eq (data : ByteArray) (old : Option Checkpoint) :
+    resume data old = (sha256 data, checkpoint data) := by
+  unfold resume checkpoint sha256
+  simp only [capture_eq]
+  generalize pad data = msg
+  let k := prefixBlocks msg
+  have hk : k ≤ msg.size / 64 := Nat.le_trans (Nat.min_le_right 256 (msg.size / 128)) (by omega)
+  have hb : 64*k ≤ msg.size := by omega
+  have hs : (msg.extract 0 (64*k)).size / 64 = k := by
+    rw [ByteArray.size_extract]; omega
+  change (digestOf (hashBlocks msg (msg.size / 64 - k) (64*k)
+    (hashBlocks (msg.extract 0 (64*k)) ((msg.extract 0 (64*k)).size / 64) 0 initRegs)), _) = _
+  rw [hs, blocks_prefix msg (64*k) k 0 initRegs (by omega) hb]
+  have he := blocks_split msg k (msg.size / 64 - k) 0 initRegs
+  rw [Nat.sub_add_cancel hk, Nat.zero_add] at he
+  rw [he]
 
 /-- SHA-256 on lists of bytes. -/
 def sha256Bytes (l : List UInt8) : List UInt8 := (sha256 ⟨⟨l⟩⟩).data.toList

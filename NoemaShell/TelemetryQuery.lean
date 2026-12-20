@@ -18,7 +18,7 @@ private def covered (spans : Array Span) : Nat := Id.run do
     stop := max stop last
   return total
 
-private def names := ["run", "process", "gauge", "span", "attr", "count", "coverage",
+private def names := ["run", "summary", "process", "gauge", "span", "attr", "count", "coverage",
   "sample", "stack", "frame", "wait", "repeat", "accounting", "allocation", "group", "revision", "test", "phase"]
 
 private abbrev Rows := Std.HashMap String Rel
@@ -71,7 +71,9 @@ private def collect (rows : Rows) (run : String) (p : Proc) (spans : Array Span)
       out := add out "phase" [r, s (d.name.drop 6).toString, .nat (d.dur / 1000000)]
   return out
 
-def load (args : List String) : IO (List (String × Rel)) := do
+/-- A summary-only plan still validates every source, header and event.
+Only the detailed relational projection and interval indexes are omitted. -/
+def load (args : List String) (summaryOnly := false) : IO (List (String × Rel)) := do
   if args.isEmpty then return []
   let root := (← Journal.runsDir).getD (System.FilePath.mk ".")
   let mut rows : Rows := {}
@@ -91,8 +93,12 @@ def load (args : List String) : IO (List (String × Rel)) := do
     let mut account : Attribution := {}
     let mut seenWork : Std.HashMap (String × String × String) (Nat × Nat) := {}
     for path in files do
-      let (p, spans, counts) ← readTrace path 0
+      let (p, spans, counts, totals) := (← readStream path summaryOnly).finish 0 summaryOnly
       unless p.hasHeader do throw (IO.userError s!"missing telemetry header: {path}")
+      let file := (System.FilePath.mk path).fileName.getD path
+      for (name, t) in totals.toList do
+        rows := add rows "summary" [s run, s file, s name, .nat t.calls, .nat t.elapsed, .nat t.longest, .nat t.truncated]
+      if summaryOnly then continue
       account := account.includeTrace p spans
       for d in spans do
         if d.truncated then continue
@@ -104,6 +110,7 @@ def load (args : List String) : IO (List (String × Rel)) := do
               seenWork := seenWork.insert k (n+1,elapsed+d.dur)
               break
       rows := collect rows run p spans counts
+    if summaryOnly then continue
     for ((name,key,value),(n,elapsed)) in seenWork.toList do
       if n > 1 then rows := add rows "repeat" [s run,s name,s key,s value,.nat n,.nat elapsed]
     let (wall,ops,leaves,waits,gap) := account.totals

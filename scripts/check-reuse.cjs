@@ -69,6 +69,73 @@ probe("dense edit replay after failure and deletion",()=>{
   for (const d of [[],["a","b"],["b","a"],["broken"],["broken"],[],["a","b"]])
     assert.deepEqual(observe(()=>cache.get("key",d,()=>fresh(d))),observe(()=>fresh(d)));
 });
+probe("weighted scans retain work across changed order and incompatible contexts",()=>{
+  const cache=memo(tel,"workspace",{maxEntries:4,maxWeight:8,maxVariants:2,
+    priority:value=>value.score,reusable:(value,key,deps)=>value.key===key && value.text===deps.at(-1)});
+  let calls=0;
+  function get(key,weight,score,generation,context="A",text="original") {
+    const value=cache.get(key,[context,text],()=>({key,score,text,n:++calls}),weight,generation);
+    assert(cache.weight<=8 && cache.size<=4);
+    return value;
+  }
+  cache.focus(["A"]);
+  get("big",8,0,1);
+  for (const key of ["a","b","c","d"]) get(key,2,1,1);
+  assert.equal(cache.size,4);
+  assert.equal(cache.weight,8);
+  cache.focus(["A"]);
+  get("big",8,0,2);
+  for (const key of ["d","a","b","c"]) get(key,2,1,2);
+  assert.equal(calls,6);
+  get("a",2,1,2).text="poison";
+  assert.equal(get("a",2,1,2).text,"original");
+  assert.equal(calls,7);
+  cache.focus(["B"]);
+  assert.equal(get("a",4,-10,3,"B").n,8);
+  assert.equal(get("a",4,-10,3,"B").n,8);
+  // The focus is an admission hint. It cannot override the actual text.
+  assert.equal(get("a",4,-10,3,"B","edited").text,"edited");
+  assert.equal(calls,9);
+  cache.invalidate("a");
+  cache.expire(3);
+  assert.equal(cache.weight,0);
+  assert.equal(cache.size,0);
+});
+probe("failed admission cannot evict a variant or leave a stale priority index",()=>{
+  const cache=memo(tel,"variants",{maxEntries:3,maxWeight:6,maxVariants:2,priority:x=>x.score});
+  let calls=0;
+  function get(k,d,w,score) {
+    return cache.get(k,[d],()=>({score,n:++calls}),w,1).n;
+  }
+  assert.equal(get("a",1,1,1),1);
+  assert.equal(get("a",2,1,1),2);
+  assert.equal(get("b",1,4,10),3);
+  assert.equal(get("a",3,5,2),4);
+  assert.equal(get("a",1,1,1),1);
+  assert.equal(get("a",2,1,1),2);
+  assert.equal(cache.weight,6);
+  assert.equal(get("a",3,6,20),5);
+  assert.equal(cache.weight,6);
+  assert.equal(cache.size,1);
+  cache.expire(1);
+  assert.equal(cache.weight,0);
+  assert.equal(cache.size,0);
+});
+probe("nested workspace callbacks cannot bypass bounds or retain a failed guard",()=>{
+  for (const key of ["same","other"]) {
+    const cache=memo(tel,"reentrant",{maxEntries:1,maxWeight:2,maxVariants:2,
+      priority:value=>{
+        if (value===2) cache.get(key,[],()=>1,2);
+        return value;
+      },reusable:()=>{throw Error("unreadable result");}});
+    assert.equal(cache.get("same",[],()=>2,2),2);
+    assert.equal(cache.size,1);
+    assert.equal(cache.weight,2);
+    assert.throws(()=>cache.get("same",[],()=>3,2),/unreadable result/);
+    assert.equal(cache.size,0);
+    assert.equal(cache.weight,0);
+  }
+});
 probe("validation rejects a hidden dependency and a failing control",()=>{
   const cache=memo(tel,"hidden",{maxEntries:2,validate:true,same:require("node:util").isDeepStrictEqual});
   const run=f=>cache.get("hidden",[],f);
@@ -80,6 +147,39 @@ probe("validation rejects a hidden dependency and a failing control",()=>{
   assert.throws(()=>run(()=>{throw Error("failure");}),/failure/);
   assert.equal(cache.size,0);
 });
+probe("a compiler-mutated syntax root is discarded before reuse",()=>temporary(root=>{
+  const lib=process.env.TSLIB || path.join(process.env.APPDATA,"npm/node_modules/typescript/lib");
+  const cli=require.resolve("../plugins/typescript/export/tsexport.cjs");
+  const file=name=>path.join(root,name);
+  // Deliberately mutate one parsed root between independent units. Reuse
+  // of an unrelated root must still be possible in the same program.
+  fs.writeFileSync(file("typescript.js"),`
+    const ts=require(${JSON.stringify(path.resolve(lib,"typescript.js"))});
+    let prior;
+    module.exports=Object.create(ts,{createProgram:{value(args) {
+      if (prior) prior.statements.splice(0,1);
+      const program=ts.createProgram(args);
+      prior=program.getSourceFiles().find(sf=>sf.fileName.endsWith("/changed.ts"));
+      if (!prior) throw Error("missing controlled source");
+      return program;
+    }}});
+  `);
+  const files=["changed.ts","stable.ts"];
+  for (const name of files) fs.writeFileSync(file(name),"export const value = 42;\n");
+  const units=["tsconfig.json","second.json"].map((name,i)=>({name,programs:[i]}));
+  for (const {name} of units)
+    fs.writeFileSync(file(name),JSON.stringify({compilerOptions:{noLib:true,types:[]},files}));
+  const programs=units.map(({name},i)=>({unit:name,unitIndex:i,group:i,rank:0,ranks:1,aliasOf:null,files}));
+  fs.writeFileSync(file("plan.json"),JSON.stringify({base:".",units,programs}));
+  fs.mkdirSync(file("out"));
+  execFileSync(process.execPath,[cli,"--project",file("tsconfig.json"),"--tslib",root,
+    "--plan",file("plan.json"),"--unit","0,1","--out-dir",file("out"),"--share-sources",
+    "--telemetry="+file("trace")],{windowsHide:true,stdio:"pipe",timeout:30000,
+    env:{...process.env,NOEMA_VALIDATE_REUSE:"1",NOEMA_JOURNAL:"off",NOEMA_INPUTS:"on",NOEMA_COMPUTE:"on"}});
+  const records=fs.readFileSync(file("trace"),"utf8").trim().split("\n").map(JSON.parse);
+  for (const event of ["compute.mutated.ts.parse","compute.hit.ts.parse","compute.validated.ts.export"])
+    assert(records.some(r=>r.n===event && r.v>0),event);
+}));
 probe("negative lookups and directory lists",()=>temporary(root=>{
   const failed=batch(tel);
   assert.throws(()=>failed.observe(root,()=>{throw Error("gone");}),/gone/);

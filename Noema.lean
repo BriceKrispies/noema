@@ -90,6 +90,7 @@ import Noema.Rev.Snap
 import Noema.Txn.Op
 import Noema.Txn.Types
 import Noema.Rev.Cids
+import Noema.Rev.Listing
 import Noema.Txn.View
 import Noema.Rev.Store
 import Noema.Txn.Pipeline

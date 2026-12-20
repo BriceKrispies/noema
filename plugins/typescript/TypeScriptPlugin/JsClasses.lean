@@ -358,13 +358,18 @@ declaration order: object 0 and 1 are the intrinsics, then for each class its pr
 instance method and accessor. -/
 def buildRaw (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (cs : List (String × NodeRec)) (hostSyms : Std.HashSet Nat := {}) : Table :=
   let ids := cs.map (·.2.id)
+  -- Index the immutable declaration order once. A missing superclass stays
+  -- absent, and duplicate node IDs choose the same first entry as findIdx?.
+  let positions := if t.copyChildren then none else some (Noema.Layer2.OrderIndex.ofList ids)
   let infos := (List.range cs.length).zip cs |>.map fun (p : Nat × (String × NodeRec)) =>
     let (i, (key, node)) := p
     let (ms, ct, un) := membersOf t node key
     let (ex, has) := extendsIdent t node
     let sup : Option Nat :=
       match ex.bind (declNode t decls) with
-      | some d => ids.findIdx? (· == d.id)
+      | some d => match positions with
+        | some ix => (ix.positions.get? d.id).map Prod.snd
+        | none => ids.findIdx? (· == d.id)
       | none => none
     let isErr : Bool := has && sup.isNone && (match ex with
       | some i => i.kind == "Identifier" && t.symName i.sym == "Error" && (declNode t decls i).isNone
@@ -475,20 +480,20 @@ def build (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (cs : List (String �
   let hasErr := marked.any fun c => c.usable && c.extendsError
   -- heap layout of the usable classes: object 0 and 1 are the intrinsics, then each class's prototype and the function
   -- object of each of its instance methods and accessors
-  let (laid, top) := marked.toList.foldl (fun (acc : List ClassInfo × Nat) (c : ClassInfo) =>
-    if !c.usable then (acc.1 ++ [c], acc.2)
+  let (laid, top) := marked.foldl (fun (acc : Array ClassInfo × Nat) (c : ClassInfo) =>
+    if !c.usable then (acc.1.push c, acc.2)
     else
       let cursor := acc.2
-      let (ms, next) := c.members.foldl (fun (a : List Member × Nat) (m : Member) =>
-        if m.isStatic || m.kind == .field then (a.1 ++ [m], a.2)
-        else (a.1 ++ [{ m with fnIdx := a.2 }], a.2 + 1)) ([], cursor + 1)
+      let (ms, next) := c.members.foldl (fun (a : Array Member × Nat) (m : Member) =>
+        if m.isStatic || m.kind == .field then (a.1.push m, a.2)
+        else (a.1.push { m with fnIdx := a.2 }, a.2 + 1)) (#[], cursor + 1)
       -- the object of the static fields follows the function objects of the class
       let hasStatics := ms.any fun m => m.isStatic && m.kind == .field
       -- the constructor object follows the object of the static fields
       let after := if hasStatics then next + 1 else next
-      (acc.1 ++ [{ c with protoIdx := cursor, members := ms, staticsIdx := if hasStatics then next else 0, classObjIdx := after }],
-        after + 1)) ([], if hasErr then 3 else 2)
-  let tb : Table := { classes := laid.toArray, top := top, errProto := if hasErr then 2 else 0 }
+      (acc.1.push { c with protoIdx := cursor, members := ms.toList, staticsIdx := if hasStatics then next else 0, classObjIdx := after },
+        after + 1)) (#[], if hasErr then 3 else 2)
+  let tb : Table := { classes := laid, top := top, errProto := if hasErr then 2 else 0 }
   { tb with keys := (tb.classes.toList.filter (·.usable)).flatMap fun c => (c.members.map (·.key)).filter (· != "") }
 
 /-- Whether the program has a class that the translation carries. -/

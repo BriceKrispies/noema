@@ -1,0 +1,26 @@
+[{"status": "proven",
+  "statement":
+  "∀ (data : ByteArray) (old : Option Noema.Hash.Checkpoint), Noema.Hash.resume data old = (Noema.Hash.sha256 data, Noema.Hash.checkpoint data)",
+  "module": "Noema.Graph.Hash",
+  "intent":
+  "Resuming with any previous checkpoint returns exactly the canonical SHA-256 digest and checkpoint of the new bytes, including inputs whose length or block alignment changed.",
+  "id": "Noema.Hash.resume_eq",
+  "depends_on": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement": "∀ {cm : Noema.CidMap} (a b : Noema.Listing.Receipt cm), a = b",
+  "module": "Noema.Rev.Listing",
+  "intent":
+  "A content map uniquely determines its ordered row encoding and lazy checkpoint. Retaining an index does not change revision equality.",
+  "id": "Noema.Listing.unique",
+  "depends_on": ["Noema.OMap.ext"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {cm : Noema.CidMap} (r : Noema.Listing.Receipt cm), Noema.Listing.identity r = Noema.Hash.snapshotIdOfSortedBA (List.map (fun p => (p.fst, p.snd.hex)) (Noema.OMap.toList cm))",
+  "module": "Noema.Rev.Listing",
+  "intent":
+  "A persistent listing, refreshed at touched keys, hashes to the same identifier as a full encoding of the ordered content map.",
+  "id": "Noema.Listing.identity_eq",
+  "depends_on": ["Noema.Hash.resume_eq"],
+  "assumptions": []}]

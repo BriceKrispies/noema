@@ -369,8 +369,8 @@ def ioProbe (strict : Bool) : Probe IO where
     else pure (f ())
 
 /-- The translation of a tree, timed; the refusals counted by name (`ts.refusal <name>` counters). -/
-def runTimed (t : Tree) (strict := false) : IO Run := do
-  let r ← Telemetry.stage "ts.translate" (runM (ioProbe strict) t)
+def runTimed (t : Tree) (strict := false) (a : TreeAnalysis t := {}) : IO Run := do
+  let r ← Telemetry.stage "ts.translate" (runM (ioProbe strict) t a)
   if Telemetry.enabledRaw () then
     Telemetry.count "ts.constructs" r.rows.length
     for (_, o) in r.rows do
@@ -574,9 +574,10 @@ private def nativeView : IO UInt32 := do
     let request ← IO.ofExcept (Lean.Json.parse (← (← IO.getStdin).getLine))
     let t ← IO.ofExcept (← NoemaShell.Telemetry.stagePure "ts.native.checked-input" fun _ =>
       TypeScriptPlugin.NativeEdit.tree request)
-    let run ← TsTel.runTimed t
+    let inputs : TreeAnalysis t := {}
+    let run ← TsTel.runTimed t false inputs
     let view ← IO.ofExcept (← NoemaShell.Telemetry.stagePure "ts.native.elaborate" fun _ =>
-      TypeScriptPlugin.NativeEdit.view t run request)
+      TypeScriptPlugin.NativeEdit.view t run request inputs)
     IO.println view.compress
     return 0
   catch e =>
@@ -667,9 +668,12 @@ private def censusDecoded (path proj : String) (syntaxReport : Bool) (up : Optio
   let src ← NoemaShell.Computation.source (← treeOf d proj)
   let tree := src.node
   let validate := audit || (← NoemaShell.Computation.validationEnabled)
-  let translated ← tree.derive "ts.translate" fun t => TsTel.runTimed t validate
-  let verdicts ← tree.zipWith translated "ts.verdicts" fun t r =>
-    NoemaShell.Telemetry.stagePure "ts.verdicts" fun _ => verdictMap t r
+  -- One exact source owns its derived inputs. A source replacement
+  -- rebuilds the entire package before either consumer can read it.
+  let analyses ← tree.derive "ts.analysis" fun t => pure (⟨t, {}⟩ : Sigma TreeAnalysis)
+  let translated ← analyses.derive "ts.translate" fun p => TsTel.runTimed p.1 validate p.2
+  let verdicts ← analyses.zipWith translated "ts.verdicts" fun p r =>
+    NoemaShell.Telemetry.stagePure "ts.verdicts" fun _ => verdictMap p.1 r p.2
   let checked ← if validate then do
     let _ ← verdicts.get
     let t ← tree.fresh

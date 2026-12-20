@@ -4892,9 +4892,49 @@
    "limitations":
    ["Non-tail recursion and partial self calls remain subject to the existing recursion checks. If traversal or fresh-name search fails, the original definition is retained."],
    "capability":
-   "Lift local functions whose recursive calls are saturated and in tail position into named definitions shared by totality checking and loop lowering."}],
+   "Lift local functions whose recursive calls are saturated and in tail position into named definitions shared by totality checking and loop lowering."},
+  {"status": "implemented",
+   "source": "WG-7301-analysis.json",
+   "modules":
+   ["Noema.Layer2.Replay",
+    "TypeScriptPlugin.JsCensus",
+    "TypeScriptPlugin.JsClasses",
+    "TypeScriptPlugin.NativeEdit",
+    "TypeScriptPlugin.Agreement",
+    "TypeScriptPlugin.ProjectRuntime",
+    "TypeScriptMain"],
+   "limitations":
+   ["The derivation must include all semantic inputs. A new tree or changed settlement pass receives its own analyses."],
+   "capability":
+   "Share pure analyses across readers of one immutable input. Tie the result to the input and derivation in its type and support independent evaluation that bypasses the shared thunk."},
+  {"status": "implemented",
+   "source": "WG-7301-compiler.json",
+   "modules":
+   ["runtime/compute/node.cjs", "plugins/typescript/export/tsexport.cjs"],
+   "limitations":
+   ["Context and syntax density guide eviction only. The workspace remains bounded by the existing entry, variant, weight and generation limits. A cache hit still requires live input reads and compatible parser settings."],
+   "capability":
+   "Retain reusable computations by work per unit of space across ordered workspace scans, checking exact input tuples and guarding compiler-owned syntax roots before reuse."},
+  {"status": "implemented",
+   "source": "WG-7301-identity.json",
+   "modules": ["Noema.Graph.Hash", "Noema.Rev.Listing", "Noema.Rev.Store"],
+   "limitations":
+   ["The count precedes all entries. Count changes reuse ordered row encodings but require hashing the new message from the beginning.",
+    "The first write against a loaded revision builds its row index on demand. Each distinct checkpoint retains at most 16 KiB of prefix bytes."],
+   "capability":
+   "Maintain canonical length-prefixed listing rows across checked revisions. Reuse SHA-256 prefix states only after validating every corresponding byte, with identical canonical snapshot identifiers."},
+  {"status": "implemented",
+   "source": "WG-7301-telemetry.json",
+   "modules":
+   ["NoemaShell.TelProfile",
+    "NoemaShell.TelemetryQuery",
+    "NoemaShell.QueryMain"],
+   "limitations":
+   ["Open calls end provisionally at the last observed clock. Inclusive durations can overlap. A final profile rescans the directory and rechecks raw input bytes before reusing any accumulated state."],
+   "capability":
+   "Fold live or closed telemetry into per-process span summaries for Datalog and exact profiles, with byte-verified reuse of complete journal lines."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 527,
-  "exported_theorems": 2592,
-  "constants_audited": 72196}}
+  "modules_audited": 528,
+  "exported_theorems": 2598,
+  "constants_audited": 72377}}
