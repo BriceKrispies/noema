@@ -52,6 +52,12 @@ no claim about linking, type checking, execution or agreement with Rust.
   retained the polymorphic route. Subtract these records from bodies and refusals to compare
   with `coverage` for the same prepared crates. ADT declarations are outside this inventory.
 
+Use `python -B scripts/translation_blockers.py REPORT.json ROOT` on the saved output of
+`account`. Supply an exact Rust path as ROOT. The query follows both direct Rust body edges
+and references to emitted definitions. It reports one shortest path to each recorded refusal
+or missing dependency. External items and trait requirements stay visible even if a model
+exists. An empty blocker list applies only to the edges in this report.
+
 ## Instance-specific models
 
 Some items are generic over a trait method: `Ord::max`, `str::starts_with` (the pattern type `P`), `From::from`.

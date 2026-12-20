@@ -1,0 +1,13 @@
+[
+  {
+    "capability": "Report local Rust MIR translations and named refusals with dependency witnesses.",
+    "status": "partial",
+    "modules": [
+      "RustTranslate.Account"
+    ],
+    "limitations": [
+      "The inventory covers exported MIR bodies, promoted constants and instances. It does not certify source completeness, dynamic dispatch, linking, type checking or execution.",
+      "Ambiguous identities fail the inventory. Unresolved items and external models remain obligations."
+    ]
+  }
+]
