@@ -500,6 +500,14 @@ time and is contained (7.3); choice C7 is whether to refuse those too.
   (the Rust printer's labelled-block form, `docs/design/rust-target.md`).  No stack grows.  Each back edge counts one
   unit of fuel (7.2).  The loop lowering evaluates all new arguments into temporaries before assigning any loop
   variable (a parallel move), so a call `f(b, a)` inside `f(a, b)` swaps.
+- *Local tail loops*: before the walk, a local function whose self variable is used only as the head of a call with
+  exactly the arguments of its leading chain, in tail position of the chain's body, and whose inner self variables are
+  unused (a `loop` or `for` translated from Rust) is lifted to a definition `D/loopN` (`Codegen.Totality.liftLoops`):
+  the values it captures become its first parameters, its self calls become saturated calls of `D/loopN` with the
+  captures, and the function value becomes `D/loopN` applied to its captures (put in place of a `let`'s variable).  The
+  walk then sees a self tail call of a definition (tail-only), and the lowering, which lifts the same functions under
+  the same names, makes it a loop.  The run is unchanged: building a closure cannot fail, and the call evaluates the
+  same arguments in the same order.  Any other local recursion is left as it is and still needs to be a definition.
 - *Bounded*: every member carries a `bounded(depth(N))` note with `N <= 512` (the note kind joins `satisfies`,
   `verifies`, ... in `Noema/Lang/Gate.lean`); the component's bound is the least `N` of its members.  It is admitted;
   the lowering adds a depth counter (7.2).  The note is a claim the run-time guard enforces, so a wrong or too large

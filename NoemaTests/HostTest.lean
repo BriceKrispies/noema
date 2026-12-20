@@ -106,6 +106,10 @@ def $even :: arrow(int, [], arrow(bool, [], bool)).
 $even(N, B) := ( prim(intLe, [N, lit(int(0))]) -> B ; app(ref($odd), prim(intSub, [N, lit(int(1))]), B) ).
 def $odd :: arrow(int, [], arrow(bool, [], bool)).
 $odd(N, B) := ( prim(intLe, [N, lit(int(0))]) -> lit(bool(false)) ; app(ref($even), prim(intSub, [N, lit(int(1))]), B) ).
+def $count :: arrow(int, [], int).
+$count(N) := (LP is fn(Lp, I, int, [], arrow(int, [], int), fn(G, A, int, [], int, ( prim(intLe, [I, lit(int(0))]) -> A ; app(app(Lp, prim(intSub, [I, lit(int(1))])), prim(intAdd, [A, N])) ))), app(app(LP, N), lit(int(0)))).
+def $local :: arrow(int, [], int).
+$local(N) := app(fn(Lp, I, int, [], int, ( prim(intLe, [I, lit(int(0))]) -> lit(int(0)) ; prim(intAdd, [N, app(Lp, prim(intSub, [I, lit(int(1))]))]) )), N).
 "
 
 def totalityChecks : IO Nat := do
@@ -144,6 +148,24 @@ def totalityChecks : IO Nat := do
     | .error _ => false
   bad := bad + (← report (m.refusals.isEmpty && cyc.isSome && lowered) "a mutual tail cycle is admitted and lowered to one loop"
     (toString m.refusals ++ " " ++ toString m.plan.tailOnly))
+  -- a local function that calls itself only in tail position (a loop translated from Rust) is lifted to a definition:
+  -- admitted as tail-only and lowered as a loop; a local function that recurses otherwise stays refused
+  let c := run ["tot.t.count"]
+  let hasLoop : Codegen.St → Bool
+    | .loop _ _ => true
+    | _ => false
+  let countLowered := match Codegen.Kernel.lowerExportsPlaced snap.toProgram [("tot.t.count", "count")]
+      ["tot.t.count/loop0"] with
+    | .ok (.mk ds, _) => ds.any fun
+      | .func (.mk _ link _ _ _ _ _ bs) => link.startsWith "tot.t.count/loop0#" && bs.any fun (.mk _ sts) => sts.any hasLoop
+      | _ => false
+    | .error _ => false
+  bad := bad + (← report (c.refusals.isEmpty && c.plan.tailOnly == [["tot.t.count/loop0"]] && countLowered)
+    "a local tail loop is lifted, admitted as tail-only and lowered to a loop" (toString c.refusals ++ " " ++ toString c.plan.tailOnly))
+  let lr := run ["tot.t.local"]
+  bad := bad + (← report (lr.refusals.length == 1 &&
+      (lr.refusals.headD "").startsWith "totality.recursion: def tot.t.local: a local function is recursive")
+    "a local function that recurses other than in tail position is refused" (toString lr.refusals))
   -- its Rust, for a compile by hand (`rustc --crate-type lib out/wg6874-merged/lib.rs`)
   if let .ok (md, _) := Codegen.Kernel.lowerExportsPlaced snap.toProgram [("tot.t.even", "even")] [] [] [["tot.t.even", "tot.t.odd"]] then
     if let .ok t := Codegen.Rust.emit md then

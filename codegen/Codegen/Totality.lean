@@ -27,7 +27,8 @@ The walk takes every branch: nothing is pruned by a condition.  A candidate is a
 
 **Recursion.**  Every strongly connected component with a cycle is *tail-only* (every edge inside is a tail `call`,
 no member is a constant) or *bounded* (every member's definition has a `bounded(depth(N))` note, `N <= maxDepth`; the
-component's bound is the least) or refused.
+component's bound is the least) or refused.  A local function that calls itself only in tail position is first lifted
+to a definition (`liftLoops`, section "Local tail loops"), so its cycle is a definition's self tail call.
 -/
 namespace Codegen.Totality
 
@@ -638,6 +639,307 @@ def sccs (nodes : Array String) (adj : Std.HashMap String (Array String)) : Arra
           out := out.push comp
   return out
 
+/-! ## Local tail loops
+
+A loop translated from Rust (`loop`, `for`) is a local function whose body ends, on the paths that go round again, in a
+call of itself: `(LP is fn(Lp, St, T, [], C, fn(G, Rd, ..., ... app(app(Lp, St1), Rd1) ...)), app(app(LP, S0), R0))`.
+The lowering turns a definition's self tail calls into a loop (`Kernel.tailLoop`), but a local function is
+lambda-lifted to a closure, and a call of itself through its self variable was one call (one Rust frame) per
+iteration, and the walk above refused it ("a local function is recursive").  Such a local function is a definition in
+all but name, so it is made one: `liftLoops` lifts every local function whose self variable is used only as the head
+of a call with exactly the arguments of its leading chain, in tail position of the chain's body (through `ite`
+branches, `case` alternatives and the body of a `let`), and whose inner self variables are unused.  The values it
+captures become its first parameters (`D/loopN`, of `D`'s type parameters), each self call becomes a call of the new
+definition with the captures and the same arguments, and the function value becomes the definition applied to its
+captures; a function bound by `let` is put in place of the variable.  The walk then sees a definition's self tail
+calls (tail-only), and the lowering makes them a loop like any other.
+
+The run is the same: building a closure cannot fail or perform an effect, a self call evaluated its arguments in order
+before entering the body and so does the call of the definition (the captures are variables), and a `let` of a
+function value only built that closure.  A local function with any other use of itself (an argument of a call, a
+value, a call that is not in tail position, a partial or over-application) is left as it is: it stays a call and the
+check refuses it as before.  Only the walk of the check and the lowering read the lifted program; the reference
+machine and every other reader keep the stored one. -/
+
+/-- `P` with the definitions `extra` added (they come first). -/
+def withDefs (P : Program) (extra : Std.HashMap DefId DefDecl) : Program :=
+  { P with def? := fun d => match extra.get? d with | some dd => some dd | none => P.def? d }
+
+/-- The field types of each constructor of the type of the scrutinee `s` (in `Γ`), in the order of `case`'s
+alternatives. -/
+def altFields (P : Program) (Γ : List Ty) (s : Expr) : Option (List (List Ty)) :=
+  match tyOf 4096 P Γ s with
+  | some (.adt t targs) => (P.type? t).map fun td => td.ctors.map (·.inst targs)
+  | _ => none
+
+/-- The context of the body of a chain of functions of types `ts` (each binds its argument, then itself) over `Γ`. -/
+def chainCtx (ts : List Ty) (Γ : List Ty) : List Ty :=
+  ts.foldl (fun Γ t => match t with | .arrow dom _ _ => dom :: t :: Γ | _ => Γ) Γ
+
+/-- `e` with the body under its first `m` functions replaced by `nb`. -/
+def underChain : Nat → Expr → Expr → Expr
+  | m + 1, .fn dom eff cod b, nb => .fn dom eff cod (underChain m b nb)
+  | _, _, nb => nb
+
+/-- `g` applied to `args` in order. -/
+def appN (g : Expr) (args : List Expr) : Expr := args.foldl .app g
+
+/-- An application of definitions to variables (what a lifted function value is), its variables raised by `k`. -/
+def shiftApp (k : Nat) : Expr → Expr
+  | .app g a => .app (shiftApp k g) (shiftApp k a)
+  | .var i => .var (i + k)
+  | e => e
+
+/-- The monad of the variable walk: the variables collected, or why the walk stopped. -/
+abbrev VM := StateT (Array Nat) (Except String)
+
+mutual
+/-- `e` (in the context `Γ`, where it is `d` binders below where the walk started) with each variable `i` replaced by
+`f d i`.  The context gives each `case` alternative its number of fields. -/
+def mapVars (P : Program) (f : Nat → Nat → VM Expr) : Nat → List Ty → Nat → Expr → VM Expr
+  | 0, _, _, _ => throw "the body is too deep to walk"
+  | n + 1, Γ, d, e =>
+    match e with
+    | .var i => f d i
+    | .lit _ | .ref _ _ | .fail _ _ => pure e
+    | .fn dom eff cod b => do
+      pure (.fn dom eff cod (← mapVars P f n (dom :: .arrow dom eff cod :: Γ) (d + 2) b))
+    | .app g a => do pure (.app (← mapVars P f n Γ d g) (← mapVars P f n Γ d a))
+    | .letE v b => do
+      let some t := tyOf 4096 P Γ v | throw "the type of a let is not known"
+      pure (.letE (← mapVars P f n Γ d v) (← mapVars P f n (t :: Γ) (d + 1) b))
+    | .con t ts k args => do pure (.con t ts k (← mapVarsL P f n Γ d args))
+    | .case s alts => do
+      let some fss := altFields P Γ s | throw "the type of a case is not known"
+      pure (.case (← mapVars P f n Γ d s) (← mapVarsAlts P f n Γ d fss alts))
+    | .prim p args => do pure (.prim p (← mapVarsL P f n Γ d args))
+    | .ite c t el => do pure (.ite (← mapVars P f n Γ d c) (← mapVars P f n Γ d t) (← mapVars P f n Γ d el))
+    | .perform op a => do pure (.perform op (← mapVars P f n Γ d a))
+def mapVarsL (P : Program) (f : Nat → Nat → VM Expr) : Nat → List Ty → Nat → List Expr → VM (List Expr)
+  | 0, _, _, _ => throw "the body is too deep to walk"
+  | _, _, _, [] => pure []
+  | n + 1, Γ, d, e :: es => do pure ((← mapVars P f n Γ d e) :: (← mapVarsL P f n Γ d es))
+def mapVarsAlts (P : Program) (f : Nat → Nat → VM Expr) : Nat → List Ty → Nat → List (List Ty) → List Expr →
+    VM (List Expr)
+  | 0, _, _, _, _ => throw "the body is too deep to walk"
+  | _, _, _, _, [] => pure []
+  | n + 1, Γ, d, fs :: fss, a :: as => do
+    pure ((← mapVars P f n (fs.reverse ++ Γ) (d + fs.length) a) :: (← mapVarsAlts P f n Γ d fss as))
+  | _, _, _, [], _ :: _ => throw "a case with more alternatives than constructors"
+end
+
+mutual
+/-- The number of uses of the variable `x` in `e` (in `Γ`) when every one is a call with exactly `m` arguments in tail
+position (`tl`: `e`'s value is the function's result) and none of the variables `os` occurs; `none` otherwise. -/
+def tailUses (P : Program) : Nat → List Ty → Nat → List Nat → Nat → Bool → Expr → Option Nat
+  | 0, _, _, _, _, _, _ => none
+  | n + 1, Γ, x, os, m, tl, e =>
+    match e with
+    | .var i => if i == x || os.contains i then none else some 0
+    | .lit _ | .ref _ _ | .fail _ _ => some 0
+    | .app _ _ =>
+      let (h, args) := spine 4096 e
+      match h with
+      | .var i =>
+        if i == x then
+          if tl && args.length == m then (tailUsesL P n Γ x os m args).map (· + 1) else none
+        else if os.contains i then none
+        else tailUsesL P n Γ x os m args
+      | _ => do
+        let a ← tailUses P n Γ x os m false h
+        let b ← tailUsesL P n Γ x os m args
+        pure (a + b)
+    | .fn dom eff cod b => tailUses P n (dom :: .arrow dom eff cod :: Γ) (x + 2) (os.map (· + 2)) m false b
+    | .letE v b => do
+      let t ← tyOf 4096 P Γ v
+      let a ← tailUses P n Γ x os m false v
+      let c ← tailUses P n (t :: Γ) (x + 1) (os.map (· + 1)) m tl b
+      pure (a + c)
+    | .con _ _ _ args => tailUsesL P n Γ x os m args
+    | .case s alts => do
+      let fss ← altFields P Γ s
+      let a ← tailUses P n Γ x os m false s
+      let c ← tailUsesAlts P n Γ x os m tl fss alts
+      pure (a + c)
+    | .prim _ args => tailUsesL P n Γ x os m args
+    | .ite c t el => do
+      let a ← tailUses P n Γ x os m false c
+      let b ← tailUses P n Γ x os m tl t
+      let c ← tailUses P n Γ x os m tl el
+      pure (a + b + c)
+    | .perform _ a => tailUses P n Γ x os m false a
+def tailUsesL (P : Program) : Nat → List Ty → Nat → List Nat → Nat → List Expr → Option Nat
+  | 0, _, _, _, _, _ => none
+  | _, _, _, _, _, [] => some 0
+  | n + 1, Γ, x, os, m, e :: es => do
+    let a ← tailUses P n Γ x os m false e
+    let b ← tailUsesL P n Γ x os m es
+    pure (a + b)
+def tailUsesAlts (P : Program) : Nat → List Ty → Nat → List Nat → Nat → Bool → List (List Ty) → List Expr → Option Nat
+  | 0, _, _, _, _, _, _, _ => none
+  | _, _, _, _, _, _, _, [] => some 0
+  | n + 1, Γ, x, os, m, tl, fs :: fss, a :: as => do
+    let k := fs.length
+    let b ← tailUses P n (fs.reverse ++ Γ) (x + k) (os.map (· + k)) m tl a
+    let c ← tailUsesAlts P n Γ x os m tl fss as
+    pure (b + c)
+  | _, _, _, _, _, _, [], _ :: _ => none
+end
+
+/-- The state of the lifting of one definition's body. -/
+structure LS where
+  /-- the definition whose body is walked: the lifted functions are named after it -/
+  owner : DefId
+  /-- its number of type parameters (the lifted functions have the same) -/
+  params : Nat
+  /-- every definition lifted so far (of this walk and the earlier ones) -/
+  extra : Std.HashMap DefId DefDecl
+  /-- the definitions this walk lifted -/
+  lifted : Array DefId := #[]
+
+abbrev LM := StateT LS (Except String)
+
+def liftVM {α : Type} (x : VM α) : LM α := do
+  match x.run #[] with
+  | .ok (a, _) => pure a
+  | .error e => throw e
+
+/-- A fresh name for a function lifted out of the owner: `OWNER/loopN`. -/
+def loopName (P : Program) : LM DefId := do
+  let s ← get
+  let Pc := withDefs P s.extra
+  let mut k := 0
+  for _ in [0:100000] do
+    if (Pc.def? (s.owner ++ "/loop" ++ toString k)).isNone then break
+    k := k + 1
+  pure (s.owner ++ "/loop" ++ toString k)
+
+/-- Lift the local function `e` (a `fn`, in `Γ`) when it is a tail loop: the expression that replaces it (the new
+definition applied to the captured variables); `none` when it is not one. -/
+def liftFnE (P : Program) (Γ : List Ty) (e : Expr) : LM (Option Expr) := do
+  let .fn dom eff cod _ := e | return none
+  let Pc := withDefs P (← get).extra
+  let (ts, body) := chain 64 e
+  let m := ts.length
+  -- in the chain's body the outermost function's self variable is `2m - 1`, the inner ones' `1, 3, ..., 2m - 3`
+  let uses := tailUses Pc 100000 (chainCtx ts Γ) (2 * m - 1) ((List.range (m - 1)).map (2 * · + 1)) m true body
+  match uses with
+  | some (_ + 1) => pure ()
+  | _ => return none
+  -- the captured variables, outermost parameter first (ascending index)
+  let fv ← match ((mapVars Pc (fun d i => do
+      if i ≥ d then modify fun a => if a.contains (i - d) then a else a.push (i - d)
+      pure (.var i)) 100000 Γ 0 e).run #[]) with
+    | .ok (_, fv) => pure fv
+    | .error err => throw err
+  let caps := fv.qsort (· < ·) |>.toList
+  let k := caps.length
+  let some capTys := caps.mapM (Γ[·]?) | return none
+  let name ← loopName P
+  let s ← get
+  let ref0 : Expr := .ref name ((List.range s.params).map Ty.tvar)
+  -- capture `j` (0 = outermost) is the variable `2(k - 1 - j)` under the captures' functions
+  let capVar (d : Nat) (c : Nat) : Option Expr := (caps.idxOf? c).map fun j => .var (2 * (k - 1 - j) + d)
+  let body' ← liftVM (mapVars Pc (fun d i =>
+      if i ≥ d then
+        match capVar d (i - d) with
+        | some v => pure v
+        | none => throw "a captured variable is missing"
+      else if i + 1 == d then pure (appN ref0 ((List.range k).map fun j => .var (2 * (k - 1 - j) + d)))
+      else pure (.var i)) 100000 Γ 0 e)
+  let (bodyL, tyL) := capTys.foldr (fun t (b, bt) => (Expr.fn t [] bt b, Ty.arrow t [] bt)) (body', Ty.arrow dom eff cod)
+  modify fun s => { s with extra := s.extra.insert name { params := s.params, ty := tyL, body := bodyL },
+                           lifted := s.lifted.push name }
+  pure (some (appN ref0 (caps.map Expr.var)))
+
+mutual
+/-- `e` (in `Γ`) with its local tail loops lifted (`liftFnE`), outermost first; the lifted definitions are walked in
+turn by `liftLoops`. -/
+def liftIn (P : Program) : Nat → List Ty → Expr → LM Expr
+  | 0, _, _ => throw "the body is too deep to walk"
+  | n + 1, Γ, e => do
+    let Pc := withDefs P (← get).extra
+    match e with
+    | .var _ | .lit _ | .ref _ _ | .fail _ _ => pure e
+    | .fn dom eff cod b =>
+      match ← liftFnE P Γ e with
+      | some r => pure r
+      | none => pure (.fn dom eff cod (← liftIn P n (dom :: .arrow dom eff cod :: Γ) b))
+    | .app g a => do pure (.app (← liftIn P n Γ g) (← liftIn P n Γ a))
+    | .letE v b => do
+      let some t := tyOf 4096 Pc Γ v | throw "the type of a let is not known"
+      match ← liftFnE P Γ v with
+      | some r =>
+        -- the function bound by the let is its lifted definition applied to its captures: put in place of the variable
+        let b' ← liftVM (mapVars Pc (fun d i =>
+            if i == d then pure (shiftApp d r) else if i > d then pure (.var (i - 1)) else pure (.var i))
+          100000 (t :: Γ) 0 b)
+        liftIn P n Γ b'
+      | none => pure (.letE (← liftIn P n Γ v) (← liftIn P n (t :: Γ) b))
+    | .con ty ts k args => do pure (.con ty ts k (← liftInL P n Γ args))
+    | .case s alts => do
+      let some fss := altFields Pc Γ s | throw "the type of a case is not known"
+      pure (.case (← liftIn P n Γ s) (← liftInAlts P n Γ fss alts))
+    | .prim p args => do pure (.prim p (← liftInL P n Γ args))
+    | .ite c t el => do pure (.ite (← liftIn P n Γ c) (← liftIn P n Γ t) (← liftIn P n Γ el))
+    | .perform op a => do pure (.perform op (← liftIn P n Γ a))
+def liftInL (P : Program) : Nat → List Ty → List Expr → LM (List Expr)
+  | 0, _, _ => throw "the body is too deep to walk"
+  | _, _, [] => pure []
+  | n + 1, Γ, e :: es => do pure ((← liftIn P n Γ e) :: (← liftInL P n Γ es))
+def liftInAlts (P : Program) : Nat → List Ty → List (List Ty) → List Expr → LM (List Expr)
+  | 0, _, _, _ => throw "the body is too deep to walk"
+  | _, _, _, [] => pure []
+  | n + 1, Γ, fs :: fss, a :: as => do pure ((← liftIn P n (fs.reverse ++ Γ) a) :: (← liftInAlts P n Γ fss as))
+  | _, _, [], _ :: _ => throw "a case with more alternatives than constructors"
+end
+
+mutual
+/-- The definitions `e` refers to. -/
+def refsOf : Nat → Expr → Array DefId → Array DefId
+  | 0, _, acc => acc
+  | n + 1, e, acc =>
+    match e with
+    | .ref d _ => if acc.contains d then acc else acc.push d
+    | .var _ | .lit _ | .fail _ _ => acc
+    | .fn _ _ _ b | .perform _ b => refsOf n b acc
+    | .app g a | .letE g a => refsOf n a (refsOf n g acc)
+    | .con _ _ _ args | .prim _ args => refsOfL n args acc
+    | .case s alts => refsOfL n alts (refsOf n s acc)
+    | .ite c t el => refsOf n el (refsOf n t (refsOf n c acc))
+def refsOfL : Nat → List Expr → Array DefId → Array DefId
+  | 0, _, acc => acc
+  | _, [], acc => acc
+  | n + 1, e :: es, acc => refsOfL n es (refsOf n e acc)
+end
+
+/-- `P` with the local tail loops of every definition reached from `roots` lifted to definitions (see above).  A
+definition whose body cannot be walked (a type the walk cannot tell) is left as it is. -/
+def liftLoops (P : Program) (roots : List DefId) : Program := Id.run do
+  let mut extra : Std.HashMap DefId DefDecl := {}
+  let mut seen : Std.HashSet DefId := {}
+  let mut todo : Array DefId := roots.toArray
+  let mut i := 0
+  for _ in [0:4000000] do
+    if i ≥ todo.size then break
+    let d := todo[i]?.getD ""
+    i := i + 1
+    if seen.contains d then continue
+    seen := seen.insert d
+    let some dd := (withDefs P extra).def? d | continue
+    let (ts, body) := chain 64 dd.body
+    let st : LS := { owner := d, params := dd.params, extra }
+    match (liftIn P 100000 (chainCtx ts []) body).run st with
+    | .ok (body', st') =>
+      if st'.lifted.isEmpty then
+        todo := todo ++ refsOf 100000 dd.body #[]
+      else
+        let nb := underChain ts.length dd.body body'
+        extra := st'.extra.insert d { dd with body := nb }
+        todo := todo ++ refsOf 100000 nb #[] ++ st'.lifted
+    | .error _ => todo := todo ++ refsOf 100000 dd.body #[]
+  return if extra.isEmpty then P else withDefs P extra
+
 /-! ## The check -/
 
 /-- The call depth above which a definition checks the stack at entry (`call.stack`, `docs/design/app-runtime.md` 7.2). -/
@@ -690,6 +992,8 @@ def pathText (owner : Std.HashMap String String) (par : Std.HashMap String Strin
 def check (P : Program) (exports : List (DefId × String)) (boundOf : DefId → Option Nat) : Result := Id.run do
   let roots := exports.map (·.1)
   let noAbort := (exports.filter fun (_, n) => n != "job").map (·.1)
+  -- the lowering lifts the same local tail loops (`liftLoops`), so the plan names its definitions
+  let P := liftLoops P roots
   let st := walkAll P roots
   let es := withCha st roots
   let mut adj : Std.HashMap String (Array String) := {}

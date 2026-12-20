@@ -5,6 +5,7 @@ import Std.Data.HashMap
 import Codegen.Partition
 import Codegen.Code
 import Codegen.Target
+import Codegen.Totality
 /-!
 # `Codegen.Kernel`: Noema definitions to the code model (WG-6697)
 
@@ -976,7 +977,9 @@ is lowered, `tailLoop` finds the calls of the function itself whose result is th
 statement of a path that ends in `ret r`, through `ite`, `sw` and `cases` arms, and through the copies
 `set r (var r2)` that carry a branch's result out.  Such a call becomes the assignment of its arguments to the
 parameters (through fresh locals, so an argument that reads another parameter reads the old value) and `cont` of a
-loop around the body.  Every other path still ends in `ret`, so the run is the same and the depth is one frame. -/
+loop around the body.  Every other path still ends in `ret`, so the run is the same and the depth is one frame.  A local
+function that calls itself only in tail position (a loop translated from Rust) gets the same loop: the lowering first
+lifts it to a definition (`Codegen.Totality.liftLoops`, in `lower` and `lowerExportsPlaced`). -/
 
 /-- A function a tail call may jump to: its name, its parameters, the temporaries of the parallel move, and the
 statements that select its arm (the member tag of a merged loop; none for a function's own loop). -/
@@ -1742,6 +1745,9 @@ has no `nm_entry`. -/
 def lowerExportsPlaced (P : Noema.Program) (exports : List (DefId × String)) (loops : List DefId := [])
     (bounded : List (DefId × Nat × Nat) := []) (mloops : List (List DefId) := []) (deep : List DefId := []) :
     Except String (Module × List (String × Place)) := do
+  -- a local function that only calls itself in tail position is lifted to a definition, so its calls are a loop
+  -- (`Codegen.Totality.liftLoops`; the check plans with the same names)
+  let P := Codegen.Totality.liftLoops P (exports.map (·.1))
   let ((), s) ← (do
     for (d, nm) in exports do lowerExport d nm
     drain 100000).run { prog := P, loops, bounded, mloops, deep }
@@ -1754,7 +1760,7 @@ def lowerExports (P : Noema.Program) (exports : List (DefId × String)) : Except
 /-- Lower the definitions reachable from `root` (which is `main : unit -> τ` or a value) to a module whose
 `nm_entry` returns the outcome line.  Errors are lowering failures the scan does not find (ill-typed terms). -/
 def lower (P : Noema.Program) (root : DefId) : Except String Module := do
-  let ((), s) ← (lowerRoot root).run { prog := P }
+  let ((), s) ← (lowerRoot root).run { prog := Codegen.Totality.liftLoops P [root] }
   pure (.mk s.decls.reverse)
 
 /-- The module for `root` under a target: the scan's refusals first (by name, at the definition that uses the
