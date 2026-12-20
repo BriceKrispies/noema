@@ -267,7 +267,7 @@ export function count(n: number): number {return n===0?0:1+count(n-1);}`);
     const dir = fs.mkdtempSync(path.join(root,"exports-"));
     const trace = path.join(root,mode+".jsonl");
     run(process.execPath,[compiler,"--project",project,"--tslib",lib,"--plan",plan,
-      "--unit",units.map((_,i)=>i).join(","),"--share-sources","--out-dir",dir,"--telemetry="+trace],mode);
+      "--unit",units.map((_,i)=>i).join(","),"--out-dir",dir,"--telemetry="+trace],mode);
     const records = fs.readFileSync(trace,"utf8").trim().split("\n").map(JSON.parse);
     assert.equal(records.some(r=>r.n==="compute.validated.ts.export"),mode==="on");
     assert.equal(records.some(r=>r.n==="input.hits"), mode==="on");

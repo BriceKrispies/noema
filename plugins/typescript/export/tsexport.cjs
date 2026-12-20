@@ -36,6 +36,11 @@ const T = tel.span;
 const {utf16,encode} = require("./compute.cjs");
 
 function main(reference = null) {
+// Fail before reading the project or staging output. No configuration can
+// enable sharing of mutable compiler objects or another program's verdict.
+if (process.argv.slice(2).some(a=>/^--share-(?:sources|window)(?:=|$)/.test(a)) ||
+    process.env.NOEMA_SHARE_SOURCES !== undefined || process.env.NOEMA_SHARE_WINDOW !== undefined)
+  throw Error("compiler sharing has been removed; remove the sharing options");
 const root = tel.begin("node.export");
 
 function flag(name) {
@@ -158,7 +163,7 @@ const outDir = planDoc ? path.resolve(flag("--out-dir")) : path.dirname(single);
 const validate = !reference && planDoc && (process.env.NOEMA_VALIDATE_REUSE === "1" || process.argv.includes("--validate-reuse"));
 const useInputs = !reference && unitNos.length > 1 && process.env.NOEMA_INPUTS !== "off";
 // Disabling byte reuse never disables the input witness or publication check.
-const io = require("../../../runtime/inputs/node.cjs");
+const io = require("./inputs.cjs");
 const inputs = io.batch(tel,useInputs ? {} : {entries:0});
 if (planFile && inputs.read(path.resolve(planFile),"utf8") !== planText)
   throw new Error("input changed during batch: "+planFile);
@@ -178,8 +183,7 @@ function observeHost(host) {
 const load = f => inputs ? inputs.wrap(f)() : f();
 const output = name => pending ? pending.output(name) : path.join(outDir,name);
 const visible = file => pending ? pending.visible(file) : file;
-// Parser inputs are scoped to this compiler and batch. Always read the text
-// through the host, so even a hit participates in input revalidation.
+// This switch controls only the pure string encoder.
 const enabled = !reference && process.env.NOEMA_COMPUTE !== "off" && !process.argv.includes("--no-compute");
 // Even a fully checked SourceFile is mutable below its root. No legacy flag
 // can hand one program another program's graph. Byte reuse stays in inputs,
@@ -304,15 +308,6 @@ const diagLine = (d, fi) => {
   const pos = d.start === undefined ? 0 : d.start;
   return `DIAG ${fi} ${d.code} ${pos} ${d.category} ${u16(ts.flattenDiagnosticMessageText(d.messageText, "\n"))}`;
 };
-// what a program that is an alias of this unit's reads: the unit's errors, and the diagnostic lines of the program and of
-// the files without an owner. A diagnostic of a configuration file is not shared: it names the file.
-if (planDoc && entriesAll && planDoc.programs.some((q) => q.aliasOf !== null && q.aliasOf !== undefined && planDoc.programs[q.aliasOf].unitIndex === unitNo)) {
-  const check = { version: ts.version, tslib,
-    shareable: !entriesAll.some((e) => e.file !== null && e.file.endsWith(".json")), errors: entriesAll,
-    diags: diags.filter((d) => !d.file || !inBase(path.resolve(d.file.fileName))).map((d) => diagLine(d, 0)) };
-  fs.writeFileSync(output("check-u" + unitNo + ".json"),JSON.stringify(check)+"\n");
-}
-
 // Checker-local types can acquire new information during traversal.
 // Render at the point of observation. Only string encoding is shared.
 runs.forEach(R => T("ts.export.program", () => emitProgram(R)));

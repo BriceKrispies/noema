@@ -156,12 +156,66 @@ probe("mutable state never authorizes reuse and validation cannot be disabled",(
   assert.equal(read().node.flags,2);
   assert.equal(cache.size,0);
 });
+probe("retired compiler sharing options fail before opening the project",()=>{
+  const cli=require.resolve("../plugins/typescript/export/tsexport.cjs");
+  for (const [args,options] of [
+    [["--share-sources"],{}],[["--share-window","2"],{}],[["--share-window=1"],{}],
+    [[],{NOEMA_SHARE_SOURCES:"1"}],[[],{NOEMA_SHARE_WINDOW:"2"}]
+  ]) {
+    assert.throws(()=>execFileSync(process.execPath,[cli,...args],{
+      env:{...process.env,NOEMA_JOURNAL:"off",...options},windowsHide:true,stdio:"pipe",timeout:10000
+    }),e=>e.status===1 && /compiler sharing has been removed/.test(e.stderr.toString()));
+  }
+});
+probe("project compiles and rename services own separate declaration trees",()=>{
+  const {project,toolchain}=require("../plugins/typescript/project/compiler.cjs");
+  const {verify}=require("../plugins/typescript/project/native-reads.cjs");
+  const lib=process.env.TSLIB || path.join(process.env.APPDATA,"npm/node_modules/typescript/lib");
+  const tools=toolchain(lib);
+  const files=new Map([
+    ["tsconfig.json",JSON.stringify({compilerOptions:{target:"es5",lib:["es5"],skipLibCheck:true,strict:true},files:["main.ts"]})],
+    ["main.ts","export const count = 42;\n"]
+  ]);
+  const a=project(tools,files);
+  const declaration=p=>p.getSourceFile("/tslib/lib.es5.d.ts");
+  const prior=declaration(a.program), marker=Symbol("first compiler only");
+  prior.statements[0][marker]=true;
+  const b=project(tools,files);
+  const left=a.languageService(), right=b.languageService();
+  try {
+    const nodes=[prior,declaration(b.program),declaration(left.getProgram()),declaration(right.getProgram())];
+    assert.equal(new Set(nodes).size,4);
+    for (const node of nodes.slice(1)) assert(!node.statements[0][marker]);
+  } finally { left.dispose(); right.dispose(); }
+  verify(tools.ts,a,b,[],false,"main.ts");
+  a.checked=[];
+  assert.throws(()=>verify(tools.ts,a,b,[],false,"main.ts"),/checked program coverage differs/);
+});
+probe("project discovery rechecks inventory and consumed bytes",()=>temporary(root=>{
+  const {readDirectory}=require("../plugins/typescript/project/compiler.cjs");
+  const file=path.join(root,"a.ts");
+  fs.writeFileSync(file,"before");
+  const saved=readDirectory(root);
+  assert.equal(saved.get("a.ts"),"before");
+  fs.writeFileSync(file,"edited");
+  assert.throws(()=>saved.get("a.ts"),/input changed/);
+  assert.throws(()=>saved.finish(),/input changed/);
+  const changed=readDirectory(root);
+  assert.equal(changed.get("a.ts"),"edited");
+  fs.writeFileSync(file,"latest");
+  assert.throws(()=>changed.finish(),/input changed/);
+  const added=readDirectory(root);
+  fs.writeFileSync(path.join(root,"new.ts"),"export {}");
+  assert.throws(()=>added.finish(),/input changed/);
+  const stable=readDirectory(root);
+  assert.equal(stable.get("a.ts"),"latest");
+  stable.finish();
+}));
 probe("compiler-owned trees never cross checker boundaries",()=>temporary(root=>{
   const lib=process.env.TSLIB || path.join(process.env.APPDATA,"npm/node_modules/typescript/lib");
   const cli=require.resolve("../plugins/typescript/export/tsexport.cjs");
   const file=name=>path.join(root,name);
   // Fault injection changes children without changing the source or root.
-  // An older driver can still pass --share-sources, which must be harmless.
   fs.writeFileSync(file("typescript.js"),`
     const ts=require(${JSON.stringify(path.resolve(lib,"typescript.js"))});
     let prior, index=0;
@@ -189,7 +243,7 @@ probe("compiler-owned trees never cross checker boundaries",()=>temporary(root=>
   fs.writeFileSync(file("plan.json"),JSON.stringify({base:".",units,programs}));
   fs.mkdirSync(file("out"));
   execFileSync(process.execPath,[cli,"--project",file("tsconfig.json"),"--tslib",root,
-    "--plan",file("plan.json"),"--unit","0,1,2","--out-dir",file("out"),"--share-sources",
+    "--plan",file("plan.json"),"--unit","0,1,2","--out-dir",file("out"),
     "--telemetry="+file("trace")],{windowsHide:true,stdio:"pipe",timeout:30000,
     env:{...process.env,NOEMA_VALIDATE_REUSE:"1",NOEMA_JOURNAL:"off",NOEMA_INPUTS:"on",NOEMA_COMPUTE:"on"}});
   const records=fs.readFileSync(file("trace"),"utf8").trim().split("\n").map(JSON.parse);
@@ -333,7 +387,8 @@ probe((byDirectory ? "config directory" : "declaration order")+" affects alias v
     write("plan.json",JSON.stringify({base:".",units,programs}));
     const dir=file(mode);
     fs.mkdirSync(dir);
-    run(mode,["--plan",file("plan.json"),"--unit","0,1","--out-dir",dir,"--share-sources"]);
+    run(mode,["--plan",file("plan.json"),"--unit","0,1","--out-dir",dir]);
+    assert(!fs.readdirSync(dir).some(n=>/^check-u\d+\.json$/.test(n)));
     return Object.fromEntries(fs.readdirSync(dir).filter(n=>n.startsWith("export-"))
       .map(n=>[n,fs.readFileSync(path.join(dir,n),"utf8")]));
   }

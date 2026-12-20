@@ -35,6 +35,10 @@
 # span per stage); `noema telemetry profile` of that folder merges them (OUT/profile.txt). `noema runs list` shows the run.
 # Needs: lake build noemacli noemats noemasyntax noemasandboxdemo; plugins/syntax/exporter built.
 set -euo pipefail
+if [[ -v NOEMA_SHARE_SOURCES || -v NOEMA_SHARE_WINDOW ]]; then
+  echo "compiler sharing has been removed; unset the sharing options" >&2
+  exit 2
+fi
 cd "$(dirname "$0")/.."
 [ $# -ge 2 ] && [ ! -e "$2" ] || { echo "usage: $0 PROJECT OUT (not existing) [BUDGET_MS]" >&2; exit 2; }
 : "${TSLIB:?set TSLIB to the directory holding the pinned typescript.js (plugins/typescript/pins.json), the fallback}"

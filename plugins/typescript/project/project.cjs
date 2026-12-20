@@ -263,6 +263,7 @@ async function main(args) {
       const inspect=cmd==="observe" || cmd==="census";
       const operation=cmd==="verify" || inspect ? "project-verify" : "project-commit";
       const edited = span("ts.project.encode-envelope", current);
+      if (cmd==="ingest") texts.finish();
       let receipt;
       if (finishEdit) {
         const publish = finishEdit;

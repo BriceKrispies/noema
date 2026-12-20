@@ -240,9 +240,15 @@ tsc -b). A reader per build system can replace them if they assign files wrongly
 
 Each active configuration opens a new compiler host and checks its own program.
 The exporter never passes a parsed source, type object or diagnostic verdict
-from one program to another. Older callers may pass `--share-sources` or
-`--share-window` without restoring that behavior. The `ts.source.parsed`
-and `ts.source.parsed_nodes` counters measure parsing, including dependencies.
+from one program to another. The exporter rejects retired compiler-sharing
+options before reading the project. The `ts.source.parsed` and
+`ts.source.parsed_nodes` counters measure parsing, including dependencies.
+
+The project editor shares only the pinned declaration text. Each compile and
+rename service constructs its own trees. Native edit verification rebuilds
+its bindings from the checked program. Before submitting a directory ingest,
+the editor checks the inventory of candidate paths and rereads the files
+it used. A changed input requires a new ingest.
 
 Single exports and multi-unit plans stage outputs until the input witnesses
 have been checked. `NOEMA_INPUTS=off` disables retaining input buffers.

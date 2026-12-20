@@ -4,9 +4,12 @@
 const {isDeepStrictEqual:equal} = require("node:util");
 const {logical} = require("./compiler.cjs");
 
-const indices = new WeakMap();
+// A result is a mutable compiler graph. Each verification walks the current
+// graph, even if a prior operation inspected the same result object.
 function index(ts,result) {
-  if (indices.has(result)) return indices.get(result);
+  const members=result.program.getSourceFiles().filter(sf=>sf.fileName.startsWith("/project/"));
+  if (members.length!==result.checked.length || members.some((sf,i)=>sf!==result.checked[i]))
+    throw Error("native.binding: checked program coverage differs");
   const checker=result.program.getTypeChecker(), keys=new Map(), refs=[], calls=[], computed=[];
   for (const sf of result.checked) {
     let ordinal=0;
@@ -33,7 +36,7 @@ function index(ts,result) {
     if (!uses.has(s)) uses.set(s,[]);
     uses.get(s).push(n);
   }
-  const resultIndex={keys,uses,flow:skip=>refs.map(n=>skip.has(key(n)) ? null : checker.typeToString(checker.getTypeAtLocation(n),n,
+  return {keys,uses,flow:skip=>refs.map(n=>skip.has(key(n)) ? null : checker.typeToString(checker.getTypeAtLocation(n),n,
       ts.TypeFormatFlags.NoTruncation)),links:()=>refs.map(n=>[key(n),n.text,
     (checker.getSymbolAtLocation(n)?.declarations || []).map(key)]),
     calls:()=>calls.map(n=>{
@@ -42,8 +45,6 @@ function index(ts,result) {
     }),
     computed:()=>computed.map(n=>[key(n),checker.typeToString(checker.getTypeAtLocation(n),n,
       ts.TypeFormatFlags.NoTruncation)])};
-  indices.set(result,resultIndex);
-  return resultIndex;
 }
 
 // Allow only value positions. A receiver, computed name, guard, assignment

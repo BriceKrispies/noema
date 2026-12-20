@@ -839,6 +839,9 @@ lean_lib TypeScriptPlugin where
   globs := #[.submodules `TypeScriptPlugin]
 
 -- TypeScriptMain embeds these inputs in the binary with include_str.
+input_file nodeInputs where
+  path := "runtime/inputs/node.cjs"
+
 input_file nodeComputation where
   path := "runtime/compute/node.cjs"
 
@@ -852,7 +855,7 @@ input_file tsCompilerPins where
   path := "plugins/typescript/pins.json"
 
 lean_exe noemats where
-  needs := #[tsProjectFrontend, tsExporter, tsCompilerPins, tsAgreementDriver, nodeTelemetry, nodeComputation]
+  needs := #[tsProjectFrontend, tsExporter, tsCompilerPins, tsAgreementDriver, nodeTelemetry, nodeComputation, nodeInputs]
   exeName := "noema-ts"
   root := `TypeScriptMain
   srcDir := "plugins/typescript"

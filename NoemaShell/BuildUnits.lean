@@ -17,10 +17,8 @@ Manifest (text, written by the plugin), one record per line, tab separated:
 * **Ownership.**  A file is offered to the head of its chain.  A unit that rejects it hands it on to the next one; the last
   one refuses it.  A unit is offered only the files of its group (in rank order, only those the earlier ranks rejected),
   so a unit that includes files another unit owns does not process them, and a unit offered no file is never built.
-* **Aliases.**  The fingerprint is a digest of everything that decides a unit's verdicts.  A unit whose fingerprint equals
-  that of an earlier unit of its chain gives the verdict of that unit for every file offered to it (they were all rejected
-  there), so it is planned as an alias of it (`aliasOf`, a program index) and is not processed again.  An empty
-  fingerprint is never an alias.
+* **Independent checks.** Fingerprints describe the producer's configuration. They cannot establish that another
+  unit has the same verdict. Keep every rank and emit a null legacy alias field for older plan readers.
 
 The plan is JSON: `{"base":".","units":[{"name","programs"}],"programs":[{"unit","unitIndex","group","rank","ranks","aliasOf","files"}]}`:
 the units in processing order (the most specific first, so every file's earlier chain members run before its unit) and the
@@ -41,7 +39,6 @@ structure Program where
   group : Nat
   rank : Nat
   ranks : Nat
-  aliasOf : Option Nat
   files : Array String
   deriving Inhabited
 
@@ -98,15 +95,8 @@ def plan (us0 : Array BUnit) : Array BUnit × Array Program := Id.run do
   let mut gi := 0
   for (_, (ch, fs)) in ordered do
     let files := fs.qsort (· < ·)
-    let base := progs.size
     for r in [0:ch.size] do
-      let u := ch[r]!
-      let fp := us[u]!.fp
-      let mut alias : Option Nat := none
-      if !fp.isEmpty then
-        for r' in [0:r] do
-          if alias.isNone && (us[ch[r']!]!).fp == fp then alias := some (base + r')
-      progs := progs.push { unit := u, group := gi, rank := r, ranks := ch.size, aliasOf := alias, files }
+      progs := progs.push { unit := ch[r]!, group := gi, rank := r, ranks := ch.size, files }
     gi := gi + 1
   return (us, progs)
 
@@ -119,12 +109,11 @@ def planJson (us : Array BUnit) (ps : Array Program) : J :=
       ("programs", .arr (idxs.filter (fun i => ps[i]!.unit == u) |>.map n))])),
     ("programs", .arr (ps.toList.map fun p => .obj [
       ("unit", .str us[p.unit]!.name), ("unitIndex", n p.unit), ("group", n p.group), ("rank", n p.rank), ("ranks", n p.ranks),
-      ("aliasOf", match p.aliasOf with | some a => n a | none => .null),
+      ("aliasOf", .null),
       ("files", .arr (p.files.toList.map J.str))]))]
 
 def programLine (us : Array BUnit) (i : Nat) (p : Program) : String :=
-  s!"PROGRAM {i} {us[p.unit]!.name} {p.files.size} files rank {p.rank}/{p.ranks} unit {p.unit}" ++
-    (match p.aliasOf with | some a => s!" alias {a}" | none => "")
+  s!"PROGRAM {i} {us[p.unit]!.name} {p.files.size} files rank {p.rank}/{p.ranks} unit {p.unit}"
 
 def cli : List String → IO UInt32
   | ["plan", manifest, out] => do
@@ -139,7 +128,7 @@ def cli : List String → IO UInt32
         i := i + 1
       pure 0
   | _ => do
-    IO.eprintln "noema units plan MANIFEST OUT     the programs of a units manifest: one owner per file, aliases, plan JSON to OUT"
+    IO.eprintln "noema units plan MANIFEST OUT     the programs of a units manifest: one owner per file, plan JSON to OUT"
     pure 2
 
 end NoemaShell.BuildUnits

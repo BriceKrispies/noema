@@ -1,5 +1,6 @@
 import NoemaShell.Telemetry
 import NoemaShell.Computation
+import NoemaShell.BuildUnits
 import Noema
 import NoemaShell.ExecMethods
 import NoemaShell.ToolRun
@@ -120,6 +121,16 @@ def main : IO UInt32 := do
   let repo ← IO.currentDir
   let mut bad := 0
   bad := bad + tally (← report (← checkComputation) "computation reuse, dependency refresh and failure isolation")
+  -- Even identical fingerprints cannot let one unit borrow another's rejection.
+  let (units, programs) := NoemaShell.BuildUnits.plan #[
+    ⟨"first", "", "same", #["source"]⟩, ⟨"second", "", "same", #["source"]⟩]
+  let independent := match (NoemaShell.BuildUnits.planJson units programs).get? "programs" with
+    | some (.arr [a,b]) => match a.get? "aliasOf", b.get? "aliasOf" with
+      | some .null, some .null => true
+      | _, _ => false
+    | _ => false
+  bad := bad + tally (← report (programs.map (·.unit) == #[0, 1] && independent)
+    "matching fingerprints preserve separate compiler checks")
   -- codec round trips
   let o : SemObject := .tool toolObj
   bad := bad + tally (← report (Canon.decodeObject (Canon.encObject o) == some o) "tool object: canonical round trip")

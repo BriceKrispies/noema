@@ -645,6 +645,7 @@ private def projectFrontend (args : List String) : IO UInt32 :=
       ("export/pipe-transport.cjs",include_str "export/pipe-transport.cjs"),
       ("export/checked.cjs",include_str "export/checked.cjs"),
       ("export/compute.cjs",include_str "../../runtime/compute/node.cjs"),
+      ("export/inputs.cjs",include_str "../../runtime/inputs/node.cjs"),
       ("export/tsexport.cjs",include_str "export/tsexport.cjs"),("export/telemetry.cjs",include_str "../../runtime/telemetry/node.cjs")]
     IO.FS.createDirAll (dir / "project")
     IO.FS.createDirAll (dir / "export")

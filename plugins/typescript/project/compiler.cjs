@@ -2,7 +2,9 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
-const {span} = require("../export/telemetry.cjs");
+const tel = require("../export/telemetry.cjs");
+const {span} = tel;
+const {batch} = require("../export/inputs.cjs");
 const hash = x => crypto.createHash("sha256").update(x).digest("hex");
 const {model} = require("./syntax.cjs");
 const {facts} = require("./symbols.cjs");
@@ -27,49 +29,44 @@ function toolchain(libDir) {
   if (hash(manifest) !== libraryPin)
     throw Error("TypeScript standard library declarations differ from the pin");
   const ts = require(compiler);
-  const registry = ts.createDocumentRegistry(true,"/project");
-  const pinnedTrees = new WeakSet();
-  function librarySource(file,text,options,target) {
-    // The registry keys by path, parse-affecting options and implied module format.
-    // Keep one reference per pinned tree when programs and rename services share it.
-    const sf = registry.acquireDocument(file,options,ts.ScriptSnapshot.fromString(text),"pinned",ts.ScriptKind.TS,target);
-    if (pinnedTrees.has(sf)) registry.releaseDocument(file,options,sf.scriptKind,sf.impliedNodeFormat);
-    else pinnedTrees.add(sf);
-    return sf;
-  }
+  // Only immutable text crosses program and language-service boundaries.
   // Keep the declarations witnessing the pin private. A caller cannot add a
   // file to /tslib or swap its text between checking and exporting.
   const libraries = Object.freeze({keys:() => standard.keys(), has:p => standard.has(p), get:p => standard.get(p)});
-  const tools = Object.freeze({ts,standard:libraries,registry,librarySource});
+  const tools = Object.freeze({ts,standard:libraries});
   compilerIdentities.set(tools,Object.freeze({version:ts.version,sha256:pins.files["lib/typescript.js"],libraryPin}));
   return tools;
 }
 
 function readDirectory(root) {
-  const paths = new Map();
-  const cache = new Map();
-  function walk(dir) {
-    for (const e of fs.readdirSync(dir,{withFileTypes:true})) {
-      const p = path.join(dir,e.name);
-      if (e.isDirectory() && e.name !== ".git") walk(p);
-      else if (e.isFile() && /\.(?:[cm]?[jt]sx?|json)$/i.test(e.name)) {
-        paths.set(path.relative(root,p).split(path.sep).join("/"),p);
+  // Discover names once for the compiler host, then check the whole inventory
+  // and every consumed file again before submitting the project to the store.
+  const inputs = batch(tel,{entries:0});
+  function inventory() {
+    const names = [];
+    function walk(dir) {
+      for (const e of fs.readdirSync(dir,{withFileTypes:true})) {
+        const p = path.join(dir,e.name);
+        if (e.isDirectory() && e.name !== ".git") walk(p);
+        else if (e.isFile() && /\.(?:[cm]?[jt]sx?|json)$/i.test(e.name))
+          names.push(path.relative(root,p).split(path.sep).join("/"));
       }
     }
+    walk(root);
+    return names.sort();
   }
-  walk(root);
-  const directory = {
+  const paths = new Set(inputs.observe("project input paths",inventory));
+  const directory = Object.freeze({
     keys: () => paths.keys(),
     get(name) {
       if (!paths.has(name)) return undefined;
-      if (cache.has(name)) return cache.get(name);
-      const bytes = fs.readFileSync(paths.get(name));
+      const bytes = inputs.read(path.join(root,name));
       const text = bytes.toString("utf8");
       if (!Buffer.from(text).equals(bytes)) throw Error("unsupported source encoding: " + name);
-      cache.set(name,text);
       return text;
-    }
-  };
+    },
+    finish: inputs.finish
+  });
   // A discovery directory may contain files excluded by tsconfig. A writer
   // snapshot, in contrast, supplies exactly the files of one checked unit.
   directories.add(directory);
@@ -129,7 +126,7 @@ function project(tools,files,configName = "tsconfig.json") {
       const file = logical(p);
       const s = readFile(file);
       if (s === undefined) return undefined;
-      return standard.has(file) ? tools.librarySource(file,s,parsed.options,target) : ts.createSourceFile(file,s,target,true);
+      return ts.createSourceFile(file,s,target,true);
     },getCurrentDirectory:() => "/project",getCanonicalFileName:logical,
     getDefaultLibFileName:opts => "/tslib/" + ts.getDefaultLibFileName(opts),
     getDefaultLibLocation:() => "/tslib", getNewLine:() => ts.getNewLineCharacter(parsed.options),realpath:logical,
@@ -159,7 +156,7 @@ function project(tools,files,configName = "tsconfig.json") {
       // Project snapshots are in memory. Their text is an exact version even for UTF-16 surrogates.
       getScriptVersion:p=>standard.has(logical(p)) ? "pinned" : readFile(p) ?? "",getScriptSnapshot:p=>{
         const s=readFile(p); return s===undefined ? undefined : ts.ScriptSnapshot.fromString(s);
-      }},tools.registry);
+      }},ts.createDocumentRegistry(true,"/project"));
   }
   const query = span("ts.compiler.query-facts", () => facts(ts,program,checked));
   const result = {program,checked,files:fileRows,query,products,options:parsed.options,languageService,checkedExport};

@@ -20,12 +20,11 @@ Slowness here is not a cache problem; the redundant work should never be schedul
 ## The model
 
 - A **unit** is something a language builds: an id, a name, a root directory (where it lives), the files it includes, and
-  optionally a **fingerprint**: a digest of everything that decides its verdicts (the compiler, its options, its inputs).
-  The provider computes it; the planner only compares it.
+  optionally a **fingerprint** supplied by the provider. A fingerprint describes a configuration. The planner never
+  uses it to decide whether two units would give the same verdict.
 - A **file** is included by zero or more units. It has a **candidate chain**: the units that include it, most specific
   first. The rule is general and has no language in it: deeper root directory, then fewer files, then name order.
-- A chain drops a unit whose fingerprint equals an earlier unit of the same chain: it would repeat that verdict. The
-  dropped name stays on the unit as an **alias**, so the output rows that name the rejecting configuration are unchanged.
+- Every unit stays in the chain, including units that report the same fingerprint.
 - **One owner per file at a time.** The file is offered to the head of its chain. The unit processes it with whatever it
   loads for resolution; if it accepts the file, the file is done and exported under that unit. If it rejects it, the file is
   offered to the next unit of the chain, and the last unit refuses it. The rejection fall-through is the information of the
@@ -44,9 +43,8 @@ units before it: the files offered to it are those it includes that no earlier u
 the chains of many groups (Angular: `tsconfig-build.json` in 20 groups), and the pipeline planned one program for each
 appearance, creating the same program again and again. The plan keeps one program record per (group, rank) so that every
 export file keeps its name and bytes, but a unit is one process: its program is created once, it checks the union of the files
-offered to its programs, and it writes the export of each of its programs from that one checked program. Because the roots of
-two configurations with equal fingerprints are equal, their chains always contain both, so an alias is always an exact
-repeat of the earlier unit.
+offered to its programs, and it writes the export of each of its programs from that one checked program. The planner writes `aliasOf: null` for compatibility with earlier readers.
+Each unit checks its own files, even when a previous one reported the same fingerprint.
 
 Files with no owner in the project (the default library, declarations of other packages) are checked by every unit that loads
 them, as the program's own diagnostics; they are counted apart (`ts.check.external`) from the owned files (`ts.check.file`).
@@ -55,7 +53,7 @@ them, as the program's own diagnostics; they are counted apart (`ts.check.extern
 
 The planner is language-neutral Lean in the shell layer (`NoemaShell/BuildUnits.lean`, a `noema units plan` command plus the
 pure functions): it reads a **units manifest** (id, name, root, fingerprint, files; text, one record per unit) that a language
-plugin writes, and emits the **plan** (ordered units, each with its alias list and the files offered to it, the chain
+plugin writes, and emits the **plan** (ordered units, the files offered to each, the chain
 position of each unit, the next unit of each chain). It knows paths, counts and digests; it has no knowledge of tsconfig,
 Angular or any language. The run-time hand-over (which of the offered files a unit rejected) is a plain list of
 paths: the format `retry.tsv` already is.
@@ -67,9 +65,6 @@ configuration at plan time (WG-6761). For each unit the plugin creates the progr
 on the offered files (syntactic, semantic and, if the options declare it, declaration diagnostics of those files, plus the
 program-level diagnostics once), and exports the accepted ones. `ts-ingest.sh` drives the stages from the plan instead of from
 `plan.txt`'s `PROGRAM` lines and `has_files`.
-
-WG-6761's signature cache goes: with equal-fingerprint units folded in the plan, no unit repeats another's check. I will
-remove it unless a capped measurement of a single stage shows it still saves real work.
 
 ## C#
 
@@ -90,7 +85,7 @@ Output of a unit is (a) the export of its accepted files, (b) refusal rows for r
 - (b) Today the refusal rows of a file are the errors of `getPreEmitDiagnostics` attributed to that file. For an offered file
   these are the same calls restricted to that file (`getSyntacticDiagnostics`, `getSemanticDiagnostics`, declaration
   diagnostics when `declaration` is on); the code already filters rows to exported files, so errors in loaded files were
-  dropped before and are not computed now. Aliases keep the configuration names in the rows.
+  dropped before and are not computed now. Each unit reports its own configuration name.
 - (c) Program-level errors (options, config parse, missing global types) are computed once as now. One real risk: a
   global (file-less) diagnostic that the checker raises lazily while checking a file the unit does not own would no longer
   appear. If the Angular comparison shows such a row, it is a row that belonged to the other file's owner; I would name it and
@@ -115,7 +110,7 @@ Several units can use one compiler process. Each unit creates its own host,
 source files and checker. A file's text and parser options do not determine
 the current contents of a mutable, already bound tree. The exporter shares
 only input bytes that it rechecks before publication and pure encodings of
-exact strings. A planned alias cannot authorize a diagnostic or a rejection.
+exact strings. An alias supplied in an older plan cannot authorize a diagnostic or a rejection.
 
 ## The export does not depend on check order (WG-6772)
 
