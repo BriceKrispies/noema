@@ -31,6 +31,13 @@ structure RevInfo where
   summary : List (PropId × VStatus)
   deriving Repr, DecidableEq, Inhabited
 
+/-- Construct the fallback without forcing a stored revision. Capturing
+`fullDelta snap.get` directly would expand every historical snapshot as
+soon as the store was opened, even when nobody asks for its delta. -/
+@[noinline] def deferredDelta (snap : Thunk Snapshot) (base : Snapshot) :
+    { rows : List (ObjId × SemObject) // rows = changedEntries base snap.get } :=
+  fullDelta snap.get base
+
 /-- An immutable revision.  Its snapshot, its content-id map and its snapshot id are kept lazily (`Thunk`):
 a revision read from a store is built only when it is first read, and history nobody reads costs nothing
 (WG-6473).  The accessors `snapshot`, `snapId` and `cids` read them. -/
@@ -44,7 +51,7 @@ structure Revision where
   cmap_of : cmap.get.Of snap.get
   sid : Thunk Hash.ContentId
   info : RevInfo
-  delta : EntryDelta snap.get := fullDelta snap.get
+  delta : EntryDelta snap.get := deferredDelta snap
 
 @[simp] theorem thunk_get_pure {α : Type} (a : α) : (Thunk.pure a).get = a := rfl
 
