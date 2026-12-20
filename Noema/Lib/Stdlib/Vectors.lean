@@ -207,4 +207,31 @@ def jnone? (o : Outcome) : Bool :=
 #guard Json.codes.length == 19 && (List.range 19).all fun k =>
   lit? (run (callT "std.json.error_message" [] [conT "std.json.ErrorCode" [] k []])) == ((Json.codes[k]?).map fun c => .str c.2)
 
+/-! ## f64 text (serde_json 1.0.154 / zmij 1.0.23; the whole sample is `NoemaTests/JsonCorpus.lean`) -/
+
+def ftext (d : String) (bits : UInt64) : Option Lit := lit? (run (callT d [] [fB bits]))
+
+#guard ftext "std.json.f64_text" 0x0000000000000000 == some (.str "0.0")
+#guard ftext "std.json.f64_text" 0x8000000000000000 == some (.str "-0.0")
+#guard ftext "std.json.f64_text" 0x3FF0000000000000 == some (.str "1.0")
+#guard ftext "std.json.f64_text" 0x3FB999999999999A == some (.str "0.1")
+#guard ftext "std.json.f64_text" 0x3FD3333333333334 == some (.str "0.30000000000000004")
+-- the layout switches: positional for decimal exponents -5 ..= 15, else scientific with a signed exponent
+#guard ftext "std.json.f64_text" 0x430C6BF526340000 == some (.str "1000000000000000.0")
+#guard ftext "std.json.f64_text" 0x4341C37937E08000 == some (.str "1e+16")
+#guard ftext "std.json.f64_text" 0x3EE4F8B588E368F1 == some (.str "0.00001")
+#guard ftext "std.json.f64_text" 0x3EB0C6F7A0B5ED8D == some (.str "1e-6")
+#guard ftext "std.json.f64_text" 0xC3351CE328DC941A == some (.str "-5942736479622170.0")
+#guard ftext "std.json.f64_text" 0x42FEF283C71D933A == some (.str "544431068535091.6")
+#guard ftext "std.json.f64_text" 0x7FEFFFFFFFFFFFFF == some (.str "1.7976931348623157e+308")
+#guard ftext "std.json.f64_text" 0x0000000000000001 == some (.str "5e-324")
+#guard ftext "std.json.f64_text" 0x000FFFFFFFFFFFFF == some (.str "2.225073858507201e-308")
+-- serde_json writes null for NaN and the infinities; std.f64.to_text writes zmij's words
+#guard ftext "std.json.f64_text" 0x7FF8000000000000 == some (.str "null")
+#guard ftext "std.json.f64_text" 0xFFF0000000000000 == some (.str "null")
+#guard ftext "std.f64.to_text" 0xFFF8000000000000 == some (.str "NaN")
+#guard ftext "std.f64.to_text" 0x7FF0000000000000 == some (.str "inf")
+#guard ftext "std.f64.to_text" 0xFFF0000000000000 == some (.str "-inf")
+#guard ftext "std.f64.to_text" 0x3E8000000000000A == some (.str "1.1920928955078151e-7")
+
 end Noema.Stdlib.Vectors

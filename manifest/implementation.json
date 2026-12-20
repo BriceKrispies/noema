@@ -4813,9 +4813,34 @@
    "limitations":
    ["Reuse is scoped to one program in one process. A changed input aborts the handoff."],
    "capability":
-   "Hand a decoded input between consumers within a checked session, revalidating the original input and retaining each consumer's checks."}],
+   "Hand a decoded input between consumers within a checked session, revalidating the original input and retaining each consumer's checks."},
+  {"status": "implemented",
+   "source": "WG-7298.json",
+   "modules":
+   ["Noema.Lib.Stdlib.UnicodeProps", "Noema.Lib.Stdlib.UnicodePropTables"],
+   "limitations":
+   ["Uses the pinned Unicode 18 default mappings. Locale-specific casing is outside this operation."],
+   "capability":
+   "Convert strings and individual characters to Unicode uppercase, including mappings to more than one character."},
+  {"status": "implemented",
+   "source": "WG-7298.json",
+   "modules": ["Codegen.Kernel", "NoemaTests.AppEmit", "NoemaTests.EmitApp"],
+   "limitations":
+   ["Library mode is opt-in. Callers must handle panics and recursion depth. Reachable holes remain errors and application emission retains its totality checks."],
+   "capability":
+   "Emit a Rust library from selected exports with a mapping between program types and generated Rust types."},
+  {"status": "implemented",
+   "source": "WG-7298.json",
+   "modules":
+   ["Noema.Lib.Stdlib.FloatText",
+    "Noema.Lib.Stdlib.Json",
+    "NoemaTests.JsonCorpus"],
+   "limitations":
+   ["JSON formatting maps nonfinite values to null. Corpus agreement with serde_json 1.0.154 does not establish equivalence for every input."],
+   "capability":
+   "Format binary64 values as text or JSON and compare number parsing and formatting against pinned serde_json cases."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 525,
+  "modules_audited": 526,
   "exported_theorems": 2586,
-  "constants_audited": 71781}}
+  "constants_audited": 71844}}
