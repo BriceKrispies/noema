@@ -163,6 +163,33 @@ def totalityChecks : IO Nat := do
       IO.FS.writeFile "out/wg6874-merged/lib.rs" (Text.render t)
   pure bad
 
+/-- A record rebuilt with some fields unchanged is a record update only at the same type arguments: rebuilding a
+`P(int, str)` as a `P(str, str)` changes the type, which `S { f_0: x, ..base }` cannot. -/
+def recUpdSource : String := "module upd.t.
+type $P(A, B) :: P(a: A, b: B).
+def $bump :: arrow(adt($P, [int, str]), [], adt($P, [int, str])).
+$bump(P(A, B)) := con($P, [int, str], 'P', [prim(intAdd, [A, lit(int(1))]), B]).
+def $retype :: arrow(adt($P, [int, str]), [], adt($P, [str, str])).
+$retype(P(A, B)) := con($P, [str, str], 'P', [prim(strOfInt, [A]), B]).
+"
+
+def recUpdChecks : IO Nat := do
+  let p ← match Noema.Lang.elabFile { checkSpec := false } recUpdSource with
+    | .error e => throw (IO.userError s!"record update fixture: {e.render}")
+    | .ok p => pure p
+  let snap := Snapshot.ofList (Noema.Stdlib.objects ++ p.objs.toList)
+  let rust (d : String) : String :=
+    match Codegen.Kernel.lowerExportsPlaced snap.toProgram [(d, "f")] with
+    | .ok (md, _) => match Codegen.Rust.emit md with | .ok t => Text.render t | .refused _ => "(print refused)"
+    | .error e => "(lowering error) " ++ e
+  let mut bad := 0
+  let b := rust "upd.t.bump"
+  bad := bad + (← report ((b.splitOn ", ..").length > 1) "a record rebuilt at its own type is a record update" b)
+  let r := rust "upd.t.retype"
+  bad := bad + (← report (!r.startsWith "(" && (r.splitOn ", ..").length == 1)
+    "a record rebuilt at other type arguments is built whole" r)
+  pure bad
+
 /-- The address fixture (WG-6968): one definition per refusal of `Codegen.Address`, and the patterns it admits. -/
 def addressSource : String := "module adr.t.
 def $r :: adt(std.ui.Rect, []).
@@ -353,6 +380,7 @@ def checks (write : Bool) : IO Nat := do
   bad := bad + (← report (rt.sourceSha256 == src) "declared source hash equals the crate's files" s!"declared {rt.sourceSha256}, files {src}")
   bad := bad + (← report (rt.lockSha256 == lock) "declared lock hash equals Cargo.lock" s!"declared {rt.lockSha256}, file {lock}")
   bad := bad + (← totalityChecks)
+  bad := bad + (← recUpdChecks)
   bad := bad + (← addressChecks)
   pure bad
 

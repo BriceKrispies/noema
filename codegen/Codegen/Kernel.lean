@@ -1352,13 +1352,15 @@ def lowerCase : Nat → Env → Ex → String → List KTy → List KE → M (Ex
       let Γ' : Env := ((fs.zip (List.range fs.length)).map fun (ft, i) => (ft, Slot.fld se (fieldName i))).reverse ++ Γ
       -- a one-constructor type rebuilt with some fields unchanged is a record update
       match alt with
-      | .con t _ 0 args =>
+      | .con t cargs 0 args =>
         let nf := fs.length
         let same : List Bool := (List.range nf).map fun k =>
           match args[k]? with
           | some (Noema.Expr.var j) => j == nf - 1 - k
           | _ => false
-        if t == n && args.length == nf && same.any id && !same.all id then
+        -- only at the same type arguments: `Pair(f(A), B)` at `Pair(str, X)` from `Pair(int, X)` is another type,
+        -- which Rust's `S { f_0: x, ..base }` cannot build
+        if t == n && cargs == targs && args.length == nf && same.any id && !same.all id then
           let mut ups : List (String × Ex) := []
           let mut k := 0
           for a in args do
