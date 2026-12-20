@@ -70,6 +70,8 @@ def compile_fixture(base):
     run(EXPORT, rustc, "--crate-type", "lib", "--crate-name", "probe", "--emit=metadata",
         *opts, base / "probe.rs", cwd=base, env=env)
     blob = base / "probe.lib.nmrx"
+    run("lean", "--run", ROOT / "scripts/check-rust-account.lean", blob, cwd=ROOT,
+        env=dict(os.environ, LEAN_PATH=str(ROOT / ".lake/build/lib/lean")))
     # The rejected nested item must never resolve to the caller's generated return block.
     (base / "collision.rs").write_text(
         'pub fn f(x: u8) -> u8 { #[inline(never)] fn bb1(x: u8) -> u8 { '
@@ -139,6 +141,13 @@ def check():
         snapshot.write_bytes(payload)
         digest = hashlib.sha256(payload).hexdigest()
         assert digest == data["sha256"]
+        plan = dest / "calls.json"
+        plan.write_text(json.dumps([[f"rust.probe::{n}", [[CASES[n][0], str(x)] for x in xs]]
+                                    for n, xs in calls]), encoding="utf-8")
+        stored = run("lean", "--run", ROOT / "scripts/check-snapshot-calls.lean", snapshot, plan,
+                     cwd=ROOT, env=dict(os.environ, LEAN_PATH=str(ROOT / ".lake/build/lib/lean")))
+        if [int(x) for x in stored.splitlines()] != rust:
+            raise AssertionError("stored kernel program disagrees with compiled Rust")
         names = [f"{name}=rust.probe::{name}" for name in CASES]
         args = ["typescript", snapshot, digest]
         raw = run(TOOL, *args, *names, cwd=dest)
@@ -180,7 +189,7 @@ def check():
         mutant = source.replace("Math.imul(", "Math.max(")
         if mutant == source or execute(mutant) == rust:
             raise AssertionError("changed arithmetic escaped detection")
-        print(f"{len(calls)} Rust, kernel and TypeScript results agree. "
+        print(f"{len(calls)} Rust, MIR reference, stored kernel and TypeScript results agree. "
               f"{len(symbols)} functions traced. Changed arithmetic detected.")
 
 

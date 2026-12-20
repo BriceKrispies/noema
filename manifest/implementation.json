@@ -4776,13 +4776,20 @@
    "capability":
    "Report local Rust MIR translations and named refusals with dependency witnesses."},
   {"status": "partial",
-   "source": "WG-7276.json",
-   "modules": ["Codegen.TypeScript"],
+   "source": "WG-7275.json",
+   "modules": ["RustTranslate.Account", "RustTranslate.Export"],
    "limitations":
-   ["Single-return functions over signed and unsigned 8-, 16- and 32-bit integers, with wrapping addition, subtraction and multiplication. Refuse unsupported shapes and operators.",
-    "The source target does not build projects. The agreement harness uses pinned TypeScript and Node for pointwise checks."],
+   ["Only the selected kernel dependencies are checked. Missing definitions, foreign models and unsupported type declarations block export. Source inventory completeness and agreement with rustc are separate obligations."],
    "capability":
-   "Emit TypeScript from typed fixed-width integer expressions using the common code target."},
+   "Export a kernel-checked closure from selected local Rust MIR bodies as a canonical snapshot with object identities and source provenance."},
+  {"status": "partial",
+   "source": "WG-7276.json",
+   "modules": ["Codegen.FirstOrder", "Codegen.TypeScript"],
+   "limitations":
+   ["Public integer arguments and results use signed or unsigned 8, 16 and 32 bit numbers. Direct acyclic calls, immediate internal products, selected arithmetic, comparisons and branches are supported within the declared target bounds. Refuse effects, unsupported operations, malformed graphs and recursive calls.",
+    "Emits source only. Callers must supply inputs in the declared domains. Compiler agreement checks are pointwise and do not prove all-input equivalence or whole-project conversion."],
+   "capability":
+   "Lower checked first-order definitions and emit a TypeScript module from a pinned canonical snapshot with per-symbol origins."},
   {"status": "implemented",
    "source": "WG-7283.json",
    "modules":
@@ -4809,6 +4816,6 @@
    "Hand a decoded input between consumers within a checked session, revalidating the original input and retaining each consumer's checks."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 524,
+  "modules_audited": 525,
   "exported_theorems": 2586,
-  "constants_audited": 71632}}
+  "constants_audited": 71781}}
