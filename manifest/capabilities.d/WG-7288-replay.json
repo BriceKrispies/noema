@@ -1,0 +1,8 @@
+[{"capability": "Index first matching rows, reachability and distinct evaluation orders once for an immutable program. Preserve first occurrence, absent entries and local offset ties.",
+  "status": "implemented",
+  "modules": ["Noema.Layer2.Replay", "TypeScriptPlugin.JsClasses", "TypeScriptPlugin.JsCensus", "TypeScriptPlugin.JsTranslate"],
+  "limitations": ["The caller supplies reachability and entry orders. Indexes must be rebuilt when their inputs change."]},
+ {"capability": "Track the semantic scope of class initialization and decorator applications across translation rounds, including module cell invalidation. Confirm settled results with complete passes.",
+  "status": "implemented",
+  "modules": ["TypeScriptPlugin.JsCensus", "TypeScriptPlugin.JsTranslate"],
+  "limitations": ["Dependency selection is conservative. A discrepancy on full confirmation still restarts the reference evaluation."]}]

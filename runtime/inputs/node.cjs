@@ -7,7 +7,14 @@ const path = require("node:path");
 function stamp(file) {
   const s = fs.statSync(file, {bigint:true});
   if (!s.isFile() || !s.ino) return null;
-  return [s.dev,s.ino,s.size,s.birthtimeNs,s.ctimeNs,s.mtimeNs,s.mode].join("/");
+  return [s.dev,s.ino,s.size,s.birthtimeNs,s.ctimeNs,s.mtimeNs,s.mode];
+}
+
+function matchesStamp(file, expected) {
+  const now = stamp(file);
+  if (!now || !expected) return now === expected;
+  for (let i=0;i<expected.length;i++) if (now[i] !== expected[i]) return false;
+  return true;
 }
 
 function batch(tel, {bytes = 128 * 1024 * 1024, entries = 32768} = {}) {
@@ -20,7 +27,7 @@ function batch(tel, {bytes = 128 * 1024 * 1024, entries = 32768} = {}) {
     if (closed) throw new Error("closed input batch");
     try {
       const value = lookup();
-      observations.push([name,lookup,typeof value === "object" ? structuredClone(value) : value]);
+      observations.push([name,lookup,typeof value === "object" ? structuredClone(value) : value,undefined]);
       return value;
     } catch (err) {
       // A consumer can catch an exception and turn it into a negative answer.
@@ -47,12 +54,15 @@ function batch(tel, {bytes = 128 * 1024 * 1024, entries = 32768} = {}) {
         failure ??= new Error("input lookup failed: "+name+" "+file,{cause:err});
         throw err;
       }
-      if (seen.has(file)) {
-        if (seen.get(file) !== value) changed(name+" "+file);
+      const prior = seen.get(file);
+      if (prior !== undefined) {
+        if (prior !== value) changed(name+" "+file);
         repeated++;
       } else {
         seen.set(file,value);
-        observations.push([name+" "+file,lookup.bind(null,file),value]);
+        // Keep an ordered tuple for every distinct obligation. Bind no
+        // per-path closure and only construct diagnostic strings on failure.
+        observations.push([name,lookup,value,file]);
       }
       return value;
     };
@@ -72,7 +82,7 @@ function batch(tel, {bytes = 128 * 1024 * 1024, entries = 32768} = {}) {
     if (!e) return read(file);
     try {
       const data = physical(file);
-      if (stamp(file) !== e.stamp || !data.equals(e.data)) changed(file);
+      if (!matchesStamp(file,e.stamp) || !data.equals(e.data)) changed(file);
       return data;
     } catch (err) { changed(file,err); }
   }
@@ -87,7 +97,7 @@ function batch(tel, {bytes = 128 * 1024 * 1024, entries = 32768} = {}) {
       tel.attr("path",file);
       try {
         fs.accessSync(file, fs.constants.R_OK);
-        if (stamp(file) !== e.stamp) changed(file);
+        if (!matchesStamp(file,e.stamp)) changed(file);
       } catch (err) { changed(file,err); }
       tel.count("input.hits",1);
       tel.count("input.bytes_reused",e.data.length);
@@ -104,7 +114,7 @@ function batch(tel, {bytes = 128 * 1024 * 1024, entries = 32768} = {}) {
       throw err;
     }
     if (missing.has(file)) changed(file);
-    try { if (stamp(file) !== before) changed(file); }
+    try { if (!matchesStamp(file,before)) changed(file); }
     catch (err) { changed(file,err); }
     if (before && !overflow.has(file) && saved.size < entries && used + data.length <= bytes) {
       saved.set(file,{data:Buffer.from(data), stamp:before});
@@ -140,9 +150,12 @@ function batch(tel, {bytes = 128 * 1024 * 1024, entries = 32768} = {}) {
       tel.span("input.validate-lookups", () => {
         let checked = 0;
         try {
-          for (const [name,lookup,expected] of observations) {
-            try { if (!same(lookup(),expected)) changed(name); }
-            catch (err) { changed(name,err); }
+          for (const [name,lookup,expected,file] of observations) {
+            try {
+              if (file === undefined) {
+                if (!same(lookup(),expected)) changed(name);
+              } else if (Reflect.apply(lookup,null,[file]) !== expected) changed(name+" "+file);
+            } catch (err) { changed(file === undefined ? name : name+" "+file,err); }
             checked++;
           }
         } finally { tel.count("input.lookup_rechecks",checked); }

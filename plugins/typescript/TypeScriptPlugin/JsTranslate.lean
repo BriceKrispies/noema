@@ -1365,10 +1365,12 @@ def funRefDecl (c : Ctx) (n : NodeRec) : Option NodeRec :=
 evaluates both (WG-6979 S2): the run's own entry order decides, and the global order alone does not. With no
 entry orders recorded no precedence is taken, and the runtime `cellHas` check decides instead. -/
 def declPrecedesAll (c : Ctx) (ci : JsClasses.CellInfo) (pk : Nat × Nat) : Bool :=
-  c.cls.entryOrd.all fun ord =>
-    !(ord.contains ci.file && ord.contains pk.1) ||
-      ord.findIdx (· == ci.file) < ord.findIdx (· == pk.1) ||
-      (ord.findIdx (· == ci.file) == ord.findIdx (· == pk.1) && ci.start < pk.2)
+  match c.cls.evaluation with
+  | some ix => !ix.orders.any (fun ord => ord.before pk.1 ci.file (pk.2 ≤ ci.start))
+  | none => c.cls.entryOrd.all fun ord =>
+      !(ord.contains ci.file && ord.contains pk.1) ||
+        ord.findIdx (· == ci.file) < ord.findIdx (· == pk.1) ||
+        (ord.findIdx (· == ci.file) == ord.findIdx (· == pk.1) && ci.start < pk.2)
 
 /-- The name of a module cell that code may read before its declaration has run (the temporal dead zone): the identifier
 names such a binding. A read directly in a piece that follows the declaration in every relevant entry order needs
@@ -1979,24 +1981,28 @@ that may throw (in any function; a function with none keeps its definition), an 
 def needsEffNode (c : Ctx) (env : Env) (id : Nat) : Bool :=
   match c.t.node? id with
   | some n =>
+    -- Share the exact child view of this expression, including optional
+    -- chain edits. Only force a traversal if the earlier tests fail.
+    let subtree := Thunk.mk fun _ => descendants c.t id
+    let active := Thunk.mk fun _ => evalDescendants c.t id
     -- an assignment or an `await` among the subexpressions is an effect, sequenced in evaluation order (ECMA-262 13.15, 15.8);
-    awaitNodeF 16 c.t id || isAssignNode c.t n || (evalDescendants c.t id).any (fun d => isAssignNode c.t d || d.kind == "AwaitExpression") ||
-    (c.heap && (isEffNode c env n || (descendants c.t id).any (isEffNode c env))) ||
+    awaitNodeF 16 c.t id || isAssignNode c.t n || active.get.any (fun d => isAssignNode c.t d || d.kind == "AwaitExpression") ||
+    (c.heap && (isEffNode c env n || subtree.get.any (isEffNode c env))) ||
       -- the comma operator sequences its left operand (an assignment or an increment) before its right one
-      (isCommaNode c.t n || (descendants c.t id).any (isCommaNode c.t)) ||
+      (isCommaNode c.t n || subtree.get.any (isCommaNode c.t)) ||
       -- a call of a method of an object literal is a heap call of a function value
-      (c.heap && (isObjMethodCall c n || (descendants c.t id).any (isObjMethodCall c))) ||
+      (c.heap && (isObjMethodCall c n || subtree.get.any (isObjMethodCall c))) ||
       -- `Object.freeze` changes the heap, so it is sequenced like an effect
-      (c.heap && (objStaticAny c objEffNames n || (descendants c.t id).any (objStaticAny c objEffNames))) ||
-      (c.heap && (jsonCallAny c n || (descendants c.t id).any (jsonCallAny c))) ||
+      (c.heap && (objStaticAny c objEffNames n || subtree.get.any (objStaticAny c objEffNames))) ||
+      (c.heap && (jsonCallAny c n || subtree.get.any (jsonCallAny c))) ||
       -- a read of a member of an object literal may run one of its getters, which only an effect position invokes
-      (c.heap && (isObjPropRead c n || (descendants c.t id).any (isObjPropRead c))) ||
-      (c.heap && (isProxyElemRead c n || (descendants c.t id).any (isProxyElemRead c))) ||
-      mayThrowNode c env n || (evalDescendants c.t id).any (mayThrowNode c env) ||
+      (c.heap && (isObjPropRead c n || subtree.get.any (isObjPropRead c))) ||
+      (c.heap && (isProxyElemRead c n || subtree.get.any (isProxyElemRead c))) ||
+      mayThrowNode c env n || active.get.any (mayThrowNode c env) ||
       -- an access across the host boundary is a request (WG-6643)
-      isHostNode c env n || (evalDescendants c.t id).any (isHostNode c env) ||
+      isHostNode c env n || active.get.any (isHostNode c env) ||
       -- an increment or decrement rebinds a variable, so it is sequenced like an effect
-      (incKind c.t n).isSome || (evalDescendants c.t id).any (fun d => (incKind c.t d).isSome)
+      (incKind c.t n).isSome || active.get.any (fun d => (incKind c.t d).isSome)
   | none => false
 
 /-- `needsEffNode` with the `?.` tokens below the node hidden: an optional chain tests its receiver at each `?.`, and the
@@ -2426,7 +2432,7 @@ through imports. A refused statement may have changed any binding its module can
 def cellUsable (c : Ctx) (ci : JsClasses.CellInfo) : Bool :=
   (!ci.hasInit || (c.callees.get? ci.decl).isSome) &&
   c.cls.inits.all fun it =>
-    (c.callees.get? it.node).isSome || !it.effectful || !(((c.cls.reach.get? it.file).getD []).contains ci.file)
+    (c.callees.get? it.node).isSome || !it.effectful || !(c.cls.reaches it.file ci.file)
 
 /-- Whether a node names a module cell whose value is known. -/
 def namesCell (c : Ctx) (id : Nat) : Bool := (cellRefs c [] id).any fun r => cellUsable c r.2

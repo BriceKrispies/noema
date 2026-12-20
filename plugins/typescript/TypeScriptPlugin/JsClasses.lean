@@ -1,4 +1,5 @@
 import TypeScriptPlugin.JsTree
+import Noema.Layer2.Replay
 import TypeScriptPlugin.JsModules
 import TypeScriptPlugin.JsNum
 import TypeScriptPlugin.JsHeap
@@ -146,6 +147,9 @@ structure Table where
   /-- The evaluation order of every entry module (WG-6979 S2): the temporal dead zone of a cell is judged per
   entry, since the order a run evaluates its closure in is the entry's order, not the global file order. -/
   entryOrd : List (List Nat) := []
+  /-- Derived from exactly this table's reachability and per-entry orders.
+  The reference pass scans the original lists instead. -/
+  evaluation : Option (Noema.Layer2.EvaluationIndex Nat) := none
   /-- The property keys of the members of the usable classes: a property access with one of these names may touch a class. -/
   keys : List String := []
   /-- The heap index of the `Error.prototype` object (`0`: no class extends `Error`, and the heap has none). -/
@@ -153,6 +157,11 @@ structure Table where
   /-- The indexes of the final table (`withIndex`); without them the lookups scan the arrays (same answers). -/
   ix : Option TableIx := none
 
+
+def Table.reaches (tb : Table) (f target : Nat) : Bool :=
+  match tb.evaluation with
+  | some ix => ix.reaches f target
+  | none => (tb.reach.getD f []).contains target
 
 def Table.cellOf? (tb : Table) (decl : Nat) : Option CellInfo :=
   match tb.ix with

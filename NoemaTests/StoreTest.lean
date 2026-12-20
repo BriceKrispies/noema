@@ -132,6 +132,32 @@ private def coherentInventories (c : Counter) : IO Unit := do
     | _ => false
   c.report "inventory: stale member and missing dependency"
     (stale (tx rev [put (value 2)]) && stale (tx rev [.remove dep.1]))
+  -- Even entries without executable declarations must be inspected when
+  -- their key claims to be a coherent seal.
+  let src : SemObject := .source ⟨"repo", "f", "100644", "blob", "sha", [0, 255]⟩
+  c.report "inventory: arbitrary data under a seal key cannot bypass validation"
+    ([src, data 4, .census ⟨"repo", "tree", []⟩].all fun o =>
+      stale (tx rev [.put (Coherent.sealId "bogus") o]))
+  let id := "demo.projection"
+  let illTyped : SemObject := .defn ⟨0, .int, .lit (.bool true)⟩
+  let decl : SemObject := .defn ⟨0, .int, .lit (.int 7)⟩
+  let roundTrip (n : RevId) (a b : SemObject) := tx n [.put id a, .remove id, .put id b]
+  let (s1, r1) ← okOr (Txn.commit v p s (roundTrip rev src decl))
+  let (s2, r2) ← okOr (Txn.commit v p s1 (roundTrip r1 illTyped (data 7)))
+  let some a := s1.getRev r1 | throw (IO.userError "missing declaration revision")
+  let some b := s2.getRev r2 | throw (IO.userError "missing data revision")
+  let bad := roundTrip r2 src illTyped
+  c.report "validation: replacements, deletions and final writes refresh the projected revision"
+    (a.validation.get.val.get? id == some decl && (b.validation.get.val.get? id).isNone &&
+      b.snapshot.get? id == some (data 7) &&
+      match Txn.commit v p s2 bad with
+      | .error (.invalid [.typeErrors [("demo.projection", _)]]) => true
+      | _ => false)
+  let dangling : SemObject := .value ⟨.arrow (.adt "missing" []) [] (.adt "missing" []), .lit (.int 1)⟩
+  c.report "validation: failing data dependencies retain source order and duplicate references"
+    (match Txn.commit v p s2 (tx r2 [.put "b" dangling, .put "a" (.note "missing" "earlier")]) with
+     | .error (.invalid [.danglingRef "a" "missing", .danglingRef "b" "missing", .danglingRef "b" "missing"]) => true
+     | _ => false)
   c.report "inventory: duplicate members refused"
     (stale (tx rev [put (Coherent.seal unit [value 1, dep, dep])]))
   let erase := tx rev [.remove key, .remove dep.1, .remove "demo.value"]

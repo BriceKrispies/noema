@@ -2,11 +2,17 @@
 // One owner per immutable request or checker. Keys locate candidates. The full
 // dependency tuple must match before reuse. Only synchronous derivations belong
 // here. Never memoize authorization, input validation or publication.
-function memo(tel, name, {maxEntries, maxWeight = Infinity, enabled = true, validate = false,
+function memo(tel, name, {maxEntries, maxWeight = Infinity, maxVariants = 1, enabled = true, validate = false,
     same = Object.is} = {}) {
-  if (!Number.isSafeInteger(maxEntries) || maxEntries < 1 || !(maxWeight > 0))
+  if (!Number.isSafeInteger(maxEntries) || maxEntries < 1 || !(maxWeight > 0) ||
+      !Number.isSafeInteger(maxVariants) || maxVariants < 1)
     throw new RangeError("invalid computation bounds");
   const entries = new Map();
+  // A key can have several exact dependency tuples, e.g. two consumers
+  // alternating between different parser settings. All variants compete
+  // for the same generation, entry and weight budgets. The secondary
+  // index owns no keys beyond the lifetime of the corresponding entries.
+  const variants = maxVariants > 1 ? new Map() : null;
   function matches(old,key,deps) {
     if (!Object.is(key,old.key) || old.deps.length !== deps.length) return false;
     for (let i=0;i<deps.length;i++) {
@@ -28,31 +34,43 @@ function memo(tel, name, {maxEntries, maxWeight = Infinity, enabled = true, vali
     }
     return oldest;
   }
-  const counts = {hit:0, miss:0, invalidate:0, evict:0, bypass:0};
-  function remove(key, reason) {
-    const old = entries.get(key);
-    if (old) {
-      if (oldest === old) oldest = undefined;
-      entries.delete(key);
-      total -= old.weight;
-      counts[reason]++;
+  const counts = {hit:0, miss:0, invalidate:0, evict:0, bypass:0, alternate:0};
+  function remove(old, reason) {
+    if (!old || !entries.delete(variants ? old : old.key)) return;
+    if (oldest === old) oldest = undefined;
+    if (variants) {
+      const bucket = variants.get(old.key);
+      bucket.delete(old);
+      if (!bucket.size) variants.delete(old.key);
     }
+    total -= old.weight;
+    counts[reason]++;
+  }
+  function invalidate(key) {
+    if (!variants) return remove(entries.get(key),"invalidate");
+    const bucket = variants.get(key);
+    if (bucket) for (const old of bucket) remove(old,"invalidate");
+  }
+  function candidate(key,deps) {
+    if (!variants) return entries.get(key);
+    const bucket = variants.get(key);
+    if (bucket) for (const old of bucket) if (matches(old,key,deps)) return old;
   }
   return {
     get size() { return entries.size; },
-    invalidate(key) { remove(key,"invalidate"); },
+    invalidate,
     expire(before) {
       // The caller supplies a monotonically increasing generation.
-      for (const [k,v] of entries) {
+      for (const v of entries.values()) {
         if (v.generation > before) break;
-        remove(k,"evict");
+        remove(v,"evict");
       }
     },
     get(key, deps, derive, weight = 1, generation = 0) {
       if (!enabled) return derive();
-      const old = entries.get(key);
+      const old = candidate(key,deps);
       if (old) {
-        if (matches(old,key,deps)) {
+        if (variants || matches(old,key,deps)) {
           if (validate) {
             try {
               const expected = tel.span("compute.reference."+name,derive);
@@ -60,21 +78,28 @@ function memo(tel, name, {maxEntries, maxWeight = Infinity, enabled = true, vali
               if (!same(old.value,expected)) throw new Error("reuse mismatch: "+name);
               tel.count("compute.validated."+name,1);
             } catch (err) {
-              remove(key,"invalidate");
+              invalidate(key);
               tel.count("compute.validation_failed."+name,1);
               throw err;
             }
           }
           counts.hit++;
-          if (old.generation !== generation && entries.get(key) === old) {
+          const slot = variants ? old : key;
+          if (old.generation !== generation && entries.get(slot) === old) {
             if (oldest === old) oldest = undefined;
             old.generation = generation;
-            entries.delete(key);
-            entries.set(key,old);
+            entries.delete(slot);
+            entries.set(slot,old);
+            if (variants) {
+              const bucket = variants.get(key);
+              if (bucket.size > 1 && bucket.values().next().value === old) counts.alternate++;
+              bucket.delete(old);
+              bucket.add(old);
+            }
           }
           return old.value;
         }
-        remove(key,"invalidate");
+        remove(old,"invalidate");
       }
       counts.miss++;
       const snapshot = deps.length ? deps.slice() : empty;
@@ -83,8 +108,10 @@ function memo(tel, name, {maxEntries, maxWeight = Infinity, enabled = true, vali
       if (typeof weight === "function") weight = weight(value);
       if (!Number.isSafeInteger(weight) || weight < 0) throw new RangeError("invalid weight");
       // A recursive derivation may have populated the same key.
-      remove(key,"invalidate");
+      remove(candidate(key,snapshot),"invalidate");
       if (weight <= maxWeight) {
+        const bucket = variants?.get(key);
+        if (bucket && bucket.size >= maxVariants) remove(bucket.values().next().value,"evict");
         while (entries.size >= maxEntries || total + weight > maxWeight) {
           const first = front();
           // A sequential scan larger than the budget would evict the very
@@ -93,9 +120,14 @@ function memo(tel, name, {maxEntries, maxWeight = Infinity, enabled = true, vali
             counts.bypass++;
             return value;
           }
-          remove(first.key,"evict");
+          remove(first,"evict");
         }
-        entries.set(key,{key,deps:snapshot,value,weight,generation});
+        const entry = {key,deps:snapshot,value,weight,generation};
+        if (variants) {
+          if (!variants.has(key)) variants.set(key,new Set());
+          variants.get(key).add(entry);
+        }
+        entries.set(variants ? entry : key,entry);
         total += weight;
       }
       return value;

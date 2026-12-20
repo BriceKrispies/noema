@@ -492,6 +492,39 @@ flags. Compare both, including all callee fields, for cycle detection. -/
 private def sameState (a b : RoundInfo) : Bool :=
   a.size == b.size && a.fold (fun ok k v => ok && b.get? k == some v) true
 
+/-- An implicit constructor inlines its fields into its caller, recursively.
+An explicit constructor is a call boundary, recorded by calleeR. Bound a
+malformed cycle by the number of entries in the immutable class table. -/
+private def inheritedScopes (tb : JsClasses.Table) : Nat → JsClasses.ClassInfo → List NodeRec
+  | 0, _ => []
+  | fuel + 1, cls =>
+    match cls.super?.bind tb.get? with
+    | some parent => if parent.ctor.isSome then [] else parent.node :: inheritedScopes tb fuel parent
+    | none => []
+
+/-- Constructors bind fields and decorators apply to members across the
+enclosing class. A lifted arrow can run super() on its constructor's behalf.
+Track the same scope for names, declarations and module cells. Dynamic
+reads, the definition and diagnostics still belong to the one construct. -/
+private def readScopes (t : Tree) (tb : JsClasses.Table) (n : NodeRec) : List NodeRec :=
+  if n.kind == "ClassDeclaration" then
+    match tb.byNode? n.id with
+    | some cls => if cls.ctor.isSome then [n] else n :: inheritedScopes tb tb.classes.size cls
+    | none => [n]
+  else if n.kind == "Constructor" || n.kind == "Decorator" ||
+      (isClosureT t n && (descendants t n.id).any (·.kind == "SuperKeyword")) then
+    match JsClasses.enclosing t tb n.id with
+    | some cls => if n.kind == "Decorator" then [cls.node]
+                  else cls.node :: inheritedScopes tb tb.classes.size cls
+    | none => [n]
+  else [n]
+
+/-- A cell's usability depends on every piece of evaluation the table
+consults, including decorator applications represented by other nodes. -/
+private def initializerIds (tb : JsClasses.Table) (cs : List Construct) : Std.HashSet Nat :=
+  tb.inits.foldl (fun s it => s.insert it.node)
+    (cs.foldl (fun (s : Std.HashSet Nat) cn => if isInitNode cn.node then s.insert cn.node.id else s) {})
+
 /-- The fixpoint of the rounds: the callable functions, with the flags of their translations.
 
 The first round translates every construct. A later round re-translates only the constructs a change of the previous
@@ -521,7 +554,11 @@ def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List 
   -- what does not change between rounds, once
   let decls ← P.span "js.fixpoint.declIndex" (fun _ => []) fun _ => declIndex t
   let hb ← P.span "js.fixpoint.hostBoundary" (fun _ => []) fun _ => JsHost.Boundary.of t
-  let initIds : Std.HashSet Nat := cs.foldl (fun (s : Std.HashSet Nat) cn => if isInitNode cn.node then s.insert cn.node.id else s) {}
+  let initIds := initializerIds tb cs
+  let scopeNodes (cn : Construct) : List NodeRec :=
+    match readScopes t tb cn.node with
+    | [root] => root :: descendants t root.id
+    | roots => roots.flatMap fun root => root :: descendants t root.id
   let csA := cs.toArray
   let infoOf (rs : List (Construct × Except Refusal (DefDecl × Flags))) : Std.HashMap Nat (Callee × Flags) :=
     rs.foldl (fun m (p : Construct × Except Refusal (DefDecl × Flags)) =>
@@ -545,7 +582,7 @@ def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List 
   let named : Std.HashMap Nat (Std.HashSet String × Std.HashSet Nat) ←
     P.span "js.fixpoint.names" (fun _ => []) fun _ =>
       csA.foldl (fun (m : Std.HashMap Nat (Std.HashSet String × Std.HashSet Nat)) cn =>
-        m.insert cn.node.id ((cn.node :: descendants t cn.node.id).foldl (fun (acc : Std.HashSet String × Std.HashSet Nat) n =>
+        m.insert cn.node.id ((scopeNodes cn).foldl (fun (acc : Std.HashSet String × Std.HashSet Nat) n =>
           let acc := if n.sym != 0 then (acc.1, acc.2.insert n.sym) else acc
           if n.kind == "Identifier" || n.kind == "PrivateIdentifier" then (acc.1.insert (t.nameOf n), acc.2) else acc) ({}, {}))) {}
   -- what each construct's translation looks up in the callees (WG-6741): the lookups the translation records as it runs
@@ -558,7 +595,7 @@ def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List 
   let (statics, cellUsers) : Std.HashMap Nat (Array Nat) × Std.HashSet Nat ←
     P.span "js.fixpoint.deps" (fun _ => [("constructs", .n csA.size)]) fun _ =>
       csA.foldl (fun (acc : Std.HashMap Nat (Array Nat) × Std.HashSet Nat) cn =>
-        let sub := cn.node :: descendants t cn.node.id
+        let sub := scopeNodes cn
         let ds := sub.filterMap fun n => if n.kind == "Identifier" && n.sym != 0 then declOf c0 n else none
         let classKeys := (ds.filterMap fun d => tb.byNode? d.id).flatMap fun ci =>
           ci.node.id :: (ci.ctor.map (·.id)).toList ++ ci.members.map (·.node.id)
@@ -995,7 +1032,8 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) : m Run := do
   -- declaration, in some entry module's evaluation order (WG-6979 S2), in a module that reaches the cell's module
   -- through imports. The global order below still ranks the cells and the starting-heap pieces.
   let order ← P.span "js.run.evalOrder" (fun _ => [("files", .n t.files.size)]) fun _ => JsModules.evalOrder t
-  let rank (f : Nat) : Nat := order.findIdx (· == f)
+  let rank : Nat → Nat := if P.fullRounds then fun f => order.findIdx (· == f)
+    else (OrderIndex.ofList order).rank
   let reachMap : Std.HashMap Nat (List Nat) ← P.span "js.run.reachMap" (fun _ => [("files", .n t.files.size)]) fun _ =>
     (List.range (t.files.size + 1)).foldl (fun (m : Std.HashMap Nat (List Nat)) f => m.insert f (reachFiles t f)) {}
   let hasInitializer (d : NodeRec) : Bool := (valueKids t d.id).length == 2
@@ -1029,16 +1067,25 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) : m Run := do
   -- precedes its declaration (the single global order judged some such cells defined and read them as undefined)
   let entryOrders : List (List Nat) ← P.span "js.run.entryOrders" (fun _ => [("files", .n t.files.size)]) fun _ =>
     (List.range t.files.size).map fun i => JsModules.evalOrderFrom t (i + 1)
+  let evaluation ← P.span "js.run.evaluationIndex" (fun _ => [("entries", .n entryOrders.length)]) fun _ =>
+    if P.fullRounds then none else some (EvaluationIndex.ofLists entryOrders reachMap)
   let isLetConst (d : NodeRec) : Bool := ((t.node? d.parent).map (·.flags % 4)).any (· != 0)
-  let tdzIds : List Nat ← P.span "js.run.tdz" (fun _ => [("cells", .n cellDs.length), ("entries", .n entryOrders.length)]) fun _ => cellDs.filterMap fun p =>
-    let d := p.1
-    let before (ord : List Nat) (f : Nat) : Nat := ord.findIdx (· == f)
-    if isLetConst d && entryOrders.any (fun ord =>
+  let atRisk (d : NodeRec) : Bool :=
+    match evaluation with
+    | some ix =>
+      -- First exclude pieces that cannot observe this module. For any
+      -- remaining pair, only an order containing both can witness a read.
+      judgePieces.any fun q => ix.reaches q.1 d.file &&
+        ix.orders.any (fun ord => ord.before q.1 d.file (q.2 ≤ d.start))
+    | none =>
+      let before (ord : List Nat) (f : Nat) : Nat := ord.findIdx (· == f)
+      entryOrders.any (fun ord =>
         ord.contains d.file && judgePieces.any (fun q =>
           ord.contains q.1 &&
           (before ord q.1 < before ord d.file || (before ord q.1 == before ord d.file && q.2 ≤ d.start)) &&
           ((reachMap.get? q.1).getD []).contains d.file))
-    then some d.id else none
+  let tdzIds : List Nat ← P.span "js.run.tdz" (fun _ => [("cells", .n cellDs.length), ("entries", .n entryOrders.length)]) fun _ => cellDs.filterMap fun p =>
+    if isLetConst p.1 && atRisk p.1 then some p.1.id else none
   -- every cell has its piece of module evaluation (WG-6979): a declaration without an initialiser defines the slot
   -- `undefined` at its place in the evaluation order (`let`/`const`; a `var` piece is an identity, S1 below), so
   -- the declaration node itself carries a translation outcome instead of being a leftover binding
@@ -1052,7 +1099,7 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) : m Run := do
         (tb0.classes.toList.filterMap fun cls => if cls.isLocal then none else (cls.decNode).map fun dn =>
           ({ node := dn.id, file := dn.file,
              effectful := (cls.decorators ++ cls.members.flatMap (·.decorators)).any (fun d => effectfulNode t d.id) } : JsClasses.InitInfo)).toArray,
-      reach := reachMap, entryOrd := entryOrders }
+      reach := reachMap, entryOrd := entryOrders, evaluation := evaluation }
   -- the table is final here: index it, so the lookups of the translation do not scan it (WG-6734)
   let tb ← P.span "js.run.tableIndex" (fun _ => []) fun _ => if P.fullRounds then tb else tb.withIndex t
   let all ← P.span "js.run.constructs" (fun _ => []) fun _ => constructs t ++ memberConstructs tb ++ closureConstructs t ++ inits
@@ -1071,8 +1118,15 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) : m Run := do
           | .arrow _ _ cod => some (unboundId cn.key, { params := 0, ty := cod, body := .app (.ref (defId cn.key) []) JsLib.undefV })
           | _ => none
         | _ => none
+    -- Rows change after settling refusals. Rebuild the first-occurrence
+    -- index for this pass only, including refusals and duplicate keys.
+    let rowOf : String → Option (Construct × Except Refusal DefDecl) :=
+      if P.fullRounds then fun key => rs.find? (fun p => p.1.key == key)
+      else
+        let rows := firstIndex (fun (p : Construct × Except Refusal DefDecl) => p.1.key) rs
+        fun key => rows.get? key
     let outcomeOf (key : String) : Except String (DefId × Nat × Bool) :=
-      match rs.find? (fun (p : Construct × Except Refusal DefDecl) => p.1.key == key) with
+      match rowOf key with
       | some (cn, .ok _) => .ok (defId key, paramCount t cn.node, hasRestParam t cn.node)
       | some (_, .error e) => .error e.name
       | none => .error "js.refused.not-callable"
@@ -1109,7 +1163,7 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) : m Run := do
           -- its constructs refuse by name and the module's evaluation is unaffected (WG-6980 review S4)
           if cls.isLocal && cls.decNode.isSome then none
           else if m.isStatic && (m.kind == .field || m.kind == .block) then
-            match rs.find? (fun (p : Construct × Except Refusal DefDecl) => p.1.key == m.construct) with
+            match rowOf m.construct with
             | some (_, .ok _) => some (rank m.node.file, m.node.start, m.node.file, if cls.usable then some (defId m.construct) else none)
             | _ => some (rank m.node.file, m.node.start, m.node.file, none)
           else none) ++
@@ -1118,7 +1172,7 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) : m Run := do
         | none => none
         | some _ =>
           if cls.isLocal then none
-          else match rs.find? (fun (p : Construct × Except Refusal DefDecl) => p.1.key == cls.key ++ "#dec") with
+          else match rowOf (cls.key ++ "#dec") with
           | some (_, .ok _) => some (rank cls.node.file, cls.node.start, cls.node.file, if cls.usable then some (defId (cls.key ++ "#dec")) else none)
           | _ => some (rank cls.node.file, cls.node.start, cls.node.file, none)) ++
       (rs.filterMap fun (p : Construct × Except Refusal DefDecl) =>
@@ -1144,13 +1198,13 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) : m Run := do
       let staticInits : List (Nat × Nat × DefId) := (tb.classes.toList.filter (·.usable)).flatMap fun cls =>
         cls.members.filterMap fun m =>
           if m.isStatic && (m.kind == .field || m.kind == .block) then
-            match rs.find? (fun (p : Construct × Except Refusal DefDecl) => p.1.key == m.construct) with
+            match rowOf m.construct with
             | some (_, .ok d) => if JsHost.performsHost d.ty then none else some (rank m.node.file, m.node.start, defId m.construct)
             | _ => none
           else none
       let decInits : List (Nat × Nat × DefId) := tb.classes.toList.filterMap fun cls =>
         if cls.decNode.isNone || cls.isLocal then none
-        else match rs.find? (fun (p : Construct × Except Refusal DefDecl) => p.1.key == cls.key ++ "#dec") with
+        else match rowOf (cls.key ++ "#dec") with
           | some (_, .ok d) => if JsHost.performsHost d.ty then none else some (rank cls.node.file, cls.node.start, defId (cls.key ++ "#dec"))
           | _ => none
       let staticInits := staticInits ++ decInits
@@ -1167,10 +1221,16 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) : m Run := do
       -- in the evaluation order of `f` as entry (ECMA-262 16.2.1.6.4, WG-6979), not the global file order
       let modEvals : List (DefId × DefDecl) := (List.range t.files.size).filterMap fun i =>
         let f := i + 1
-        let closure := reachFiles t f
-        let entryOrd := JsModules.evalOrderFrom t f
-        let eRank (file : Nat) : Nat := entryOrd.findIdx (· == file)
-        let ps := (allPieces.filter fun q => closure.contains q.2.2.1).toArray.qsort
+        -- Use the same closure and per-entry order as the temporal checks.
+        -- Keep the original sort and its tie behaviour for equal offsets.
+        let (inClosure, eRank) : (Nat → Bool) × (Nat → Nat) :=
+          match evaluation.bind (fun ix => ix.orders[i]?) with
+          | some ord => (tb.reaches f, ord.rank)
+          | none =>
+            let closure := reachFiles t f
+            let entryOrd := JsModules.evalOrderFrom t f
+            (fun file => closure.contains file, fun file => entryOrd.findIdx (· == file))
+        let ps := (allPieces.filter fun q => inClosure q.2.2.1).toArray.qsort
           (fun a b => eRank a.2.2.1 < eRank b.2.2.1 || (eRank a.2.2.1 == eRank b.2.2.1 && a.2.1 < b.2.1))
         if ps.isEmpty then none
         else some ("js.mod.eval:" ++ t.fileName f, JsClasses.evalChain (ps.toList.map (·.2.2.2)))
@@ -1577,6 +1637,46 @@ private def checkSemanticIndex : Bool := Id.run do
     !ifaceMethod { t := changed.withSemanticIndex } { (node 23 1 "Identifier" 0) with ty := 1 } "first"
 
 #guard checkSemanticIndex
+
+-- A member decorator observes its class's other members. Its refusal
+-- can invalidate readers even if no ordinary initializer changes.
+private def checkReadScopes : Bool := Id.run do
+  let node := fun (id parent : Nat) (kind : String) =>
+    (⟨1, id, parent, kind, id, id + 1, 1, id, 0, 0, 0⟩ : NodeRec)
+  let cls := node 1 0 "ClassDeclaration"
+  let ctor := node 2 1 "Constructor"
+  let field := node 3 1 "PropertyDeclaration"
+  let dec := node 4 3 "Decorator"
+  let mid := node 5 0 "ClassDeclaration"
+  let base := node 6 0 "ClassDeclaration"
+  let stop := node 7 0 "ClassDeclaration"
+  let arrow := node 8 2 "ArrowFunction"
+  let sup := node 9 8 "SuperKeyword"
+  let t : Tree :=
+    { nodes := #[cls, ctor, field, dec, mid, base, stop, arrow, sup],
+      kids := #[#[2,3], #[8], #[4], #[], #[], #[], #[], #[9], #[]],
+      texts := {}, syms := #[], files := #[] }
+  let cl : JsClasses.ClassInfo :=
+    { node := cls, key := "C", idx := 0, ctor := some ctor, decNode := some dec, super? := some 1 }
+  let chain : Array JsClasses.ClassInfo :=
+    #[cl, { node := mid, key := "M", idx := 1, super? := some 2 },
+      { node := base, key := "B", idx := 2, super? := some 3 },
+      { node := stop, key := "S", idx := 3, ctor := some (node 10 7 "Constructor") }]
+  let tb : JsClasses.Table := { classes := chain, inits := #[{ node := 4, file := 1 }] }
+  let scope := readScopes t (tb.withIndex t)
+  return scope ctor == [cls, mid, base] && scope arrow == [cls, mid, base] &&
+    scope mid == [mid, base] && scope dec == [cls] && scope field == [field] &&
+    (initializerIds tb [⟨"C#dec", dec⟩]).contains dec.id
+
+#guard checkReadScopes
+
+-- Both orders matter in a cycle. Missing entries cannot witness a read,
+-- repeated nodes retain their first rank and equal offsets use the tie rule.
+#guard (let ix := OrderIndex.ofList [3, 1, 3, 2]
+        ix.rank 3 == 0 && ix.rank 4 == 4 && ix.contains 1 && !ix.contains 4 &&
+        ix.before 3 1 false && !(ix.before 1 3 true) && !(ix.before 4 2 true) &&
+        ix.before 1 1 true && !(ix.before 1 1 false) &&
+        (OrderIndex.ofList [1, 3]).before 1 3 false)
 
 end TypeScriptPlugin.JsCensus
 

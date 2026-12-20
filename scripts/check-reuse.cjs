@@ -30,6 +30,35 @@ probe("same-key nested derivations release their full weight",()=>{
   assert.equal(cache.size,0);
   assert.equal(cache.get("next",[],()=>42,2),42);
 });
+probe("alternating contexts share bounds and invalidate all variants",()=>{
+  const cache=memo(tel,"variants",{maxEntries:3,maxWeight:6,maxVariants:2});
+  let calls=0;
+  const one=(key,deps,generation)=>cache.get(key,deps,()=>++calls,2,generation);
+  const a=["same",undefined], b=["same",1], hole=["same",,];
+  assert.equal(one("key",a,1),1);
+  assert.equal(one("key",b,2),2);
+  assert.equal(one("key",a,3),1);
+  assert.equal(one("key",hole,4),3);
+  assert.equal(cache.size,2);
+  assert.equal(one("key",a,5),1);
+  assert.equal(one("key",b,6),4);
+  assert.equal(one("extra",a,6),5);
+  assert.equal(one("more",a,7),6);
+  assert.equal(cache.size,3);
+  assert.equal(one("key",a,8),7);
+  assert.equal(one("key",b,9),8);
+  cache.invalidate("key");
+  assert.equal(cache.size,1);
+  cache.expire(9);
+  assert.equal(cache.size,0);
+  assert.equal(cache.get("large",[],()=>42,6,10),42);
+  assert.equal(cache.size,1);
+  const checked=memo(tel,"checked",{maxEntries:3,maxVariants:2,validate:true});
+  checked.get("f",a,()=>1);
+  checked.get("f",b,()=>2);
+  assert.throws(()=>checked.get("f",a,()=>3),/reuse mismatch/);
+  assert.equal(checked.size,0);
+});
 probe("dense edit replay after failure and deletion",()=>{
   const cache=memo(tel,"ordered",{maxEntries:2});
   function fresh(d) {
@@ -85,6 +114,15 @@ probe("coalesce only identical predicates and keep every live observation",()=>t
   param(path1,true); param(path1,false); param("relative",true);
   extra.finish();
   assert.equal(n,6);
+  const order=[], grouped=batch(tel);
+  const first=grouped.pathPredicate("file",s=>{order.push(["file",s]);return false;});
+  const second=grouped.pathPredicate("dir",s=>{order.push(["dir",s]);return true;});
+  first(path1); second(path1); first(path1);
+  grouped.observe("list",()=>{order.push(["list"]);return [];});
+  first(path2); second(path1);
+  assert.equal(order.length,6);
+  grouped.finish();
+  assert.deepEqual(order.slice(6),[["file",path1],["dir",path1],["list"],["file",path2]]);
 }));
 probe("a changed lookup poisons publication even after restoration",()=>temporary(root=>{
   for (const during of [false,true]) {

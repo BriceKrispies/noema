@@ -1,0 +1,20 @@
+[
+  {
+    "id": "Noema.Hash.compress_eq_blockPass",
+    "module": "Noema.Graph.Hash",
+    "intent": "The grouped implementation computes exactly the original compression function for every buffer, offset and initial state.",
+    "statement": "Noema.Hash.compress = Noema.Hash.blockPass",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.OMap.project_eq",
+    "module": "Noema.Rev.Cids",
+    "intent": "One traversal of the persistent map projects the same keys and values in the original sorted order.",
+    "statement": "∀ {α β : Type} (m : Noema.OMap α) (f : String → α → β), m.project f = List.map (fun p => f p.fst p.snd) m.toList",
+    "depends_on": [],
+    "assumptions": [],
+    "status": "proven"
+  }
+]

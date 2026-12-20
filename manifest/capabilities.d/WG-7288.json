@@ -1,0 +1,26 @@
+[
+  {
+    "capability": "Compute canonical content and snapshot IDs with a grouped, preallocated block implementation and project persistence rows directly from the ordered map.",
+    "status": "implemented",
+    "modules": [
+      "Noema.Graph.Hash",
+      "Noema.Rev.Cids",
+      "NoemaShell.Store"
+    ],
+    "limitations": [
+      "A change to the canonical listing still requires hashing its bytes. The persistent format and transaction boundaries are unchanged."
+    ]
+  },
+  {
+    "capability": "Keep multiple exact input variants under a shared bounded computation budget and recheck every input observation before publishing compiler results.",
+    "status": "implemented",
+    "modules": [
+      "runtime/compute/node.cjs",
+      "runtime/inputs/node.cjs",
+      "plugins/typescript/export/tsexport.cjs"
+    ],
+    "limitations": [
+      "Reader identity, settings and source content constrain reuse within each compiler session. Live filesystem checks still run."
+    ]
+  }
+]

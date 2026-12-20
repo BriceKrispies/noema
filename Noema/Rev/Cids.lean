@@ -26,6 +26,23 @@ def CidMap.Of (m : CidMap) (s : Snapshot) : Prop := ∀ k, m.get? k = (s.get? k)
 namespace OMap
 variable {α : Type}
 
+/-- Project the ordered keys and values in one traversal, without
+materializing a second list of intermediate pairs. -/
+@[specialize] def project {β : Type} (m : OMap α) (f : String → α → β) : List β :=
+  Quotient.lift (fun t : OTree α => t.foldr (fun k v xs => f k v :: xs) [])
+    (fun a b (h : a.toList = b.toList) => by
+      rw [Std.TreeMap.foldr_eq_foldr_toList, Std.TreeMap.foldr_eq_foldr_toList, h]) m
+
+theorem project_eq {β : Type} (m : OMap α) (f : String → α → β) :
+    m.project f = m.toList.map (fun p => f p.1 p.2) := by
+  induction m using Quotient.inductionOn with
+  | _ t =>
+    change t.foldr (fun k v xs => f k v :: xs) [] = t.toList.map _
+    rw [Std.TreeMap.foldr_eq_foldr_toList]
+    induction t.toList with
+    | nil => rfl
+    | cons x xs ih => exact congrArg (List.cons (f x.1 x.2)) ih
+
 theorem get?_insert (m : OMap α) (k k' : String) (v : α) :
     (m.insert k v).get? k' = if k' = k then some v else m.get? k' := by
   rw [get?_eq_lookup, toList_insert]

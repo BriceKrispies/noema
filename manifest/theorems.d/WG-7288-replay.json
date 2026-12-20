@@ -1,0 +1,9 @@
+[{"status": "proven",
+  "statement":
+  "∀ {κ α : Type} [inst : BEq κ] [inst_1 : Hashable κ] [LawfulBEq κ] (key : α → κ) (xs : List α) (k : κ), (Noema.Layer2.firstIndex key xs)[k]? = List.find? (fun x => key x == k) xs",
+  "module": "Noema.Layer2.Replay",
+  "intent":
+  "An indexed lookup finds exactly the first matching row of the supplied list, including an absent key or a duplicate.",
+  "id": "Noema.Layer2.firstIndex_eq",
+  "depends_on": [],
+  "assumptions": []}]

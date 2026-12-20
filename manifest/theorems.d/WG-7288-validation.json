@@ -1,0 +1,33 @@
+[
+  {
+    "id": "Noema.Selection.unique",
+    "module": "Noema.Txn.View",
+    "statement": "∀ {p : Noema.EntryPredicate} {s : Noema.Snapshot} (a b : Noema.Selection p s), a = b",
+    "intent": "A snapshot and predicate determine a unique ordered projection. The presence or construction of an index cannot distinguish equal revisions.",
+    "status": "proven",
+    "depends_on": [
+      "Noema.OMap.ext"
+    ],
+    "assumptions": []
+  },
+  {
+    "id": "Noema.Txn.refProblems_indexed",
+    "module": "Noema.Txn.Pipeline",
+    "statement": "Noema.Txn.refProblems = Noema.Txn.indexedRefs",
+    "intent": "Scanning distinct targets of the reverse dependency index gives exactly the reference diagnostics of the full entry scan, including the order and multiplicity of failures.",
+    "status": "proven",
+    "depends_on": [],
+    "assumptions": []
+  },
+  {
+    "id": "Noema.Txn.indexedPreview_eq",
+    "module": "Noema.Txn.Pipeline",
+    "statement": "∀ (V : Noema.Verifier) (br : Noema.Revision) (t : Noema.Txn), Noema.Txn.indexedPreview V br t = Noema.Txn.preview V br.snapshot t",
+    "intent": "The revision-local projection produces the same result, diff, diagnostics, obligations and verification results as an unindexed preview for any transaction and verifier.",
+    "status": "proven",
+    "depends_on": [
+      "Noema.Txn.applyOps_diff_touched"
+    ],
+    "assumptions": []
+  }
+]

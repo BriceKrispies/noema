@@ -68,16 +68,17 @@ def loadWords (data : ByteArray) (off : Nat) : Nat → Nat → Array UInt32 → 
   | 0, _, w => w
   | n + 1, t, w => loadWords data off n (t + 1) (w.push (be32 data (off + 4 * t)))
 
+@[inline] private def extendAt (t : Nat) (w : Array UInt32) : Array UInt32 :=
+  let x := w[t - 15]?.getD 0
+  let y := w[t - 2]?.getD 0
+  let s0 := rotr x 7 ^^^ rotr x 18 ^^^ (x >>> 3)
+  let s1 := rotr y 17 ^^^ rotr y 19 ^^^ (y >>> 10)
+  w.push ((w[t - 16]?.getD 0) + s0 + (w[t - 7]?.getD 0) + s1)
+
 /-- Extend the message schedule from 16 to 64 words (`t` is the next index). -/
 def expandWords : Nat → Nat → Array UInt32 → Array UInt32
   | 0, _, w => w
-  | n + 1, t, w =>
-    let x := w[t - 15]?.getD 0
-    let y := w[t - 2]?.getD 0
-    let s0 := rotr x 7 ^^^ rotr x 18 ^^^ (x >>> 3)
-    let s1 := rotr y 17 ^^^ rotr y 19 ^^^ (y >>> 10)
-    let v := (w[t - 16]?.getD 0) + s0 + (w[t - 7]?.getD 0) + s1
-    expandWords n (t + 1) (w.push v)
+  | n + 1, t, w => expandWords n (t + 1) (extendAt t w)
 
 /-- One round of the compression function with round constant plus schedule word `kw`. -/
 @[inline] def sha256Step (r : Regs) (kw : UInt32) : Regs :=
@@ -99,6 +100,56 @@ def compress (h : Regs) (data : ByteArray) (off : Nat) : Regs :=
   let w := expandWords 48 16 (loadWords data off 16 0 #[])
   let r := sha256Rounds w 64 0 h
   ⟨h.a + r.a, h.b + r.b, h.c + r.c, h.d + r.d, h.e + r.e, h.f + r.f, h.g + r.g, h.h + r.h⟩
+
+@[inline] private def stepAt (w : Array UInt32) (i : Nat) (s : Regs) : Regs :=
+  sha256Step s ((K[i]?.getD 0) + (w[i]?.getD 0))
+
+/-- Group eight successive rounds so the compiler can keep the intermediate
+registers local. The schedule, round count and constants are unchanged. -/
+@[inline] private def runEight (w : Array UInt32) (t : Nat) (r : Regs) : Regs :=
+  let s := stepAt w (t + 3) (stepAt w (t + 2) (stepAt w (t + 1) (stepAt w t r)))
+  stepAt w (t + 7) (stepAt w (t + 6) (stepAt w (t + 5) (stepAt w (t + 4) s)))
+
+private def groupedRounds (w : Array UInt32) : Nat → Nat → Regs → Regs
+  | 0, _, r => r
+  | n + 1, t, r => groupedRounds w n (t + 8) (runEight w t r)
+
+private theorem groupedRounds_eq (w : Array UInt32) (n t : Nat) (r : Regs) :
+    sha256Rounds w (8 * n) t r = groupedRounds w n t r := by
+  induction n generalizing t r with
+  | zero => rfl
+  | succ n ih =>
+    rw [Nat.mul_succ, groupedRounds, ← ih]
+    rfl
+
+/-- Fill consecutive groups with fixed schedule indices. -/
+@[inline] private def extendEight (t : Nat) (w : Array UInt32) : Array UInt32 :=
+  w |> extendAt t |> extendAt (t+1) |> extendAt (t+2) |> extendAt (t+3)
+    |> extendAt (t+4) |> extendAt (t+5) |> extendAt (t+6) |> extendAt (t+7)
+
+private def schedule (w : Array UInt32) : Array UInt32 :=
+  w |> extendEight 16 |> extendEight 24 |> extendEight 32
+    |> extendEight 40 |> extendEight 48 |> extendEight 56
+
+private theorem schedule_eq (w : Array UInt32) : expandWords 48 16 w = schedule w := by
+  have eight (i n : Nat) (a : Array UInt32) :
+      expandWords (n + 8) i a = expandWords n (i + 8) (extendEight i a) := by
+    simp only [expandWords, extendEight]
+    <;> rfl
+  unfold schedule
+  rw [eight 16 40, eight 24 32, eight 32 24, eight 40 16, eight 48 8, eight 56 0]
+  rfl
+
+/-- Reserve the exact schedule size before filling it. -/
+def blockPass (h : Regs) (data : ByteArray) (off : Nat) : Regs :=
+  let w := schedule (loadWords data off 16 0 (Array.mkEmpty 64))
+  let r := groupedRounds w 8 0 h
+  ⟨h.a + r.a, h.b + r.b, h.c + r.c, h.d + r.d, h.e + r.e, h.f + r.f, h.g + r.g, h.h + r.h⟩
+
+@[csimp] theorem compress_eq_blockPass : @compress = @blockPass := by
+  funext h data off
+  simp only [compress, blockPass, ← groupedRounds_eq, schedule_eq]
+  <;> rfl
 
 /-- Compress `n` consecutive blocks of the padded message `msg` from offset `off`. -/
 def hashBlocks (msg : ByteArray) : Nat → Nat → Regs → Regs

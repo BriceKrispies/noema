@@ -4806,9 +4806,56 @@
    "limitations":
    ["Reuse is scoped to one program in one process. A changed input aborts the handoff."],
    "capability":
-   "Hand a decoded input between consumers within a checked session, revalidating the original input and retaining each consumer's checks."}],
+   "Hand a decoded input between consumers within a checked session, revalidating the original input and retaining each consumer's checks."},
+  {"status": "implemented",
+   "source": "WG-7288-replay.json",
+   "modules":
+   ["Noema.Layer2.Replay",
+    "TypeScriptPlugin.JsClasses",
+    "TypeScriptPlugin.JsCensus",
+    "TypeScriptPlugin.JsTranslate"],
+   "limitations":
+   ["The caller supplies reachability and entry orders. Indexes must be rebuilt when their inputs change."],
+   "capability":
+   "Index first matching rows, reachability and distinct evaluation orders once for an immutable program. Preserve first occurrence, absent entries and local offset ties."},
+  {"status": "implemented",
+   "source": "WG-7288-replay.json",
+   "modules": ["TypeScriptPlugin.JsCensus", "TypeScriptPlugin.JsTranslate"],
+   "limitations":
+   ["Dependency selection is conservative. A discrepancy on full confirmation still restarts the reference evaluation."],
+   "capability":
+   "Track the semantic scope of class initialization and decorator applications across translation rounds, including module cell invalidation. Confirm settled results with complete passes."},
+  {"status": "implemented",
+   "source": "WG-7288-validation.json",
+   "modules":
+   ["Noema.Txn.View",
+    "Noema.Rev.Store",
+    "Noema.Txn.Pipeline",
+    "Noema.Coherent"],
+   "limitations":
+   ["Data dependencies remain in the full reverse index. A negative target check falls back to complete ordered diagnostics.",
+    "The first use of a loaded revision constructs its selection. Selected declarations are rechecked against the entire result program."],
+   "capability":
+   "Maintain a proof-carrying, ordered selection of snapshot entries across revisions. Use it for transaction type checks, protected contracts, stored evidence and coherent inventories. Check reference resolution once per distinct reverse-index target."},
+  {"status": "implemented",
+   "source": "WG-7288.json",
+   "modules": ["Noema.Graph.Hash", "Noema.Rev.Cids", "NoemaShell.Store"],
+   "limitations":
+   ["A change to the canonical listing still requires hashing its bytes. The persistent format and transaction boundaries are unchanged."],
+   "capability":
+   "Compute canonical content and snapshot IDs with a grouped, preallocated block implementation and project persistence rows directly from the ordered map."},
+  {"status": "implemented",
+   "source": "WG-7288.json",
+   "modules":
+   ["runtime/compute/node.cjs",
+    "runtime/inputs/node.cjs",
+    "plugins/typescript/export/tsexport.cjs"],
+   "limitations":
+   ["Reader identity, settings and source content constrain reuse within each compiler session. Live filesystem checks still run."],
+   "capability":
+   "Keep multiple exact input variants under a shared bounded computation budget and recheck every input observation before publishing compiler results."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 524,
-  "exported_theorems": 2586,
-  "constants_audited": 71632}}
+  "modules_audited": 525,
+  "exported_theorems": 2592,
+  "constants_audited": 71818}}

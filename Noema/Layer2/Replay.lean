@@ -34,4 +34,65 @@ def invalidate (index : Consumers κ) (key : κ) (dirty : Std.HashSet Nat) : Std
   (index.getD key []).foldl (fun s i => s.insert i) dirty
 
 end Consumers
+
+/-- Locate the first declaration of a key in one immutable pass. A duplicate
+must never shadow an earlier entry, even when the first outcome is a refusal. -/
+def firstIndex {κ α : Type} [BEq κ] [Hashable κ] (key : α → κ) (xs : List α) :
+    Std.HashMap κ α :=
+  xs.foldr (fun x m => m.insert (key x) x) {}
+
+theorem firstIndex_eq {κ α : Type} [BEq κ] [Hashable κ] [LawfulBEq κ]
+    (key : α → κ) (xs : List α) (k : κ) :
+    (firstIndex key xs)[k]? = xs.find? (fun x => key x == k) := by
+  induction xs with
+  | nil => simp [firstIndex]
+  | cons x xs ih =>
+    simp only [firstIndex] at ih ⊢
+    rw [List.foldr_cons, Std.HashMap.getElem?_insert, ih, List.find?_cons]
+    cases (key x == k) <;> rfl
+
+/-- Index one traversal's order and membership. Missing nodes retain the
+end position of a linear search and remain distinct from present entries. -/
+structure OrderIndex (α : Type) [BEq α] [Hashable α] where
+  positions : Std.HashMap α (α × Nat)
+  length : Nat
+  deriving Inhabited
+
+namespace OrderIndex
+variable {α : Type} [BEq α] [Hashable α]
+
+def ofList (xs : List α) : OrderIndex α := ⟨firstIndex Prod.fst xs.zipIdx, xs.length⟩
+
+def rank (ix : OrderIndex α) (k : α) : Nat :=
+  ((ix.positions.get? k).map Prod.snd).getD ix.length
+
+def contains (ix : OrderIndex α) (k : α) : Bool := ix.positions.contains k
+
+/-- Only compare positions coexisting in this traversal. Use the caller's
+local order to break ties within the same node. -/
+def before (ix : OrderIndex α) (a b : α) (tie : Bool) : Bool :=
+  match ix.positions.get? a, ix.positions.get? b with
+  | some (_, i), some (_, j) => i < j || (i == j && tie)
+  | _, _ => false
+
+end OrderIndex
+
+/-- A program may have multiple entrypoints, each with its own evaluation
+order. Reachability and order are different observations. Keep both, including
+the original position of each entry in the caller's sequence. -/
+structure EvaluationIndex (α : Type) [BEq α] [Hashable α] where
+  orders : Array (OrderIndex α)
+  reachable : Std.HashMap α (Std.HashSet α)
+
+namespace EvaluationIndex
+variable {α : Type} [BEq α] [Hashable α]
+
+def ofLists (orders : List (List α)) (reach : Std.HashMap α (List α)) : EvaluationIndex α :=
+  ⟨orders.toArray.map OrderIndex.ofList,
+   reach.fold (fun m k xs => m.insert k (xs.foldl (fun s x => s.insert x) {})) {}⟩
+
+def reaches (ix : EvaluationIndex α) (fromNode toNode : α) : Bool :=
+  (ix.reachable.get? fromNode).any (·.contains toNode)
+
+end EvaluationIndex
 end Noema.Layer2

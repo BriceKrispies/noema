@@ -194,7 +194,30 @@ const visible = file => pending ? pending.visible(file) : file;
 const enabled = !reference && process.env.NOEMA_COMPUTE !== "off" && !process.argv.includes("--no-compute");
 const shareSources = enabled && useInputs && process.argv.includes("--share-sources");
 const registry = ts.createDocumentRegistry();
-const parsedFiles = memo(tel,"ts.parse",{maxEntries:6000,maxWeight:24*1024*1024});
+// The registry key serializes some options as text ("undefined" can
+// collide with absence). Keep the compiler's key and its typed inputs.
+// Cached SourceFiles also carry synthetic imports, which reflect isolation
+// and JSX settings even in compilers that omit them from the registry.
+const sourceOptions = ts.sourceFileAffectingCompilerOptions ||
+  ts.optionDeclarations?.filter(o=>o.affectsSourceFile || o.affectsBindDiagnostics);
+function sourceSettings(options) {
+  if (!sourceOptions?.length) return null;
+  const keys = new Set(["pathsBasePath","target","module","moduleDetection","moduleResolution",
+    "jsx","jsxImportSource","isolatedModules","verbatimModuleSyntax","importHelpers","strict"]);
+  for (const option of sourceOptions) keys.add(option.name);
+  const settings = [registry.getKeyForCompilationSettings(options)];
+  for (const key of keys) {
+    const value = options[key];
+    // Do not key on mutable compiler-owned structures.
+    if (value !== null && (typeof value === "object" || typeof value === "function")) return null;
+    settings.push(value);
+  }
+  return settings;
+}
+// Alternating consumers can use the same file with incompatible settings.
+// Retain both trees within the existing global budget. The text and the
+// complete parser dependency tuple are checked separately for each hit.
+const parsedFiles = memo(tel,"ts.parse",{maxEntries:6000,maxWeight:24*1024*1024,maxVariants:2});
 const strings = memo(tel,"utf16",{enabled,validate,maxEntries:16384,maxWeight:4*1024*1024});
 const empty = [];
 const u16 = s => strings.get(s,empty,()=>encode(s),s.length*4);
@@ -203,11 +226,11 @@ const shareWindow = process.argv.includes("--share-window") ? Number(flag("--sha
 const sharedHost = options => {
   const host = observeHost(ts.createCompilerHost(options));
   if (!shareSources) return host;
-  const settings = registry.getKeyForCompilationSettings(options);
+  const settings = sourceSettings(options);
   const original = host.getSourceFile.bind(host);
   host.getSourceFile = (fileName, langOrOpts, onError, shouldCreate) => {
     const o = typeof langOrOpts === "object" ? langOrOpts : {languageVersion:langOrOpts};
-    if (shouldCreate) {
+    if (shouldCreate || !settings) {
       parsedFiles.invalidate(fileName);
       return original(fileName,langOrOpts,onError,shouldCreate);
     }
@@ -218,8 +241,7 @@ const sharedHost = options => {
       return ts.createSourceFile(fileName,"",langOrOpts,false);
     }
     if (text === undefined) return undefined;
-    const deps = [text, settings, options.moduleDetection, options.module, options.jsx,
-      o.languageVersion, o.impliedNodeFormat, o.jsDocParsingMode];
+    const deps = [text, ...settings, o.languageVersion, o.impliedNodeFormat, o.jsDocParsingMode];
     let hit = true;
     const sf = parsedFiles.get(fileName,deps,()=>{
       hit = false;

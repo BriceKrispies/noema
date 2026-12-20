@@ -122,8 +122,9 @@ try {
   const baseline = bundle("off");
   assert.match(baseline[2],/b\.ts/);
   assert.deepEqual(bundle("on"),baseline);
-  // Two independent compiler programs share a BOM-encoded dependency. Keep
-  // a type error so the comparison covers negative evidence as well as bytes.
+  // Three compiler programs share a BOM-encoded dependency. The first and
+  // last use identical parser settings but different ambient declarations.
+  // The interposed unit must not overwrite the earlier syntax or leak types.
   const lib = process.env.TSLIB || path.join(process.env.APPDATA,"npm/node_modules/typescript/lib");
   const compiler = path.resolve("plugins/typescript/export/tsexport.cjs");
   const project = path.join(root,"tsconfig.json");
@@ -140,10 +141,11 @@ export function flatten(tree: Branch): Branch[] {
 export function size(tree: Branch): number {return flatten(tree).length;}
 export function count(n: number): number {return n===0?0:1+count(n-1);}`);
   const config = {compilerOptions:{strict:true,noLib:true,types:[]},files:["source.ts","bad.ts","globals.d.ts","wide.ts","cycle.ts"]};
-  for (const [name,type] of [["tsconfig","number"],["other","string"]]) {
+  for (const [name,type] of [["tsconfig","number"],["alternate","boolean"],["other","string"]]) {
     const decl = name+".d.ts";
     fs.writeFileSync(path.join(root,decl),"declare const ambient: "+type+";");
-    fs.writeFileSync(path.join(root,name+".json"),JSON.stringify({...config,files:[...config.files,decl]}));
+    const compilerOptions = name==="alternate" ? {...config.compilerOptions,jsx:"react"} : config.compilerOptions;
+    fs.writeFileSync(path.join(root,name+".json"),JSON.stringify({compilerOptions,files:[...config.files,decl]}));
   }
   fs.writeFileSync(path.join(root,"globals.d.ts"),
     "interface Object {} interface Array<T> { length:number; map<U>(cb:(item:T)=>U):U[]; flat<U>(this:U[][]):U[]; } "+
@@ -156,20 +158,34 @@ export function count(n: number): number {return n===0?0:1+count(n-1);}`);
     "export function apply(cb: (x:number)=>number) {return cb(g(2));}\r\n" +
     "export function use(){return apply(g);}\r\n");
   fs.writeFileSync(path.join(root,"bad.ts"),"export const z: number = 'error';\n");
-  const units = ["tsconfig.json","other.json"].map((name,i)=>({name,programs:[i]}));
+  const units = ["tsconfig.json","alternate.json","other.json"].map((name,i)=>({name,programs:[i]}));
   const programs = units.map(({name},i)=>({unit:name,unitIndex:i,group:i,rank:0,ranks:1,
     aliasOf:null,files:["source.ts","bad.ts"]}));
-  units[0].programs.push(2,3,4);
-  programs.push({...programs[0],group:2,files:["source.ts"]});
-  programs.push({...programs[0],group:3,files:["wide.ts"]});
-  programs.push({...programs[0],group:4,files:["cycle.ts"]});
+  units[0].programs.push(3,4,5);
+  programs.push({...programs[0],group:3,files:["source.ts"]});
+  programs.push({...programs[0],group:4,files:["wide.ts"]});
+  programs.push({...programs[0],group:5,files:["cycle.ts"]});
+  // A compiler registry string can conflate an absent setting with a
+  // literal "undefined". Isolation also controls synthetic imports without
+  // necessarily appearing in that registry. Require separate trees.
+  fs.writeFileSync(path.join(root,"widget.tsx"),"export const element = <div/>;\n");
+  const implicit = {jsx:"react-jsx"};
+  const explicit = {...implicit,jsxImportSource:"undefined"};
+  for (const settings of [implicit,explicit,{...explicit,isolatedModules:true},
+      {...explicit,verbatimModuleSyntax:true}]) {
+    const unitIndex=units.length, group=programs.length, name="jsx-"+unitIndex+".json";
+    fs.writeFileSync(path.join(root,name),JSON.stringify({
+      compilerOptions:{...config.compilerOptions,...settings},files:["globals.d.ts","widget.tsx"]}));
+    units.push({name,programs:[group]});
+    programs.push({...programs[0],unit:name,unitIndex,group,files:["widget.tsx"]});
+  }
   const plan = path.join(root,"plan.json");
   fs.writeFileSync(plan,JSON.stringify({base:".",units,programs}));
   function compile(mode) {
     const dir = fs.mkdtempSync(path.join(root,"exports-"));
     const trace = path.join(root,mode+".jsonl");
     run(process.execPath,[compiler,"--project",project,"--tslib",lib,"--plan",plan,
-      "--unit","0,1","--share-sources","--out-dir",dir,"--telemetry="+trace],mode);
+      "--unit",units.map((_,i)=>i).join(","),"--share-sources","--out-dir",dir,"--telemetry="+trace],mode);
     const records = fs.readFileSync(trace,"utf8").trim().split("\n").map(JSON.parse);
     assert.equal(records.some(r=>r.n==="compute.validated.ts.export"),mode==="on");
     assert.equal(records.some(r=>r.n==="input.hits"), mode==="on");
@@ -177,15 +193,29 @@ export function count(n: number): number {return n===0?0:1+count(n-1);}`);
     for (const key of ["ts.parse","ts.render","utf16"])
       assert.equal(records.some(r=>r.n==="compute.hit."+key && r.v>0),mode==="on",key);
     const files = Object.fromEntries(fs.readdirSync(dir).map(n=>[n,fs.readFileSync(path.join(dir,n))]));
-    const wide = files["export-3.tsx1"].toString();
+    assert.equal(records.some(r=>r.n==="compute.alternate.ts.parse" && r.v>0),mode==="on");
+    if (mode==="on") for (const {name} of units.slice(3)) {
+      const i=records.findIndex(r=>r.k==="a" && r.n==="unit" && r.s===name);
+      assert(i>=0,name);
+      const end=records.findIndex(r=>r.k==="e" && r.id===records[i].id);
+      assert(end>i,name);
+      const unit=records.slice(i,end);
+      assert(unit.some(r=>r.n==="ts.source.parsed"),name);
+      assert(!unit.some(r=>r.n==="ts.source.shared"),"cross-context reuse in "+name);
+    }
+    const wide = files["export-4.tsx1"].toString();
     assert.match(wide,/^TEXT .*\nNODE .*\n/m);
     assert(wide.length>256*1024);
     assert(records.some(r=>r.k==="a" && r.n==="lines" && r.v===wide.split("\n").length-1));
     if (mode==="on") assert(records.some(r=>r.n==="input.lookup_observations" && r.v>0));
-    assert.match(files["export-1.tsx1.refused.tsv"].toString(),/TS2322/);
-    assert.match(files["export-1.tsx1"].toString(),/^FILE /m);
+    for (const i of [1,2]) {
+      assert.match(files["export-"+i+".tsx1.refused.tsv"].toString(),/TS2322/);
+      assert.match(files["export-"+i+".tsx1"].toString(),/^FILE /m);
+    }
     const types = i=>files["export-"+i+".tsx1"].toString().match(/^TYPE .*$/gm);
     assert.notDeepEqual(types(0),types(1),"changed ambient type must reach the second checker");
+    assert.notDeepEqual(types(0),types(2),"reused syntax must use the third checker");
+    assert.notDeepEqual(types(1),types(2),"alternate parser context must stay isolated");
     if (mode === "on") {
       const exe = path.resolve(process.env.NOEMA_BIN_DIR || ".lake/build/bin","noema-ts.exe");
       const input = path.join(dir,"export-0.tsx1");
@@ -223,7 +253,7 @@ export function count(n: number): number {return n===0?0:1+count(n-1);}`);
       // Validation compares the full run, including definition bodies,
       // refusal locations and verdicts, with the unaccelerated scheduler.
       const cycle = path.join(root,"cycle.jsonl");
-      run(exe,["census-both",path.join(dir,"export-4.tsx1"),root,up,"--telemetry="+cycle],mode);
+      run(exe,["census-both",path.join(dir,"export-5.tsx1"),root,up,"--telemetry="+cycle],mode);
       const rows=fs.readFileSync(up,"utf8");
       assert.match(rows,/\tcycle\.ts:flatten\trefused\t[^\t]+\tjs\.refused\.fixpoint-limit\r?$/m);
       assert.match(rows,/\tcycle\.ts:size\trefused\t[^\t]+\tjs\.refused\.callee-refused\r?$/m);

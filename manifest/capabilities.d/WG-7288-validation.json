@@ -1,0 +1,16 @@
+[
+  {
+    "capability": "Maintain a proof-carrying, ordered selection of snapshot entries across revisions. Use it for transaction type checks, protected contracts, stored evidence and coherent inventories. Check reference resolution once per distinct reverse-index target.",
+    "status": "implemented",
+    "modules": [
+      "Noema.Txn.View",
+      "Noema.Rev.Store",
+      "Noema.Txn.Pipeline",
+      "Noema.Coherent"
+    ],
+    "limitations": [
+      "Data dependencies remain in the full reverse index. A negative target check falls back to complete ordered diagnostics.",
+      "The first use of a loaded revision constructs its selection. Selected declarations are rechecked against the entire result program."
+    ]
+  }
+]

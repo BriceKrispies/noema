@@ -1,4 +1,5 @@
 import Noema.Rev.Cids
+import Noema.Txn.View
 /-!
 # Revisions, branches and the store
 
@@ -52,6 +53,9 @@ structure Revision where
   sid : Thunk Hash.ContentId
   info : RevInfo
   delta : EntryDelta snap.get := deferredDelta snap
+  /-- A dormant revision never needs to materialize its validation index. -/
+  validation : Thunk (Txn.ValidationView snap.get) :=
+    Thunk.mk fun _ => Selection.fresh Txn.validationRow snap.get
 
 @[simp] theorem thunk_get_pure {α : Type} (a : α) : (Thunk.pure a).get = a := rfl
 
@@ -64,10 +68,12 @@ def snapshot (r : Revision) : Snapshot := r.snap.get
 def snapId (r : Revision) : Hash.ContentId := r.sid.get
 
 @[simp] theorem snapshot_mk (i : RevId) (p : List RevId) (s : Thunk Snapshot) (c : Thunk CidMap) (h : c.get.Of s.get)
-    (d : Thunk Hash.ContentId) (m : RevInfo) (f : EntryDelta s.get) : (Revision.mk i p s c h d m f).snapshot = s.get := rfl
+    (d : Thunk Hash.ContentId) (m : RevInfo) (f : EntryDelta s.get)
+    (v : Thunk (Txn.ValidationView s.get)) : (Revision.mk i p s c h d m f v).snapshot = s.get := rfl
 
 @[simp] theorem snapId_mk (i : RevId) (p : List RevId) (s : Thunk Snapshot) (c : Thunk CidMap) (h : c.get.Of s.get)
-    (d : Thunk Hash.ContentId) (m : RevInfo) (f : EntryDelta s.get) : (Revision.mk i p s c h d m f).snapId = d.get := rfl
+    (d : Thunk Hash.ContentId) (m : RevInfo) (f : EntryDelta s.get)
+    (v : Thunk (Txn.ValidationView s.get)) : (Revision.mk i p s c h d m f v).snapId = d.get := rfl
 
 /-- The content ids of the entries, in entry order. -/
 def cids (r : Revision) : List Hash.ContentId := r.cmap.get.toList.map Prod.snd
@@ -79,9 +85,9 @@ theorem cids_eq (self : Revision) : self.cids = self.snapshot.entries.map fun e 
 theorem ext {a b : Revision} (hi : a.id = b.id) (hp : a.parents = b.parents) (hs : a.snapshot = b.snapshot)
     (hd : a.snapId = b.snapId) (hm : a.info = b.info) : a = b := by
   cases a with
-  | mk ia pa sa ca hca da ma fa =>
+  | mk ia pa sa ca hca da ma fa va =>
     cases b with
-    | mk ib pb sb cb hcb db mb fb =>
+    | mk ib pb sb cb hcb db mb fb vb =>
       simp only [snapshot, snapId] at hi hp hs hd hm
       have hs' : sa = sb := Thunk.ext hs
       subst hi hp hm hs'
@@ -90,6 +96,8 @@ theorem ext {a b : Revision} (hi : a.id = b.id) (hp : a.parents = b.parents) (hs
       subst hc hd'
       have hf : fa = fb := funext fun base => Subtype.ext ((fa base).2.trans (fb base).2.symm)
       subst hf
+      have hv : va = vb := Thunk.ext (Selection.unique _ _)
+      subst hv
       rfl
 
 instance : Repr Revision := ⟨fun r n => reprPrec (r.id, r.parents, r.snapshot, r.snapId, r.info) n⟩
@@ -334,8 +342,15 @@ def newRevT (s : Store) (parents : List RevId) (snap : Snapshot)
       match hr : s.revs[p]? with
       | none => fullDelta snap
       | some r => touchedDelta r.snapshot snap touched (hu p r hp hr)
+  let validation : Thunk (Txn.ValidationView snap) :=
+    match hp : ps.head? with
+    | none => Thunk.mk fun _ => Selection.fresh Txn.validationRow snap
+    | some p =>
+      match hr : s.revs[p]? with
+      | none => Thunk.mk fun _ => Selection.fresh Txn.validationRow snap
+      | some r => Thunk.mk fun _ => Selection.refresh r.validation.get snap touched (hu p r hp hr)
   { id := s.revs.length, parents := ps, snap := Thunk.pure snap, cmap := Thunk.pure cm.1, cmap_of := cm.2,
-    sid := Thunk.mk fun _ => listingId cm.1, delta := delta,
+    sid := Thunk.mk fun _ => listingId cm.1, delta := delta, validation := validation,
     info := { author, message, time, txnId := s.clock, summary } }
 
 theorem newRevT_eq (s : Store) (parents : List RevId) (snap : Snapshot) (author message : String) (time : Nat)

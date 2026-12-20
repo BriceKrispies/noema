@@ -70,11 +70,14 @@ def memberIds (s : Snapshot) (unit : String) : Except String (List ObjId) := do
   let some members := members? key obj | throw s!"{key}: malformed or empty inventory"
   return members.map Prod.fst
 
-private def seals (s : Snapshot) := s.entries.filter fun p => p.1.startsWith sealPrefix
+/-- All entries in the inventory namespace, including malformed seals. -/
+def isSeal (e : ObjId × SemObject) : Bool := e.1.startsWith sealPrefix
+
+def seals (s : Snapshot) := s.entries.filter isSeal
 
 /-- Validate each seal and all its members against the selected revision. -/
-def check (s : Snapshot) : Except String Unit := do
-  let inventories := seals s
+def checkWith (s : Snapshot) (view : { xs // xs = seals s }) : Except String Unit := do
+  let inventories := view.val
   if inventories.isEmpty then return ()
   let index := Incr.SnapIndex.of s
   for (key, obj) in inventories do
@@ -89,12 +92,15 @@ def check (s : Snapshot) : Except String Unit := do
       let some member := index[id]? | throw s!"{key}: missing {id}"
       unless (Hash.contentIdOfBA member).hex == digest do throw s!"{key}: stale {id}"
 
+def check (s : Snapshot) : Except String Unit := checkWith s ⟨seals s, rfl⟩
+
 /-- After checking the new snapshot, enforce continuity with each existing
 seal. Generic transactions may install a complete new inventory, including a
 fresh restore, but cannot remove, replace or silently weaken an existing one.
 Only a checked producer may replace its own inventory. -/
-def denied? (producer : Option String) (base next : Snapshot) : Option ObjId := Id.run do
-  let inventories := seals base
+def deniedWith? (producer : Option String) (base next : Snapshot)
+    (view : { xs // xs = seals base }) : Option ObjId := Id.run do
+  let inventories := view.val
   if inventories.isEmpty then return none
   let oldIndex := Incr.SnapIndex.of base
   let newIndex := Incr.SnapIndex.of next
@@ -114,5 +120,8 @@ def denied? (producer : Option String) (base next : Snapshot) : Option ObjId := 
       for (id, _) in before do
         if !retained.contains id && newIndex.contains id then return some id
   return none
+
+def denied? (producer : Option String) (base next : Snapshot) : Option ObjId :=
+  deniedWith? producer base next ⟨seals base, rfl⟩
 
 end Noema.Coherent

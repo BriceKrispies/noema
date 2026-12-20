@@ -7883,6 +7883,15 @@
   "axioms": [],
   "assumptions": []},
  {"status": "proven",
+  "statement": "Noema.Hash.compress = Noema.Hash.blockPass",
+  "module": "Noema.Graph.Hash",
+  "intent":
+  "The grouped implementation computes exactly the original compression function for every buffer, offset and initial state.",
+  "id": "Noema.Hash.compress_eq_blockPass",
+  "depends_on": [],
+  "axioms": ["propext", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
   "statement":
   "∀ {a b : Noema.SemObject}, a = b → Noema.Hash.contentIdOf a = Noema.Hash.contentIdOf b",
   "module": "Noema.Graph.Hash",
@@ -11966,6 +11975,16 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
+  "∀ {κ α : Type} [inst : BEq κ] [inst_1 : Hashable κ] [LawfulBEq κ] (key : α → κ) (xs : List α) (k : κ), (Noema.Layer2.firstIndex key xs)[k]? = List.find? (fun x => key x == k) xs",
+  "module": "Noema.Layer2.Replay",
+  "intent":
+  "An indexed lookup finds exactly the first matching row of the supplied list, including an absent key or a duplicate.",
+  "id": "Noema.Layer2.firstIndex_eq",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
   "∀ {κ τ : Type} {motive : Noema.Lib.Map κ τ → Sort u} (t : Noema.Lib.Map κ τ) (F_1 : (t : Noema.Lib.Map κ τ) → Noema.Lib.Map.below t → motive t), Noema.Lib.Map.brecOn t F_1 = F_1 t (Noema.Lib.Map.brecOn.go t F_1).2",
   "module": "Noema.Lib.Map",
   "intent":
@@ -13485,6 +13504,16 @@
   "id": "Noema.OMap.pairwise_keys_cons",
   "depends_on": [],
   "axioms": ["propext", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {α β : Type} (m : Noema.OMap α) (f : String → α → β), m.project f = List.map (fun p => f p.fst p.snd) m.toList",
+  "module": "Noema.Rev.Cids",
+  "intent":
+  "One traversal of the persistent map projects the same keys and values in the original sorted order.",
+  "id": "Noema.OMap.project_eq",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
   "assumptions": []},
  {"status": "proven",
   "statement": "∀ {α : Type} (m : Noema.OMap α), Noema.SortedL m.toList",
@@ -17990,7 +18019,7 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
-  "∀ (i : Noema.RevId) (p : List Noema.RevId) (s : Thunk Noema.Snapshot) (c : Thunk Noema.CidMap) (h : c.get.Of s.get) (d : Thunk Noema.Hash.ContentId) (m : Noema.RevInfo) (f : Noema.EntryDelta s.get), { id := i, parents := p, snap := s, cmap := c, cmap_of := h, sid := d, info := m, delta := f }.snapId = d.get",
+  "∀ (i : Noema.RevId) (p : List Noema.RevId) (s : Thunk Noema.Snapshot) (c : Thunk Noema.CidMap) (h : c.get.Of s.get) (d : Thunk Noema.Hash.ContentId) (m : Noema.RevInfo) (f : Noema.EntryDelta s.get) (v : Thunk (Noema.Txn.ValidationView s.get)), { id := i, parents := p, snap := s, cmap := c, cmap_of := h, sid := d, info := m, delta := f, validation := v }.snapId = d.get",
   "module": "Noema.Rev.Store",
   "intent":
   "The snapshot id of a revision built from a thunk is the thunk's value.",
@@ -18000,7 +18029,7 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
-  "∀ (i : Noema.RevId) (p : List Noema.RevId) (s : Thunk Noema.Snapshot) (c : Thunk Noema.CidMap) (h : c.get.Of s.get) (d : Thunk Noema.Hash.ContentId) (m : Noema.RevInfo) (f : Noema.EntryDelta s.get), { id := i, parents := p, snap := s, cmap := c, cmap_of := h, sid := d, info := m, delta := f }.snapshot = s.get",
+  "∀ (i : Noema.RevId) (p : List Noema.RevId) (s : Thunk Noema.Snapshot) (c : Thunk Noema.CidMap) (h : c.get.Of s.get) (d : Thunk Noema.Hash.ContentId) (m : Noema.RevInfo) (f : Noema.EntryDelta s.get) (v : Thunk (Noema.Txn.ValidationView s.get)), { id := i, parents := p, snap := s, cmap := c, cmap_of := h, sid := d, info := m, delta := f, validation := v }.snapshot = s.get",
   "module": "Noema.Rev.Store",
   "intent":
   "The snapshot of a revision built from a thunk is the thunk's value.",
@@ -19865,6 +19894,16 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
+  "∀ {p : Noema.EntryPredicate} {s : Noema.Snapshot} (a b : Noema.Selection p s), a = b",
+  "module": "Noema.Txn.View",
+  "intent":
+  "A snapshot and predicate determine a unique ordered projection. The presence or construction of an index cannot distinguish equal revisions.",
+  "id": "Noema.Selection.unique",
+  "depends_on": ["Noema.OMap.ext"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
   "∀ (P : Noema.Program) (dom : Noema.Ty) (f : Noema.Expr), Noema.SemEq P dom f f",
   "module": "Noema.Semantics.Equiv",
   "intent": "Semantic equivalence of functions is reflexive.",
@@ -21215,6 +21254,16 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
+  "∀ (V : Noema.Verifier) (br : Noema.Revision) (t : Noema.Txn), Noema.Txn.indexedPreview V br t = Noema.Txn.preview V br.snapshot t",
+  "module": "Noema.Txn.Pipeline",
+  "intent":
+  "The revision-local projection produces the same result, diff, diagnostics, obligations and verification results as an unindexed preview for any transaction and verifier.",
+  "id": "Noema.Txn.indexedPreview_eq",
+  "depends_on": ["Noema.Txn.applyOps_diff_touched"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
   "∀ {base result : Noema.Snapshot} {t : Noema.Txn}, (∀ (k : Noema.ObjId), ¬k ∈ t.touched → base.get? k = result.get? k) → ∀ {op : Noema.EffId}, op ∈ (Noema.Txn.analyse base result t).newHostOps ↔ Noema.Authority.isHostOp op = true ∧ result.hasRef op = true ∧ base.hasRef op = false",
   "module": "Noema.Txn.Pipeline",
   "intent":
@@ -21296,6 +21345,15 @@
   "module": "Noema.Txn.Rebase",
   "intent": "Rebase does not alter operations",
   "id": "Noema.Txn.rebase_ops",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement": "Noema.Txn.refProblems = Noema.Txn.indexedRefs",
+  "module": "Noema.Txn.Pipeline",
+  "intent":
+  "Scanning distinct targets of the reverse dependency index gives exactly the reference diagnostics of the full entry scan, including the order and multiplicity of failures.",
+  "id": "Noema.Txn.refProblems_indexed",
   "depends_on": [],
   "axioms": ["propext", "Classical.choice", "Quot.sound"],
   "assumptions": []},

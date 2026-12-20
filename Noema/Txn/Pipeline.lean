@@ -49,9 +49,50 @@ def opProblems : Snapshot → List Op → List Problem
      | .put _ _ => []) ++
     opProblems (op.apply s) ops
 
-def refProblems (s : Snapshot) : List Problem :=
+private def fullRefProblems (s : Snapshot) : List Problem :=
   s.entries.flatMap fun e =>
     (e.2.deps.filter fun d => !(s.get? d).isSome && !builtinRef d).map (Problem.danglingRef e.1)
+
+def refProblems (s : Snapshot) : List Problem := fullRefProblems s
+
+/-- A successful reverse-index check establishes resolution once per
+distinct target. On any negative result the full ordered diagnostic
+producer still runs, including repeated edges and their source identities. -/
+private def refScan (r : DRep SemObject SemObject.deps) : List Problem :=
+  if r.rdeps.toList.all (fun e => (r.objs[e.1]?).isSome || builtinRef e.1) then []
+  else fullRefProblems ⟨DepMap.ofRep r⟩
+
+private theorem refScan_eq (r : DRep SemObject SemObject.deps) :
+    refScan r = refProblems ⟨DepMap.ofRep r⟩ := by
+  unfold refScan
+  split
+  · next hall =>
+    symm
+    rw [refProblems, fullRefProblems, List.flatMap_eq_nil_iff]
+    rintro ⟨k, o⟩ ho
+    rw [List.map_eq_nil_iff, List.filter_eq_nil_iff]
+    intro d hd
+    have dep : r.rdeps.memB d k = true :=
+      (r.inv d k).2 ⟨o, Std.TreeMap.mem_toList_iff_getElem?_eq_some.1 ho, hd⟩
+    cases hg : r.rdeps[d]? with
+    | none => simp [RTree.memB, hg] at dep
+    | some keys =>
+      have ok := List.all_eq_true.1 hall (d, keys) (Std.TreeMap.mem_toList_iff_getElem?_eq_some.2 hg)
+      change ¬ (!(r.objs[d]?).isSome && !builtinRef d) = true
+      change ((r.objs[d]?).isSome || builtinRef d) = true at ok
+      cases h : (r.objs[d]?).isSome <;> simp_all
+  · rfl
+
+def indexedRefs (s : Snapshot) : List Problem :=
+  Quotient.lift refScan (fun a b h => by
+    rw [refScan_eq, refScan_eq, show DepMap.ofRep a = DepMap.ofRep b from Quotient.sound h]) s.map
+
+@[csimp] theorem refProblems_indexed : @refProblems = @indexedRefs := by
+  funext s
+  cases s with
+  | mk m =>
+    induction m using Quotient.inductionOn with
+    | _ r => exact (refScan_eq r).symm
 
 def typeProblems (s : Snapshot) : List Problem :=
   match Check.checkSnapshot s with
@@ -70,12 +111,14 @@ def propStmt (s : Snapshot) (id : ObjId) : Option PropExpr :=
   | some (.prop p) => some p.stmt
   | _ => none
 
+private def problemsWith (base r : Snapshot) (t : Txn) (typed inventory : List Problem) : List Problem :=
+  opProblems base t.ops ++ (if r.WF then [] else [.notWF]) ++ refProblems r ++ typed ++ inventory ++
+    (t.requiredProps.filter fun p => !(propStmt r p).isSome).map .requiredMissing
+
 /-- All validation problems of applying `t` to `base` (empty = valid). -/
 def problems (base : Snapshot) (t : Txn) : List Problem :=
   let r := applyOps base t.ops
-  opProblems base t.ops ++ (if r.WF then [] else [.notWF]) ++ refProblems r ++ typeProblems r ++
-    inventoryProblems r ++
-    (t.requiredProps.filter fun p => !(propStmt r p).isSome).map .requiredMissing
+  problemsWith base r t (typeProblems r) (inventoryProblems r)
 
 /-- Every dependency of every object resolves. -/
 def RefsResolve (s : Snapshot) : Prop :=
@@ -89,7 +132,7 @@ theorem refProblems_nil {s : Snapshot} (h : refProblems s = []) : RefsResolve s 
   | some o =>
     have hmem : (k, o) ∈ s.entries := Snapshot.mem_of_get? hg
     have hd' : d ∈ o.deps := by simpa [Snapshot.depsOf, hg] using hd
-    unfold refProblems at h
+    unfold refProblems fullRefProblems at h
     rw [List.flatMap_eq_nil_iff] at h
     have he := h (k, o) hmem
     rw [List.map_eq_nil_iff, List.filter_eq_nil_iff] at he
@@ -108,7 +151,7 @@ structure ValidResult (r : Snapshot) (t : Txn) : Prop where
 
 theorem problems_nil {base : Snapshot} {t : Txn} (h : problems base t = []) :
     ValidResult (applyOps base t.ops) t := by
-  simp only [problems, List.append_eq_nil_iff] at h
+  simp only [problems, problemsWith, List.append_eq_nil_iff] at h
   obtain ⟨⟨⟨⟨⟨_, h2⟩, h3⟩, h4⟩, hi⟩, h5⟩ := h
   refine ⟨?_, ?_, ?_, refProblems_nil h3, ?_⟩
   · by_cases hw : (applyOps base t.ops).WF
@@ -211,11 +254,13 @@ def guardedRole : PropRole → Bool
   | .property => false
 
 /-- Contracts and invariants of a snapshot. -/
-def guardedIds (s : Snapshot) : List PropId :=
-  s.entries.filterMap fun e =>
+private def guardedRows (rows : List (ObjId × SemObject)) : List PropId :=
+  rows.filterMap fun e =>
     match e.2 with
     | .prop p => if guardedRole p.role then some e.1 else none
     | _ => none
+
+def guardedIds (s : Snapshot) : List PropId := guardedRows s.entries
 
 /-- Protected propositions: those the transaction names, plus every contract
 and invariant of the base snapshot not explicitly authorized to change. -/
@@ -239,8 +284,8 @@ def equivKey (id : ObjId) : PropId := "equiv:" ++ id
 def needsEquiv (t : Txn) (c : ObjId × ChangeClass) : Bool :=
   (c.2 == .behavioural || c.2 == .removed) && !t.authorizedChanges.contains c.1
 
-def obligations (base result : Snapshot) (t : Txn) (an : Analysis) : List TxnObligation :=
-  let prot := protectedSet base t
+private def obligationsWith (base result : Snapshot) (t : Txn) (an : Analysis)
+    (prot : List PropId) : List TxnObligation :=
   prot.map (fun c => ⟨c, .contract, propStmt result c⟩) ++
   (t.requiredProps.filter fun p => !prot.contains p).map (fun p => ⟨p, .required, propStmt result p⟩) ++
   (an.affectedNew.filter fun p =>
@@ -248,6 +293,9 @@ def obligations (base result : Snapshot) (t : Txn) (an : Analysis) : List TxnObl
     (fun p => ⟨p, .reverify, propStmt result p⟩) ++
   (an.classes.filter (needsEquiv t)).map
     (fun c => ⟨equivKey c.1, .equivalence c.1, equivStmt (base.get? c.1) (result.get? c.1)⟩)
+
+def obligations (base result : Snapshot) (t : Txn) (an : Analysis) : List TxnObligation :=
+  obligationsWith base result t an (protectedSet base t)
 
 /-! ## Verification -/
 
@@ -271,11 +319,13 @@ def Evidence.ceiling : Evidence → VStatus
 def clamp (e : Evidence) (st : VStatus) : VStatus :=
   if st != .disproven && (VStatus.rank (Evidence.ceiling e)) < VStatus.rank st then Evidence.ceiling e else st
 
-def snapshotEvidence (s : Snapshot) : List (PropId × Evidence) :=
-  s.entries.filterMap fun e =>
+private def evidenceRows (rows : List (ObjId × SemObject)) : List (PropId × Evidence) :=
+  rows.filterMap fun e =>
     match e.2 with
     | .evidence d => some (d.prop, d.evidence)
     | _ => none
+
+def snapshotEvidence (s : Snapshot) : List (PropId × Evidence) := evidenceRows s.entries
 
 def verifyOne (V : Verifier) (prog : Program) (ev : List (PropId × Evidence)) (ob : TxnObligation) : Verified :=
   match ob.stmt, ev.lookup ob.key with
@@ -353,10 +403,125 @@ theorem preview_diff (V : Verifier) (base : Snapshot) (t : Txn) :
     (preview V base t).diff = diff base (applyOps base t.ops) :=
   diffTouched_eq (applyOps_diff_touched base t)
 
+/-! ## Revision-local validation
+
+Only a proof of exact projection membership can supply the rows below.
+Validation still consults the full result program and the complete dependency
+index. Data with a malformed inventory key cannot disappear from a check. -/
+
+private theorem checkRows (P : Program) (es : List (ObjId × SemObject)) :
+    Check.checkEntries P (es.filter validationRow) = Check.checkEntries P es := by
+  induction es with
+  | nil => rfl
+  | cons e es ih =>
+    rcases e with ⟨k,o⟩
+    rw [List.filter_cons]
+    split
+    · simp only [Check.checkEntries, ih]
+    · next h =>
+      have ok : Check.checkObject P k o = .ok () := by
+        cases o <;> first | rfl | simp [validationRow] at h
+      simp only [Check.checkEntries, ok, ih]
+
+private theorem guardedRows_filter (es : List (ObjId × SemObject)) :
+    guardedRows (es.filter validationRow) = guardedRows es := by
+  induction es with
+  | nil => rfl
+  | cons e es ih =>
+    rcases e with ⟨k,o⟩
+    unfold guardedRows at ih ⊢
+    rw [List.filter_cons]
+    split
+    · simp only [List.filterMap_cons, ih]
+    · next h =>
+      rw [ih]
+      cases o <;> first | rfl | simp [validationRow] at h
+
+private theorem evidenceRows_filter (es : List (ObjId × SemObject)) :
+    evidenceRows (es.filter validationRow) = evidenceRows es := by
+  induction es with
+  | nil => rfl
+  | cons e es ih =>
+    rcases e with ⟨k,o⟩
+    unfold evidenceRows at ih ⊢
+    rw [List.filter_cons]
+    split
+    · simp only [List.filterMap_cons, ih]
+    · next h =>
+      rw [ih]
+      cases o <;> first | rfl | simp [validationRow] at h
+
+private def sealsFrom {s : Snapshot} (v : ValidationView s) : { xs // xs = Coherent.seals s } :=
+  ⟨v.val.toList.filter Coherent.isSeal, by
+    rw [v.property, List.filter_filter]
+    have he : (fun e => Coherent.isSeal e && validationRow e) = Coherent.isSeal := by
+      funext e
+      rcases e with ⟨k,o⟩
+      cases o <;> simp [validationRow]
+    rw [he]
+    rfl⟩
+
+private theorem sealsFrom_eq {s : Snapshot} (v : ValidationView s) :
+    sealsFrom v = ⟨Coherent.seals s, rfl⟩ := Subtype.ext (sealsFrom v).property
+
+private def checkedTypes (s : Snapshot) (v : ValidationView s) : Except (List (ObjId × Check.Diag)) Unit :=
+  match Check.checkEntries s.toProgram v.val.toList with
+  | [] => .ok ()
+  | ds => .error ds
+
+private theorem checkedTypes_eq (s : Snapshot) (v : ValidationView s) :
+    checkedTypes s v = Check.checkSnapshot s := by
+  simp only [checkedTypes, Check.checkSnapshot, v.property, checkRows]
+  rfl
+
+private def protectedView (br : Revision) (t : Txn) : List PropId :=
+  (t.protectedContracts ++ (guardedRows br.validation.get.val.toList).filter
+      fun p => !t.authorizedChanges.contains p).eraseDups
+
+private theorem protectedView_eq (br : Revision) (t : Txn) :
+    protectedView br t = protectedSet br.snapshot t := by
+  simp only [protectedView, br.validation.get.property, guardedRows_filter]
+  rfl
+
+/-- Proof-indexed validation avoids re-enumerating all stored objects while
+preserving every problem, obligation, verdict and the submitted evidence order. -/
+def indexedPreview (V : Verifier) (br : Revision) (t : Txn) : Preview :=
+  let base := br.snapshot
+  let r := applyOps base t.ops
+  let v := Selection.refresh br.validation.get r t.touched
+    (fun k h => Classical.byContradiction fun ne => h (applyOps_diff_touched base t k ne))
+  let typed := match checkedTypes r v with
+    | .ok () => []
+    | .error ds => [Problem.typeErrors ds]
+  let inventory := match Coherent.checkWith r (sealsFrom v) with
+    | .ok () => []
+    | .error reason => [Problem.danglingRef "coherent.inventory" reason]
+  let an := analyse base r t
+  let obs := obligationsWith base r t an (protectedView br t)
+  let verified := obs.map (verifyOne V r.toProgram (t.evidence ++ evidenceRows v.val.toList))
+  { result := r, diff := diffTouched base r t.touched,
+    problems := problemsWith base r t typed inventory, analysis := an, obligations := obs, verified }
+
+theorem indexedPreview_eq (V : Verifier) (br : Revision) (t : Txn) :
+    indexedPreview V br t = preview V br.snapshot t := by
+  have ev (s : Snapshot) (v : ValidationView s) :
+      evidenceRows v.val.toList = snapshotEvidence s := by
+    rw [v.property, evidenceRows_filter]
+    rfl
+  simp only [indexedPreview, checkedTypes_eq, sealsFrom_eq, protectedView_eq, ev]
+  rfl
+
+/-- Referencing the revision explicitly makes its persistent index available
+to both preview and commit. The logical definition is the original preview. -/
+private def previewAt (V : Verifier) (br : Revision) (t : Txn) := preview V br.snapshot t
+
+@[csimp] private theorem previewAt_indexed : @previewAt = @indexedPreview :=
+  funext fun V => funext fun br => funext fun t => (indexedPreview_eq V br t).symm
+
 /-- Preview against the transaction's base revision (no state change). -/
 def previewIn (V : Verifier) (s : Store) (t : Txn) : Except Rejection Preview :=
   match s.getRev t.base with
-  | some br => .ok (preview V br.snapshot t)
+  | some br => .ok (previewAt V br t)
   | none => .error (.noRevision t.base)
 
 /-! ## Acceptance gates -/
@@ -366,9 +531,8 @@ def primRefusals (P : CommitPolicy) (r : Snapshot) (t : Txn) : List (ObjId × St
   Primitive.refusals P.primAccept P.primAttested r t.touched
 
 /-- Each gate: (fails?, rejection).  All must pass. -/
-def gates (P : CommitPolicy) (approvals : List String) (t : Txn) (base : Snapshot) (pv : Preview) :
-    List (Bool × Rejection) :=
-  let prot := protectedSet base t
+private def gatesWith (P : CommitPolicy) (approvals : List String) (t : Txn) (pv : Preview)
+    (prot : List PropId) : List (Bool × Rejection) :=
   [ (!pv.problems.isEmpty, .invalid pv.problems),
     (decide (approvals.length < P.approvalsNeeded), .needsApproval approvals.length P.approvalsNeeded),
     (t.touched.any (fun id => !P.writable t.role id),
@@ -386,6 +550,10 @@ def gates (P : CommitPolicy) (approvals : List String) (t : Txn) (base : Snapsho
       .unauthorizedChange ((pv.verified.filter fun v => v.ob.kind.isEquiv && v.status != .proven).map
         fun v => (v.ob.key, v.status))),
     (!(primRefusals P pv.result t).isEmpty, .primitiveRefused (primRefusals P pv.result t)) ]
+
+def gates (P : CommitPolicy) (approvals : List String) (t : Txn) (base : Snapshot) (pv : Preview) :
+    List (Bool × Rejection) :=
+  gatesWith P approvals t pv (protectedSet base t)
 
 def firstFailure (gs : List (Bool × Rejection)) : Option Rejection := (gs.find? (·.1)).map (·.2)
 
@@ -415,7 +583,7 @@ structure GatesPass (P : CommitPolicy) (approvals : List String) (t : Txn) (base
 theorem gates_pass {P : CommitPolicy} {approvals : List String} {t : Txn} {base : Snapshot} {pv : Preview}
     (h : firstFailure (gates P approvals t base pv) = none) : GatesPass P approvals t base pv := by
   have hg := firstFailure_none h
-  simp only [gates, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hg
+  simp only [gates, gatesWith, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hg
   obtain ⟨g1, g2, g3, g4, g5, g6, g7, g8, g9⟩ := hg
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simpa using g1
@@ -451,6 +619,27 @@ theorem untouched_first {s : Store} {h : RevId} {br : Revision} (hbr : s.getRev 
   intro op hop e
   exact hk (e ▸ Txn.mem_touched hop)
 
+private def gatesAt (P : CommitPolicy) (approvals : List String) (t : Txn)
+    (br : Revision) (pv : Preview) := gates P approvals t br.snapshot pv
+
+private def indexedGates (P : CommitPolicy) (approvals : List String) (t : Txn)
+    (br : Revision) (pv : Preview) := gatesWith P approvals t pv (protectedView br t)
+
+@[csimp] private theorem gatesAt_indexed : @gatesAt = @indexedGates := by
+  funext P a t br pv
+  simp only [gatesAt, indexedGates, protectedView_eq, gates]
+
+private def deniedAt (producer : Option String) (br : Revision) (next : Snapshot) :=
+  Coherent.denied? producer br.snapshot next
+
+private def indexedDenial (producer : Option String) (br : Revision) (next : Snapshot) :=
+  Coherent.deniedWith? producer br.snapshot next (sealsFrom br.validation.get)
+
+@[csimp] private theorem deniedAt_indexed : @deniedAt = @indexedDenial := by
+  funext p br s
+  unfold deniedAt indexedDenial Coherent.denied?
+  exact congrArg (Coherent.deniedWith? p br.snapshot s) (sealsFrom_eq br.validation.get).symm
+
 /-- Producer scope is supplied by the checked integration, never taken from
 transaction data, a caller's role, an approval or the list of authorized changes. -/
 private def commitUsing (producer : Option String) (V : Verifier) (P : CommitPolicy)
@@ -465,11 +654,11 @@ private def commitUsing (producer : Option String) (V : Verifier) (P : CommitPol
       | some br =>
         if t.draft then .error .draft
         else
-          let pv := preview V br.snapshot t
-          match firstFailure (gates P approvals t br.snapshot pv) with
+          let pv := previewAt V br t
+          match firstFailure (gatesAt P approvals t br pv) with
           | some r => .error r
           | none =>
-            match Coherent.denied? producer br.snapshot pv.result with
+            match deniedAt producer br pv.result with
             | some id => .error (.unauthorizedWrite [id])
             | none => .ok (s.commitRevT t.branch (h :: t.extraParents) pv.result
                 t.author t.message t.time (summaryOf pv.verified) t.touched (untouched_first hbr t t.extraParents))
@@ -503,7 +692,7 @@ theorem commitWith_ok {V : Verifier} {P : CommitPolicy} {approvals : List String
       GatesPass P approvals t br.snapshot (preview V br.snapshot t) ∧
       (s', id) = s.commitRev t.branch (t.base :: t.extraParents) (preview V br.snapshot t).result
         t.author t.message t.time (summaryOf (preview V br.snapshot t).verified) := by
-  unfold commitWith commitUsing at hc
+  unfold commitWith commitUsing previewAt gatesAt deniedAt at hc
   split at hc
   · simp at hc
   · next h hh =>
@@ -668,7 +857,7 @@ theorem commit_contracts (hc : commitWith V P approvals s t = .ok (s', id)) :
   refine ⟨br, r, hbr, hr, fun c hc' => ?_⟩
   let ob : TxnObligation := ⟨c, .contract, propStmt (applyOps br.snapshot t.ops) c⟩
   have hob : ob ∈ (preview V br.snapshot t).obligations := by
-    simp only [preview, obligations, List.mem_append, List.mem_map]
+    simp only [preview, obligations, obligationsWith, List.mem_append, List.mem_map]
     exact .inl (.inl (.inl ⟨c, hc', rfl⟩))
   let v := verifyOne V (applyOps br.snapshot t.ops).toProgram
     (t.evidence ++ snapshotEvidence (applyOps br.snapshot t.ops)) ob
@@ -703,7 +892,7 @@ theorem commit_equivalence (hc : commitWith V P approvals s t = .ok (s', id)) :
   let res := applyOps br.snapshot t.ops
   let ob : TxnObligation := ⟨equivKey c.1, .equivalence c.1, equivStmt (br.snapshot.get? c.1) (res.get? c.1)⟩
   have hob : ob ∈ (preview V br.snapshot t).obligations := by
-    simp only [preview, obligations, List.mem_append, List.mem_map]
+    simp only [preview, obligations, obligationsWith, List.mem_append, List.mem_map]
     exact .inr ⟨c, List.mem_filter.2 ⟨hcm, hne⟩, rfl⟩
   let v := verifyOne V res.toProgram (t.evidence ++ snapshotEvidence res) ob
   have hv : v ∈ (preview V br.snapshot t).verified := by

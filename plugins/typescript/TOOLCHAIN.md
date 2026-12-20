@@ -236,6 +236,24 @@ tsc -b). A reader per build system can replace them if they assign files wrongly
   file) are listed under path `-` in that configuration's own `<export>.refused.tsv` and are not passed on. Every other file
   is exported and goes on to census, translation and l2.
 
+## Shared parser inputs (WG-7288)
+
+The batch memoizer can retain several dependency tuples for a key under
+one entry and weight budget. The TypeScript host keeps up to two variants
+per path, bounded across all paths by 6,000 trees and 24 Mi source code
+units. An alternating configuration can reuse a previous tree only after
+reading its text again and matching the complete parser settings. A forced
+fresh parse invalidates every variant of that path. Each unit runs its own
+checker unless it independently qualifies for the checked alias rule above.
+The `compute.alternate.ts.parse` counter records hits on an older retained
+variant. Validation compares every staged output with a fresh export.
+
+The input batch evaluates every live filesystem predicate. It records the
+reader, exact absolute path and answer together for ordered final replay.
+Changed negative answers, caught exceptions and restored inputs still block
+publication when a lookup observed the change. Every saved file is compared
+against a fresh read, even if all file stamps agreed.
+
 ## Checked document handoff (WG-7283)
 
 After the source commit, `scripts/ts-ingest.sh` runs `noema-ts checked-batch` in
