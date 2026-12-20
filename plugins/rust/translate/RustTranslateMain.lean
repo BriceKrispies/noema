@@ -2,6 +2,9 @@ import NoemaShell.Shell
 import RustTranslate.Census
 import RustTranslate.Reach
 import RustTranslate.Account
+import RustTranslate.Export
+import Codegen.FirstOrder
+import Codegen.TypeScript
 import RustTranslate.Corpus
 import RustTranslate.Heap
 import RustTranslate.Rules
@@ -72,6 +75,51 @@ def accountCmd (files : List String) : IO UInt32 := do
     return 2
   let report ← IO.ofExcept (Account.report (← loadCrates files) (← translationModels))
   IO.println report.compress
+  return 0
+
+/-- Emit a portable kernel snapshot. No workspace model can silently supply a missing body. -/
+def snapshotCmd (args : List String) : IO UInt32 := do
+  let (roots, sep) := args.span (· != "--")
+  let "--" :: files := sep | throw (IO.userError "usage: snapshot BODY... -- FILE.nmrx...")
+  if (← stdModels.get).isSome then throw (IO.userError "snapshot.models-unsupported")
+  let result ← IO.ofExcept (Export.fromBodies (← loadCrates files) roots)
+  IO.println result.compress
+  return 0
+
+/-- Consume only pinned canonical kernel bytes. No MIR, source files or agreement harness
+are consulted. Each printed function can be joined to the input inventory by object id. -/
+def typeScriptOfSnapshot (bytes : ByteArray) (expected : String) (bindings : List String) :
+    Except String Lean.Json := do
+  if bindings.isEmpty then throw "typescript.no-exports"
+  if Noema.Hash.sha256HexBA bytes != expected then throw "snapshot.digest-mismatch"
+  let raw := bytes.data.toList
+  let some s := Noema.Canon.decodeSnapshot raw | throw "snapshot.invalid-encoding"
+  unless Noema.Canon.encSnapshot s == raw do throw "snapshot.noncanonical"
+  Export.check s
+  let pairs ← bindings.mapM fun arg => do
+    let name :: tail := arg.splitOn "=" | throw "typescript.binding: expected NAME=DEFINITION"
+    let id := String.intercalate "=" tail
+    if name.isEmpty || id.isEmpty then throw "typescript.empty-binding"
+    return (id, name)
+  let exports := pairs.mergeSort fun a b => a.2 ≤ b.2
+  let (m, origins) ← Codegen.FirstOrder.lowerWithOrigins s.toProgram exports
+  let publicNames := exports.map Prod.snd
+  let source ← match Codegen.TypeScript.emitExports m publicNames with
+    | .ok text => pure (Codegen.Text.render text)
+    | .refused rs => throw ("typescript.refused: " ++ String.intercalate "; " (rs.map (·.text)))
+  let symbols ← origins.mapM fun (name, id) => do
+    let some obj := s.get? id | throw s!"typescript.missing-origin: {id}"
+    return Lean.Json.mkObj [("name", .str name), ("id", .str id),
+      ("content_id", .str (Noema.Hash.contentIdOf obj).hex), ("exported", .bool (publicNames.contains name))]
+  return Lean.Json.mkObj [("schema", .str "noema.typescript.module.v1"),
+    ("snapshot_id", .str (Noema.Hash.snapshotId s).hex), ("sha256", .str expected),
+    ("symbols", Lean.toJson symbols), ("trusted", Lean.toJson Codegen.TypeScript.spec.trusted),
+    ("source", .str source)]
+
+def typeScriptCmd (file digest : String) (bindings : List String) : IO UInt32 := do
+  if (← stdModels.get).isSome then throw (IO.userError "snapshot.models-unsupported")
+  let result ← IO.ofExcept (typeScriptOfSnapshot (← IO.FS.readBinFile file) digest bindings)
+  IO.println result.compress
   return 0
 
 def pad (s : String) (n : Nat) : String := s ++ String.ofList (List.replicate (n - s.length) ' ')
@@ -580,6 +628,8 @@ def main (args : List String) : IO UInt32 := do
     | _ => pure args
   match args with
   | "account" :: files => accountCmd files
+  | "snapshot" :: args => snapshotCmd args
+  | "typescript" :: file :: digest :: bindings => typeScriptCmd file digest bindings
   | "coverage" :: "--details" :: n :: files => coverage n.toNat! files
   | "coverage" :: files => coverage 0 files
   | "typecheck" :: n :: files => typecheck n.toNat! files
@@ -610,4 +660,4 @@ def main (args : List String) : IO UInt32 := do
   | "reach" :: out :: entries :: files => reachCmd out entries files
   | "callee" :: path :: files => calleeCmd path files
   | "corpus-run" :: plan :: files => corpusRun plan files
-  | _ => do IO.eprintln "usage: noema-rust-translate [--std DIR] (coverage [--details N] | account) FILE.nmrx..."; return 2
+  | _ => do IO.eprintln "usage: noema-rust-translate [--std DIR] (coverage [--details N] | account) FILE.nmrx...\n       snapshot BODY... -- FILE.nmrx...\n       typescript SNAPSHOT SHA256 NAME=DEFINITION..."; return 2

@@ -1252,3 +1252,13 @@ The coordinator check in `scripts/check-typescript-target.py` compiles and runs
 only a fixed, trusted fixture from the target tests. It checks the Node executable
 and TypeScript compiler against `plugins/typescript/pins.json` and trusts their
 standard libraries. This check grants no execution authority to ingested programs.
+
+The snapshot emitter verifies the caller-supplied SHA-256, canonical encoding,
+dependency closure and kernel typing before lowering. The digest must come from
+a trusted inventory. It identifies bytes and does not authenticate the creator
+or prove that Rust translation preserves behavior. The emitter prints source
+without invoking a compiler. The separate coordinator check
+`scripts/check-rust-typescript.py` builds and runs only its fixed in-tree
+fixture, with the MIR toolchain and overflow checks disabled for wrapping integer
+semantics. It compares compiled Rust, reference evaluation and strict TypeScript
+on Node, then exercises an intentionally changed program.

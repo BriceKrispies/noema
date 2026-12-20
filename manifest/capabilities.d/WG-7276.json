@@ -1,13 +1,14 @@
 [
   {
-    "capability": "Emit TypeScript from typed fixed-width integer expressions using the common code target.",
+    "capability": "Lower checked first-order definitions and emit a TypeScript module from a pinned canonical snapshot with per-symbol origins.",
     "status": "partial",
     "modules": [
+      "Codegen.FirstOrder",
       "Codegen.TypeScript"
     ],
     "limitations": [
-      "Single-return functions over signed and unsigned 8-, 16- and 32-bit integers, with wrapping addition, subtraction and multiplication. Refuse unsupported shapes and operators.",
-      "The source target does not build projects. The agreement harness uses pinned TypeScript and Node for pointwise checks."
+      "Public integer arguments and results use signed or unsigned 8, 16 and 32 bit numbers. Direct acyclic calls, immediate internal products, selected arithmetic, comparisons and branches are supported within the declared target bounds. Refuse effects, unsupported operations, malformed graphs and recursive calls.",
+      "Emits source only. Callers must supply inputs in the declared domains. Compiler agreement checks are pointwise and do not prove all-input equivalence or whole-project conversion."
     ]
   }
 ]
