@@ -1,0 +1,37 @@
+[
+  {
+    "capability": "Look up scoped bindings without enumerating the full scope, and invalidate groups of consumers of a changed observation during ordered translation.",
+    "status": "implemented",
+    "modules": [
+      "Noema.Layer2.Replay",
+      "TypeScriptPlugin.JsTranslate",
+      "TypeScriptPlugin.JsCensus"
+    ],
+    "limitations": [
+      "Every ordered sweep still runs a complete simultaneous confirmation. Incomplete evidence or a failed equivalence check cannot authorize reuse."
+    ]
+  },
+  {
+    "capability": "Stream the persistent content map into the canonical snapshot digest and stage changed objects from a proven transaction write set.",
+    "status": "implemented",
+    "modules": [
+      "Noema.Rev.Cids",
+      "Noema.Rev.Store",
+      "Noema.Persist.Encode"
+    ],
+    "limitations": [
+      "The full listing is hashed. A different parent or a write without a certified key bound uses the full entry comparison."
+    ]
+  },
+  {
+    "capability": "Hand a decoded input between consumers within a checked session, revalidating the original input and retaining each consumer's checks.",
+    "status": "implemented",
+    "modules": [
+      "NoemaShell.Computation",
+      "TypeScriptMain"
+    ],
+    "limitations": [
+      "Reuse is scoped to one program in one process. A changed input aborts the handoff."
+    ]
+  }
+]

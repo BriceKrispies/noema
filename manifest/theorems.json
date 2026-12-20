@@ -2749,6 +2749,16 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
+  "∀ (bs : Noema.Canon.Bytes), Noema.Canon.decStr bs = Noema.Canon.decStrSpec bs",
+  "module": "Noema.Graph.Canon",
+  "intent":
+  "The bounded string cursor accepts and rejects exactly the reference inputs and preserves the exact suffix.",
+  "id": "Noema.Canon.decStr_eq_spec",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
   "∀ (d : Noema.ToolDecl) (rest : Noema.Canon.Bytes), Noema.Canon.decToolDecl (Noema.Canon.encToolDecl d ++ rest) = some (d, rest)",
   "module": "Noema.Graph.Canon",
   "intent": "Tool declarations round-trip through the canonical encoding",
@@ -11946,6 +11956,16 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
+  "∀ {α : Type} (p : α → Bool) (i : Nat) (xs : List α), Noema.Layer2.bindingFrom p i xs = List.find? (fun x => p x.fst) (xs.zipIdx i)",
+  "module": "Noema.Layer2.Replay",
+  "intent":
+  "A single pass returns exactly the first matching binding at its original index, including shadowing and missing bindings.",
+  "id": "Noema.Layer2.bindingFrom_eq",
+  "depends_on": [],
+  "axioms": ["propext"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
   "∀ {κ τ : Type} {motive : Noema.Lib.Map κ τ → Sort u} (t : Noema.Lib.Map κ τ) (F_1 : (t : Noema.Lib.Map κ τ) → Noema.Lib.Map.below t → motive t), Noema.Lib.Map.brecOn t F_1 = F_1 t (Noema.Lib.Map.brecOn.go t F_1).2",
   "module": "Noema.Lib.Map",
   "intent":
@@ -17970,7 +17990,7 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
-  "∀ (i : Noema.RevId) (p : List Noema.RevId) (s : Thunk Noema.Snapshot) (c : Thunk Noema.CidMap) (h : c.get.Of s.get) (d : Thunk Noema.Hash.ContentId) (m : Noema.RevInfo), { id := i, parents := p, snap := s, cmap := c, cmap_of := h, sid := d, info := m }.snapId = d.get",
+  "∀ (i : Noema.RevId) (p : List Noema.RevId) (s : Thunk Noema.Snapshot) (c : Thunk Noema.CidMap) (h : c.get.Of s.get) (d : Thunk Noema.Hash.ContentId) (m : Noema.RevInfo) (f : Noema.EntryDelta s.get), { id := i, parents := p, snap := s, cmap := c, cmap_of := h, sid := d, info := m, delta := f }.snapId = d.get",
   "module": "Noema.Rev.Store",
   "intent":
   "The snapshot id of a revision built from a thunk is the thunk's value.",
@@ -17980,7 +18000,7 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
-  "∀ (i : Noema.RevId) (p : List Noema.RevId) (s : Thunk Noema.Snapshot) (c : Thunk Noema.CidMap) (h : c.get.Of s.get) (d : Thunk Noema.Hash.ContentId) (m : Noema.RevInfo), { id := i, parents := p, snap := s, cmap := c, cmap_of := h, sid := d, info := m }.snapshot = s.get",
+  "∀ (i : Noema.RevId) (p : List Noema.RevId) (s : Thunk Noema.Snapshot) (c : Thunk Noema.CidMap) (h : c.get.Of s.get) (d : Thunk Noema.Hash.ContentId) (m : Noema.RevInfo) (f : Noema.EntryDelta s.get), { id := i, parents := p, snap := s, cmap := c, cmap_of := h, sid := d, info := m, delta := f }.snapshot = s.get",
   "module": "Noema.Rev.Store",
   "intent":
   "The snapshot of a revision built from a thunk is the thunk's value.",
@@ -20560,6 +20580,25 @@
   "intent": "Approval enforced on landing",
   "id": "Noema.Store.land_requires_approval",
   "depends_on": ["Noema.Store.land_commit", "Noema.Txn.commitWith_ok"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ {cm : Noema.CidMap} {s : Noema.Snapshot}, cm.Of s → Noema.Store.listingId cm = Noema.Hash.snapshotId s",
+  "module": "Noema.Rev.Store",
+  "intent":
+  "Hashing the ordered content map gives the same canonical snapshot id as sorting and hashing the snapshot.",
+  "id": "Noema.Store.listingId_eq",
+  "depends_on": ["Noema.CidMap.toList_of"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement": "Noema.Store.listingId = Noema.Store.streamListing",
+  "module": "Noema.Rev.Store",
+  "intent":
+  "Streaming the ordered map preserves the canonical snapshot digest.",
+  "id": "Noema.Store.listingId_stream",
+  "depends_on": [],
   "axioms": ["propext", "Classical.choice", "Quot.sound"],
   "assumptions": []},
  {"status": "proven",
@@ -23953,6 +23992,16 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
+  "∀ (base s : Noema.Snapshot) (keys : List Noema.ObjId), (∀ (k : Noema.ObjId), ¬k ∈ keys → base.get? k = s.get? k) → List.filter (fun e => !Noema.sameAt base e) (Noema.touchedMap s keys).toList = Noema.changedEntries base s",
+  "module": "Noema.Rev.Cids",
+  "intent":
+  "A transaction's changed entries are exactly the ordered full comparison even for duplicate keys, deletions and unchanged writes.",
+  "id": "Noema.touchedMap_delta",
+  "depends_on": ["Noema.OMap.entries_ext"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
   "∀ (l : Noema.Log) (i : Nat) (e : Noema.SimEvent), l.events[i]? = some e → ∀ (d : Nat), d ∈ e.deps → ∃ j e', j < i ∧ l.events[j]? = some e' ∧ e'.id = d",
   "module": "Noema.Sim.Sched",
   "intent": "Happens-before is acyclic and respects trace order.",
@@ -24176,7 +24225,7 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
-  "∀ (db : NoemaShell.Sqlite.Db) (s s' : Noema.Store),\n  NoemaShell.Store.appendBody db s s' = do\n    NoemaShell.Store.checkAppendBase db s\n    let _ ← NoemaShell.Store.liftIO (NoemaShell.Telemetry.spanPure (fun x => \"store.persist.delta\") fun x => Noema.Persist.rowsForCommit s s')\n    NoemaShell.Store.stageDelta db s.revs.length s' (Noema.Persist.rowsForCommit s s')",
+  "∀ (db : NoemaShell.Sqlite.Db) (s s' : Noema.Store),\n  NoemaShell.Store.appendBody db s s' = do\n    NoemaShell.Store.checkAppendBase db s\n    let _ ← NoemaShell.Store.liftIO (NoemaShell.Telemetry.spanPure (fun x => \"store.persist.delta\") fun x => Noema.Persist.rowsForEdits s s')\n    NoemaShell.Store.stageDelta db s.revs.length s' (Noema.Persist.rowsForCommit s s')",
   "module": "NoemaShell.StoreProof",
   "intent":
   "The checked shell action passes rowsForCommit to the actual staging function whenever checks and telemetry succeed.",
@@ -24292,6 +24341,16 @@
    "Noema.Persist.rollback_image",
    "NoemaShell.StoreProof.append_action",
    "NoemaShell.StoreProof.commit_trace"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (db : NoemaShell.Sqlite.Db) (s s' : Noema.Store), NoemaShell.Store.stageDelta db s.revs.length s' (Noema.Persist.rowsForEdits s s') = NoemaShell.Store.stageDelta db s.revs.length s' (Noema.Persist.rowsForCommit s s')",
+  "module": "NoemaShell.StoreProof",
+  "intent":
+  "The edit writer executes exactly the same action with and without the unused expanded entries.",
+  "id": "NoemaShell.StoreProof.stage_edits_eq",
+  "depends_on": [],
   "axioms": ["propext", "Classical.choice", "Quot.sound"],
   "assumptions": []},
  {"status": "proven",

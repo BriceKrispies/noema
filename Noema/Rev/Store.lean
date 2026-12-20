@@ -31,6 +31,13 @@ structure RevInfo where
   summary : List (PropId × VStatus)
   deriving Repr, DecidableEq, Inhabited
 
+/-- Construct the fallback without forcing a stored revision. Capturing
+`fullDelta snap.get` directly would expand every historical snapshot as
+soon as the store was opened, even when nobody asks for its delta. -/
+@[noinline] def deferredDelta (snap : Thunk Snapshot) (base : Snapshot) :
+    { rows : List (ObjId × SemObject) // rows = changedEntries base snap.get } :=
+  fullDelta snap.get base
+
 /-- An immutable revision.  Its snapshot, its content-id map and its snapshot id are kept lazily (`Thunk`):
 a revision read from a store is built only when it is first read, and history nobody reads costs nothing
 (WG-6473).  The accessors `snapshot`, `snapId` and `cids` read them. -/
@@ -44,6 +51,7 @@ structure Revision where
   cmap_of : cmap.get.Of snap.get
   sid : Thunk Hash.ContentId
   info : RevInfo
+  delta : EntryDelta snap.get := deferredDelta snap
 
 @[simp] theorem thunk_get_pure {α : Type} (a : α) : (Thunk.pure a).get = a := rfl
 
@@ -56,10 +64,10 @@ def snapshot (r : Revision) : Snapshot := r.snap.get
 def snapId (r : Revision) : Hash.ContentId := r.sid.get
 
 @[simp] theorem snapshot_mk (i : RevId) (p : List RevId) (s : Thunk Snapshot) (c : Thunk CidMap) (h : c.get.Of s.get)
-    (d : Thunk Hash.ContentId) (m : RevInfo) : (Revision.mk i p s c h d m).snapshot = s.get := rfl
+    (d : Thunk Hash.ContentId) (m : RevInfo) (f : EntryDelta s.get) : (Revision.mk i p s c h d m f).snapshot = s.get := rfl
 
 @[simp] theorem snapId_mk (i : RevId) (p : List RevId) (s : Thunk Snapshot) (c : Thunk CidMap) (h : c.get.Of s.get)
-    (d : Thunk Hash.ContentId) (m : RevInfo) : (Revision.mk i p s c h d m).snapId = d.get := rfl
+    (d : Thunk Hash.ContentId) (m : RevInfo) (f : EntryDelta s.get) : (Revision.mk i p s c h d m f).snapId = d.get := rfl
 
 /-- The content ids of the entries, in entry order. -/
 def cids (r : Revision) : List Hash.ContentId := r.cmap.get.toList.map Prod.snd
@@ -71,15 +79,17 @@ theorem cids_eq (self : Revision) : self.cids = self.snapshot.entries.map fun e 
 theorem ext {a b : Revision} (hi : a.id = b.id) (hp : a.parents = b.parents) (hs : a.snapshot = b.snapshot)
     (hd : a.snapId = b.snapId) (hm : a.info = b.info) : a = b := by
   cases a with
-  | mk ia pa sa ca hca da ma =>
+  | mk ia pa sa ca hca da ma fa =>
     cases b with
-    | mk ib pb sb cb hcb db mb =>
+    | mk ib pb sb cb hcb db mb fb =>
       simp only [snapshot, snapId] at hi hp hs hd hm
       have hs' : sa = sb := Thunk.ext hs
       subst hi hp hm hs'
       have hc : ca = cb := Thunk.ext (CidMap.eq_of_of hca hcb)
       have hd' : da = db := Thunk.ext hd
       subst hc hd'
+      have hf : fa = fb := funext fun base => Subtype.ext ((fa base).2.trans (fb base).2.symm)
+      subst hf
       rfl
 
 instance : Repr Revision := ⟨fun r n => reprPrec (r.id, r.parents, r.snapshot, r.snapId, r.info) n⟩
@@ -244,6 +254,49 @@ def cmapFor (revs : List Revision) (ps : List RevId) (snap : Snapshot) : { m : C
     | none => cmapOf snap
     | some r => cmapFrom r.snapshot r.cmap.get r.cmap_of snap
 
+/-- The ordered content map already has both columns of the canonical
+listing. Reuse it without traversing the snapshot again or sorting or
+zipping separate columns. Every byte of the listing still gets hashed. -/
+def listingId (cm : CidMap) : Hash.ContentId :=
+  Hash.snapshotIdOfSortedBA (cm.toList.map fun e => (e.1, e.2.hex))
+
+private def streamTree (t : OTree Hash.ContentId) : Hash.ContentId :=
+  ⟨Hash.sha256HexBA (t.foldl (fun acc k c => Fast.pStrBA c.hex (Fast.pStrBA k acc))
+    (Fast.pVarBA t.size ByteArray.empty))⟩
+
+private theorem streamTree_eq (t : OTree Hash.ContentId) : streamTree t = listingId (OMap.ofTree t) := by
+  have pairs (l : List (String × Hash.ContentId)) (b : ByteArray) :
+      l.foldl (fun acc p => Fast.pStrBA p.2.hex (Fast.pStrBA p.1 acc)) b =
+        Hash.pairsBA (l.map fun p => (p.1, p.2.hex)) b := by
+    induction l generalizing b with
+    | nil => rfl
+    | cons p ps ih => simp only [List.foldl_cons, List.map_cons, Hash.pairsBA, ih]
+  unfold streamTree listingId Hash.snapshotIdOfSortedBA
+  rw [Std.TreeMap.foldl_eq_foldl_toList, pairs, OMap.toList_ofTree, List.length_map, Std.TreeMap.length_toList]
+
+/-- Stream the persistent tree into the canonical buffer. Neither a list
+of entries nor a second list of hex pairs survives a revision write. -/
+def streamListing (cm : CidMap) : Hash.ContentId :=
+  Quotient.lift streamTree (fun a b (h : a.toList = b.toList) => by
+    rw [streamTree_eq, streamTree_eq, OMap.ext (a := OMap.ofTree a) (b := OMap.ofTree b) h]) cm
+
+@[csimp] theorem listingId_stream : @listingId = @streamListing := by
+  funext cm
+  induction cm using Quotient.inductionOn with
+  | _ t => exact (streamTree_eq t).symm
+
+theorem listingId_eq {cm : CidMap} {s : Snapshot} (h : cm.Of s) :
+    listingId cm = Hash.snapshotId s := by
+  unfold listingId Hash.snapshotId
+  rw [Hash.snapshotIdOfSortedBA_eq, CidMap.toList_of h, List.map_map]
+  have sorted := sortedL_map_snd (fun o => (Hash.contentIdOf o).hex) s.wf
+  have hp : List.Pairwise (fun a b : String × String => decide (a.1 ≤ b.1) = true)
+      (s.entries.map fun e => (e.1, (Hash.contentIdOf e.2).hex)) := by
+    unfold SortedL at sorted
+    rw [List.pairwise_map] at sorted
+    exact sorted.imp fun hlt => by simpa using Std.le_of_lt hlt
+  simp only [List.mergeSort_of_pairwise hp, Function.comp_def]
+
 /-- The single write primitive: append a revision and point branch `b` at it.
 Parents that do not exist are dropped, so ids of parents are always smaller. -/
 def newRev (s : Store) (parents : List RevId) (snap : Snapshot)
@@ -251,15 +304,14 @@ def newRev (s : Store) (parents : List RevId) (snap : Snapshot)
   let ps := parents.filter (· < s.revs.length)
   let cm := cmapFor s.revs ps snap
   { id := s.revs.length, parents := ps, snap := Thunk.pure snap, cmap := Thunk.pure cm.1, cmap_of := cm.2,
-    sid := Thunk.mk fun _ => Hash.snapshotIdOfCids (snap.entries.map Prod.fst) (cm.1.toList.map Prod.snd),
+    sid := Thunk.mk fun _ => listingId cm.1,
     info := { author, message, time, txnId := s.clock, summary } }
 
 theorem newRev_snapId (s : Store) (parents : List RevId) (snap : Snapshot) (author message : String)
     (time : Nat) (summary : List (PropId × VStatus)) :
     (s.newRev parents snap author message time summary).snapId = Hash.snapshotId snap := by
   simp only [newRev, Revision.snapId, Thunk.get]
-  rw [CidMap.cids_of (cmapFor s.revs _ snap).2]
-  exact Hash.snapshotIdOfCids_eq snap
+  exact listingId_eq (cmapFor s.revs _ snap).2
 
 /-- `newRev` when the ids at which `snap` can differ from its first parent's snapshot are known: only `touched` are
 written into the content-id map, instead of comparing the two snapshots (`newRevT_eq`). -/
@@ -275,8 +327,15 @@ def newRevT (s : Store) (parents : List RevId) (snap : Snapshot)
       match hr : s.revs[p]? with
       | none => cmapOf snap
       | some r => cmapWith r.snapshot r.cmap.get r.cmap_of snap touched (hu p r hp hr)
+  let delta : EntryDelta snap :=
+    match hp : ps.head? with
+    | none => fullDelta snap
+    | some p =>
+      match hr : s.revs[p]? with
+      | none => fullDelta snap
+      | some r => touchedDelta r.snapshot snap touched (hu p r hp hr)
   { id := s.revs.length, parents := ps, snap := Thunk.pure snap, cmap := Thunk.pure cm.1, cmap_of := cm.2,
-    sid := Thunk.mk fun _ => Hash.snapshotIdOfCids (snap.entries.map Prod.fst) (cm.1.toList.map Prod.snd),
+    sid := Thunk.mk fun _ => listingId cm.1, delta := delta,
     info := { author, message, time, txnId := s.clock, summary } }
 
 theorem newRevT_eq (s : Store) (parents : List RevId) (snap : Snapshot) (author message : String) (time : Nat)
@@ -289,12 +348,11 @@ theorem newRevT_eq (s : Store) (parents : List RevId) (snap : Snapshot) (author 
   · rw [newRev_snapId]
     simp only [newRevT, Revision.snapId, thunk_get_mk]
     split
-    · rw [CidMap.cids_of (cmapOf snap).2]; exact Hash.snapshotIdOfCids_eq snap
+    · exact listingId_eq (cmapOf snap).2
     · split
-      · rw [CidMap.cids_of (cmapOf snap).2]; exact Hash.snapshotIdOfCids_eq snap
+      · exact listingId_eq (cmapOf snap).2
       · rename_i r _
-        rw [CidMap.cids_of (cmapWith r.snapshot r.cmap.get r.cmap_of snap touched _).2]
-        exact Hash.snapshotIdOfCids_eq snap
+        exact listingId_eq (cmapWith r.snapshot r.cmap.get r.cmap_of snap touched _).2
   · rfl
 
 /-- `commitRev` with the ids the new snapshot can differ at (`commitRevT_eq`). -/

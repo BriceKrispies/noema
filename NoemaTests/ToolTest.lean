@@ -59,6 +59,17 @@ def toolObj : ToolDecl :=
     limits := ⟨1, 2, 3, 4⟩ }
 
 private def checkComputation : IO Bool := do
+  -- A same-length replacement between consumers cannot inherit the
+  -- previous decode. A second invocation must see the replacement.
+  let file ← IO.mkRef "first"
+  let decode : String → IO String := fun s => pure s.toUpper
+  try
+    let _ ← NoemaShell.Computation.handoff "test.document" file.get decode (fun _ => file.set "other")
+    return false
+  catch e =>
+    unless e.toString.contains "input changed between consumers" do return false
+  let result ← NoemaShell.Computation.handoff "test.document" file.get decode (fun _ => pure ()) true
+  unless result == "OTHER" do return false
   let calls ← IO.mkRef 0
   let input ← NoemaShell.Computation.source 3
   let scale ← NoemaShell.Computation.source 5

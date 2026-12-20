@@ -220,7 +220,7 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
-  "∀ (i : Noema.RevId) (p : List Noema.RevId) (s : Thunk Noema.Snapshot) (c : Thunk Noema.CidMap) (h : c.get.Of s.get) (d : Thunk Noema.Hash.ContentId) (m : Noema.RevInfo), { id := i, parents := p, snap := s, cmap := c, cmap_of := h, sid := d, info := m }.snapshot = s.get",
+  "∀ (i : Noema.RevId) (p : List Noema.RevId) (s : Thunk Noema.Snapshot) (c : Thunk Noema.CidMap) (h : c.get.Of s.get) (d : Thunk Noema.Hash.ContentId) (m : Noema.RevInfo) (f : Noema.EntryDelta s.get), { id := i, parents := p, snap := s, cmap := c, cmap_of := h, sid := d, info := m, delta := f }.snapshot = s.get",
   "module": "Noema.Rev.Store",
   "intent":
   "The snapshot of a revision built from a thunk is the thunk's value.",
@@ -229,7 +229,7 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
-  "∀ (i : Noema.RevId) (p : List Noema.RevId) (s : Thunk Noema.Snapshot) (c : Thunk Noema.CidMap) (h : c.get.Of s.get) (d : Thunk Noema.Hash.ContentId) (m : Noema.RevInfo), { id := i, parents := p, snap := s, cmap := c, cmap_of := h, sid := d, info := m }.snapId = d.get",
+  "∀ (i : Noema.RevId) (p : List Noema.RevId) (s : Thunk Noema.Snapshot) (c : Thunk Noema.CidMap) (h : c.get.Of s.get) (d : Thunk Noema.Hash.ContentId) (m : Noema.RevInfo) (f : Noema.EntryDelta s.get), { id := i, parents := p, snap := s, cmap := c, cmap_of := h, sid := d, info := m, delta := f }.snapId = d.get",
   "module": "Noema.Rev.Store",
   "intent":
   "The snapshot id of a revision built from a thunk is the thunk's value.",

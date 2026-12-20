@@ -158,4 +158,71 @@ def cmapFrom (old : Snapshot) (om : CidMap) (hom : om.Of old) (new : Snapshot) :
 /-- The map of a snapshot built from nothing (every key written). -/
 def cmapOf (s : Snapshot) : { m : CidMap // m.Of s } := cmapFrom Snapshot.empty OMap.empty CidMap.of_empty s
 
+
+/-- Enumerate only the keys a transaction can have changed. A map orders
+and deduplicates them, and a deletion contributes no new object row. -/
+def touchedMap (s : Snapshot) (keys : List ObjId) : OMap SemObject :=
+  keys.foldl (fun m k => match s.get? k with
+    | some o => m.insert k o
+    | none => m) OMap.empty
+
+private theorem touchedMap_get (s : Snapshot) (k : ObjId) (keys : List ObjId) :
+    (touchedMap s keys).get? k = if k ∈ keys then s.get? k else none := by
+  suffices h : ∀ (ks : List ObjId) (m : OMap SemObject),
+      (ks.foldl (fun m i => match s.get? i with | some o => m.insert i o | none => m) m).get? k =
+        if k ∈ ks && (s.get? k).isSome then s.get? k else m.get? k by
+    unfold touchedMap
+    rw [h, OMap.get?_empty]
+    cases s.get? k <;> simp
+  intro ks
+  induction ks with
+  | nil => simp
+  | cons i is ih =>
+    intro m
+    rw [List.foldl_cons, ih]
+    by_cases e : k = i
+    · subst i; cases s.get? k <;> simp [OMap.get?_insert]
+    · cases s.get? i <;> simp [e, OMap.get?_insert]
+
+def changedEntries (base s : Snapshot) :=
+  s.entries.filter fun e => !sameAt base e
+
+/-- The write set is a conservative bound, including duplicate puts,
+removals and puts of the old value. Its filtered listing is exact. -/
+theorem touchedMap_delta (base s : Snapshot) (keys : List ObjId)
+    (h : ∀ k, k ∉ keys → base.get? k = s.get? k) :
+    ((touchedMap s keys).toList.filter fun e => !sameAt base e) = changedEntries base s := by
+  have sorted (l : List (ObjId × SemObject)) (hl : SortedL l) :
+      SortedL (l.filter fun e => !sameAt base e) :=
+    List.Pairwise.sublist (List.filter_sublist.map Prod.fst) hl
+  have a := sorted _ (touchedMap s keys).sorted
+  have b := sorted _ s.wf
+  apply OMap.entries_ext a b
+  intro k
+  apply Option.ext
+  intro v
+  rw [lookup_eq_some_iff_mem a, lookup_eq_some_iff_mem b, List.mem_filter, List.mem_filter,
+      ← lookup_eq_some_iff_mem (touchedMap s keys).sorted, ← OMap.get?_eq_lookup,
+      touchedMap_get, ← lookup_eq_some_iff_mem s.wf, ← Snapshot.get?_eq_lookup]
+  by_cases hk : k ∈ keys
+  · simp [hk]
+  · simp only [hk, ↓reduceIte, reduceCtorEq, false_and, false_iff, not_and]
+    intro hv
+    simp [sameAt, h k hk, hv, withPtrEq]
+
+/-- A revision-local accelerator cannot substitute a delta for a different
+parent. Pointer equality only accelerates a structural equality test. -/
+abbrev EntryDelta (s : Snapshot) :=
+  (base : Snapshot) → { rows : List (ObjId × SemObject) // rows = changedEntries base s }
+
+def fullDelta (s : Snapshot) : EntryDelta s := fun base => ⟨changedEntries base s, rfl⟩
+
+def touchedDelta (base s : Snapshot) (keys : List ObjId)
+    (h : ∀ k, k ∉ keys → base.get? k = s.get? k) : EntryDelta s := fun other =>
+  if e : withPtrEq base other (fun _ => decide (base = other)) (fun he => by simp [he]) then
+    ⟨(touchedMap s keys).toList.filter fun x => !sameAt base x, by
+      have eq : base = other := by simpa [withPtrEq] using e
+      rw [← eq]; exact touchedMap_delta base s keys h⟩
+  else fullDelta s other
+
 end Noema

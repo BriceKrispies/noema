@@ -155,7 +155,7 @@
   },
   {
     "id": "NoemaShell.StoreProof.append_body_delta",
-    "statement": "∀ (db : NoemaShell.Sqlite.Db) (s s' : Noema.Store),\n  NoemaShell.Store.appendBody db s s' = do\n    NoemaShell.Store.checkAppendBase db s\n    let _ ← NoemaShell.Store.liftIO (NoemaShell.Telemetry.spanPure (fun x => \"store.persist.delta\") fun x => Noema.Persist.rowsForCommit s s')\n    NoemaShell.Store.stageDelta db s.revs.length s' (Noema.Persist.rowsForCommit s s')",
+    "statement": "∀ (db : NoemaShell.Sqlite.Db) (s s' : Noema.Store),\n  NoemaShell.Store.appendBody db s s' = do\n    NoemaShell.Store.checkAppendBase db s\n    let _ ← NoemaShell.Store.liftIO (NoemaShell.Telemetry.spanPure (fun x => \"store.persist.delta\") fun x => Noema.Persist.rowsForEdits s s')\n    NoemaShell.Store.stageDelta db s.revs.length s' (Noema.Persist.rowsForCommit s s')",
     "intent": "The checked shell action passes rowsForCommit to the actual staging function whenever checks and telemetry succeed.",
     "module": "NoemaShell.StoreProof",
     "depends_on": [

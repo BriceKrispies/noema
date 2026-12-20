@@ -190,7 +190,7 @@ theorem demandJ_eq (sv : Server) (extra : List (String × String)) (req : J) {a 
             | none => simp [bind, Except.bind, hg, Ask.InRange, fail]
             | some rv =>
               have hlt := (List.getElem?_eq_some_iff.1 hg).1
-              simp [bind, Except.bind, hg, storeGot, Got.count?, encRevision, headOf, Ask.InRange, hlt]
+              simp [bind, Except.bind, hg, storeGot, Got.count?, encRevision, Snapshot.size_eq, headOf, Ask.InRange, hlt]
         · by_cases h3 : m = "object.get"
           · subst h3
             simp only [h1, h2, ↓reduceIte, Option.some.injEq] at ha

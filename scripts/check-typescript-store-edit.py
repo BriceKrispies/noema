@@ -298,6 +298,40 @@ def regression_compiler_rename(tmp, api, source):
     print("Compiler rename matches all source bytes, emitted files and stored call sites; wrong-binding control detected.")
 
 
+def regression_checked_batch(tmp, ts):
+    """Empty exports still take their normal transactions. Metadata never authorizes skipping a check."""
+    export = tmp / "empty.tsx1"
+    export.write_bytes(b"TSX1\nEND\n")
+    manifest = tmp / "programs.tsv"
+    manifest.write_bytes("".join(f"{name}\t{export}\t\n" for name in ("one", "two")).encode())
+    single, batch = tmp / "single.db", tmp / "batch.db"
+    for _ in range(2):
+        run(ts, "query-l2", "--db", single, "--export", export)
+    facts = tmp / "facts"
+    args = [ts, "query-batch", "--db", batch, "--list", manifest, "--out", facts]
+    run(*args)
+
+    def dump(path):
+        db = sqlite3.connect(path)
+        try:
+            return list(db.iterdump())
+        finally:
+            db.close()
+
+    expected = dump(single)
+    if dump(batch) != expected:
+        raise ValueError("Batched empty programs changed the stored transactions")
+    stamp = export.stat()
+    export.write_bytes(b"BAD!\nEND\n")
+    os.utime(export, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+    marker = facts / "one.done"
+    sec, ns = divmod(stamp.st_mtime_ns, 10**9)
+    marker.write_bytes(f"\t{stamp.st_size}\t{sec}.{ns}".encode())
+    run(*args, refusal="not a TSX1 export")
+    if marker.exists() or dump(batch) != expected:
+        raise ValueError("Invalid export published a completion or changed the store")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--compiler-golden", action="store_true", help="Run the regular-suite compiler rename comparison")
@@ -310,7 +344,9 @@ def main():
         source = tmp / "quarry"
         materialize(source)
         if args.compiler_golden:
-            regression_compiler_rename(tmp, NativeProject(tmp, "quarry", binaries, lib), source)
+            project = NativeProject(tmp, "quarry", binaries, lib)
+            regression_checked_batch(tmp, project.ts)
+            regression_compiler_rename(tmp, project, source)
             return
         regression_queries_and_rollback(tmp, NativeProject(tmp, "coordinates", binaries, lib),
                                         (source / "tsconfig.json").read_bytes())

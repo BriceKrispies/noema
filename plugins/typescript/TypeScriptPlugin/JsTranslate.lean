@@ -1,4 +1,5 @@
 import Std.Data.HashSet
+import Noema.Layer2.Replay
 import TypeScriptPlugin.JsTree
 import TypeScriptPlugin.JsModules
 import TypeScriptPlugin.JsNum
@@ -112,7 +113,17 @@ structure Flags where
 /-- The callees a translation looked up (WG-6735/WG-6741): the declaration nodes whose entry in `Ctx.callees` it read,
 present or not, in the order read. Kept below the refusal, so a translation that is refused still says what it read:
 the fixpoint re-translates a construct only when one of these entries changed. -/
-abbrev Reads := Array Nat
+inductive Dependency where
+  | callee (id : Nat)
+  | escapes
+  | property (key : String)
+  | anyProperty
+  | anyHostNode
+  | symbol (id : Nat)
+  | moduleCells
+  deriving BEq, Hashable
+
+abbrev Reads := Array Dependency
 
 abbrev TM := StateT Flags (ExceptT Refusal (StateM Reads))
 
@@ -151,8 +162,8 @@ abbrev Env := List (Nat × Sh)
 def lookupVar (env : Env) (sym : Nat) : Option (Nat × Sh) :=
   if sym == 0 then none
   else
-    match ((List.range env.length).zip env).find? (fun (p : Nat × (Nat × Sh)) => p.2.1 == sym) with
-    | some (i, (_, sh)) => some (i, sh)
+    match Noema.Layer2.bindingFrom (fun p : Nat × Sh => p.1 == sym) 0 env with
+    | some ((_, sh), i) => some (i, sh)
     | none => none
 
 /-! ## Contexts -/
@@ -528,7 +539,19 @@ def descendantsF : Nat → Tree → Nat → List NodeRec
   | n + 1, t, id => (t.children id).flatMap fun c => c :: descendantsF n t c.id
 
 /-- Every descendant of a node, in pre-order (the depth of a tree is at most its node count, so the fuel is exact). -/
-def descendants (t : Tree) (id : Nat) : List NodeRec := descendantsF t.nodes.size t id
+def descendants (t : Tree) (id : Nat) : List NodeRec :=
+  match if t.childEdits.isEmpty then t.walks.get? id else none with
+  | some walk => walk.get
+  | none => descendantsF t.nodes.size t id
+
+/-- Share immutable syntax across all translation rounds, including the
+sequential fallback. Never memoize a translation under changing callee flags. -/
+def indexWalks (t : Tree) (roots : List Nat) : Tree := Id.run do
+  if !t.childEdits.isEmpty || t.copyChildren then return t
+  let base := { t with childLists := some (t.kids.map fun ids => ids.toList.filterMap t.node?), walks := {} }
+  let walks := roots.foldl (fun (m : Std.HashMap Nat (Thunk (List NodeRec))) id =>
+    m.insert id (Thunk.mk fun _ => descendantsF base.nodes.size base id)) {}
+  return { base with walks }
 
 def assignOps : List String :=
   ["EqualsToken", "PlusEqualsToken", "MinusEqualsToken", "AsteriskEqualsToken", "SlashEqualsToken", "PercentEqualsToken",
@@ -694,7 +717,7 @@ def declaredObjectMethod (c : Ctx) (m : NodeRec) : Bool :=
 
 /-- The callee entry of a declaration node, recorded as looked up (`Reads`, WG-6741). -/
 def calleeR (c : Ctx) (k : Nat) : TM (Option Callee) := do
-  modifyThe Reads (·.push k)
+  modifyThe Reads (·.push (.callee k))
   pure (c.callees.get? k)
 
 /-- The callee entry of a declaration, when there is one, recorded as looked up. -/
@@ -745,6 +768,7 @@ def argMayHost (c : Ctx) (a : NodeRec) : Bool :=
 /-- The library function `nm` that calls a function value, or its host-lifted copy when one of `args` may make host
 requests (WG-6643). -/
 def hofName (c : Ctx) (args : List NodeRec) (nm : String) : TM String := do
+  if !c.pure then modifyThe Reads (·.push .escapes)
   if !c.pure && args.any (argMayHost c) then
     markHost
     return JsHost.liftedName nm
@@ -4036,6 +4060,7 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
               markThrows
               let hv ← heapVar env
               let fnE := libApp3 "js.heap.getV" (toVal re rsh) (strLitE (asciiUnits name)) hv
+              modifyThe Reads (·.push (.property name))
               return { e := appChain (← invokerFor c (c.reach.props.contains name)) [fnE, toVal re rsh, arr, hv],
                        sh := .val, needsCheck := true, heapRes := true }
             else if !(hostish c env o || JsHost.hostMember c.hostB m) then refuse ("js.refused.method-" ++ kebab name) n.id
@@ -6642,9 +6667,16 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
             let some (r, o, m) := calleeMember? t callee | refuse "js.refused.call-expression" callee.id
             let explicitThis := functionCallMember t r m
             let mayHost ←
-              if explicitThis then pure (argMayHost c o || !c.reach.props.isEmpty)
-              else if r.kind == "ElementAccessExpression" then pure (!c.reach.nodes.isEmpty)
-              else do pure (c.reach.props.contains (← keyOfName c m))
+              if explicitThis then do
+                modifyThe Reads fun rs => (rs.push .escapes).push .anyProperty
+                pure (argMayHost c o || !c.reach.props.isEmpty)
+              else if r.kind == "ElementAccessExpression" then do
+                modifyThe Reads (·.push .anyHostNode)
+                pure (!c.reach.nodes.isEmpty)
+              else do
+                let key ← keyOfName c m
+                modifyThe Reads (·.push (.property key))
+                pure (c.reach.props.contains key)
             calleeRefEff fuel c env callee fun envF =>
               effList fuel c envF pairs fun envA => do
                 let es ← syms.mapM fun s => slotE envA s n.id
@@ -6808,6 +6840,7 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                   let fE ← slotE envA fsym n.id
                   let hv ← heapVar envA
                   let pack := es.foldl (fun acc a => libApp2 "js.lib.push" acc a) emptyArr
+                  modifyThe Reads (·.push .escapes)
                   finishCall envA (appChain (← invokerFor c (c.reach.syms.contains callee.sym || (c.reach.escapes && !boundToClosure c callee))) [fE, undefV, pack, hv])
           else if callee.kind == "Identifier" then
             match (← calleeOfDecl c (declOf c callee)) with

@@ -432,6 +432,15 @@ def openLazy (db : Db) : M Lazy := withTx db "BEGIN" do
          objs := ← liftIO (IO.mkRef {}), edits := ← liftIO (IO.mkRef none),
          listings := ← liftIO (IO.mkRef {}) }
 
+/-- Use the same measurement boundary for a demanded row and a full load. -/
+private def validateRow (r : ObjRow) : M CObj := do
+  let result ← liftIO <| Telemetry.span "store.object.check" do
+    Telemetry.attr "kind" fun _ => r.kind
+    Telemetry.attr "content" fun _ => r.contentId
+    Telemetry.attrNat "bytes" fun _ => r.bytes.utf8ByteSize
+    pure (checkObjRow r)
+  liftE result
+
 private def checkedObject (db : Db) (objs : IO.Ref ObjTable) (rev : Nat) (c : String)
     (keep : Bool) : M SemObject := do
   if let some o := (← liftIO objs.get)[c]? then return o.1.2
@@ -440,7 +449,7 @@ private def checkedObject (db : Db) (objs : IO.Ref ObjTable) (rev : Nat) (c : St
   if rows.size != 1 then throw (.persist (.duplicateObject c))
   let r : ObjRow := { contentId := ← cellStr row 0, kind := ← cellStr row 1, bytes := ← cellStr row 2 }
   unless r.contentId == c do throw (.persist (.missingObject rev c))
-  let o ← liftE (checkObjRow r)
+  let o ← validateRow r
   if keep then liftIO (objs.modify (·.insert c o))
   pure o.1.2
 
@@ -520,7 +529,7 @@ def toStore (l : Lazy) : M Store := do
     let c ← cellStr row 0
     if !tbl.contains c then
       let r : ObjRow := { contentId := c, kind := ← cellStr row 1, bytes := ← cellStr row 2 }
-      tbl ← liftE (ObjTable.add tbl (← liftE (checkObjRow r)))
+      tbl ← liftE (ObjTable.add tbl (← validateRow r))
   liftIO (l.objs.set tbl)
   liftE (checkScripts l.heads es tbl)
   for t in ["verification_results", "traces", "artifacts", "provenance", "deployments"] do
@@ -624,7 +633,7 @@ def stageDelta (db : Db) (n : Nat) (s' : Store) (d : Delta) : M Unit := do
 /-- The body run after acquiring the immediate write transaction. -/
 def appendBody (db : Db) (s s' : Store) : M Unit := do
   checkAppendBase db s
-  let d ← liftIO (Telemetry.spanPure (fun _ => "store.persist.delta") (fun _ => rowsForCommit s s'))
+  let d ← liftIO (Telemetry.spanPure (fun _ => "store.persist.delta") (fun _ => rowsForEdits s s'))
   stageDelta db s.revs.length s' d
 
 /-- Persist the step from `s` to `s'` (new revisions appended, branches moved).

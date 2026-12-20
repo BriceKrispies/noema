@@ -241,13 +241,29 @@ def decU64 : Dec UInt64 := fun bs => do
 
 def encStr (s : String) : Bytes := encNat s.toUTF8.size ++ s.toUTF8.data.toList
 
-def decStr : Dec String := fun bs => do
+/-- Reference decoder, including malformed lengths, invalid UTF-8 and the exact remaining input. -/
+def decStrSpec : Dec String := fun bs => do
   let (n, r) ← decNat bs
   if n ≤ r.length then
     match String.fromUTF8? ⟨⟨r.take n⟩⟩ with
     | some s => some (s, r.drop n)
     | none => none
   else none
+
+/-- Advance the byte cursor only over the requested field. Measuring the
+remaining input here would traverse every subsequent field for each string.
+A truncated field must still fail even if its available prefix is valid UTF-8. -/
+def decStr : Dec String := fun bs => do
+  let (n, r) ← decNat bs
+  let (field, rest) := r.splitAt n
+  if n ≤ field.length then
+    match String.fromUTF8? ⟨⟨field⟩⟩ with
+    | some s => some (s, rest)
+    | none => none
+  else none
+
+theorem decStr_eq_spec (bs : Bytes) : decStr bs = decStrSpec bs := by
+  simp [decStr, decStrSpec, List.splitAt_eq, List.length_take, Nat.le_min]
 
 theorem fromUTF8_toUTF8 (s : String) : String.fromUTF8? s.toUTF8 = some s := by
   simp [String.fromUTF8?]
@@ -262,7 +278,8 @@ theorem fromUTF8_toUTF8 (s : String) : String.fromUTF8? s.toUTF8 = some s := by
     exact Array.length_toList.symm
   have key : String.fromUTF8? ⟨⟨s.toUTF8.data.toList⟩⟩ = some s := by
     rw [hba]; exact fromUTF8_toUTF8 s
-  simp only [encStr, decStr, List.append_assoc, decNat_enc, Bind.bind, Option.bind]
+  rw [decStr_eq_spec]
+  simp only [encStr, decStrSpec, List.append_assoc, decNat_enc, Bind.bind, Option.bind]
   rw [hlen]
   split
   · rw [List.take_left' rfl, List.drop_left' rfl, key]

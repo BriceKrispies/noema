@@ -64,9 +64,8 @@ read now (`Store.openLazy`).  Read requests that `Noema.Api.demandJ` plans are a
 headers and one read (an object is checked when it is read; a row that fails the check is answered as an error),
 which is the server's answer (`Noema.Api.demandJ_rows`).  The pure store is built by the returned `ready` hook
 when the first other request arrives (WG-6473).  A fresh database is opened as `openServer` does. -/
-private def openVersionedSession (path : String) :
+private def initVersionedSession (db : Sqlite.Db) :
     IO (Nat × Sqlite.Db × Api.Server × (Api.Server → IO Api.Server) × (Api.Server → Json.J → IO (Option String))) := do
-  let db ← Telemetry.span "store.open" (orFail (Store.openStore path))
   -- Sample before loading any headers. An intervening commit must invalidate
   -- this session too, even if it races the very first request.
   let version ← orFail (Store.sessionVersion db)
@@ -99,6 +98,14 @@ private def openVersionedSession (path : String) :
   let store := if fresh then Api.genesisStore else Store.initial
   pure (version, db, { api := { store, policy := Api.defaultPolicy } }, ready, answer)
 
+private def openVersionedSession (path : String) :
+    IO (Nat × Sqlite.Db × Api.Server × (Api.Server → IO Api.Server) × (Api.Server → Json.J → IO (Option String))) := do
+  let db ← Telemetry.span "store.open" (orFail (Store.openStore path))
+  try initVersionedSession db
+  catch e =>
+    Sqlite.close db
+    throw e
+
 def openServerLazy (path : String) :
     IO (Sqlite.Db × Api.Server × (Api.Server → IO Api.Server) × (Api.Server → Json.J → IO (Option String))) := do
   return (← openVersionedSession path).2
@@ -112,6 +119,27 @@ def dbHooks (db : Sqlite.Db) (version : Option Nat := none) : Rpc.Hooks where
     match ← Telemetry.span "store.load" (do let lz ← Store.openLazy db; lz.toStore).run with
     | .ok s => pure { sv with api := { sv.api with store := s } }
     | .error _ => pure sv
+
+private def versionCheck (db : Sqlite.Db) (version : Nat) (invalidate : IO Unit) : IO (Option String) := do
+  if (← orFail (Store.sessionVersion db)) == version then return none
+  invalidate
+  return some "another connection changed the database"
+
+/-- One fully checked store for a sequence of requests. Own commits advance the
+server returned by Rpc.step. A foreign commit invalidates the whole session,
+including a change during hydration or during a read-only operation. Persistence
+also checks the pinned version under the write lock. -/
+def withCheckedServer (path : String) (use : Rpc.Hooks → Api.Server → IO α) : IO α := do
+  let (version, db, base, ready, _) ← openVersionedSession path
+  try
+    let check := versionCheck db version (pure ())
+    let sv ← ready base
+    if let some e ← check then throw (IO.userError e)
+    let result ← use { dbHooks db (some version) with checkSession := check } sv
+    if let some e ← check then throw (IO.userError e)
+    return result
+  finally
+    Sqlite.close db
 
 /-- Operator compilation policy (`--permit JSON`); empty by default. -/
 def shellMethods (ps : List Plugin) (permitted : Authority.Policy) (repo : System.FilePath) (db? : Option String := none) :
@@ -146,11 +174,7 @@ def runWith (ps : List Plugin) (db? : Option String) (k : Rpc.Hooks → Api.Serv
         let (version, db, _, ready, answer) ← openVersionedSession p
         -- Keep the version immutable for the lifetime of this cache. A retry
         -- must reopen the headers and replace the store before using it.
-        let checkSession : IO (Option String) := do
-          let current ← orFail (Store.sessionVersion db)
-          if current == version then return none
-          invalidate
-          return some "another connection changed the database"
+        let checkSession := versionCheck db version invalidate
         let hooks := { dbHooks db (some version) with ready, answer, checkSession }
         session.set (some (db, hooks))
         return hooks

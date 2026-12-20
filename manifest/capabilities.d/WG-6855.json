@@ -1,0 +1,4 @@
+[{"capability": "Decode each length-prefixed canonical string without traversing the remaining fields",
+  "status": "implemented",
+  "modules": ["Noema.Graph.Canon"],
+  "limitations": ["The field and its UTF-8 conversion still require space proportional to the bytes consumed."]}]

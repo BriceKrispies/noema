@@ -2955,6 +2955,13 @@
    "capability":
    "Input scripts for the egui host (WG-6781): `noema-app record <trace> <transcript> --script FILE` runs a script of actions by widget id (screen, click, menu entry, text into a field, number into a number field, canvas pixel click, canvas stroke through pixels, hold and release of the primary button, key with modifiers, wait, frames; runtime/noema-host-egui/src/script.rs) through real egui frames, so the recorded trace is ordinary input that replays identically; the trace format gains `key NAME PRESSED MODS`. `noema-app window --drive TRACE` feeds a trace as the window's own input frame by frame once the window has its size, with the program clock of the trace, so a pointer held at the end of the trace stays held for a shot. `record --canvas ID:PNG` writes the pixels of a canvas node of the last frame, one image pixel per canvas pixel. Nothing in these knows an application"},
   {"status": "implemented",
+   "source": "WG-6855.json",
+   "modules": ["Noema.Graph.Canon"],
+   "limitations":
+   ["The field and its UTF-8 conversion still require space proportional to the bytes consumed."],
+   "capability":
+   "Decode each length-prefixed canonical string without traversing the remaining fields"},
+  {"status": "implemented",
    "source": "WG-6906.json",
    "modules":
    ["Noema.Lib.Stdlib.Unicode",
@@ -4708,6 +4715,13 @@
    "capability":
    "Stage named Lean declaration edits over a pinned compiler syntax projection, persist typed candidates and change links, print the stored models and compare them with a fresh ingest using scripts/lean_author.py."},
   {"status": "implemented",
+   "source": "WG-7263.json",
+   "modules": ["NoemaShell.Shell", "NoemaShell.FactStore", "TypeScriptMain"],
+   "limitations":
+   ["A concurrent writer invalidates the session. Earlier successful transactions remain committed. Cached inputs and output keys must be disjoint."],
+   "capability":
+   "Derive and commit multiple programs from one version-checked store projection, keeping each program's transaction boundaries and telemetry"},
+  {"status": "implemented",
    "source": "WG-7267.json",
    "modules": ["NoemaTests.RustAgree", "NoemaTests.StoreAgree"],
    "limitations":
@@ -4723,6 +4737,28 @@
     "The resolver supplies syntax for the grammar worker. Lean elaboration and execution remain separate checks."],
    "capability":
    "Resolve imported Lean grammars from compiler-provided module components against a pinned source census, preserving quoted dots, spaces and distinct escaped module names during capture and replay."},
+  {"status": "implemented",
+   "source": "WG-7272.json",
+   "modules":
+   ["Noema.Rev.Store",
+    "Noema.Persist.Encode",
+    "NoemaShell.Store",
+    "NoemaShell.StoreProof"],
+   "limitations":
+   ["The full canonical listing remains part of every snapshot hash."],
+   "capability":
+   "Hash revisions directly from the ordered content map and stage parent-relative edits without constructing the expanded row image"},
+  {"status": "implemented",
+   "source": "WG-7272.json",
+   "modules":
+   ["TypeScriptPlugin.JsTree",
+    "TypeScriptPlugin.JsTranslate",
+    "TypeScriptPlugin.JsCensus",
+    "TypeScriptPlugin.Query"],
+   "limitations":
+   ["Full confirmation and the sequential fallback remain in place. Traversal and resolution indexes live only for the current input."],
+   "capability":
+   "Track host dependencies across translation rounds, share immutable syntax and diagnostic edges, and index declarations and exports in source order"},
   {"status": "implemented",
    "source": "WG-7273.json",
    "modules": ["NoemaShell.LangMain"],
@@ -4746,9 +4782,33 @@
    ["Single-return functions over signed and unsigned 8-, 16- and 32-bit integers, with wrapping addition, subtraction and multiplication. Refuse unsupported shapes and operators.",
     "The source target does not build projects. The agreement harness uses pinned TypeScript and Node for pointwise checks."],
    "capability":
-   "Emit TypeScript from typed fixed-width integer expressions using the common code target."}],
+   "Emit TypeScript from typed fixed-width integer expressions using the common code target."},
+  {"status": "implemented",
+   "source": "WG-7283.json",
+   "modules":
+   ["Noema.Layer2.Replay",
+    "TypeScriptPlugin.JsTranslate",
+    "TypeScriptPlugin.JsCensus"],
+   "limitations":
+   ["Every ordered sweep still runs a complete simultaneous confirmation. Incomplete evidence or a failed equivalence check cannot authorize reuse."],
+   "capability":
+   "Look up scoped bindings without enumerating the full scope, and invalidate groups of consumers of a changed observation during ordered translation."},
+  {"status": "implemented",
+   "source": "WG-7283.json",
+   "modules": ["Noema.Rev.Cids", "Noema.Rev.Store", "Noema.Persist.Encode"],
+   "limitations":
+   ["The full listing is hashed. A different parent or a write without a certified key bound uses the full entry comparison."],
+   "capability":
+   "Stream the persistent content map into the canonical snapshot digest and stage changed objects from a proven transaction write set."},
+  {"status": "implemented",
+   "source": "WG-7283.json",
+   "modules": ["NoemaShell.Computation", "TypeScriptMain"],
+   "limitations":
+   ["Reuse is scoped to one program in one process. A changed input aborts the handoff."],
+   "capability":
+   "Hand a decoded input between consumers within a checked session, revalidating the original input and retaining each consumer's checks."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 523,
-  "exported_theorems": 2581,
-  "constants_audited": 71469}}
+  "modules_audited": 524,
+  "exported_theorems": 2586,
+  "constants_audited": 71632}}

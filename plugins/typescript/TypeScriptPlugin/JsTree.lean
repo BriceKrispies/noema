@@ -27,6 +27,14 @@ inductive Res where
 structure Tree where
   nodes : Array NodeRec
   kids : Array (Array Nat)
+  /-- Source-local changes to child lists. Only the changed parents get a
+  replacement. Nested translations inherit their caller's view. -/
+  childEdits : Std.HashMap Nat (Array Nat) := {}
+  copyChildren : Bool := false
+  /-- Per-translation traversal results. Child edits override the direct
+  lookup and invalidate transitive walks, including cached empty walks. -/
+  childLists : Option (Array (List NodeRec)) := none
+  walks : Std.HashMap Nat (Thunk (List NodeRec)) := {}
   texts : Std.HashMap Nat JsStr
   syms : Array SymRec
   /-- The checker types, by index minus one (the type field of a node is the index, `0` for none). -/
@@ -259,14 +267,26 @@ def Tree.identBefore (t : Tree) (sym file start : Nat) : Bool :=
   | some th => ((th.get).get? (sym, file)).any (· < start)
   | none => t.nodes.any fun m => m.kind == "Identifier" && m.sym == sym && m.file == file && m.start < start
 
+def Tree.childIds (t : Tree) (id : Nat) : Array Nat :=
+  let i := id - 1
+  if !t.childEdits.isEmpty then t.childEdits.getD i (t.kids.getD i #[])
+  else t.kids.getD i #[]
+
 /-- The children of a node, in source order. -/
 def Tree.children (t : Tree) (id : Nat) : List NodeRec :=
-  ((t.kids[id - 1]?).getD #[]).toList.filterMap t.node?
+  if let some lists := t.childLists then
+    if t.childEdits.isEmpty || !t.childEdits.contains (id - 1) then lists.getD (id - 1) []
+    else (t.childIds id).toList.filterMap t.node?
+  else (t.childIds id).toList.filterMap t.node?
 
 /-- The tree with the `?.` token of one optional-chain link hidden from its children (ECMA-262 OptionalChain): the
 translation tests the receiver of the link itself, then translates the link as an ordinary access under this tree. -/
 def Tree.hideQDot (t : Tree) (id : Nat) : Tree :=
-  { t with kids := t.kids.modify (id - 1) fun ks => ks.filter fun i => (t.node? i).all fun n => n.kind != "QuestionDotToken" }
+  let ks := (t.childIds id).filter fun i => (t.node? i).all fun n => n.kind != "QuestionDotToken"
+  if t.copyChildren then
+    { t with kids := t.kids.modify (id - 1) fun _ => ks, childEdits := t.childEdits.erase (id - 1),
+             childLists := none, walks := {} }
+  else { t with childEdits := t.childEdits.insert (id - 1) ks }
 
 def Tree.symName (t : Tree) (sym : Nat) : String :=
   if sym == 0 then "" else

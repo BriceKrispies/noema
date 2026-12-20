@@ -1,0 +1,7 @@
+[{"status": "proven",
+  "statement": "∀ (bs : Noema.Canon.Bytes), Noema.Canon.decStr bs = Noema.Canon.decStrSpec bs",
+  "module": "Noema.Graph.Canon",
+  "intent": "The bounded string cursor accepts and rejects exactly the reference inputs and preserves the exact suffix.",
+  "id": "Noema.Canon.decStr_eq_spec",
+  "depends_on": [],
+  "assumptions": []}]

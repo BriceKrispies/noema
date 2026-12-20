@@ -235,3 +235,20 @@ tsc -b). A reader per build system can replace them if they assign files wrongly
   column, code, message and configuration. Errors of a configuration's program itself (an option, a type library: no
   file) are listed under path `-` in that configuration's own `<export>.refused.tsv` and are not passed on. Every other file
   is exported and goes on to census, translation and l2.
+
+## Checked document handoff (WG-7283)
+
+After the source commit, `scripts/ts-ingest.sh` runs `noema-ts checked-batch` in
+program order. Each program has one decoded compiler export. The census checks
+its references and translates the source. Before deriving facts, Noema rereads
+the export, compares the full input and checks the references again. A change
+aborts the batch. Only the current program's syntax is expanded for queries.
+Every program, including an empty one, retains its normal transactions.
+
+`stages.tsv` records one sandbox exit for `l2-batch`. Each `both-N` row records
+the native census result for program N. A `RESULT 1` with `UNTYPED` entries in
+`05-jscensus-N.out` means native type checking failed even if the checked
+compiler facts were stored. The `ts.census.program` spans in the batch trace
+include the program and its status. Use `NOEMA_COMPUTE=off` to run the
+consumers separately, or `NOEMA_VALIDATE_REUSE=1` to check the shared result
+against a fresh decode and the full translation path.

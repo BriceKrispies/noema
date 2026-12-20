@@ -109,7 +109,10 @@ def freshRows : Known → List (ObjId × SemObject) → List ContentId → List 
 
 /-- The object rows revision `r` adds to those of the revisions `pre` before it. -/
 def freshObjRows (pre : List Revision) (r : Revision) : List ObjRow :=
-  freshRows (Known.ofParent pre r.parents) r.snapshot.entries r.cids
+  match r.parents.head?.bind (fun i => pre[i]?) with
+  | none => objRowsOf r
+  | some p => (r.delta p.snapshot).val.map fun e =>
+    { contentId := (match r.cmap.get.get? e.1 with | some c => c.hex | none => (contentIdOf e.2).hex), kind := e.2.kind, bytes := objHex e.2 }
 
 /-- The object rows of the new revisions `new` (after `pre`) that their parents do not already have. -/
 def deltaObjs : List Revision → List Revision → List ObjRow
@@ -129,18 +132,26 @@ structure Delta where
   nextProposal : Nat
   deriving Repr, DecidableEq
 
-/-- Rows to write when store `s` grows into `s'` by appending revisions. -/
-def rowsForCommit (s s' : Store) : Delta :=
+/-- Common commit data. A row image needs all entries. The edit-script
+writer consumes the same objects and metadata but represents entries by
+parent-relative edits and never materializes their expanded rows. -/
+def commitDelta (s s' : Store) (expand : List Revision → List EntryRow) : Delta :=
   let new := s'.revs.drop s.revs.length
   { objects := deltaObjs s.revs new
     revisions := new.map revRow
-    entries := new.flatMap entryRows
+    entries := expand new
     branches := if branchRowsFrom 0 s'.branches = branchRowsFrom 0 s.branches then none
                 else some (branchRowsFrom 0 s'.branches)
     proposals := if proposalRowsFrom 0 s'.proposals = proposalRowsFrom 0 s.proposals then none
                  else some (proposalRowsFrom 0 s'.proposals)
     clock := s'.clock
     nextProposal := s'.nextProposal }
+
+def rowsForCommit (s s' : Store) : Delta :=
+  commitDelta s s' (·.flatMap entryRows)
+
+def rowsForEdits (s s' : Store) : Delta :=
+  commitDelta s s' (fun _ => [])
 
 /-- Apply a delta to a database image (what the SQL of `appendCommit` does). -/
 def Rows.merge (r : Rows) (d : Delta) : Rows :=
@@ -199,27 +210,47 @@ theorem freshRows_fold : ∀ (es : List (ObjId × SemObject)) (k : Known) (acc :
     · simp only [hh, ↓reduceIte, Bool.false_eq_true, objRow]
       exact freshRows_fold es (k.seek e.1) _ (fun x hx => mem_addNew_of_mem (hk' x hx))
 
+private theorem changed_fold (p : Snapshot) (es : List (ObjId × SemObject)) (acc : List ObjRow)
+    (h : ∀ e ∈ p.entries, objRow e.2 ∈ acc) :
+    ((es.filter fun e => !sameAt p e).map fun e => objRow e.2).foldl addNew acc =
+      (es.map fun e => objRow e.2).foldl addNew acc := by
+  induction es generalizing acc with
+  | nil => rfl
+  | cons e es ih =>
+    cases he : sameAt p e with
+    | true =>
+      have hm : objRow e.2 ∈ acc := h _ (Snapshot.mem_of_get? (sameAt_eq he))
+      simp only [List.filter_cons, he, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+        List.map_cons, List.foldl_cons, addNew_of_mem hm, ih acc h]
+    | false =>
+      simp only [List.filter_cons, he, Bool.not_false, ↓reduceIte, List.map_cons, List.foldl_cons]
+      exact ih _ fun x hx => mem_addNew_of_mem (h x hx)
+
 theorem deltaObjs_fold : ∀ (new pre : List Revision) (acc : List ObjRow),
     (∀ q ∈ pre, ∀ x ∈ objRowsOf q, x ∈ acc) →
     (deltaObjs pre new).foldl addNew acc = (new.flatMap objRowsOf).foldl addNew acc
   | [], _, _, _ => rfl
   | r :: rs, pre, acc, h => by
     simp only [deltaObjs, List.flatMap_cons, List.foldl_append]
-    have hk : ∀ x ∈ Known.ofParent pre r.parents, objRow x.1.2 ∈ acc := by
-      intro x hx
-      unfold Known.ofParent at hx
-      split at hx
-      · simp at hx
-      · split at hx
-        · simp at hx
-        · next p hp pr hpr =>
-          have hpre : pr ∈ pre := List.mem_of_getElem? hpr
-          have hxe : x.1 ∈ pr.snapshot.entries := (List.of_mem_zip hx).1
-          exact h pr hpre _ (by simp only [objRowsOf, List.mem_map]; exact ⟨x.1, hxe, rfl⟩)
     have h1 : (freshObjRows pre r).foldl addNew acc = (objRowsOf r).foldl addNew acc := by
       unfold freshObjRows objRowsOf
-      rw [r.cids_eq]
-      exact freshRows_fold _ _ _ hk
+      split
+      · rfl
+      next p hp =>
+        obtain ⟨i, _, hi⟩ := Option.bind_eq_some_iff.mp hp
+        have hm : p ∈ pre := List.mem_of_getElem? hi
+        rw [(r.delta p.snapshot).2]
+        unfold changedEntries
+        refine Eq.trans (congrArg (fun rows : List ObjRow => rows.foldl addNew acc) ?_) (changed_fold p.snapshot r.snapshot.entries acc ?_)
+        · apply List.map_congr_left
+          intro e he
+          have hg : r.snapshot.get? e.1 = some e.2 := by
+            rw [Snapshot.get?_eq_lookup]
+            exact (lookup_eq_some_iff_mem r.snapshot.wf).2 (List.mem_filter.mp he).1
+          unfold Revision.snapshot at hg
+          rw [r.cmap_of e.1, hg]
+          rfl
+        · exact fun e he => h p hm _ (List.mem_map.mpr ⟨e, he, rfl⟩)
     rw [h1]
     apply deltaObjs_fold rs (pre ++ [r])
     intro q hq x hx
@@ -247,7 +278,7 @@ theorem merge_rowsForCommit {s s' : Store} {new : List Revision} (h : s'.revs = 
     intro q hq x hx
     unfold objectRows
     exact mem_foldl_addNew_of_mem_list _ _ (List.mem_flatMap.2 ⟨q, hq, hx⟩)
-  simp only [Rows.merge, rowsForCommit, encodeStore, hd, hb, hp, h, List.map_append]
+  simp only [Rows.merge, rowsForCommit, commitDelta, encodeStore, hd, hb, hp, h, List.map_append]
   rw [hdo]
   simp only [objectRows, h, List.flatMap_append, List.foldl_append]
 

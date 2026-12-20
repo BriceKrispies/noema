@@ -85,4 +85,23 @@ def Node.zipWith (left : Node α) (right : Node β) (name : String)
     return ((i, j), (a, b))) (do return (← left.fresh, ← right.fresh))
       (left.invalidate *> right.invalidate) (fun (a, b) => f a b)
 
+/-- Share one decoded immutable input between independent consumers. Reopen
+the original input at the handoff boundary, even when the first consumer
+reported a negative finding. Never authorize a hit from file metadata, a
+digest, or an on-disk derivative. Each consumer keeps its own checks. -/
+def handoff [BEq α] [BEq β] (name : String) (read : IO α) (decode : α → IO β)
+    (consume : β → IO Unit) (validate := false) : IO β := do
+  let initial ← read
+  let src ← source initial
+  let decoded ← src.node.derive name decode
+  consume (← decoded.get)
+  let current ← Telemetry.stage ("compute.recheck." ++ name) read
+  if initial != current then
+    decoded.invalidate
+    Telemetry.count ("compute.invalidate." ++ name) 1
+    throw (IO.userError ("input changed between consumers: " ++ name))
+  if validate || (← validationEnabled) then
+    decoded.validate name (· == ·) (some (decode current))
+  else decoded.get
+
 end NoemaShell.Computation

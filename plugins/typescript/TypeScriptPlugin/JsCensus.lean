@@ -455,7 +455,7 @@ or different flags. -/
 def changedIds (old new : Std.HashMap Nat (Callee × Flags)) : Std.HashSet Nat :=
   let s := new.fold (fun (s : Std.HashSet Nat) k (v : Callee × Flags) =>
     match old.get? k with
-    | some w => if w.2 == v.2 then s else s.insert k
+    | some w => if w == v then s else s.insert k
     | none => s.insert k) {}
   old.fold (fun (s : Std.HashSet Nat) k _ => if new.contains k then s else s.insert k) s
 
@@ -482,6 +482,11 @@ private def cyclePhase? {α : Type} (same : α → α → Bool) (inputs : Array 
 
 private abbrev RoundInfo := Std.HashMap Nat (Callee × Flags)
 
+private structure SweepInput where
+  before : RoundInfo
+  after : RoundInfo
+  reads : Std.HashMap Nat Reads
+
 /-- The initial callee can have a different heap convention from the assumed
 flags. Compare both, including all callee fields, for cycle detection. -/
 private def sameState (a b : RoundInfo) : Bool :=
@@ -494,8 +499,8 @@ round can reach (WG-6735, WG-6741): those that looked up a function or piece who
 translation records the callee entries it reads as it runs (`Reads`, kept through a refusal), and `js.fixpoint.deps`
 adds what pure analyses of its nodes read without recording: its own nodes, the declarations its identifiers name, and
 the class, constructor and members of a class among them. Also redone: those that name a property or symbol whose host
-reach changed; every reader of a module cell when a piece of module evaluation was translated or
-refused; and every construct when a function escapes to unknown callers or a private name's reach changed. The other
+reach changed, readers of the global escape or nonempty-set flags when those flags change, and every reader of a
+module cell when a piece of module evaluation was translated or refused. The other
 constructs keep their translation. The host boundary and the declaration index are built once.
 
 The round that reaches the fixpoint is then repeated in full, and that full round is the result. When it does not
@@ -508,6 +513,8 @@ after and the refusal that removed one). A fixpoint not reached within the round
 rounds in full decide, and a construct still changing at the limit is refused (`js.refused.fixpoint-limit`). -/
 def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List Construct) (consts : Std.HashMap Nat ConstInfo)
     (tb : JsClasses.Table) (boxed : Std.HashSet Nat) : m (List (Construct × Except Refusal DefDecl)) := do
+  let t ← P.span "js.fixpoint.syntax" (fun _ => [("roots", .n cs.length)]) fun _ =>
+    if P.fullRounds then t else indexWalks t (cs.map fun cn => cn.node.id)
   let init : Std.HashMap Nat (Callee × Flags) ←
     P.span "js.fixpoint.init" (fun _ => []) fun _ =>
       cs.foldl (fun m cn => m.insert cn.node.id (calleeOf t cn.key cn.node {}, if cn.node.kind == "FunctionDeclaration" && !t.closureFns.contains cn.node.id then {} else { heap := true })) {}
@@ -562,23 +569,52 @@ def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List 
         (acc.1.insert cn.node.id keys, if readsCell then acc.2.insert cn.node.id else acc.2)) ({}, {})
   let symDiff {α : Type} [BEq α] [Hashable α] (a b : Std.HashSet α) : Std.HashSet α :=
     b.fold (fun s k => if a.contains k then s else s.insert k) (a.fold (fun s k => if b.contains k then s else s.insert k) {})
-  -- the constructs a change from `old` to `new` can reach, with the reason; `none` for all of them
-  let dirtyOf (old new : Std.HashMap Nat (Callee × Flags)) (reads : Std.HashMap Nat Reads) : String × Option (Std.HashSet Nat) :=
+  -- Each observation routes changes to its consumers. No topological
+  -- reordering: mutually dependent constructs see the same predecessor
+  -- state as in the reference evaluator.
+  let groups := fun (reads : Std.HashMap Nat Reads) => Id.run do
+    let mut g : Noema.Layer2.Consumers Dependency := {}
+    for cn in csA do
+      let id := cn.node.id
+      g := g.watch (.callee id) id
+      if cellUsers.contains id then g := g.watch .moduleCells id
+      for k in statics.getD id #[] do
+        if init.contains k then g := g.watch (.callee k) id
+      if let some (ns, ss) := named.get? id then
+        for n in ns do g := g.watch (.property n) id
+        for s in ss do g := g.watch (.symbol s) id
+      for dep in reads.getD id #[] do g := g.watch dep id
+    return g
+  let notifyHost (g : Noema.Layer2.Consumers Dependency) (a b : JsHost.Reach)
+      (dirty : Std.HashSet Nat) : Std.HashSet Nat := Id.run do
+    let mut d := dirty
+    if a.escapes != b.escapes then d := g.invalidate .escapes d
+    if a.props.isEmpty != b.props.isEmpty then d := g.invalidate .anyProperty d
+    if a.nodes.isEmpty != b.nodes.isEmpty then d := g.invalidate .anyHostNode d
+    for k in symDiff a.props b.props do d := g.invalidate (.property k) d
+    for k in symDiff a.syms b.syms do d := g.invalidate (.symbol k) d
+    return d
+  let dirtyOf (old new : RoundInfo) (reads : Std.HashMap Nat Reads) : String × Option (Std.HashSet Nat) :=
     let ch := changedIds old new
     let ro := reachOf old
     let rn := reachOf new
     let dp := symDiff ro.props rn.props
     let ds := symDiff ro.syms rn.syms
-    -- a function escaping to unknown callers reaches every call; a private name's key is not its text
-    if ro.escapes != rn.escapes then ("escapes", none)
-    else if dp.fold (fun any k => any || k.startsWith "#") false then ("private-key", none)
+    let initMoved := ch.fold (fun any k => any || (initIds.contains k && (old.contains k != new.contains k))) false
+    let affected : Dependency → Bool
+      | .callee id => ch.contains id
+      | .escapes => ro.escapes != rn.escapes
+      | .property key => dp.contains key
+      | .anyProperty => ro.props.isEmpty != rn.props.isEmpty
+      | .anyHostNode => ro.nodes.isEmpty != rn.nodes.isEmpty
+      | .symbol id => ds.contains id
+      | .moduleCells => initMoved
+    if reads.size != csA.size then ("incomplete-reads", none)
     else
-      -- a piece of module evaluation translated or refused changes what a reader of any module cell may read
-      let initMoved := ch.fold (fun any k => any || (initIds.contains k && (old.contains k != new.contains k))) false
       let hits (ks : Array Nat) : Bool := ks.any ch.contains
       ("partial", some (csA.foldl (fun (s : Std.HashSet Nat) cn =>
         if ch.contains cn.node.id || (initMoved && cellUsers.contains cn.node.id)
-          || ((statics.get? cn.node.id).any hits) || ((reads.get? cn.node.id).any hits)
+          || ((statics.get? cn.node.id).any hits) || ((reads.get? cn.node.id).all (fun rs => rs.any affected))
           || ((named.get? cn.node.id).any fun (ns, ss) => dp.fold (fun any k => any || ns.contains k) false ||
                 ds.fold (fun any k => any || ss.contains k) false)
         then s.insert cn.node.id else s) {}))
@@ -602,15 +638,26 @@ def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List 
   -- own entry. Reach depends only on the host set, including closures.
   -- Rebuild on membership changes so shared properties and escapes survive
   -- removal of one contributor. The cold path rebuilds both at every step.
-  let seqInfo (info : RoundInfo) : RoundInfo := Id.run do
-    if P.fullRounds then return referenceSeq info
+  let seqInfo (info : RoundInfo) (seed : Option SweepInput) : RoundInfo × Nat := Id.run do
+    if P.fullRounds then return (referenceSeq info, 0)
+    -- Reuse only information from an actual simultaneous evaluation, never
+    -- a projected state or a partial round. A missing record is a full miss.
+    let reuse := seed.filter fun s =>
+      s.reads.size == csA.size && init.size == csA.size && csA.all fun cn => s.reads.contains cn.node.id
+    let g := (reuse.map fun s => groups s.reads).getD {}
+    let mut dirty := (reuse.bind fun s => (dirtyOf s.before info s.reads).2).getD {}
+    let mut reused := 0
     let mut acc := info
     let mut callees := info.fold (fun (m : Std.HashMap Nat Callee) k v =>
       if t.closureFns.contains k then m else m.insert k v.1) {}
     let mut reach := reachOf info
     for cn in cs do
       let id := cn.node.id
-      let fl := (acc.get? id).map (·.2) |>.getD {}
+      let prior := acc.get? id
+      if !dirty.contains id && reuse.any (fun s => s.after.get? id == prior) then
+        reused := reused + 1
+        continue
+      let fl := prior.map (·.2) |>.getD {}
       let c : Ctx := { t := t, eff := effOf fl, callees := callees, consts := consts, decls := decls,
                        heap := fl.heap, cls := tb, boxed := boxed, hostB := hb, reach := reach }
       let result := (translateConstructR c cn).1
@@ -619,18 +666,34 @@ def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List 
         let callee := calleeOf t cn.key cn.node fl'
         acc := acc.insert id (callee, fl')
         if !t.closureFns.contains id then callees := callees.insert id callee
-        if fl.host != fl'.host then reach := reachOf acc
+        if fl.host != fl'.host then
+          let next := reachOf acc
+          dirty := notifyHost g reach next dirty
+          reach := next
       | .error _ =>
         acc := acc.erase id
         callees := callees.erase id
-        if fl.host then reach := reachOf acc
-    return acc
+        if fl.host then
+          let next := reachOf acc
+          dirty := notifyHost g reach next dirty
+          reach := next
+      let post := acc.get? id
+      if prior != post then
+        dirty := g.invalidate (.callee id) dirty
+        if initIds.contains id && prior.isSome != post.isSome then
+          dirty := g.invalidate .moduleCells dirty
+    return (acc, reused)
   -- the rounds in full from `info` (the translation before WG-6735), used after a missed dependency
   -- each answers the rounds' translation, the information it was made under, and the constructs still changing when
   -- the round limit was reached (empty at a fixpoint)
-  let rec goFull (k : Nat) (fuel : Nat) (info : RoundInfo) (history : Array RoundInfo) : m (List (Construct × Except Refusal (DefDecl × Flags)) × Std.HashMap Nat (Callee × Flags) × Std.HashSet Nat) := do
-    let infoS ← P.span "js.fixpoint.seqround" (fun _ => [("round", .n k)]) fun _ => seqInfo info
-    let rs ← full 99 infoS
+  let rec goFull (k : Nat) (fuel : Nat) (info : RoundInfo) (history : Array RoundInfo)
+      (seed : Option SweepInput) : m (List (Construct × Except Refusal (DefDecl × Flags)) × Std.HashMap Nat (Callee × Flags) × Std.HashSet Nat) := do
+    let (infoS, reused) ← P.span "js.fixpoint.seqround" (fun _ => [("round", .n k)]) fun _ => seqInfo info seed
+    let _ ← P.span "js.fixpoint.replay" (fun _ =>
+      [("reused", .n reused), ("evaluated", .n (csA.size - reused))]) fun _ => ()
+    -- Every sweep still gets a fresh, complete simultaneous check.
+    let checked ← fullR 99 infoS
+    let rs := checked.map (·.1)
     let (same, info') ← P.span "js.fixpoint.compare" (fun _ =>
       let info' := infoOf rs
       let ch := changedIds infoS info'
@@ -650,18 +713,27 @@ def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List 
       | fuel + 1 => do
         -- Only this fallback is a pure transition of the callee map. Partial
         -- rounds also depend on the previous results and read sets.
-        if P.fullRounds then return ← goFull (k + 1) fuel info' #[]
+        if P.fullRounds then return ← goFull (k + 1) fuel info' #[] none
+        let next := seed.map fun _ => SweepInput.mk infoS info' (readsOf checked {})
         let inputs := history.push info
         match cyclePhase? sameState inputs info' (fuel + 1) with
-        | none => goFull (k + 1) fuel info' inputs
+        | none => goFull (k + 1) fuel info' inputs next
         | some (period, target) =>
           let _ ← P.span "js.fixpoint.cycle" (fun _ =>
             [("round", .n k), ("period", .n period), ("skipped", .n fuel)]) fun _ => ()
-          goFull (k + 1 + fuel) 0 target #[]
+          goFull (k + 1 + fuel) 0 target #[] none
   -- `rs` is the translation under `prev`; the next round is under `info`
   let rec go (k : Nat) (fuel : Nat) (prev info : Std.HashMap Nat (Callee × Flags))
       (rs : List (Construct × Except Refusal (DefDecl × Flags))) (reads : Std.HashMap Nat Reads)
-      : m (List (Construct × Except Refusal (DefDecl × Flags)) × Std.HashMap Nat (Callee × Flags) × Std.HashSet Nat) := do
+      (recent : List SweepInput) : m (List (Construct × Except Refusal (DefDecl × Flags)) × Std.HashMap Nat (Callee × Flags) × Std.HashSet Nat) := do
+    -- Only the input/output maps and complete read sets determine the
+    -- next invalidations and flags. A repeated nonstationary transition
+    -- must go through the full fallback. It cannot certify a result.
+    if !P.fullRounds && !sameInfo prev info && recent.any (fun s =>
+        sameState s.before prev && sameState s.after info && s.reads.size == reads.size &&
+        s.reads.fold (fun ok id rs => ok && reads.get? id == some rs) true) then
+      let _ ← P.span "js.fixpoint.partialCycle" (fun _ => [("round", .n k)]) fun _ => ()
+      return (rs, prev, changedIds prev info)
     let (why, dirty?) := if P.fullRounds then ("reference", none) else dirtyOf prev info reads
     let (rs', reads') ← match dirty? with
       | none => do
@@ -697,16 +769,16 @@ def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List 
       if same then pure (rs', info, {})
       else match fuel with
         | 0 => pure (rs', info, changedIds info info')
-        | fuel + 1 => go (k + 1) fuel info info' rs' reads'
+        | fuel + 1 => go (k + 1) fuel info info' rs' reads' (if P.fullRounds then [] else ⟨prev, info, reads⟩ :: recent.take 1)
   let xs0 ← fullR 0 init
   let rs0 := xs0.map (·.1)
   let info1 := infoOf rs0
   let (rs, usedInfo, unsettled) ← if sameInfo info1 init then pure (rs0, init, ({} : Std.HashSet Nat)) else do
-    let (rsI, infoI, unsI) ← go 1 11 init info1 rs0 (readsOf xs0 {})
+    let (rsI, infoI, unsI) ← go 1 11 init info1 rs0 (readsOf xs0 {}) []
     if !unsI.isEmpty then
       -- the partial rounds reached the round limit: the rounds in full decide, and what still changes there is refused
       let _ ← P.span "js.fixpoint.limit" (fun _ => [("constructs", .n unsI.size)]) fun _ => ()
-      goFull 0 12 init #[]
+      goFull 0 12 init #[] (some ⟨init, info1, readsOf xs0 {}⟩)
     else
     -- the check: the fixpoint round in full must reproduce the same outcomes and flags
     let rsC ← full 99 infoI
@@ -719,7 +791,7 @@ def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List 
       let named := (cs.filter fun cn => diff.contains cn.node.id).take 8
       let _ ← P.span "js.fixpoint.missed" (fun _ => [("constructs", .n diff.size)] ++
         named.map fun cn => (cn.key, .s s!"{cn.node.kind} {t.fileName cn.node.file}:{cn.node.line}")) fun _ => ()
-      goFull 0 12 init #[]
+      goFull 0 12 init #[] none
   -- a construct still changing at the round limit has no settled translation: it is refused by name (WG-6745)
   let _ ← P.span "js.fixpoint.unsettled" (fun _ => [("constructs", .n unsettled.size)]) fun _ => ()
   pure <| rs.map fun (p : Construct × Except Refusal (DefDecl × Flags)) =>
@@ -805,7 +877,11 @@ def missingDefsOf (P : Program) (d : DefDecl) : List DefId :=
 from the bodies `ds` is visited once, and the missing ones are propagated back along the reversed references. A body
 whose references meet this set needs a definition the program lacks, as `missingDefsOf` finds row by row; this answers
 for every row of a pass in one walk, where `missingDefsOf` walks the shared closure again for each row. -/
-def danglingDefs (P : Program) (ds : List DefDecl) : Std.HashSet DefId := Id.run do
+def danglingGraph (P : Program) (ds : List DefDecl) :
+    Std.HashSet DefId × Std.HashMap DefId (List DefId) := Id.run do
+  -- Only the declarations found through this pass's P.def? enter the map.
+  -- A missing key in the reachable subgraph denotes a missing definition.
+  let mut edges : Std.HashMap DefId (List DefId) := {}
   let mut seen : Std.HashSet DefId := {}
   let mut rev : Std.HashMap DefId (Array DefId) := {}
   let mut bad : Array DefId := #[]
@@ -821,7 +897,9 @@ def danglingDefs (P : Program) (ds : List DefDecl) : Std.HashSet DefId := Id.run
       match P.def? x with
       | none => bad := bad.push x
       | some dd =>
-        for r in refDefsOf 100000000 dd.body do
+        let refs := refDefsOf 100000000 dd.body
+        edges := edges.insert x refs
+        for r in refs do
           rev := rev.insert r ((rev.getD r #[]).push x)
           todo := todo.push r
   let mut out : Std.HashSet DefId := {}
@@ -832,12 +910,16 @@ def danglingDefs (P : Program) (ds : List DefDecl) : Std.HashSet DefId := Id.run
       out := out.insert x
       for u in rev.getD x #[] do
         bad := bad.push u
-  return out
+  return (out, edges)
+
+def danglingDefs (P : Program) (ds : List DefDecl) : Std.HashSet DefId :=
+  (danglingGraph P ds).1
 
 /-- The definitions missing from `P` that take rows down, for the telemetry (WG-6752): each row of `ds` whose references
 meet `dangling` is counted under the first missing definition found below it (walking only through `dangling`); the
 count is the number of rows it takes down, the most first, at most `n` of them. -/
-def danglingRoots (P : Program) (dangling : Std.HashSet DefId) (ds : List DefDecl) (n : Nat) : List (DefId × Nat) := Id.run do
+def danglingRoots (P : Program) (dangling : Std.HashSet DefId) (ds : List DefDecl) (n : Nat)
+    (edges : Option (Std.HashMap DefId (List DefId)) := none) : List (DefId × Nat) := Id.run do
   let mut cnt : Std.HashMap DefId Nat := {}
   for d in ds do
     let start := (refDefsOf 100000000 d.body).filter dangling.contains
@@ -850,10 +932,15 @@ def danglingRoots (P : Program) (dangling : Std.HashSet DefId) (ds : List DefDec
       todo := todo.pop
       if !seen.contains x then
         seen := seen.insert x
-        match P.def? x with
+        -- Keep the original stack order and cycle guard. In a cycle the
+        -- first missing descendant can depend on the walk's starting node.
+        let refs := match edges with
+          | some graph => graph.get? x
+          | none => (P.def? x).map fun (dd : DefDecl) => refDefsOf 100000000 dd.body
+        match refs with
         | none => root := some x
-        | some dd =>
-          for r in refDefsOf 100000000 dd.body do
+        | some children =>
+          for r in children do
             if dangling.contains r then todo := todo.push r
     if let some r := root then cnt := cnt.insert r (cnt.getD r 0 + 1)
   return ((cnt.toArray.qsort (fun a b => a.2 > b.2 || (a.2 == b.2 && a.1 < b.1))).toList.take n)
@@ -866,12 +953,13 @@ def settleRowsM {m : Type → Type} [Monad m] (P : Probe m) (progOf : List (Cons
   | _, 0, rs => pure rs
   | k, fuel + 1, rs => do
     let P' ← P.span "js.settle.program" (fun _ => [("pass", .n k)]) fun _ => progOf rs
-    let dangling ← P.span "js.settle.dangling" (fun _ => [("pass", .n k)]) fun _ =>
-      danglingDefs P' (rs.filterMap fun (p : Construct × Except Refusal DefDecl) => match p.2 with | .ok d => some d | .error _ => none)
+    let defs := rs.filterMap fun (p : Construct × Except Refusal DefDecl) => match p.2 with | .ok d => some d | .error _ => none
+    let (dangling, graph) ← P.span "js.settle.dangling" (fun _ => [("pass", .n k)]) fun _ =>
+      danglingGraph P' defs
     -- which missing definitions take the rows down (telemetry only: the attributes are computed when a probe records them)
     P.span "js.settle.dangling-roots" (fun _ =>
-      (danglingRoots P' dangling (rs.filterMap fun (p : Construct × Except Refusal DefDecl) =>
-        match p.2 with | .ok d => some d | .error _ => none) 60).map fun (r, k) => (r, AttrV.n k)) fun _ => ()
+      (danglingRoots P' dangling defs 60 (if P.fullRounds then none else some graph)).map
+        fun (r, k) => (r, AttrV.n k)) fun _ => ()
     let check (p : Construct × Except Refusal DefDecl) : Construct × Except Refusal DefDecl :=
       match p.2 with
       | .ok d =>
@@ -1107,7 +1195,8 @@ def run (t : Tree) : Run := Id.run (runM Probe.none t)
 
 /-- Use the same fuel and schedule but no dirty sets or carried lookup tables. -/
 def referenceTree (t : Tree) : Tree :=
-  { t with aliasMemo := {}, nonNullTexts := none, identMin := none, semantics := none }
+  { t with aliasMemo := {}, nonNullTexts := none, identMin := none, semantics := none, copyChildren := true,
+           childLists := none, walks := {} }
 
 def runFresh (t : Tree) : Run := Id.run (runM { Probe.none with fullRounds := true } (referenceTree t))
 
