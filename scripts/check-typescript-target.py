@@ -32,6 +32,8 @@ def main():
         (path / "package.json").write_text('{"type":"module"}')
         (path / "integer.ts").write_text(fixture["source"], encoding="utf-8")
         (path / "cases.json").write_text(json.dumps(fixture["cases"]))
+        (path / "branches.ts").write_text(fixture["branches"], encoding="utf-8")
+        (path / "controls.json").write_text(json.dumps(fixture["controls"]))
         (path / "check.mjs").write_text("""
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -49,11 +51,19 @@ assert.equal(m.nested(-1, 0), -1);
 assert.equal(m.muli32(-1, 0), 0);
 assert.equal(m.mulu32(4000000001, 3900000019), Number(BigInt.asUintN(32, 4000000001n * 3900000019n)));
 assert.deepEqual(Object.keys(m).sort(), [...seen, "number", "nested"].sort());
-console.log(cases.length, "fixed-width comparisons and module boundary controls passed");
+const branch = await import("./branches.js");
+assert.deepEqual(Object.keys(branch).sort(), ["mask", "ordering", "route"]);
+const controls = JSON.parse(readFileSync("controls.json", "utf8"));
+assert.equal(controls.length, 12);
+for (const [name, [x, [y, result]]] of controls) {
+  assert.equal(branch[name](x, y), result, name + "(" + x + ", " + y + ")");
+}
+console.log(cases.length, "fixed-width comparisons and", controls.length, "branch and call controls passed");
 """, encoding="utf-8")
         env = {k: v for k, v in os.environ.items() if k not in ("NODE_OPTIONS", "NODE_PATH")}
         subprocess.run([node, compiler, "--strict", "--target", "ES2020", "--module", "ES2020",
-                        "--skipLibCheck", "--noEmitOnError", "integer.ts"], cwd=path, env=env, check=True, timeout=60)
+                        "--skipLibCheck", "--noEmitOnError", "integer.ts", "branches.ts"],
+                       cwd=path, env=env, check=True, timeout=60)
         subprocess.run([node, "check.mjs"], cwd=path, env=env, check=True, timeout=30)
 
 
