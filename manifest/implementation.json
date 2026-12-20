@@ -4838,9 +4838,16 @@
    "limitations":
    ["JSON formatting maps nonfinite values to null. Corpus agreement with serde_json 1.0.154 does not establish equivalence for every input."],
    "capability":
-   "Format binary64 values as text or JSON and compare number parsing and formatting against pinned serde_json cases."}],
+   "Format binary64 values as text or JSON and compare number parsing and formatting against pinned serde_json cases."},
+  {"status": "implemented",
+   "source": "WG-7299.json",
+   "modules": ["Codegen.Totality", "Codegen.Kernel"],
+   "limitations":
+   ["Non-tail recursion and partial self calls remain subject to the existing recursion checks. If traversal or fresh-name search fails, the original definition is retained."],
+   "capability":
+   "Lift local functions whose recursive calls are saturated and in tail position into named definitions shared by totality checking and loop lowering."}],
  "audit":
  {"violation_count": 0,
   "modules_audited": 526,
   "exported_theorems": 2586,
-  "constants_audited": 71844}}
+  "constants_audited": 72008}}

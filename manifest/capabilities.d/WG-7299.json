@@ -1,0 +1,13 @@
+[
+  {
+    "capability": "Lift local functions whose recursive calls are saturated and in tail position into named definitions shared by totality checking and loop lowering.",
+    "status": "implemented",
+    "modules": [
+      "Codegen.Totality",
+      "Codegen.Kernel"
+    ],
+    "limitations": [
+      "Non-tail recursion and partial self calls remain subject to the existing recursion checks. If traversal or fresh-name search fails, the original definition is retained."
+    ]
+  }
+]
