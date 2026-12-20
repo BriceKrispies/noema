@@ -11956,6 +11956,16 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
+  "∀ {α : Type} (p : α → Bool) (i : Nat) (xs : List α), Noema.Layer2.bindingFrom p i xs = List.find? (fun x => p x.fst) (xs.zipIdx i)",
+  "module": "Noema.Layer2.Replay",
+  "intent":
+  "A single pass returns exactly the first matching binding at its original index, including shadowing and missing bindings.",
+  "id": "Noema.Layer2.bindingFrom_eq",
+  "depends_on": [],
+  "axioms": ["propext"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
   "∀ {κ τ : Type} {motive : Noema.Lib.Map κ τ → Sort u} (t : Noema.Lib.Map κ τ) (F_1 : (t : Noema.Lib.Map κ τ) → Noema.Lib.Map.below t → motive t), Noema.Lib.Map.brecOn t F_1 = F_1 t (Noema.Lib.Map.brecOn.go t F_1).2",
   "module": "Noema.Lib.Map",
   "intent":
@@ -17980,7 +17990,7 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
-  "∀ (i : Noema.RevId) (p : List Noema.RevId) (s : Thunk Noema.Snapshot) (c : Thunk Noema.CidMap) (h : c.get.Of s.get) (d : Thunk Noema.Hash.ContentId) (m : Noema.RevInfo), { id := i, parents := p, snap := s, cmap := c, cmap_of := h, sid := d, info := m }.snapId = d.get",
+  "∀ (i : Noema.RevId) (p : List Noema.RevId) (s : Thunk Noema.Snapshot) (c : Thunk Noema.CidMap) (h : c.get.Of s.get) (d : Thunk Noema.Hash.ContentId) (m : Noema.RevInfo) (f : Noema.EntryDelta s.get), { id := i, parents := p, snap := s, cmap := c, cmap_of := h, sid := d, info := m, delta := f }.snapId = d.get",
   "module": "Noema.Rev.Store",
   "intent":
   "The snapshot id of a revision built from a thunk is the thunk's value.",
@@ -17990,7 +18000,7 @@
   "assumptions": []},
  {"status": "proven",
   "statement":
-  "∀ (i : Noema.RevId) (p : List Noema.RevId) (s : Thunk Noema.Snapshot) (c : Thunk Noema.CidMap) (h : c.get.Of s.get) (d : Thunk Noema.Hash.ContentId) (m : Noema.RevInfo), { id := i, parents := p, snap := s, cmap := c, cmap_of := h, sid := d, info := m }.snapshot = s.get",
+  "∀ (i : Noema.RevId) (p : List Noema.RevId) (s : Thunk Noema.Snapshot) (c : Thunk Noema.CidMap) (h : c.get.Of s.get) (d : Thunk Noema.Hash.ContentId) (m : Noema.RevInfo) (f : Noema.EntryDelta s.get), { id := i, parents := p, snap := s, cmap := c, cmap_of := h, sid := d, info := m, delta := f }.snapshot = s.get",
   "module": "Noema.Rev.Store",
   "intent":
   "The snapshot of a revision built from a thunk is the thunk's value.",
@@ -20580,6 +20590,15 @@
   "Hashing the ordered content map gives the same canonical snapshot id as sorting and hashing the snapshot.",
   "id": "Noema.Store.listingId_eq",
   "depends_on": ["Noema.CidMap.toList_of"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement": "Noema.Store.listingId = Noema.Store.streamListing",
+  "module": "Noema.Rev.Store",
+  "intent":
+  "Streaming the ordered map preserves the canonical snapshot digest.",
+  "id": "Noema.Store.listingId_stream",
+  "depends_on": [],
   "axioms": ["propext", "Classical.choice", "Quot.sound"],
   "assumptions": []},
  {"status": "proven",
@@ -23970,6 +23989,16 @@
   "id": "Noema.thunk_get_pure",
   "depends_on": [],
   "axioms": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (base s : Noema.Snapshot) (keys : List Noema.ObjId), (∀ (k : Noema.ObjId), ¬k ∈ keys → base.get? k = s.get? k) → List.filter (fun e => !Noema.sameAt base e) (Noema.touchedMap s keys).toList = Noema.changedEntries base s",
+  "module": "Noema.Rev.Cids",
+  "intent":
+  "A transaction's changed entries are exactly the ordered full comparison even for duplicate keys, deletions and unchanged writes.",
+  "id": "Noema.touchedMap_delta",
+  "depends_on": ["Noema.OMap.entries_ext"],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
   "assumptions": []},
  {"status": "proven",
   "statement":

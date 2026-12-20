@@ -1,4 +1,5 @@
 import Std.Data.HashSet
+import Noema.Layer2.Replay
 import TypeScriptPlugin.JsTree
 import TypeScriptPlugin.JsModules
 import TypeScriptPlugin.JsNum
@@ -118,6 +119,9 @@ inductive Dependency where
   | property (key : String)
   | anyProperty
   | anyHostNode
+  | symbol (id : Nat)
+  | moduleCells
+  deriving BEq, Hashable
 
 abbrev Reads := Array Dependency
 
@@ -158,8 +162,8 @@ abbrev Env := List (Nat × Sh)
 def lookupVar (env : Env) (sym : Nat) : Option (Nat × Sh) :=
   if sym == 0 then none
   else
-    match ((List.range env.length).zip env).find? (fun (p : Nat × (Nat × Sh)) => p.2.1 == sym) with
-    | some (i, (_, sh)) => some (i, sh)
+    match Noema.Layer2.bindingFrom (fun p : Nat × Sh => p.1 == sym) 0 env with
+    | some ((_, sh), i) => some (i, sh)
     | none => none
 
 /-! ## Contexts -/
