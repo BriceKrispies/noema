@@ -143,6 +143,16 @@ def strs? : Outcome → Option (List String)
   | _ => false)
 #guard lit? (run (callT "std.char.to_lowercase" [] [chr 'Σ'])) == some (.str "σ")
 #guard lit? (run (callT "std.char.to_lowercase" [] [chr '1'])) == some (.str "1")
+-- uppercase as Rust's char::to_uppercase / str::to_uppercase: full mapping, SpecialCasing expansions, no context
+#guard lit? (run (callT "std.str.to_uppercase" [] [strB "stra\u00DFe \u0149 \uFB01nd \u03C3\u03C2 caf\u00E9"])) ==
+  some (.str "STRASSE \u02BCN FIND \u03A3\u03A3 CAF\u00C9")
+#guard lit? (run (callT "std.str.to_uppercase" [] [strB ""])) == some (.str "")
+#guard (match run (callT "std.char.to_uppercase_chars" [] [chr '\u00DF']) with
+  | .value (.arr xs) => xs.toList.mapM (fun v => match v with | .lit (.char c) => some c | _ => none) == some ['S', 'S']
+  | _ => false)
+#guard (match run (callT "std.char.to_uppercase_chars" [] [chr '1']) with
+  | .value (.arr xs) => xs.toList.mapM (fun v => match v with | .lit (.char c) => some c | _ => none) == some ['1']
+  | _ => false)
 #guard lit? (run (callT "std.char.simple_fold" [] [chr '\u212A'])) == some (.char 'k')
 #guard lit? (run (callT "std.char.simple_fold" [] [chr 'ẞ'])) == some (.char 'ß')
 #guard lit? (run (callT "std.char.simple_fold" [] [chr 'ß'])) == some (.char 'ß')
