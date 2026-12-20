@@ -1,6 +1,7 @@
 import NoemaShell.Shell
 import RustTranslate.Census
 import RustTranslate.Reach
+import RustTranslate.Account
 import RustTranslate.Corpus
 import RustTranslate.Heap
 import RustTranslate.Rules
@@ -43,13 +44,16 @@ def modelSigs (l : RustStd.Loaded) : Std.HashMap String ModelSig :=
   l.defs.foldl (fun (m : Std.HashMap String ModelSig) (id, d) =>
     if m.contains id then m else m.insert id { tparams := (List.range d.params).map toString, ty := d.ty }) m
 
-def loadAll (files : List String) : IO World := do
+def loadCrates (files : List String) : IO (Array RustMir.Crate) := do
   let mut cs : Array RustMir.Crate := #[]
   for f in files do
     let raw ← IO.FS.readBinFile f
     match RustMir.decode raw with
     | .ok c => cs := cs.push c
     | .error e => throw (IO.userError s!"{f}: refused at {e.pos}: {e.what}")
+  return cs
+
+def prepareWorld (cs : Array RustMir.Crate) : IO World := do
   let w := (World.ofCrates cs (← stdModels.get).isSome).finish
   match ← stdModels.get with
   | some l =>
@@ -58,6 +62,19 @@ def loadAll (files : List String) : IO World := do
       if models.contains ("rust.std." ++ id) then m.insert (normDisplay disp) ("rust.std." ++ id) else m) {}
     return ({ w with models, stdByDisplay := byDisp } : World).withHeapPtrs.withEffects.withThreads
   | none => return w
+
+def loadAll (files : List String) : IO World := do
+  prepareWorld (← loadCrates files)
+
+/-- One local translation decision per NMRX body record. Emit nothing on an invalid inventory. -/
+def accountCmd (files : List String) : IO UInt32 := do
+  if files.isEmpty then
+    IO.eprintln "usage: noema-rust-translate [--std DIR] account FILE.nmrx..."
+    return 2
+  let cs ← IO.ofExcept (Account.orderCrates (← loadCrates files))
+  let report ← IO.ofExcept (Account.report cs (← prepareWorld cs))
+  IO.println report.compress
+  return 0
 
 def pad (s : String) (n : Nat) : String := s ++ String.ofList (List.replicate (n - s.length) ' ')
 
@@ -564,6 +581,7 @@ def main (args : List String) : IO UInt32 := do
     | "--std" :: dir :: rest => do stdModels.set (some (← loadStd dir)); pure rest
     | _ => pure args
   match args with
+  | "account" :: files => accountCmd files
   | "coverage" :: "--details" :: n :: files => coverage n.toNat! files
   | "coverage" :: files => coverage 0 files
   | "typecheck" :: n :: files => typecheck n.toNat! files
@@ -594,4 +612,4 @@ def main (args : List String) : IO UInt32 := do
   | "reach" :: out :: entries :: files => reachCmd out entries files
   | "callee" :: path :: files => calleeCmd path files
   | "corpus-run" :: plan :: files => corpusRun plan files
-  | _ => do IO.eprintln "usage: noema-rust-translate coverage [--details N] FILE.nmrx..."; return 2
+  | _ => do IO.eprintln "usage: noema-rust-translate [--std DIR] (coverage [--details N] | account) FILE.nmrx..."; return 2
