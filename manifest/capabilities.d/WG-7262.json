@@ -1,0 +1,21 @@
+[
+  {
+    "capability": "Lower kernel byte buffers to Rust with value semantics, byte lengths, construction, concatenation, slicing, little-endian scalar reads and writes, strict UTF-8 conversion and hexadecimal result encoding.",
+    "status": "implemented",
+    "modules": ["Codegen.Code", "Codegen.Kernel", "Codegen.Target", "Codegen.Rust"],
+    "limitations": [
+      "Integer arithmetic uses a small representation with a multiprecision fallback. Bulk allocation and copy guards charge one fuel unit per complete 64 bytes. Buffer creation rejects sizes above 2^30 bytes.",
+      "Agreement tests cover selected executions. There is no general proof of the Rust translation or raw pointer support."
+    ]
+  },
+  {
+    "capability": "Stage named Lean declaration edits over a pinned compiler syntax projection, persist typed candidates and change links, print the stored models and compare them with a fresh ingest using scripts/lean_author.py.",
+    "status": "implemented",
+    "modules": ["LeanElab.Grammar", "NoemaShell.Ingest"],
+    "limitations": [
+      "Requires trusted tools and independent pins. Callers supply complete named declarations or whole mutual groups with all members in order. Quoted declarations and anonymous commands cannot own edits.",
+      "Capture pins grammar worker requests and transitive project sources declaring syntax, macros or elaborators. Requested sources must resolve uniquely. Stage grammar changes separately from consumers. Installed libraries and semantic import resolution remain trusted.",
+      "The isolated candidate store records parsed syntax. Elaboration, behavioral verification and promotion require separate checks."
+    ]
+  }
+]

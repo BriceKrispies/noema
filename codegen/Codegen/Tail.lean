@@ -140,6 +140,9 @@ def renEx (p : String) (sh : List String) : Ex → Ex
   | .arrGet t a i => .arrGet t (renEx p sh a) (renEx p sh i)
   | .arrSet t a i v => .arrSet t (renEx p sh a) (renEx p sh i) (renEx p sh v)
   | .arrPush t a v => .arrPush t (renEx p sh a) (renEx p sh v)
+  | .arrMake t n v => .arrMake t (renEx p sh n) (renEx p sh v)
+  | .arrSlice t a o n => .arrSlice t (renEx p sh a) (renEx p sh o) (renEx p sh n)
+  | .arrConcat t a b => .arrConcat t (renEx p sh a) (renEx p sh b)
   | .strLit x => .strLit x
   | .strOp op args => .strOp op (renExs p sh args)
   | .bigOp op args => .bigOp op (renExs p sh args)
@@ -229,6 +232,9 @@ def callOf : Ex → Option (String × List Ex)
   | .arrGet _ _ _ => none
   | .arrSet _ _ _ _ => none
   | .arrPush _ _ _ => none
+  | .arrMake _ _ _ => none
+  | .arrSlice _ _ _ _ => none
+  | .arrConcat _ _ _ => none
   | .strLit _ => none
   | .strOp _ _ => none
   | .bigOp _ _ => none
@@ -262,6 +268,9 @@ def varName : Ex → Option String
   | .arrGet _ _ _ => none
   | .arrSet _ _ _ _ => none
   | .arrPush _ _ _ => none
+  | .arrMake _ _ _ => none
+  | .arrSlice _ _ _ _ => none
+  | .arrConcat _ _ _ => none
   | .strLit _ => none
   | .strOp _ _ => none
   | .bigOp _ _ => none

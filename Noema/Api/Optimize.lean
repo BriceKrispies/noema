@@ -1,4 +1,6 @@
 import Noema.Api.Handle
+import Noema.Optimize.Append
+import Noema.Optimize.Workload
 import Noema.Optimize.Search
 /-!
 # `optimize.propose`: bounded self-optimisation over the machine API
@@ -15,9 +17,14 @@ state, a transaction ready for `txn.commit`:
 
 Written against a `Store` (pattern of `Noema.Api.Deploy`) so the coordinator
 can dispatch `optimizeMethods` without this module editing `Handle.lean`.
-Committing the returned transaction needs a verifier that replays rewrite
-certificates (`certVerifier`); `Noema.Api.verifier` (`checkEvidence`) answers
-`unresolved` for them.
+The API verifier replays rewrite certificates through `checkEvidenceCert`.
+
+`optimize.select` measures individual rewrites on caller-supplied workloads.
+It returns a choice without automatically authorizing a transaction.
+
+`optimize.appendCandidates` is a separate, read-only discovery query.
+Its results are uncertified suggestions for one definition, with no
+transaction, evidence, cost claim or permission to replace the definition.
 -/
 namespace Noema.Api.Optimize
 open Noema.Json Noema.Optimize
@@ -112,7 +119,83 @@ def mPropose : OMethod :=
                  ("guarantee", .str "Noema.Optimize.search_cert_ok, search_obsEq, search_refs, search_cost_lt, checkEvidenceCert_proven_sound"),
                  ("next", strs ["txn.commit with the 'txn' fields"])]) }
 
-def optimizeMethods : List OMethod := [mPropose]
+/-- Return the single-site rotations in expression preorder. The original
+revision is used for every candidate, including the operator lookups. -/
+def mAppendCandidates : OMethod :=
+  { name := "optimize.appendCandidates",
+    summary := "List uncertified append reassociations in one stored definition (read only).",
+    params := [("rev", "revision number"), ("id", "one eligible definition id")],
+    run := fun s p => do
+      let .obj fields := p | fail eParams "expected an object with rev and id"
+      unless fields.countP (·.1 == "id") == 1 && fields.countP (·.1 == "rev") == 1 do
+        fail eParams "expected exactly one rev and one id"
+      let some rev := (← param p "rev").getNat? | fail eParams "rev must be a natural number"
+      let id ← pStr p "id"
+      let some rv := s.getRev rev | fail eNotFound s!"no revision {rev}"
+      let some (.defn _) := rv.snapshot.get? id | fail eNotFound s!"no definition '{id}' in revision {rev}"
+      unless eligible id do fail eParams s!"ineligible optimization target '{id}'"
+      let edits := (Noema.Optimize.Append.candidates rv.snapshot (some id)).map fun (_, path, obj) =>
+        J.obj [("path", .arr (path.map fun i => .num (.ofNat i))), ("object", encObject obj)]
+      return .obj [("rev", .num rv.id), ("id", .str id), ("candidates", .arr edits)] }
+
+private def readCalls (p : J) : R (List Workload.Call) := do
+  let .arr calls ← param p "calls" | fail eParams "expected a list of calls"
+  if calls.isEmpty then fail eParams "empty workload"
+  calls.mapM fun call => do
+    let .arr [.str id, .arr args] := call | fail eParams "expected [id, arguments]"
+    return (id, ← liftD (args.mapM (decValue 256)))
+
+private def encSteps (xs : Workload.Trace) : J :=
+  .arr (xs.map fun x => .num x.2)
+
+/-- Only the store supplies alternatives and measurements. A client cannot
+supply its own cheaper cost, observation or replacement. Calls may target
+callers of the edited function. No host effects are serviced. -/
+def mSelect : OMethod :=
+  { name := "optimize.select",
+    summary := "Measure a revision and select the first cheapest non-regressing candidate. Read only. Requires separate proof before use.",
+    params := [("rev", "revision number"), ("id", "one eligible definition id"),
+      ("family", "registry or append"), ("calls", "nonempty list of [id, arguments]"),
+      ("fuel", "reference steps per call, default 100000"),
+      ("maxTrials", "candidate budget, default 256")],
+    run := fun s p => do
+      let .obj fields := p | fail eParams "expected parameters"
+      unless (fields.map Prod.fst).Nodup do fail eParams "duplicate parameter"
+      let some rev := (← param p "rev").getNat? | fail eParams "rev must be a natural number"
+      let some rv := s.getRev rev | fail eNotFound s!"no revision {rev}"
+      let id ← pStr p "id"
+      unless eligible id do fail eParams s!"ineligible optimization target '{id}'"
+      let snap := rv.snapshot
+      let some (.defn d) := snap.get? id | fail eNotFound s!"no definition '{id}' in revision {rev}"
+      let calls ← readCalls p
+      let fuel ← pNat p "fuel" 100000
+      let budget ← pNat p "maxTrials" 256
+      let family ← pStr p "family"
+      let edits : List (Noema.Optimize.Step × Expr) ← match family with
+        | "registry" => pure (Noema.Optimize.candidates d.body)
+        | "append" => pure ((Noema.Optimize.Append.discover snap (some id)).map fun c =>
+          (("List.append_assoc", c.path), c.after))
+        | _ => fail eParams "expected registry or append"
+      if edits.length > budget then fail eParams "candidate budget exceeded"
+      let before ← liftD (Workload.observe snap.toProgram fuel calls)
+      let mut trials := []
+      for ((rule, path), body) in edits, ordinal in [:edits.length] do
+        let obj := SemObject.defn { d with body }
+        let trial := (snap.insert id obj).toProgram
+        if let .error diag := Check.checkObject trial id obj then
+          fail eType "ill-typed candidate" (encDiag diag)
+        let after ← liftD (Workload.observe trial fuel calls)
+        trials := ((ordinal, rule, path, obj), after) :: trials
+      let best := match Workload.choose before trials.reverse with
+        | none => J.null
+        | some ((ordinal, rule, path, obj), after) =>
+          .obj [("ordinal", .num ordinal), ("rule", .str rule),
+            ("path", .arr (path.map fun i => .num (.ofNat i))), ("object", encObject obj),
+            ("steps", encSteps after)]
+      return .obj [("rev", .num rev), ("id", .str id), ("family", .str family),
+        ("baseline", encSteps before), ("count", .num edits.length), ("selected", best)] }
+
+def optimizeMethods : List OMethod := [mPropose, mAppendCandidates, mSelect]
 
 /-- Dispatch one optimisation method by name. -/
 def callOptimize (s : Store) (m : String) (p : J) : Option (R J) :=

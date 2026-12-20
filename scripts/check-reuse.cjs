@@ -161,7 +161,8 @@ probe((byDirectory ? "config directory" : "declaration order")+" affects alias v
     execFileSync(process.execPath,[cli,"--project",file("tsconfig.json"),"--tslib",lib,...args],
       {windowsHide:true,stdio:"pipe",timeout:30000,env:{...process.env,NOEMA_VALIDATE_REUSE:mode==="on"?"1":"0",NOEMA_JOURNAL:"off",NOEMA_INPUTS:mode,NOEMA_COMPUTE:mode}});
   }
-  run("off",["--repo",root,"--units-out",file("units.tsv")]);
+  write("files.txt",[...names,...files].sort().join("\n")+"\n");
+  run("off",["--repo",root,"--tracked",file("files.txt"),"--units-out",file("units.tsv")]);
   const fps=fs.readFileSync(file("units.tsv"),"utf8").split(/\r?\n/).filter(l=>l.startsWith("unit\t"))
     .map(l=>l.split("\t")[3]);
   assert.equal(fps.length,2);

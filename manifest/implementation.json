@@ -4110,6 +4110,54 @@
     "The reader retains the original packs and the latest refreshed set in memory."],
    "capability":
    "Read Git objects moved from loose storage to a new pack after the repository was opened. Verify the object name and isolate refreshed pack offsets from the original cache."},
+  {"status": "implemented",
+   "source": "WG-7179.json",
+   "modules": ["Noema.Optimize.Append", "Noema.Api.Optimize"],
+   "limitations":
+   ["Discovery requires the exact linked generic append definition and list layout, with both append calls using the same operator and element type.",
+    "The query is read-only. Candidates are uncertified and carry no cost guarantee, evidence or authorization to commit an edit."],
+   "capability":
+   "Query a revision for single-site list append reassociations in one eligible definition through optimize.appendCandidates."},
+  {"status": "implemented",
+   "source": "WG-7179.json",
+   "modules": ["Noema.Optimize.Workload", "Noema.Api.Optimize"],
+   "limitations":
+   ["Only completed first-order observations on the supplied calls are compared. Cost counts reference machine steps.",
+    "Selection is read-only. It supplies no authorization or proof about other inputs."],
+   "capability":
+   "Measure registry rewrites and list append reassociations on ordered calls to a stored revision and select a minimum-cost qualifying alternative with optimize.select."},
+  {"status": "implemented",
+   "source": "WG-7179.json",
+   "modules": ["Noema.Ingest.Refusals", "NoemaShell.Ingest"],
+   "limitations":
+   ["The first refusal in an incomplete declaration can hide further blockers. Counts for different capabilities can overlap."],
+   "capability":
+   "Rank direct extraction refusals by the requested roots that depend on them through complete pre-closure declarations."},
+  {"status": "implemented",
+   "source": "WG-7179.json",
+   "modules":
+   ["NoemaShell.SortAnalysis",
+    "LeanElab.SortReplay",
+    "LeanElab.DefinitionStore"],
+   "limitations":
+   ["Requires trusted compiled imports and the original declarations. Unsupported annotations and unapproved axioms are refused.",
+    "Native equality does not establish an executable Noema translation or authorize an edit."],
+   "capability":
+   "Locate sorts in dependent binders, results and local definitions. Persist safe Lean definitions with their universes, typed dependency records and sort diagnostics. Recheck the stored definitions and whole-type equalities in the pinned Lean environment."},
+  {"status": "implemented",
+   "source": "WG-7179.json",
+   "modules": ["NoemaShell.Ingest"],
+   "limitations":
+   ["Specialization is restricted to a single static instance layer and retains the supplied dictionary. Nested and dynamic instances are refused."],
+   "capability":
+   "Reduce local sort definitions and specialize closed type and instance arguments of safe wrappers when extracting executable Lean calls."},
+  {"status": "implemented",
+   "source": "WG-7179.json",
+   "modules": ["Noema.Optimize.Search"],
+   "limitations":
+   ["The equality covers candidate generation. Performance depends on the workload and compiler."],
+   "capability":
+   "Share resolved registry lookups across expression positions in compiled optimizer searches while preserving the full ordered list of candidates."},
   {"status": "partial",
    "source": "WG-7188.json",
    "modules":
@@ -4355,6 +4403,20 @@
    ["Requires the exact linked append declaration and operands represented by the chosen list encoding. The theorem does not establish frontend or compiler agreement."],
    "capability":
    "Verify curried polymorphic list append under arbitrary element encodings."},
+  {"status": "partial",
+   "source": "WG-7203.json",
+   "modules": ["Noema.Ingest.LiteralCases"],
+   "limitations":
+   ["The result family must be constant and neither branch may depend on an equality proof. This theorem alone does not establish the frontend recognized those premises."],
+   "capability":
+   "Eliminate equality transport in nondependent literal patterns."},
+  {"status": "partial",
+   "source": "WG-7203.json",
+   "modules": ["Noema.Ingest.StringCases"],
+   "limitations":
+   ["The scrutinee must evaluate to the stated string. The list encoding is fixed and the first matching key takes precedence."],
+   "capability":
+   "Evaluate ordered string cases returning list literals on the reference machine."},
   {"status": "implemented",
    "source": "WG-7206.json",
    "modules":
@@ -4635,12 +4697,46 @@
    "capability":
    "Detect exact cycles in full TypeScript translation rounds and replay the original final phase with its simultaneous confirmation"},
   {"status": "implemented",
+   "source": "WG-7262.json",
+   "modules":
+   ["Codegen.Code", "Codegen.Kernel", "Codegen.Target", "Codegen.Rust"],
+   "limitations":
+   ["Integer arithmetic uses a small representation with a multiprecision fallback. Bulk allocation and copy guards charge one fuel unit per complete 64 bytes. Buffer creation rejects sizes above 2^30 bytes.",
+    "Agreement tests cover selected executions. There is no general proof of the Rust translation or raw pointer support."],
+   "capability":
+   "Lower kernel byte buffers to Rust with value semantics, byte lengths, construction, concatenation, slicing, little-endian scalar reads and writes, strict UTF-8 conversion and hexadecimal result encoding."},
+  {"status": "implemented",
+   "source": "WG-7262.json",
+   "modules": ["LeanElab.Grammar", "NoemaShell.Ingest"],
+   "limitations":
+   ["Requires trusted tools and independent pins. Callers supply complete named declarations or whole mutual groups with all members in order. Quoted declarations and anonymous commands cannot own edits.",
+    "Capture pins grammar worker requests and transitive project sources declaring syntax, macros or elaborators. Requested sources must resolve uniquely. Stage grammar changes separately from consumers. Installed libraries and semantic import resolution remain trusted.",
+    "The isolated candidate store records parsed syntax. Elaboration, behavioral verification and promotion require separate checks."],
+   "capability":
+   "Stage named Lean declaration edits over a pinned compiler syntax projection, persist typed candidates and change links, print the stored models and compare them with a fresh ingest using scripts/lean_author.py."},
+  {"status": "implemented",
    "source": "WG-7263.json",
    "modules": ["NoemaShell.Shell", "NoemaShell.FactStore", "TypeScriptMain"],
    "limitations":
    ["A concurrent writer invalidates the session. Earlier successful transactions remain committed. Cached inputs and output keys must be disjoint."],
    "capability":
    "Derive and commit multiple programs from one version-checked store projection, keeping each program's transaction boundaries and telemetry"},
+  {"status": "implemented",
+   "source": "WG-7267.json",
+   "modules": ["NoemaTests.RustAgree", "NoemaTests.StoreAgree"],
+   "limitations":
+   ["A scan without --run checks lowering only. The explicit diagnostic mode permits unsupported cases and runtime traps. Only an independently supplied expected set detects omissions from a nonempty store.",
+    "Agreement compares the executions selected by the caller and does not prove all-input equivalence."],
+   "capability":
+   "Check Rust agreement directly against selected store definitions. Reject empty selections and incomplete store results by default. Repeated --expect ID arguments pin the complete case set for --run, and --debug adds the second build mode."},
+  {"status": "implemented",
+   "source": "WG-7269.json",
+   "modules": ["LeanElab.Grammar", "LeanElab.GrammarWorker"],
+   "limitations":
+   ["Only a unique tracked suffix can supply a requested project grammar. Ambiguous or unsafe paths and lossy legacy import names require a fresh unambiguous input.",
+    "The resolver supplies syntax for the grammar worker. Lean elaboration and execution remain separate checks."],
+   "capability":
+   "Resolve imported Lean grammars from compiler-provided module components against a pinned source census, preserving quoted dots, spaces and distinct escaped module names during capture and replay."},
   {"status": "implemented",
    "source": "WG-7272.json",
    "modules":
@@ -4662,9 +4758,17 @@
    "limitations":
    ["Full confirmation and the sequential fallback remain in place. Traversal and resolution indexes live only for the current input."],
    "capability":
-   "Track host dependencies across translation rounds, share immutable syntax and diagnostic edges, and index declarations and exports in source order"}],
+   "Track host dependencies across translation rounds, share immutable syntax and diagnostic edges, and index declarations and exports in source order"},
+  {"status": "implemented",
+   "source": "WG-7273.json",
+   "modules": ["NoemaShell.LangMain"],
+   "limitations":
+   ["The SQLite connection is read-only. In WAL mode SQLite can manage its own shared-memory files.",
+    "A successful evaluation is one execution. It grants no proof, commit or deployment authority."],
+   "capability":
+   "Evaluate named monomorphic unit functions against a file and optional existing store with noema-lang eval. Check reachable definitions, apply a step budget and report effect requests without performing them."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 512,
-  "exported_theorems": 2579,
-  "constants_audited": 71005}}
+  "modules_audited": 522,
+  "exported_theorems": 2583,
+  "constants_audited": 71502}}

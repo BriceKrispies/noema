@@ -199,5 +199,27 @@
       "Requires the exact linked append declaration and operands represented by the chosen list encoding. The theorem does not establish frontend or compiler agreement."
     ],
     "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.LiteralCases.dite_ndrec_symm",
+    "statement": "∀ {α : Sort u} {β : Sort v} {x y : α} [inst : Decidable (x = y)] (yes no : β), (if h : x = y then Eq.ndrec_symm yes h else no) = if x = y then yes else no",
+    "intent": "A dependent equality test with constant-motive transport computes exactly the ordinary conditional.",
+    "module": "Noema.Ingest.LiteralCases",
+    "depends_on": [],
+    "assumptions": [
+      "The result family must be constant and neither branch may depend on an equality proof. This theorem alone does not establish the frontend recognized those premises."
+    ],
+    "status": "proven"
+  },
+  {
+    "id": "Noema.Ingest.StringCases.ev_body",
+    "statement": "∀ {p : Noema.Program} {env : List Noema.Value} {t : Noema.TypeId} {e : Noema.Expr} {s : String}, Noema.Parallel.Ev p env e (Noema.Value.lit (Noema.Lit.str s)) → ∀ (rows : List (String × List String)) (fallback : List String), Noema.Parallel.Ev p env (Noema.Ingest.StringCases.body t e fallback rows) (Noema.Ingest.listValue t (fun x => Noema.Value.lit (Noema.Lit.str x)) ((List.lookup s rows).getD fallback))",
+    "intent": "The result is the encoded list at the first matching key, or the encoded fallback for an absent key.",
+    "module": "Noema.Ingest.StringCases",
+    "depends_on": [],
+    "assumptions": [
+      "The scrutinee must evaluate to the stated string. The list encoding is fixed and the first matching key takes precedence."
+    ],
+    "status": "proven"
   }
 ]

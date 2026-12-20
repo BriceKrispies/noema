@@ -24,7 +24,17 @@ use) from a *compiled* Lean environment and produces the language-neutral IR of
   contains a recursor).
 * Matchers (`match_N`) are unfolded to their `casesOn` trees (the matcher's own kernel-checked
   definition), alternatives are inlined by beta reduction, and `casesOn` becomes an IR `matchE`
-  (`Nat` and `Bool` are lowered to `ite`).
+  (`Nat` and `Bool` are lowered to `ite`). Literal matches use the compiler's equality
+  tests when the successful transport has a constant motive and the fallback ignores its proof.
+* The reducible wrapper `Nat.cast` at `Int` lowers through `Int.ofNat` only when
+  the supplied instance is definitionally equal to Lean's natural inclusion.
+* Local definitions of propositions and types are substituted before translation.
+  A use such as `decide p` still checks its supplied instance. Neither sorts nor
+  proofs acquire a runtime representation.
+* A nonrecursive wrapper with closed type arguments and one closed dictionary
+  can be specialized at that prefix. Its body must be a function, and the
+  kernel must confirm the specialization. Ordinary arguments are kept as
+  applications. Nested specialization is refused.
 * Class-projection applications (`a + b`, `a < b`, `xs ++ ys`, `toString n`, ...) are unfolded
   with `Meta.unfoldProjInst?` to the underlying function, so the *actual* instance decides the
   meaning: `Nat.add`, `String.append`, `List.append`, ... are then primitives or ingested
@@ -49,7 +59,7 @@ structural and well-founded recursion, local lambdas, `let`, `if`/`match`/`cond`
 as an algebraic type), a `match` on an `Int`, `#[]`/`Array.empty`/`mkEmpty`/`emptyWithCapacity`, fully applied
 (see `arrOpOf`), `UInt8` and `ByteArray` with the byte primitives (WG-6260), and `UInt8`/`UInt16`/`UInt32`/`UInt64` with
 the operations of `Noema.Ingest.uintOps` (WG-6416; Lean's `x / 0 = 0`, `x % 0 = x` and shift amounts taken modulo the width).  Not supported: typeclass-polymorphic functions, proof arguments and fields,
-`dite`, dependent types, `Float`, signed `IntN`, `USize`, other `Array` functions (`a[i]!`, `map`,
+general `dite`, dependent types, `Float`, signed `IntN`, `USize`, other `Array` functions (`a[i]!`, `map`,
 `foldl`, ... are ingested as definitions and refused for what they use), `IO`, `partial`/opaque
 definitions, mutual recursion through a recursor, and unapplied type parameters.
 -/
@@ -68,6 +78,7 @@ structure St where
   unsupported : Array Unsupported := #[]
   seen : Std.HashSet Name := {}
   pending : List Name := []
+  specializing : Bool := false
 
 abbrev M := ExceptT Unsupp (StateT St MetaM)
 
@@ -240,6 +251,30 @@ def hasInstBinder : Expr → Bool
   | .forallE _ _ b bi => bi.isInstImplicit || hasInstBinder b
   | _ => false
 
+/-- Specialize just the static prefix of a safe wrapper. A dynamic dictionary,
+an unsupplied instance or a later instance binder cannot be lowered this way.
+Inspect the supplied dictionary, never a replacement from instance search. -/
+private def staticWrapper? (dv : DefinitionVal) (us : List Level) (args : Array Expr) :
+    MetaM (Option (Expr × Array Expr)) := do
+  let env ← getEnv
+  if dv.safety != .safe || env.contains (dv.name ++ `_unsafe_rec) then return none
+  let k := countTParams dv.type
+  if k == 0 || args.size ≤ k then return none
+  let staticArgs := args.extract 0 (k + 1)
+  if staticArgs.any (fun a => a.hasFVar || a.hasMVar || a.hasLooseBVars) then return none
+  let head := mkConst dv.name us
+  let .forallE _ _ rest bi ← inferType (mkAppN head (args.extract 0 k)) | return none
+  unless bi.isInstImplicit && !hasInstBinder rest do return none
+  let some inst := args[k]? | return none
+  let .const ctor _ := (← withReducibleAndInstances <| whnf inst).getAppFn | return none
+  let some (.ctorInfo ci) := env.find? ctor | return none
+  if ci.isUnsafe || (← isProof inst) then return none
+  let wrapper := mkAppN head staticArgs
+  let body := (dv.value.instantiateLevelParams dv.levelParams us).beta staticArgs
+  unless body.isLambda do return none
+  let .ok true := Kernel.isDefEq env {} wrapper body | return none
+  return some (body, args.extract (k + 1) args.size)
+
 /-- A data-only environment has no assembled instance search index. For
 primitive comparisons we can build the same decision procedure from
 the pinned library, then compare the *actual* instance to it. -/
@@ -303,6 +338,39 @@ def registeredMatcher (env : Environment) (n : Name) : Bool := Id.run do
   unless suffix.startsWith "match_" do return false
   let some idx := env.getModuleIdxFor? n | return false
   return (Lean.Meta.Match.Extension.extension.getModuleEntries (level := .private) env idx).any (·.name == n)
+
+/-- Lean's literal matcher passes `Eq.ndrec_symm` to `dite` with only its equality
+proof outstanding. Erase that transport only for a beta-constant family. Keep the
+original payload and fallback so their computations go through ordinary translation. -/
+private def literalBranches (tv : TV) (us : List Level) (args : Array Expr) :
+    M (Expr × Expr × Expr) := do
+  let [result, test, inst, yes, no] := args.toList
+    | fail' "dite" "expected a saturated literal match"
+  let test := test.consumeMData
+  let .const ``Eq [u] := test.getAppFn | fail' "dite" "expected literal equality"
+  let [ty, x, lit] := test.getAppArgs.toList | fail' "dite" "expected literal equality"
+  unless ← isMatchValue lit do fail' "dite" "expected a literal pattern"
+  let some canon := primitiveDecision? test | fail' "dite" "unsupported literal equality"
+  unless ← isDefEq inst canon do fail' "Decidable" "non-canonical literal equality decision"
+  let yes := yes.consumeMData
+  unless yes.getAppFn == mkConst ``Eq.ndrec_symm (us ++ [u]) do
+    fail' "dite" "expected literal equality transport"
+  let [α, a, motive, value, b] := yes.getAppArgs.toList
+    | fail' "dite" "expected transport awaiting only the equality proof"
+  unless α == ty && a == lit && b == x do fail' "dite" "literal transport endpoints differ"
+  let .lam _ dom body _ := motive.consumeMData.headBeta
+    | fail' "dite" "expected a literal transport motive"
+  let body := body.consumeMData.headBeta
+  if body.hasLooseBVars then fail' "dite" "dependent literal transport motive"
+  let .lam _ proof fallback _ := no.consumeMData.headBeta
+    | fail' "dite" "expected a literal fallback lambda"
+  if fallback.hasLooseBVars then fail' "dite" "proof-dependent literal fallback"
+  unless (← isDefEq dom ty) && (← isDefEq proof (mkNot test)) &&
+      (← isDefEq body result) && (← isDefEq (← inferType value) result) &&
+      (← isDefEq (← inferType fallback) result) do
+    fail' "dite" "literal match type mismatch"
+  let _ ← trTy tv body
+  return (test, value, fallback)
 
 mutual
 partial def trCond (tv : TV) (c : Expr) : M IngestTerm := do
@@ -388,6 +456,15 @@ partial def trConst (tv : TV) (e : Expr) (n : Name) (us : List Level) (args : Ar
   if n == ``Bool.true && args.isEmpty then return .boolLit true
   if n == ``Bool.false && args.isEmpty then return .boolLit false
   if (n == ``PUnit.unit || n == ``Unit.unit) && args.isEmpty then return .unitLit
+  -- The wrapper itself is a class-polymorphic definition, not a projection.
+  -- Check the actual dictionary even when a particular argument would hide
+  -- a difference. Translate the argument normally and exactly once.
+  if n == ``Nat.cast then
+    if let [ty, inst, x] := args.toList then
+      if ty.isConstOf ``Int then
+        unless ← isDefEq inst (mkConst ``instNatCastInt) do
+          fail' "Nat.cast" "non-canonical natural-to-integer cast"
+        return .prim "Int.ofNat" [← tr tv x]
   if n == ``Char.ofNat && args.size == 1 then
     if let some c ← getCharValue? e then
       if ← isDefEq e (toExpr c) then return .charLit c
@@ -405,7 +482,9 @@ partial def trConst (tv : TV) (e : Expr) (n : Name) (us : List Level) (args : Ar
   if n == ``Decidable.decide && args.size == 2 then
     checkDecidable args[0]! args[1]!
     return ← trCond tv args[0]!
-  if n == ``dite then fail' "dite" "dependent if-then-else (proof-carrying branches) is not supported"
+  if n == ``dite then
+    let (test, value, fallback) ← literalBranches tv us args
+    return .ite (← trCond tv test) (← tr tv value) (← tr tv fallback)
   -- array operations
   if let some (op, arity, ti, vis) := arrOpOf n then
     let getElem := n == ``GetElem?.getElem? || n == ``GetElem.getElem
@@ -467,7 +546,11 @@ partial def trConst (tv : TV) (e : Expr) (n : Name) (us : List Level) (args : Ar
   -- class projections: unfold through the instance
   if let some { fromClass := true, .. } ← getProjectionFnInfo? n then
     match ← unfoldProjInst? e with
-    | some e' => return ← tr tv e'
+    | some e' =>
+      if (← get).specializing then
+        let .ok true := Kernel.isDefEq env (← getLCtx) e e'
+          | fail' n.toString "specialized method differs from the supplied instance"
+      return ← tr tv e'
     | none => fail' n.toString "class method whose instance does not reduce to a known function"
   if isMachinery n then
     fail' n.toString "recursor or recursion machinery (structural recursion was not recovered)"
@@ -492,7 +575,19 @@ partial def trConst (tv : TV) (e : Expr) (n : Name) (us : List Level) (args : Ar
   | some (.recInfo _) => fail' n.toString "recursor (structural recursion was not recovered)"
   | some (.defnInfo dv) =>
     if isCasesOnRecursor env n then return ← trCases tv n us args
-    if hasInstBinder dv.type then fail' n.toString "typeclass-polymorphic function"
+    if hasInstBinder dv.type then
+      if (← get).specializing then fail' n.toString "typeclass-polymorphic function"
+      let some (body, rest) ← staticWrapper? dv us args
+        | fail' n.toString "typeclass-polymorphic function"
+      -- A method supplied by a dictionary might itself call a wrapper.
+      -- Limit expansion to one layer, even through class projections.
+      let fn ← try
+          modify fun s => { s with specializing := true }
+          tr tv body
+        finally
+          modify fun s => { s with specializing := false }
+      if rest.isEmpty then return fn
+      return .app fn (← rest.toList.mapM (tr tv))
     else
       let k := countTParams dv.type
       if args.size < k then fail' n.toString "partially applied type parameters"
@@ -580,6 +675,9 @@ partial def tr (tv : TV) (e : Expr) : M IngestTerm := do
   | .lit (.natVal n) => return .natLit n
   | .lit (.strVal s) => return .strLit s
   | .letE x t v b _ =>
+    -- Zeta reduction is confined to local type and proposition aliases.
+    -- The body still goes through ordinary term and dependency checks.
+    if t.consumeMData.isSort then return ← tr tv (b.instantiate1 v)
     let ty ← trTy tv t
     let _ := ty
     let v' ← tr tv v
@@ -689,14 +787,19 @@ partial def drain : M Unit := do
       fun u => report u.head u.reason
     drain
 
-/-- Ingest the requested constants and everything they use; the result is closed under
-references (`Ingested.close`). -/
-def ingest (names : List Name) : MetaM Ingested := do
+/-- Diagnostic input for dependency analysis. A successfully read declaration
+may refer to a refused one. Always close before translating or measuring bodies. -/
+def extractUnclosed (names : List Name) : MetaM Ingested := do
   let act : M Unit := do
     for n in names do need n
     drain
   let (r, st) ← (act.run).run {}
   let _ := r
-  return (Ingested.close { decls := st.decls.toList, unsupported := st.unsupported.toList })
+  return { decls := st.decls.toList, unsupported := st.unsupported.toList }
+
+/-- Ingest the requested constants and everything they use; the result is closed under
+references (`Ingested.close`). -/
+def ingest (names : List Name) : MetaM Ingested := do
+  return (← extractUnclosed names).close
 
 end NoemaShell.Ingest

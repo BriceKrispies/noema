@@ -10,7 +10,7 @@ reference machine's.  Floats are observed as their bit patterns (`u64`), so agre
 The cases cover ordered maps (insertion order differs from key order), sets, tuples and options with derived
 equality and order, a phantom type parameter, `array.range`/`tabulate`, the `int` bitwise operations and divisions,
 the PRNG and BLAKE3 seed derivation, the `f64` functions (and the named failure of a large trigonometric argument),
-`f64` total order, and the text functions.
+`f64` total order, the text functions, and the Unicode properties, lowercasing and grapheme clusters.
 -/
 namespace NoemaTests.StdCorpus
 
@@ -91,6 +91,16 @@ def arrayBody : B :=
     callT "std.array.bsearch" [.int, .int] [refT "std.cmp.int" [], fnB .int .int fun x => x, ints [1, 4, 9, 16], intB 9],
     callT "std.array.bsearch" [.int, .int] [refT "std.cmp.int" [], fnB .int .int fun x => x, ints [1, 4, 9, 16], intB 5]]
 
+/-- Stable sort: pairs `(key, position)` sorted by key alone; equal keys must keep their positions in order. -/
+def sortBody : B :=
+  let P := tup2T .int .int
+  let byKey : B := lam2 P P ordT fun x y => unpair x fun kx _ => unpair y fun ky _ => appsB (refT "std.cmp.int" []) [kx, ky]
+  let pairs := arrOfB P ([2, 1, 2, 1, 0, 2, 1].zipIdx.map fun (k, i) => pairB .int .int (intB k) (intB (Int.ofNat i)))
+  joinI ((List.range 7).map (fun i => unpair (arrGetB P (callT "std.array.sort" [P] [byKey, pairs]) (intB (Int.ofNat i))) fun _ pos => pos) ++
+    [arrLenB .int (callT "std.array.sort" [.int] [refT "std.cmp.int" [], arrEmptyB .int]),
+     sumArr (callT "std.array.sort" [.int] [refT "std.cmp.int" [], ints [5, -3, 9, 0, -3]]),
+     arrGetB .int (callT "std.array.sort" [.int] [refT "std.cmp.int" [], ints [5, -3, 9, 0, -3]]) (intB 4)])
+
 def i2 (d : String) (x y : Int) : B := callT d [] [intB x, intB y]
 def intBody : B :=
   joinI [i2 "std.int.and" (-12345678901234567890123) 98765432109876543210, i2 "std.int.or" (-6) 3,
@@ -169,6 +179,24 @@ def textBody : B :=
     iteB (callT "std.char.is_whitespace" [] [litB (.char ' ')]) (s "ws") (s "-"), sep,
     iteB (callT "std.str.ends_with" [] [s "atlas.png", s ".png"]) (s "png") (s "-")]
 
+/-- Unicode properties, lowercasing and grapheme clusters: the clusters joined by `|`, then the other results. -/
+def unicodeBody : B :=
+  let s (x : String) : B := strB x
+  let yn (b : B) : B := iteB b (s "y") (s "n")
+  let ch (c : Char) : B := litB (.char c)
+  strCat [arrFoldB .str .str (callT "std.str.graphemes" [] [s "👨‍👩‍👧e\u0301🇫🇷🇩🇪\r\n\u0915\u094D\u0937x"]) (s "")
+      (lam2 .str .str .str fun acc g => strCat [acc, g, s "|"]), sep,
+    showI (callT "std.str.grapheme_count" [] [s "👨‍👩‍👧e\u0301🇫🇷"]), sep,
+    callT "std.str.to_lowercase" [] [s "ΟΔΟΣ ΣΑ AΣ'. İ HÉLLO"], sep,
+    arrFoldB .char .str (callT "std.char.to_lowercase_chars" [] [ch 'İ']) (s "")
+      (lam2 .str .char .str fun acc c => strCat [acc, showI (codeB c), s ";"]), sep,
+    yn (callT "std.char.is_alphanumeric" [] [ch '٣']), yn (callT "std.char.is_alphabetic" [] [ch 'é']),
+    yn (callT "std.char.is_numeric" [] [ch '½']), yn (callT "std.char.is_emoji" [] [ch '#']),
+    yn (callT "std.char.is_emoji_presentation" [] [ch '😀']), yn (callT "std.char.is_extended_pictographic" [] [ch '©']),
+    yn (callT "std.char.is_emoji_modifier_base" [] [ch '👍']), yn (callT "std.char.is_emoji_component" [] [ch '#']),
+    yn (callT "std.char.is_emoji_modifier" [] [ch 'a']), sep,
+    showI (codeB (callT "std.char.simple_fold" [] [ch '\u212A']))]
+
 /-- A type with no constructors and a variant that carries it (WG-6720): the derived dictionaries of the empty type
 are vacuous (equal, `Eq`), and the variant's own dictionaries compare its other constructor. -/
 def voidDecl : TypeDecl := ⟨0, []⟩
@@ -192,6 +220,7 @@ def cases : List Case := [
   std "phantom type parameter" .str phantomBody phantomObjs,
   std "uninhabited type" .str voidBody voidObjs,
   std "array range and tabulate" .str arrayBody,
+  std "array sort is stable" .str sortBody,
   std "int bitwise and division" .str intBody,
   std "prng and seed derivation" (.array .u64) randBody,
   std "blake3" .str blakeBody,
@@ -201,6 +230,7 @@ def cases : List Case := [
   std "f64 powi" (.array .u64) powiBody,
   std "f64 total order" .str floatOrderBody,
   std "text" .str textBody,
+  std "unicode properties, lowercase, graphemes" .str unicodeBody,
   std "failure: large trigonometric argument" .u64 (f1 "sin" 0x7E37E43C8800759C),
   std "failure: negative powi exponent" .u64 (fbits (callT "std.f64.powi" [] [fx 0x3FF8000000000000, intB (-1)])),
   std "failure: negative tabulate" .int (sumArr (callT "std.array.tabulate" [.int] [intB (-1), fnB .int .int fun j => j]))]

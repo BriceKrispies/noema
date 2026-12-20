@@ -39,6 +39,7 @@ import Noema.Meta.Quote
 import Noema.Meta.Propose
 import Noema.Meta.Examples
 import Noema.Ingest.IR
+import Noema.Ingest.Refusals
 import Noema.Ingest.FormalCoverage
 import Noema.Ingest.ObligationGraph
 import Noema.Ingest.JointEvidence
@@ -71,6 +72,8 @@ import Noema.Ingest.LogicalRelation
 import Noema.Ingest.RecursiveCalls
 import Noema.Ingest.MutualCalls
 import Noema.Ingest.AppendSemantics
+import Noema.Ingest.LiteralCases
+import Noema.Ingest.StringCases
 import Noema.Ingest.Application
 import Noema.Ingest.ApplicationTransport
 import Noema.Ingest.SignedApplication
@@ -148,6 +151,8 @@ import Noema.Wasm.Gen
 import Noema.Wasm.Diff
 import Noema.Optimize.Cert
 import Noema.Optimize.Search
+import Noema.Optimize.Append
+import Noema.Optimize.Workload
 import Noema.Api.Optimize
 import Noema.Evidence.Obligation
 import Noema.Tool.Tree

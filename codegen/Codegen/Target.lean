@@ -66,6 +66,7 @@ def strOpId : StrOp → String
   | .byteLen => "ex.strOp.byteLen" | .byteAt => "ex.strOp.byteAt" | .boundary => "ex.strOp.boundary"
   | .slice => "ex.strOp.slice" | .ofSint => "ex.strOp.ofSint" | .ofUint => "ex.strOp.ofUint"
   | .quote => "ex.strOp.quote"
+  | .validUtf8 => "ex.strOp.validUtf8" | .ofBytes => "ex.strOp.ofBytes" | .hexBytes => "ex.strOp.hexBytes"
 
 def bigOpId : BigOp → String
   | .lit => "ex.bigOp.lit" | .add => "ex.bigOp.add" | .sub => "ex.bigOp.sub" | .mul => "ex.bigOp.mul"
@@ -88,10 +89,12 @@ def allModelIds : List String :=
    "ex.cmp.eq", "ex.cmp.ne", "ex.cmp.lt", "ex.cmp.le", "ex.cmp.gt", "ex.cmp.ge", "ex.cmp.ord", "ex.cmp.uno",
    "ex.bnot", "ex.conv", "ex.bitcast", "ex.sat", "ex.sqrt", "ex.load", "ex.offset", "ex.addr", "ex.call",
    "ex.select", "ex.funcRef", "ex.callInd", "ex.mkAgg", "ex.field",
-   "ty.sum", "ty.array", "ex.mkSum", "ex.mkArr", "ex.arrLen", "ex.arrGet", "ex.arrSet", "ex.arrPush", "st.cases",
+   "ty.sum", "ty.array", "ex.mkSum", "ex.mkArr", "ex.arrLen", "ex.arrGet", "ex.arrSet", "ex.arrPush",
+   "ex.arrMake", "ex.arrSlice", "ex.arrConcat", "st.cases",
    "decl.sum",
    "ty.str", "ty.clo", "ex.strLit", "ex.strOp.cat", "ex.strOp.eq", "ex.strOp.lt", "ex.strOp.len", "ex.strOp.byteLen",
    "ex.strOp.byteAt", "ex.strOp.boundary", "ex.strOp.slice", "ex.strOp.ofSint", "ex.strOp.ofUint", "ex.strOp.quote",
+   "ex.strOp.validUtf8", "ex.strOp.ofBytes", "ex.strOp.hexBytes",
    "ex.recUpd", "ex.mkClo", "ex.callClo", "st.fail", "ty.big", "ex.bigOp.lit", "ex.bigOp.add", "ex.bigOp.sub",
    "ex.bigOp.mul", "ex.bigOp.neg", "ex.bigOp.ediv", "ex.bigOp.emod", "ex.bigOp.lt", "ex.bigOp.le", "ex.bigOp.eq",
    "ex.bigOp.ofS", "ex.bigOp.ofU", "ex.bigOp.toS", "ex.bigOp.dec", "ex.bigOp.ofFloat", "ex.bigOp.toF32", "ex.bigOp.toF64",
@@ -102,7 +105,8 @@ def allModelIds : List String :=
 /-- The ids of the value constructs (WG-6501): sums and arrays.  A target whose output has no such value
 (C: only byte-addressed memory) does not list them, so it refuses them as `unlisted`. -/
 def valueIds : List String :=
-  ["ty.sum", "ty.array", "ex.mkSum", "ex.mkArr", "ex.arrLen", "ex.arrGet", "ex.arrSet", "ex.arrPush", "st.cases",
+  ["ty.sum", "ty.array", "ex.mkSum", "ex.mkArr", "ex.arrLen", "ex.arrGet", "ex.arrSet", "ex.arrPush",
+   "ex.arrMake", "ex.arrSlice", "ex.arrConcat", "st.cases",
    "decl.sum"]
 
 /-- The ids added for the lowering of kernel definitions (WG-6697): text, closures with captured values, record
@@ -111,6 +115,7 @@ update and the structured failure.  C lists none of them, so it refuses them as 
 def kernelIds : List String :=
   ["ty.str", "ty.clo", "ex.strLit", "ex.strOp.cat", "ex.strOp.eq", "ex.strOp.lt", "ex.strOp.len", "ex.strOp.byteLen",
    "ex.strOp.byteAt", "ex.strOp.boundary", "ex.strOp.slice", "ex.strOp.ofSint", "ex.strOp.ofUint", "ex.strOp.quote",
+   "ex.strOp.validUtf8", "ex.strOp.ofBytes", "ex.strOp.hexBytes",
    "ex.recUpd", "ex.mkClo", "ex.callClo", "st.fail", "ty.big", "ex.bigOp.lit", "ex.bigOp.add", "ex.bigOp.sub",
    "ex.bigOp.mul", "ex.bigOp.neg", "ex.bigOp.ediv", "ex.bigOp.emod", "ex.bigOp.lt", "ex.bigOp.le", "ex.bigOp.eq",
    "ex.bigOp.ofS", "ex.bigOp.ofU", "ex.bigOp.toS", "ex.bigOp.dec", "ex.bigOp.ofFloat", "ex.bigOp.toF32", "ex.bigOp.toF64"]
@@ -174,6 +179,9 @@ def exAcc : Ex → List String → List String
   | .arrGet t a i, acc => exAcc i (exAcc a (tyAcc t (add acc "ex.arrGet")))
   | .arrSet t a i v, acc => exAcc v (exAcc i (exAcc a (tyAcc t (add acc "ex.arrSet"))))
   | .arrPush t a v, acc => exAcc v (exAcc a (tyAcc t (add acc "ex.arrPush")))
+  | .arrMake t n v, acc => exAcc v (exAcc n (tyAcc t (add acc "ex.arrMake")))
+  | .arrSlice t a o n, acc => exAcc n (exAcc o (exAcc a (tyAcc t (add acc "ex.arrSlice"))))
+  | .arrConcat t a b, acc => exAcc b (exAcc a (tyAcc t (add acc "ex.arrConcat")))
   | .strLit _, acc => add (add acc "ex.strLit") "ty.str"
   | .strOp op args, acc => exListAcc args (add acc (strOpId op))
   | .bigOp op args, acc => exListAcc args (add (add acc (bigOpId op)) "ty.big")

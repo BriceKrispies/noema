@@ -93,6 +93,25 @@ def golden : List (String × String) :=
 def smallFixtures : List (String × Module) :=
   [("raw", rawModule), ("types", .mk typeDecls)] ++ trapModules.map fun (n, m) => (s!"trap-{n}", m)
 
+/-- Lower guarded functions of a runtime buffer. The caller supplies the input so
+literal construction and result serialization cannot contribute to the measured guards. -/
+def bulkModule : Except (List Refusal) Module :=
+  let fn (body : Noema.Expr) : Noema.DefDecl :=
+    { params := 0, ty := .arrow .bytes [] .bytes, body := .fn .bytes [] .bytes body }
+  let n : Noema.Expr := .prim .bytesLen [.var 0]
+  let ds : List (String × Noema.DefDecl) :=
+    [("bulk", fn (.prim .bytesConcat [.prim .bytesMake [n, .lit (.u8 42)],
+                                      .prim .bytesSlice [.var 0, .lit (.int 0), n]])),
+     ("fill", fn (.prim .bytesMake [n, .lit (.u8 7)])),
+     ("portion", fn (.prim .bytesSlice [.var 0, .lit (.int 0), n])),
+     ("single", fn (.prim (.bytesSet (.int .u8)) [.var 0, .lit (.int 0), .lit (.u8 9)])),
+     ("oversize", fn (.prim .bytesMake [.lit (.int (2 ^ 64 + 1)), .lit (.u8 0)])),
+     ("shared", fn (.prim .bytesConcat [.var 0, .var 0])),
+     ("write", fn (.prim (.bytesSet (.int .u16)) [.var 0, .lit (.int 0), .lit (.u16 0xbeef)])),
+     ("empty", fn (.prim .bytesConcat [.var 0, .lit (.bytes ByteArray.empty)]))]
+  let p : Noema.Program := { type? := fun _ => none, eff? := fun _ => none, def? := fun d => ds.lookup d }
+  Codegen.Kernel.buildExports Codegen.Rust.spec p (ds.map fun (d, _) => (d, d))
+
 def checks : IO Nat := do
   let mut bad := 0
   let spec := Codegen.Rust.spec
@@ -132,8 +151,26 @@ def checks : IO Nat := do
   bad := bad + (← report (names (Codegen.C.check badCast) == ["model.bitcast.width"]) "C refuses the same bit cast")
   bad := bad + (← report (match Codegen.Rust.emit badFloat with | .refused _ => true | .ok _ => false) "a module with a refusal prints nothing")
   bad := bad + (← report (spec.supports? "ty.sint.128" && spec.supports? "ty.uint.128" && !spec.supports? "ty.sint.48" &&
-      !spec.supports? "ty.ptr" && !spec.supports? "host.fs.read" && spec.supports? "prim.intAdd" && !spec.supports? "prim.fFma.f64" && !spec.supports? "prim.bytesMake")
-    "128-bit integers are native; 48-bit, pointers, host operations, fused multiply-add and byte buffers are refused; integer primitives are listed")
+      !spec.supports? "ty.ptr" && !spec.supports? "host.fs.read" && spec.supports? "prim.intAdd" && !spec.supports? "prim.fFma.f64" &&
+      ["kernel.ty.bytes", "prim.bytesMake", "prim.bytesLen", "prim.bytesSlice", "prim.bytesConcat",
+       "prim.strOfBytes"].all spec.supports? &&
+      ["u8", "i8", "u16", "i16", "u32", "i32", "u64", "i64", "u128", "i128", "f32", "f64"].all
+        (fun w => spec.supports? ("prim.bytesGet." ++ w) && spec.supports? ("prim.bytesSet." ++ w)))
+    "Rust accepts integer and buffer operations and refuses 48-bit integers, pointers, host operations and fused multiply-add")
+  match bulkModule with
+  | .error rs => bad := bad + (← report false "lower bulk buffers" (String.intercalate "; " (rs.map Refusal.text)))
+  | .ok m =>
+    let ids := idsOf m
+    let src := render (Codegen.Rust.unit m)
+    bad := bad + (← report ((Codegen.Rust.check m).isEmpty &&
+        ["ex.arrMake", "ex.arrSlice", "ex.arrConcat"].all ids.contains &&
+        !ids.contains "st.loop" && !ids.contains "ex.arrPush" &&
+        ["__nm_arr_make(\"bulk\",", "__nm_arr_slice(\"bulk\",", "__nm_arr_concat(\"bulk\",",
+         "__nm_arr_concat(\"shared\",", "__nm_arr_concat(\"empty\",", "__nm_set(\"write\","].all (has src))
+      "guarded byte operations use bulk array helpers with the definition id and no element loop")
+  for name in ["Big", "Lg"] do
+    bad := bad + (← report ((names (Codegen.Rust.check (.mk [.aggregate name []]))).contains "name.reserved")
+      s!"the prelude type {name} cannot be shadowed")
   -- printer
   let txt := render (Codegen.Rust.unit corpus)
   bad := bad + (← report (txt == render (Codegen.Rust.unit corpus) && Text.render (Codegen.Rust.unit corpus) == txt)
@@ -167,7 +204,7 @@ def checks : IO Nat := do
       disagreements h o { o with exit := 101, outcome := "trap" } == ["outcome", "exit"])
     "the agreement hook names the observable fields that differ")
   let k0 := Codegen.Rust.target.buildKeyInput rawModule
-  let t1 : Target Module := { Codegen.Rust.target with spec := { spec with version := 2 } }
+  let t1 : Target Module := { Codegen.Rust.target with spec := { spec with version := spec.version + 1 } }
   bad := bad + (← report (k0 != t1.buildKeyInput rawModule && k0 != Codegen.Rust.target.buildKeyInput (.mk typeDecls))
     "the build key input changes with the target's version and with the module")
   pure bad
@@ -204,9 +241,9 @@ def observe (r : NoemaShell.Sandbox.SandboxResult) : Observation :=
     console := r.stdout, exit := r.exitCode.toNat }
 
 def runOne (repo : System.FilePath) (snap : Noema.Snapshot) (step name : String) (m : Module) (stdin : String)
-    (want : Observation) : IO Nat := do
+    (want : Observation) (mainText : String := driver) : IO Nat := do
   let src ← match Codegen.Rust.emit m with
-    | .ok t => pure (render t ++ driver)
+    | .ok t => pure (render t ++ mainText)
     | .refused rs => do IO.println s!"FAIL  {name}: refused: {rs.map Refusal.text}"; return 1
   let dir := repo / "out" / "wg6501-run" / step / name
   IO.FS.createDirAll dir
@@ -226,16 +263,83 @@ def runOne (repo : System.FilePath) (snap : Noema.Snapshot) (step name : String)
     report d.isEmpty
       s!"{step} {name}: {got.console.length} characters, exit {got.exit} agree with the reference (rustc {t1 - t0} ms, run {t2 - t1} ms, peak {r.peakMemBytes.getD 0} bytes)" why
 
+/-- Run with the code-model corpus in both build variants. Each bulk operation
+charges for complete 64-byte blocks, including a shared left operand only when copied. -/
+def bulkGuardChecks : String :=
+  r#"    for n in [0usize, 1, 63, 64, 65, 127, 128, 129] {
+        let x = Arc::new(vec![7u8; n]);
+        for f in [nm_export_fill, nm_export_portion] {
+            __nm_guard_begin(n as u64 / 64);
+            assert_eq!(f(x.clone()), x);
+            assert_eq!(__nm_guard_left(), 0);
+            assert_eq!(__NM_ALLOC.with(|a| a.get()), n as u64);
+        }
+        if n > 0 {
+            __nm_guard_begin(n as u64 / 64);
+            assert_eq!(nm_export_single(x.clone())[0], 9);
+            assert_eq!(x[0], 7);
+            assert_eq!(__nm_guard_left(), 0);
+            assert_eq!(__NM_ALLOC.with(|a| a.get()), n as u64);
+        }
+        __nm_guard_begin(3 * (n as u64 / 64));
+        let y = nm_export_bulk(x.clone());
+        assert_eq!(&y[..n], vec![42u8; n]);
+        assert_eq!(&y[n..], &x[..]);
+        assert_eq!(__nm_guard_left(), 0);
+        assert_eq!(__NM_ALLOC.with(|a| a.get()), 3 * n as u64);
+        __nm_guard_begin(2 * n as u64 / 64);
+        let z = nm_export_shared(x.clone());
+        assert_eq!(&z[..], vec![7u8; 2 * n]);
+        assert_eq!(__nm_guard_left(), 0);
+        assert_eq!(__NM_ALLOC.with(|a| a.get()), 2 * n as u64);
+        __nm_guard_begin(0);
+        assert_eq!(nm_export_empty(x.clone()), x);
+        assert_eq!(__NM_ALLOC.with(|a| a.get()), 0);
+        if n >= 2 {
+            __nm_guard_begin(n as u64 / 64);
+            let w = nm_export_write(x.clone());
+            assert_eq!(&w[..2], &[0xef, 0xbe]);
+            assert_eq!(&x[..2], &[7, 7]);
+            assert_eq!(__nm_guard_left(), 0);
+            assert_eq!(__NM_ALLOC.with(|a| a.get()), n as u64);
+            __nm_guard_begin(0);
+            assert_eq!(nm_export_write(x), w);
+            assert_eq!(__NM_ALLOC.with(|a| a.get()), 0);
+        }
+    }
+    __nm_guard_begin(u64::MAX);
+    __NM_ALLOC.with(|a| a.set((1u64 << 32) - 64));
+    assert_eq!(nm_export_fill(Arc::new(vec![7u8; 64])).len(), 64);
+    let fault = std::panic::catch_unwind(|| nm_export_fill(Arc::new(vec![0u8]))).unwrap_err();
+    let (owner, code) = *fault.downcast::<(&'static str, String)>().unwrap();
+    assert_eq!((owner, code.as_str()), ("fill", "alloc.total"));
+    __nm_guard_begin(u64::MAX);
+    let fault = std::panic::catch_unwind(|| nm_export_oversize(Arc::new(vec![]))).unwrap_err();
+    let (owner, code) = *fault.downcast::<(&'static str, String)>().unwrap();
+    assert_eq!((owner, code.as_str()), ("oversize", "alloc.size"));
+    __nm_guard_begin(2);
+    let fault = std::panic::catch_unwind(|| nm_export_bulk(Arc::new(vec![0u8; 64]))).unwrap_err();
+    let (owner, code) = *fault.downcast::<(&'static str, String)>().unwrap();
+    assert_eq!((owner, code.as_str()), ("bulk", "loop.fuel"));
+    __nm_guard_begin(u64::MAX);
+"#
+
 def runMain : IO Nat := do
   let repo ← IO.currentDir
   let t ← match ← NoemaTests.PinnedRustc.treeFor repo with
     | .ok t => pure t
     | .error e => do IO.println s!"FAIL  rustc tree: {e}"; return 1
   let snap := NoemaTests.PinnedRustc.snapshot t
-  IO.println s!"corpus: {corpusItems.length} functions, {(corpusItems.flatMap (·.lines)).length} result words, {(render (Codegen.Rust.unit corpusModule)).length} characters of Rust"
+  let .mk probes ← match bulkModule with
+    | .ok m => pure m
+    | .error rs => do IO.println s!"FAIL  bulk buffers: {rs.map Refusal.text}"; return 1
+  let .mk ds := corpusModule
+  let combined := Module.mk (ds ++ probes)
+  IO.println s!"corpus: {corpusItems.length} functions, {(corpusItems.flatMap (·.lines)).length} result words, {(render (Codegen.Rust.unit combined)).length} characters of Rust"
   let mut bad := 0
   for step in ["build-release", "build-debug"] do
-    bad := bad + (← runOne repo snap step "corpus" corpusModule inputText { outcome := "ran", console := corpusExpected, exit := 0 })
+    bad := bad + (← runOne repo snap step "corpus" combined inputText
+      { outcome := "ran", console := corpusExpected, exit := 0 } (driverWith bulkGuardChecks))
     for (n, m) in trapModules do
       bad := bad + (← runOne repo snap step s!"trap-{n}" m inputText { outcome := "trap", console := "", exit := 101 })
   pure bad

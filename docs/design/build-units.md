@@ -60,11 +60,12 @@ position of each unit, the next unit of each chain). It knows paths, counts and 
 Angular or any language. The run-time hand-over (which of the offered files a unit rejected) is a plain list of
 paths: the format `retry.tsv` already is.
 
-What TypeScript supplies: the manifest (`tsexport.cjs --units-out`: configuration discovery, workspaces and project
-references stay in the plugin, as now; the fingerprint is the signature WG-6761 already computes, taken at plan time from
-the parsed configuration), and the per-unit execution: create the program with the declared compiler, run the checker only
+The TypeScript plugin writes the manifest with `tsexport.cjs --tracked files.txt --units-out units.tsv`.
+It starts with the project's configuration, discovers tracked `tsconfig*.json` files under the project outside
+`node_modules`, and follows project references (WG-7273). It computes each fingerprint from the parsed
+configuration at plan time (WG-6761). For each unit the plugin creates the program with the declared compiler, runs the checker only
 on the offered files (syntactic, semantic and, if the options declare it, declaration diagnostics of those files, plus the
-program-level diagnostics once), export the accepted ones. `ts-ingest.sh` drives the stages from the plan instead of from
+program-level diagnostics once), and exports the accepted ones. `ts-ingest.sh` drives the stages from the plan instead of from
 `plan.txt`'s `PROGRAM` lines and `has_files`.
 
 WG-6761's signature cache goes: with equal-fingerprint units folded in the plan, no unit repeats another's check. I will

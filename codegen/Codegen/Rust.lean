@@ -350,6 +350,16 @@ def strOpText (op : StrOp) (ts : List Text) : Text :=
   | .ofSint => j [s "__nm_sofs(", argAt ts 0, s ")"]
   | .ofUint => j [s "__nm_sofu(", argAt ts 0, s ")"]
   | .quote => j [s "__nm_squote(", strRef (argAt ts 0), s ")"]
+  | .validUtf8 => j [s "(std::str::from_utf8(", strRef (argAt ts 0), s ").is_ok() as u8)"]
+  | .ofBytes =>
+      j [s "(match std::str::from_utf8(", strRef (argAt ts 0),
+         s ") { Ok(__nm_s) => { __nm_alloc(__nm_s.len()); Arc::<str>::from(__nm_s) }, Err(_) => __nm_trap() })"]
+  | .hexBytes =>
+      j [s "{ let __nm_bytes: Arc<Vec<u8>> = ", argAt ts 0,
+         s "; let __nm_n = __nm_bytes.len().saturating_mul(2); __nm_alloc(__nm_n); ",
+         s "let mut __nm_out = String::with_capacity(__nm_n); let __nm_hex = b\"0123456789abcdef\"; ",
+         s "for &__nm_b in __nm_bytes.iter() { __nm_out.push(__nm_hex[(__nm_b >> 4) as usize] as char); ",
+         s "__nm_out.push(__nm_hex[(__nm_b & 15) as usize] as char); } Arc::<str>::from(__nm_out) }"]
 
 def bigOpText (op : BigOp) (ts : List Text) : Text :=
   let call (f : String) : Text := j [s f, s "(", commaSep ts, s ")"]
@@ -438,6 +448,12 @@ def ex (c : Fc) : Ex → Text
          s "; __nm_set(\"", s (rustStr c.def_), s "\", &mut __t, __i, __v); __t }"]
   | .arrPush _ a v =>
       j [s "{ let mut __t = ", ex c a, s "; let __v = ", ex c v, s "; __nm_push(\"", s (rustStr c.def_), s "\", &mut __t, __v); __t }"]
+  | .arrMake _ n v =>
+      j [s "__nm_arr_make(\"", s (rustStr c.def_), s "\", ", ex c n, s ", ", ex c v, s ")"]
+  | .arrSlice _ a o n =>
+      j [s "__nm_arr_slice(\"", s (rustStr c.def_), s "\", ", ex c a, s ", ", ex c o, s ", ", ex c n, s ")"]
+  | .arrConcat _ a b =>
+      j [s "__nm_arr_concat(\"", s (rustStr c.def_), s "\", ", ex c a, s ", ", ex c b, s ")"]
   | .strLit x => j [s "Arc::<str>::from(\"", s (rustStr x), s "\")"]
   | .strOp op args => strOpText op (exTexts c args)
   | .bigOp .lit [.strLit x] => bigLitText x
@@ -482,6 +498,7 @@ def isVarNamed (x : String) : Ex → Bool
   | .select _ _ _ => false | .funcRef _ => false | .callInd _ _ _ => false | .mkAgg _ _ => false
   | .field _ _ => false | .mkSum _ _ _ => false | .mkArr _ _ => false | .arrLen _ => false
   | .arrGet _ _ _ => false | .arrSet _ _ _ _ => false | .arrPush _ _ _ => false
+  | .arrMake _ _ _ => false | .arrSlice _ _ _ _ => false | .arrConcat _ _ _ => false
   | .strLit _ => false | .strOp _ _ => false | .bigOp _ _ => false | .recUpd _ _ _ => false | .mkClo _ _ _ => false
   | .callClo _ _ _ => false
 
@@ -557,6 +574,9 @@ def exOcc : Ex → List String
   | .arrGet _ a i => exOcc a ++ exOcc i
   | .arrSet _ a i v => exOcc a ++ exOcc i ++ exOcc v
   | .arrPush _ a v => exOcc a ++ exOcc v
+  | .arrMake _ n v => exOcc n ++ exOcc v
+  | .arrSlice _ a o n => exOcc a ++ exOcc o ++ exOcc n
+  | .arrConcat _ a b => exOcc a ++ exOcc b
   | .strOp _ args => exsOcc args
   | .bigOp _ args => exsOcc args
   | .recUpd _ b fs => exOcc b ++ fieldsOcc fs
@@ -981,6 +1001,35 @@ fn __nm_enter(d: &'static str, k: usize, n: u32) -> __nm_Depth { let here = 0u8;
 fn __nm_guard_left() -> u64 { __NM_FUEL.with(|f| f.get()) }
 fn __nm_stack(d: &'static str) { let here = 0u8; let a = std::ptr::addr_of!(here) as usize; let base = __NM_BASE.with(|b| b.get()); if base != 0 && base.abs_diff(a) > (32usize << 20) { __nm_fail(d, "call.stack") } }
 fn __nm_grow(d: &'static str, n: usize) { if n > (1usize << 30) { __nm_fail(d, "alloc.size") } let t = __NM_ALLOC.with(|a| { let t = a.get().saturating_add(n as u64); a.set(t); t }); if t > (1u64 << 32) { __nm_fail(d, "alloc.total") } let u = (n as u64) / 64; if u > 0 { __NM_FUEL.with(|f| { let v = f.get(); if v < u { __nm_fail(d, "loop.fuel") } f.set(v - u) }) } }
+fn __nm_arr_make<T: Clone>(d: &'static str, n: u64, v: T) -> Arc<Vec<T>> {
+    let n = __nm_ix(n);
+    __nm_grow(d, n.saturating_mul(std::mem::size_of::<T>().max(1)));
+    Arc::new(vec![v; n])
+}
+fn __nm_arr_slice<T: Clone>(d: &'static str, a: Arc<Vec<T>>, off: u64, n: u64) -> Arc<Vec<T>> {
+    let (off, n) = (__nm_ix(off), __nm_ix(n));
+    let part = off.checked_add(n).and_then(|end| a.get(off..end)).unwrap_or_else(|| __nm_trap());
+    __nm_grow(d, n.saturating_mul(std::mem::size_of::<T>().max(1)));
+    Arc::new(part.to_vec())
+}
+fn __nm_arr_concat<T: Clone>(d: &'static str, mut a: Arc<Vec<T>>, b: Arc<Vec<T>>) -> Arc<Vec<T>> {
+    if b.is_empty() { return a }
+    let sz = std::mem::size_of::<T>().max(1);
+    let len = a.len().saturating_add(b.len());
+    let bytes = len.saturating_mul(sz);
+    if bytes > (1usize << 30) { __nm_fail(d, "alloc.size") }
+    if Arc::strong_count(&a) > 1 {
+        __nm_grow(d, bytes);
+        let mut out = Vec::with_capacity(len);
+        out.extend_from_slice(&a);
+        out.extend_from_slice(&b);
+        Arc::new(out)
+    } else {
+        __nm_grow(d, b.len() * sz);
+        Arc::make_mut(&mut a).extend_from_slice(&b);
+        a
+    }
+}
 fn __nm_push<T: Clone>(d: &'static str, a: &mut Arc<Vec<T>>, v: T) { let sz = std::mem::size_of::<T>().max(1); if (a.len() + 1).saturating_mul(sz) > (1usize << 30) { __nm_fail(d, "alloc.size") } __nm_grow(d, if Arc::strong_count(a) > 1 { (a.len() + 1) * sz } else { sz }); Arc::make_mut(a).push(v) }
 fn __nm_set<T: Clone>(d: &'static str, a: &mut Arc<Vec<T>>, i: usize, v: T) { if Arc::strong_count(a) > 1 { __nm_grow(d, a.len() * std::mem::size_of::<T>().max(1)) } Arc::make_mut(a)[i] = v }
 fn __nm_fault_line(m: &str) -> String { format!("\n{{\"outcome\":\"failed\",\"message\":{}}}\n", __nm_squote(m)) }
@@ -1022,7 +1071,8 @@ __nm_lazy_n!(__nm_lazy4; A a 0, B b 1, C c 2, D d 3); __nm_lazy_n!(__nm_lazy5; A
 "#
 
 def usesKernelIds (m : Module) : Bool :=
-  (moduleUses m).any fun u => u.ids.any fun i => Target.kernelIds.contains i
+  (moduleUses m).any fun u => u.ids.any fun i =>
+    Target.kernelIds.contains i || ["ex.arrPush", "ex.arrSet", "ex.arrMake", "ex.arrSlice", "ex.arrConcat"].contains i
 
 /-- A whole Rust source file. -/
 def unit : Module → Text
@@ -1035,7 +1085,7 @@ def unit : Module → Text
 /-- Rust's names a printed identifier must not be: the words a raw identifier cannot spell, the entry name a
 driver owns, and the names the prelude relies on (a user item of the same name would shadow them). -/
 def reservedWords : List String :=
-  ["self", "Self", "super", "crate", "_", "main", "std", "core", "alloc", "Arc", "Vec", "Option", "Some", "None",
+  ["self", "Self", "super", "crate", "_", "main", "std", "core", "alloc", "Arc", "Vec", "Big", "Lg", "Option", "Some", "None",
    "Result", "Ok", "Err", "Box", "String", "Clone", "Copy", "Default", "Drop", "Fn", "FnMut", "FnOnce", "Send",
    "Sync", "Sized", "bool", "char", "str", "usize", "isize", "i8", "i16", "i32", "i64", "i128", "u8", "u16", "u32",
    "u64", "u128", "f32", "f64"]
@@ -1063,20 +1113,19 @@ def primNative : List String :=
   ["prim.intAdd", "prim.intSub", "prim.intMul", "prim.intDiv", "prim.intMod", "prim.intNeg", "prim.intLt",
    "prim.intLe", "prim.intEq", "prim.boolNot", "prim.boolAnd", "prim.boolOr", "prim.boolEq", "prim.strAppend",
    "prim.strEq", "prim.strLen", "prim.strOfInt", "prim.strLt", "prim.strByteLen", "prim.strByteAt", "prim.strSlice",
+   "prim.strOfBytes", "prim.bytesMake", "prim.bytesLen", "prim.bytesSlice", "prim.bytesConcat",
    "prim.u64Add", "prim.u64Sub", "prim.u64Mul", "prim.u64AddChecked", "prim.u64SubChecked", "prim.u64MulChecked",
    "prim.u64Lt", "prim.u64Eq", "prim.u64OfInt", "prim.u64ToInt", "prim.charOfU32", "prim.charToU32", "prim.fExt",
    "prim.fTrunc", "prim.arrMake", "prim.arrLen", "prim.arrGet", "prim.arrSet", "prim.arrPush", "prim.arrSlice",
    "prim.arrFold", "prim.arrMap", "prim.arrEmpty", "prim.iBin.*", "prim.iUn.*", "prim.iCmp.*", "prim.iConv.*",
    "prim.iOfInt.*", "prim.iToInt.*", "prim.charCmp.*", "prim.fBin.*", "prim.fUn.*", "prim.fCmp.*", "prim.fUno.*",
-   "prim.fOfInt.*", "prim.fToInt.*", "prim.fToIntSat.*", "prim.fToBits.*", "prim.fOfBits.*"]
+   "prim.fOfInt.*", "prim.fToInt.*", "prim.fToIntSat.*", "prim.fToBits.*", "prim.fOfBits.*"] ++
+  (["u8", "u16", "u32", "u64", "u128", "i8", "i16", "i32", "i64", "i128", "f32", "f64"].flatMap fun w =>
+    ["prim.bytesGet." ++ w, "prim.bytesSet." ++ w])
 
 def primTable : List (String × Support) :=
   (primNative.map fun p => (p, Support.native)) ++
   [ ("prim.fFma.*", .refused "the code model has no fused multiply-add: a multiply and an add are two roundings"),
-    ("prim.strOfBytes", .refused "the code model has no byte buffer"),
-    ("prim.bytesMake", .refused "the code model has no byte buffer"), ("prim.bytesLen", .refused "the code model has no byte buffer"),
-    ("prim.bytesGet.*", .refused "the code model has no byte buffer"), ("prim.bytesSet.*", .refused "the code model has no byte buffer"),
-    ("prim.bytesSlice", .refused "the code model has no byte buffer"), ("prim.bytesConcat", .refused "the code model has no byte buffer"),
     ("prim.arrFoldK", .refused "a resumption point of the reference machine, not a program operation"),
     ("prim.arrMapK", .refused "a resumption point of the reference machine, not a program operation"),
     ("prim.callForeign", .refused "foreign code is not safe Rust; the reference machine does not evaluate it either"),
@@ -1109,11 +1158,15 @@ def supports : List (String × Support) :=
     ("ex.mkAgg", .native), ("ex.field", .native), ("ex.mkSum", .native), ("ex.mkArr", .native),
     ("ex.arrLen", .native), ("ex.arrGet", .native), ("ex.arrSet", .shim "Arc::make_mut"),
     ("ex.arrPush", .shim "Arc::make_mut"),
+    ("ex.arrMake", .shim "__nm_arr_make"), ("ex.arrSlice", .shim "__nm_arr_slice"),
+    ("ex.arrConcat", .shim "__nm_arr_concat"),
     ("ex.strLit", .native), ("ex.strOp.cat", .shim "__nm_cat"), ("ex.strOp.eq", .shim "__nm_seq"),
     ("ex.strOp.lt", .shim "__nm_slt"), ("ex.strOp.len", .shim "__nm_slen"), ("ex.strOp.byteLen", .shim "__nm_sblen"),
     ("ex.strOp.byteAt", .shim "__nm_sbat"), ("ex.strOp.boundary", .shim "__nm_sbound"),
     ("ex.strOp.slice", .shim "__nm_sslice"), ("ex.strOp.ofSint", .shim "__nm_sofs"),
     ("ex.strOp.ofUint", .shim "__nm_sofu"), ("ex.strOp.quote", .shim "__nm_squote"),
+    ("ex.strOp.validUtf8", .shim "std::str::from_utf8"), ("ex.strOp.ofBytes", .shim "std::str::from_utf8"),
+    ("ex.strOp.hexBytes", .native),
     ("ex.bigOp.lit", .shim "__nm_blit"), ("ex.bigOp.add", .shim "__nm_badd"), ("ex.bigOp.sub", .shim "__nm_bsub"),
     ("ex.bigOp.mul", .shim "__nm_bmul"), ("ex.bigOp.neg", .shim "__nm_bneg"), ("ex.bigOp.ediv", .shim "__nm_bediv"),
     ("ex.bigOp.emod", .shim "__nm_bemod"), ("ex.bigOp.lt", .shim "__nm_blt"), ("ex.bigOp.le", .shim "__nm_ble"),
@@ -1133,8 +1186,8 @@ def supports : List (String × Support) :=
     ("decl.data", .refused memoryWhy),
     ("name.printer-prefix", .refused "identifiers beginning __nm_ are the printer's own"),
     ("host.*", .refused "the Rust target has no host adapter yet (docs/design/writers-and-translation.md)"),
-    ("kernel.ty.bytes", .refused "the code model has no byte buffer"),
-    ("kernel.int", .shim "i128 with an overflow trap: a result beyond 128 bits is a trap, not a wrong value") ] ++ primTable
+    ("kernel.ty.bytes", .shim "Arc<Vec<u8>>"),
+    ("kernel.int", .shim "Big (i64 fast path, sign and u32 limbs for larger values)") ] ++ primTable
 
 /-- The flags the printed meaning depends on: the language edition and unwinding panics (a trap is a panic and
 exits with 101; `-C panic=abort` would change the exit code). -/
@@ -1170,7 +1223,7 @@ def rustcPin : ToolPin :=
               ("lib/rustlib/x86_64-pc-windows-gnu/bin/gcc-ld/ld.exe", "908e752cb05a5f0e91af25bb2a5adb4a191701e36eee74c9e8f65bd77b04a4a3")] }
 
 def spec : TargetSpec :=
-  { id := "rust", version := 1,
+  { id := "rust", version := 3,
     supports := supports, reserved := reservedWords,
     tools := [rustcPin],
     steps := [{ name := "build-release", object := "tool.rustc", flags := releaseFlags, consumes := "source",
@@ -1190,6 +1243,7 @@ def spec : TargetSpec :=
     shapes := [("record", "struct, #[derive(Clone)], one field per aggregate field"),
                ("sum", "enum __nm_<name> (#[derive(Clone)]) behind struct <name> { v: Arc<__nm_<name>> }"),
                ("array", "Arc<Vec<T>>: a read shares, an update copies when shared"),
+               ("bytes", "Arc<Vec<u8>> with copy-on-write updates and little-endian scalar access"),
                ("string", "Arc<str>: text is immutable UTF-8, a clone is a count"),
                ("ident", "the model's name verbatim, a raw identifier for a Rust keyword, one flat module")] }
 

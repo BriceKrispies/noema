@@ -55,6 +55,7 @@ structure Cfg where
   home : String := ""
   roots : List String := []
   batch : String := ""
+  fuel : Nat := 10000000
 
 def parseArgs : List String → Cfg → Except String Cfg
   | [], c => .ok c
@@ -69,6 +70,10 @@ def parseArgs : List String → Cfg → Except String Cfg
   | "--home" :: v :: r, c => parseArgs r { c with home := v }
   | "--root" :: v :: r, c => parseArgs r { c with roots := c.roots ++ [v] }
   | "--batch" :: v :: r, c => parseArgs r { c with batch := v }
+  | "--fuel" :: v :: r, c =>
+    match v.toNat? with
+    | some n => parseArgs r { c with fuel := n }
+    | none => .error s!"--fuel takes a number, found {v}"
   | a :: _, _ => .error s!"unknown or incomplete argument `{a}`"
 
 def langUsage : String := NoemaShell.LangCli.usage
@@ -303,6 +308,66 @@ def doCheck (c : Cfg) : IO UInt32 := do
   for b in bad do IO.eprintln s!"REFUSED: {b}"
   return if bad.isEmpty then 0 else 1
 
+/-- Evaluation reads one validated store image without creating a database,
+initializing a branch or running migrations. -/
+private def evalSnapshot (c : Cfg) : IO (Option Snapshot) := do
+  if c.db.isEmpty then
+    let some (_, _, merged, _, _) ← prepare c | return none
+    return some merged
+  if c.inp.isEmpty then IO.eprintln langUsage; return none
+  let text ← Telemetry.stage "lang.read" (readText c.inp)
+  let st ← Telemetry.stage "lang.store" do
+    let db ← Sqlite.openReadOnly c.db
+    try orFail (Store.loadStore db)
+    finally Sqlite.close db
+  let sv : Api.Server := { api := { store := st, policy := Api.defaultPolicy } }
+  match ← prepareIn c c.inp c.message text sv with
+  | .error m => IO.eprintln m; return none
+  | .ok (_, merged, _, _) => return some merged
+
+/-- Evaluate closed unit roots without committing or migrating the input store.
+SQLite may manage its own shared-memory files for WAL databases. The reference
+machine reports effect requests without performing them. -/
+def doEval (c : Cfg) : IO UInt32 := do
+  if c.roots.isEmpty then IO.eprintln "eval needs --root ID"; return 2
+  let some merged ← (try evalSnapshot c catch e => do IO.eprintln e; pure none) | return 1
+  let P := merged.toProgram
+  let mut checked : Std.HashSet ObjId := {}
+  let line := fun (s : String) => (s.replace "\r" "\\r").replace "\n" "\\n"
+  let mut bad := 0
+  for r in c.roots do
+    let some d := P.def? r | do
+      IO.println s!"{line r} MISSING: no such definition"
+      bad := bad + 1
+      continue
+    let ⟨0, .arrow .unit _ _, _⟩ := d | do
+      IO.println s!"{line r} INVALID: expected a monomorphic function of unit"
+      bad := bad + 1
+      continue
+    let mut invalid := false
+    for id in merged.closure [r] do
+      if checked.contains id then continue
+      let some obj := merged.get? id | invalid := true; break
+      unless (Check.wfObject P obj).isEmpty do
+        invalid := true
+        break
+      if let .error _ := Check.checkObject P id obj then
+        invalid := true
+        break
+      checked := checked.insert id
+    if invalid then
+      IO.println s!"{line r} INVALID: ill-typed definition or dependency"
+      bad := bad + 1
+      continue
+    let e := Expr.app (.ref r []) (.lit .unit)
+    match ← Telemetry.stagePure "lang.eval" (fun _ => runFast P c.fuel (Config.start e)) with
+    | (.value v, _) => IO.println s!"{line r} = {line v.fmt}"
+    | (.failed m, n) => IO.println s!"{line r} FAILED after {n} steps: {line m}"; bad := bad + 1
+    | (.stuck w, n) => IO.println s!"{line r} STUCK after {n} steps: {w}"; bad := bad + 1
+    | (.exhausted _, n) => IO.println s!"{line r} EXHAUSTED after {n} steps"; bad := bad + 1
+    | (.request op _ _, n) => IO.println s!"{line r} REQUESTED effect {line op} after {n} steps"; bad := bad + 1
+  return if bad == 0 then 0 else 1
+
 def doCommit (c : Cfg) : IO UInt32 := do
   if c.db.isEmpty then IO.eprintln "commit needs --db"; return 2
   let some (srv?, p, _, g, t) ← prepare c | return 1
@@ -453,6 +518,7 @@ def main (args : List String) : IO UInt32 := Telemetry.withSwitch args fun args 
       | "show" => doShow c
       | "gates" => doGates c
       | "holes" => doHoles c
+      | "eval" => doEval c
       | "std" => doStd c
       | _ => IO.eprintln langUsage; return 2
   | [] => IO.eprintln langUsage; return 2

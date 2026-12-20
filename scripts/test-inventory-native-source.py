@@ -15,6 +15,19 @@ from inventory_subject import CLI, Subject, installation
 
 
 class Compilation(unittest.TestCase):
+    def test_platform_sqlite_recipe(self):
+        for platform in ("nt", "posix"):
+            with self.subTest(platform=platform), \
+                 patch.object(artifacts, "os", SimpleNamespace(name=platform)), \
+                 patch.object(cc, "observe", return_value=({}, None)) as observe:
+                artifacts._scan_native("ffi/sqlite3.o", "third_party/sqlite/sqlite3.c",
+                                       self.root, {}, {}, self.python, {"staged": True}, self.gcc)
+                expected = ["-O2", "-DSQLITE_THREADSAFE=0", "-DSQLITE_OMIT_LOAD_EXTENSION",
+                            "-DSQLITE_DEFAULT_FOREIGN_KEYS=1"]
+                if platform != "nt":
+                    expected.append("-DSQLITE_DISABLE_LFS")
+                self.assertEqual(observe.call_args.args[3], expected)
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)

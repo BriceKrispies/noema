@@ -30,6 +30,7 @@ def tupId (n : Nat) : String := s!"std.Tuple{n}"
 def tup2T (a b : Ty) : Ty := .adt (tupId 2) [a, b]
 def mapT (k v : Ty) : Ty := .adt "std.Map" [k, v]
 def setT (k : Ty) : Ty := .adt "std.Set" [k]
+def resultT (a e : Ty) : Ty := .adt "std.Result" [a, e]
 
 /-- The comparator type of `t`: `t -> t -> std.Ordering`. -/
 def cmpT (t : Ty) : Ty := fn2T t t ordT
@@ -75,6 +76,8 @@ def gtO : B := ordB 2
 
 def noneB (a : Ty) : B := conT "std.Option" [a] 0 []
 def someB (a : Ty) (x : B) : B := conT "std.Option" [a] 1 [x]
+def okB (a e : Ty) (x : B) : B := conT "std.Result" [a, e] 0 [x]
+def errB (a e : Ty) (x : B) : B := conT "std.Result" [a, e] 1 [x]
 def pairB (a b : Ty) (x y : B) : B := conT (tupId 2) [a, b] 0 [x, y]
 /-- The two fields of a pair. -/
 def unpair (p : B) (body : B → B → B) : B := caseB p [(2, fun fs => match fs with | [x, y] => body x y | _ => failB .unit "std.arity")]

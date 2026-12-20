@@ -193,13 +193,13 @@ mutual
 def IngestTerm.refs : IngestTerm → List String
   | .var _ | .natLit _ | .intLit _ | .boolLit _ | .strLit _ | .charLit _ | .unitLit => []
   | .prim _ args => IngestTerm.refsList args
-  | .lam _ d c b => d.refs ++ c.refs ++ b.refs
+  | .lam _ d c b => d.refs ++ (c.refs ++ b.refs)
   | .app f args => f.refs ++ IngestTerm.refsList args
   | .letE _ v b => v.refs ++ b.refs
   | .call n ts args => n :: (IngestTy.refsList ts ++ IngestTerm.refsList args)
   | .con t ts _ args => t :: (IngestTy.refsList ts ++ IngestTerm.refsList args)
   | .matchE t s alts => t :: (s.refs ++ IngestTerm.refsAlts alts)
-  | .ite c t e => c.refs ++ t.refs ++ e.refs
+  | .ite c t e => c.refs ++ (t.refs ++ e.refs)
   | .arr op t args => arrOpRefs op ++ t.refs ++ IngestTerm.refsList args
 def IngestTerm.refsList : List IngestTerm → List String
   | [] => []

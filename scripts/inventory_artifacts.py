@@ -285,6 +285,8 @@ def _scan_native(obj, owner, stage, files, sources, lean, cache, compiler):
         if obj == "ffi/sqlite3.o":
             flags = ["-O2", "-DSQLITE_THREADSAFE=0", "-DSQLITE_OMIT_LOAD_EXTENSION",
                      "-DSQLITE_DEFAULT_FOREIGN_KEYS=1"]
+            if os.name != "nt":
+                flags.append("-DSQLITE_DISABLE_LFS")
         else:
             flags = ["-I", str(Path(lean).resolve(strict=True).parent.parent / "include")]
             if obj == "ffi/noema_sqlite.o":

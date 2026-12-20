@@ -1794,6 +1794,7 @@ class MutualRecursion(unittest.TestCase):
     def test_live_traversal(self):
         checks = {
             "CheckSparseCases": [],
+            "CheckLiteralCases": [],
             "CheckMutualGroup": [],
             "CheckMutualCalls": [],
             "CheckAppendSemantics": [
@@ -1814,30 +1815,73 @@ class MutualRecursion(unittest.TestCase):
                     tr.audit(p.stdout.splitlines(), names)
 
     def test_sqlite_readback(self):
+        self.check_readback("IngestTy.refs", "Traversal", "CheckMutualTraversal")
+
+    def test_term_traversal(self):
+        self.check_readback("IngestTerm.refs", "TermTraversal", "CheckTermTraversal")
+
+    def check_readback(self, root, namespace, proof_module):
         # Lean reifies the returned data. No object text is spliced into proof source.
         repo = tr.base.REPO
         env = dict(os.environ, LEAN_PATH=str(repo / ".lake/build/lib/lean"))
         cli = repo / ".lake/build/bin" / ("noema.exe" if os.name == "nt" else "noema")
 
-        def lean(src):
+        def lean(src, *, reject=False):
             result = subprocess.run(
                 ["lean", "-DwarningAsError=true", "--stdin"], input=src.encode(),
                 cwd=repo, env=env, capture_output=True,
             )
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            if reject:
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(b"retrieved = TermTraversal.entries", result.stdout + result.stderr)
+            else:
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             return result.stdout.decode()
 
-        exported = json.loads(lean("""
+        exported = json.loads(lean(f"""
 import Noema.Api.Codec
 import LeanElab.MutualExtract
 open Noema Noema.Ingest
 run_meta do
-  let es ← LeanElab.MutualGroup.extract ``IngestTy.refs "grp"
+  let es ← LeanElab.MutualGroup.extract ``{root} "grp"
   let pairs := es.map fun (k,v) => Json.J.arr [.str k, Api.encObject v]
   IO.println (Json.J.arr pairs).render
 """))
         with tempfile.TemporaryDirectory() as temp:
             database = Path(temp) / "mutual.db"
+            env["LEAN_PATH"] += os.pathsep + temp
+            if namespace == "TermTraversal":
+                # Build the script imports under a fresh root; never use a stale
+                # proof from a previous run or add these fixtures to the library.
+                modules = {
+                    "CheckMutualTraversal": self.traversal_axioms,
+                    "CheckTermContract": [],
+                    "CheckArrayRefCases": [],
+                    "AppendTree": [],
+                    "CheckTermTraversal": [
+                        "ArrayRefCases.ev_refs", "TermTraversal.layouts",
+                        "TermTraversal.reject_substitution", "TermTraversal.complete",
+                        "TermTraversal.linked", "TermTraversal.inLargerStore", "TermTraversal.verified",
+                    ],
+                    "CheckTermConsumer": [
+                        "TermTraversal.closed_in_store", "TermTraversal.first_pass",
+                        "TermTraversal.first_missing",
+                    ],
+                    "CheckTraversalEncoding": [
+                        "Traversal.encode_injective", "Traversal.encodeList_injective",
+                        "TermTraversal.encode_injective", "TermTraversal.alts_injective",
+                        "TermTraversal.terms_injective",
+                    ],
+                }
+                for module, names in modules.items():
+                    p = subprocess.run(
+                        ["lean", "-DwarningAsError=true", "-R", "scripts", "-o",
+                         Path(temp) / f"{module}.olean", f"scripts/{module}.lean"],
+                        cwd=repo, env=env, capture_output=True, encoding="utf8",
+                    )
+                    self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+                    if names:
+                        tr.audit(p.stdout.splitlines(), names)
 
             def call(method, **params):
                 p = subprocess.run(
@@ -1855,30 +1899,42 @@ run_meta do
             path = Path(temp) / "readback.json"
             path.write_text(json.dumps(rows, ensure_ascii=False), encoding="utf8")
             env["NOEMA_MUTUAL_ROWS"] = str(path)
-            proof = (repo / "scripts/CheckMutualTraversal.lean").read_text(encoding="utf8")
-            report = lean("import Noema.Api.Codec\n" + proof + """
-open Lean.Elab.Term in
-elab "readback%" : term => do
-  let some path ← IO.getEnv "NOEMA_MUTUAL_ROWS" | throwError "missing readback"
-  let .ok (.arr rows) := Noema.Json.parse (← IO.FS.readFile path)
-    | throwError "invalid readback"
-  let mut es := #[]
-  for row in rows do
-    let .arr [.str key, raw] := row | throwError "invalid entry"
-    let .ok obj := Noema.Api.decObject raw | throwError "invalid object"
-    es := es.push (key, obj)
-  LeanElab.quoteProgram es.toList
-
+            proof = ("import " + proof_module if namespace == "TermTraversal" else
+                     (repo / f"scripts/{proof_module}.lean").read_text(encoding="utf8"))
+            reader = subprocess.run(
+                ["lean", "-DwarningAsError=true", "-R", "scripts", "-o",
+                 Path(temp) / "ReadbackProgram.olean", "scripts/ReadbackProgram.lean"],
+                cwd=repo, env=env, capture_output=True, encoding="utf8",
+            )
+            self.assertEqual(reader.returncode, 0, reader.stdout + reader.stderr)
+            readback = "import ReadbackProgram\n" + proof + """
 def retrieved : List (Noema.ObjId × Noema.SemObject) := readback%
-theorem readback_exact : retrieved = Traversal.entries := rfl
+theorem readback_exact : retrieved = GROUP.entries := rfl
 theorem readback_correct (s : Noema.Snapshot)
-    (live : ∀ row ∈ retrieved, s.get? row.1 = some row.2) (i : Traversal.Input) :
-    Traversal.Correct s.toProgram i :=
-  Traversal.inLargerStore s (readback_exact ▸ live) i
+    (live : ∀ row ∈ retrieved, s.get? row.1 = some row.2) (i : GROUP.Input) :
+    GROUP.Correct s.toProgram i :=
+  GROUP.inLargerStore s (readback_exact ▸ live) i
 #print axioms readback_exact
 #print axioms readback_correct
-""")
-            tr.audit(report.splitlines(), self.traversal_axioms + ["readback_exact", "readback_correct"])
+""".replace("GROUP.", namespace + ".")
+            expected = [] if namespace == "TermTraversal" else self.traversal_axioms
+            tr.audit(lean(readback).splitlines(), expected + ["readback_exact", "readback_correct"])
+            if namespace == "TermTraversal":
+                # Same name, signature and old results. Change only a previously
+                # unrecognized key, using a second transaction in this test DB.
+                key = "grp.Noema.Ingest.arrOpRefs"
+                changed = deepcopy(dict(rows)[key])
+                fn = changed["defn"]["body"]["fn"]
+                test, yes, _ = deepcopy(fn["body"]["if"])
+                test["prim"][1][1]["lit"]["str"] = "unobserved-op"
+                fn["body"] = {"if": [test, yes, fn["body"]]}
+                edit = call("txn.commit", base=tx["rev"], authorizedChanges=[key],
+                            ops=[{"put": [key, changed]}])
+                self.assertTrue(edit["committed"])
+                fresh = [[k, call("object.get", rev=edit["rev"], id=k)["object"]] for k, _ in rows]
+                self.assertEqual(dict(fresh)[key], changed)
+                path.write_text(json.dumps(fresh, ensure_ascii=False), encoding="utf8")
+                lean(readback, reject=True)
 
 
 if __name__ == "__main__":

@@ -27,6 +27,9 @@ fi
 # Two lanes run at once; the total is the longer lane.  Rebalance by re-measuring the wall times.
 # Keep the tool test's parallel staging away from the gcc test's sandbox cleanup.
 # Their overlapping filesystem stalls showed up in telemetry_span (WG-7235).
+# Pair the compiler rename with gcc and evidence. Its checked edit otherwise
+# competes with the concurrent full and incremental ingestion processes (WG-7273).
+# Keep the store tests away from the compiler edit transaction and readback.
 # The C backend test, the gcc test and the gate test compile through the pinned gcc tool object; the data copy and
 # the compiled C backend batches (the compile cache out/cbackend-cache) are made in the untimed build step first
 # (`noema-cbackend-test --warm`).
@@ -36,8 +39,8 @@ noema-gcc-test A
 noema-evidence-test A
 noema-gate-test A
 noema-filemeta-test A
-noema-store-test A
 noema-primitive-test B
+typescript-rename-golden B
 noema-target-test B
 noema-container-test B
 noema-native-test B
@@ -49,9 +52,11 @@ noema-lang-test B
 noema-tool-test B
 noema-rust-target-test A
 noema-host-test B
-noema-docs A
-typescript-rename-golden B
+noema-docs B
+lang-eval A
+typescript-units B
 noema-ingest-test A
+noema-store-test A
 native-branches B
 native-revisions A
 auto-telemetry A
@@ -80,7 +85,7 @@ build_start=$(date +%s%N)
 # without it the primitive and evidence tests fall back to one Lean process per proof
 # The coordinator probes import these modules directly. Building the
 # executables alone leaves their oleans missing in a clean checkout.
-targets=$(echo "$TESTS" | awk 'NF && $1 != "typescript-rename-golden" && $1 != "native-branches" && $1 != "native-revisions" && $1 != "auto-telemetry" {print $1}' | tr -d '-' | sed 's/^noemarusttargettest$/noemaruststarget/')
+targets=$(echo "$TESTS" | awk 'NF && $1 != "lang-eval" && $1 != "typescript-units" && $1 != "typescript-rename-golden" && $1 != "native-branches" && $1 != "native-revisions" && $1 != "auto-telemetry" {print $1}' | tr -d '-' | sed 's/^noemarusttargettest$/noemaruststarget/')
 if ! lake build $targets noemats noemaquery noemasandboxdemo noemaleanbatch noemaleanindex noemalang noemacli \
     Noema:static NoemaShell:static LeanElab.SharedTheorems LeanElab.CommandOrigins \
     LeanElab.MutualExtract LeanElab.QuoteProgram > out-test-build.log 2>&1; then
@@ -190,6 +195,10 @@ run_one() {
   test_clock_us; s=$clock_us
   if [ "$exe" = typescript-rename-golden ]; then
     NOEMA_VALIDATE_REUSE=1 python scripts/check-typescript-store-edit.py --compiler-golden > "out/test/$exe.log" 2>&1
+  elif [ "$exe" = lang-eval ]; then
+    python -B scripts/test-lang-eval.py > "out/test/$exe.log" 2>&1
+  elif [ "$exe" = typescript-units ]; then
+    python -B scripts/check-typescript-units.py > "out/test/$exe.log" 2>&1
   elif [ "$exe" = auto-telemetry ]; then
     (python scripts/check-auto-telemetry.py && node scripts/check-inputs.cjs && node scripts/check-ts7.cjs) > "out/test/$exe.log" 2>&1
   elif [ "$exe" = native-branches ]; then

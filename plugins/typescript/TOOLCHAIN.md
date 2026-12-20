@@ -202,10 +202,14 @@ choices (WG-6733, options (i) and (ii)): they are reversible, and none needs kno
 tsc -b). A reader per build system can replace them if they assign files wrongly.
 
 * **Candidates:**
-  * every `tsconfig*.json` of the project's own directory;
-  * every `tsconfig*.json` of each workspace package's directory inside the project. Workspace packages come from
-    `pnpm-workspace.yaml` `packages:` or `package.json` `workspaces`;
-  * every project reference.
+  * the project's own `tsconfig.json`;
+  * every tracked `tsconfig*.json` under the project's directory, outside `node_modules` (WG-7273).
+    The planner requires `--tracked files.txt`, the same UTF-8 list the syntax bundle reads, with one checkout-relative
+    path per line. This finds nested packages even when no workspace pattern names them. Untracked configurations
+    are excluded from discovery. A missing tracked configuration or an unreadable configuration stops the plan
+    before a partial unit list can be published.
+  * explicit project references inside the project. References and the root configuration are read directly, even
+    when their names do not match the discovery list.
 
   A package often checks its sources and its tests with different configurations (`tsconfig-build.json`,
   `tsconfig-test.json`). A project may also keep the test configuration of all its packages beside its own (Angular's
@@ -223,7 +227,9 @@ tsc -b). A reader per build system can replace them if they assign files wrongly
 * **Provenance:** an export of a plan records the configuration that checked and accepted all its files, and that
   configuration's place in its group: `PROGRAM <u16 tsconfig> <rank> <ranks>` (`FORMAT` table in
   `TypeScriptPlugin/Export.lean`).
-* **Paths:** `scripts/ts-ingest.sh` takes the project from git (`rev-parse --show-toplevel` plus `--show-prefix`), so a junction or symlink on the way to the project is resolved the same way for the checkout root and the project; the workspace packages are found under the root and must lie inside the project (WG-6782).
+* **Paths:** `scripts/ts-ingest.sh` takes the checkout root and project prefix from Git (`rev-parse --show-toplevel`
+  and `--show-prefix`) so both resolve junctions and symlinks consistently (WG-6782). It uses
+  `git -c core.quotePath=false ls-files` to preserve non-ASCII paths in the tracked list.
 * **Refusals:** a file every configuration of its chain rejects, at every level, is refused by name. It is left out of the export, and
   its errors from every configuration it was checked with go to `<export>.refused.tsv`. The columns are path, line,
   column, code, message and configuration. Errors of a configuration's program itself (an option, a type library: no

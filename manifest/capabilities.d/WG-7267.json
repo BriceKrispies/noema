@@ -1,0 +1,11 @@
+[
+  {
+    "capability": "Check Rust agreement directly against selected store definitions. Reject empty selections and incomplete store results by default. Repeated --expect ID arguments pin the complete case set for --run, and --debug adds the second build mode.",
+    "status": "implemented",
+    "modules": ["NoemaTests.RustAgree", "NoemaTests.StoreAgree"],
+    "limitations": [
+      "A scan without --run checks lowering only. The explicit diagnostic mode permits unsupported cases and runtime traps. Only an independently supplied expected set detects omissions from a nonempty store.",
+      "Agreement compares the executions selected by the caller and does not prove all-input equivalence."
+    ]
+  }
+]

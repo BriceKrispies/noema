@@ -1,6 +1,6 @@
 import Noema.Lib.Stdlib.Derive
 /-!
-# The standard library: ordering, options, tuples, arrays, maps and sets (WG-6706)
+# The standard library: ordering, options, results, tuples, arrays, maps and sets (WG-6706)
 
 Types (ordinary algebraic types; a tuple and a map are values like any other):
 
@@ -8,6 +8,7 @@ Types (ordinary algebraic types; a tuple and a map are values like any other):
 |---|---|
 | `std.Ordering` | `Lt \| Eq \| Gt` |
 | `std.Option(A)` | `None \| Some(A)` |
+| `std.Result(A, E)` | `Ok(A) \| Err(E)` |
 | `std.Tuple2(A, B)` .. `std.Tuple8(..)` | `Mk(A, B, ..)` |
 | `std.Map(K, V)` | `Mk(array(std.Tuple2(K, V)))`: the entries, strictly increasing by key |
 | `std.Set(K)` | `Mk(array(K))`: the elements, strictly increasing |
@@ -25,7 +26,8 @@ Definitions (generic definitions take their type arguments in `ref(D, [..])`):
   derived `T#eq`, `T#cmp` of every type above (`Noema.Stdlib.Derive`);
 * `std.fst`, `std.snd`;
 * arrays: `std.array.range lo hi` (`lo, lo+1, .., hi-1`), `std.array.tabulate n f` (`f 0, .., f (n-1)`),
-  `concat`, `insert_at`, `remove_at`, `filter`, `any`, `all`, `bsearch`;
+  `concat`, `insert_at`, `remove_at`, `filter`, `any`, `all`, `bsearch`, `merge` and `sort` (a stable merge sort by
+  a comparator: elements that compare `Eq` keep their order);
 * maps: `std.map.empty`, `singleton`, `size`, `get`, `get_or`, `has`, `insert`, `remove`, `entries`, `keys`,
   `values`, `of_entries` (a later entry wins), `union` (the right map wins), `search`;
 * sets: `std.set.empty`, `singleton`, `size`, `has`, `insert`, `remove`, `elements`, `of_array`, `union`, `inter`,
@@ -39,6 +41,7 @@ open Noema Noema.Regex.Dsl
 
 def orderingDecl : TypeDecl := ⟨0, [⟨"Lt", []⟩, ⟨"Eq", []⟩, ⟨"Gt", []⟩]⟩
 def optionDecl : TypeDecl := ⟨1, [⟨"None", []⟩, ⟨"Some", [tv 0]⟩]⟩
+def resultDecl : TypeDecl := ⟨2, [⟨"Ok", [tv 0]⟩, ⟨"Err", [tv 1]⟩]⟩
 def tupleDecl (n : Nat) : TypeDecl := ⟨n, [⟨"Mk", (List.range n).map tv⟩]⟩
 def mapDecl : TypeDecl := ⟨2, [⟨"Mk", [.array (tup2T (tv 0) (tv 1))]⟩]⟩
 def setDecl : TypeDecl := ⟨1, [⟨"Mk", [.array (tv 0)]⟩]⟩
@@ -49,7 +52,7 @@ def maxTuple : Nat := 8
 def stdTypes : List (TypeId × TypeDecl) :=
   [("std.Ordering", orderingDecl), ("std.Option", optionDecl)] ++
   ((List.range (maxTuple - 1)).map fun i => (tupId (i + 2), tupleDecl (i + 2))) ++
-  [("std.Map", mapDecl), ("std.Set", setDecl)]
+  [("std.Map", mapDecl), ("std.Set", setDecl), ("std.Result", resultDecl)]
 
 def stdLook (n : TypeId) : Option TypeDecl := stdTypes.lookup n
 
@@ -211,6 +214,38 @@ def bsearchDef : DefDecl :=
   gdef 2 [cmpT K, .arrow T [] K, .array T, K] .int (a4 fun c key a k =>
     callT "std.array.bsearch_go" [T, K] [c, key, a, k, intB 0, arrLenB T a])
 
+/-- `std.array.merge[T] cmp a b` of two arrays sorted by `cmp`: one sorted array; on a tie the element of `a` comes
+first, so a merge sort built on it is stable. A fold over the output positions carries `(i, out)`: `i` elements of
+`a` are taken, and `len out - i` of `b`. -/
+def mergeDef : DefDecl :=
+  let T := tv 0
+  let S := tup2T .int (.array T)
+  gdef 1 [cmpT T, .array T, .array T] (.array T) (a3 fun c a b =>
+    letB (arrLenB T a) fun la =>
+    letB (arrLenB T b) fun lb =>
+    unpair (arrFoldB .int S (callT "std.array.range" [] [intB 0, addB la lb]) (pairB .int (.array T) (intB 0) (arrEmptyB T))
+      (lam2 S .int S fun st _ => unpair st fun i out =>
+        letB (subB (arrLenB T out) i) fun j =>
+        let takeA := pairB .int (.array T) (addB i (intB 1)) (arrPushB T out (arrGetB T a i))
+        let takeB := pairB .int (.array T) i (arrPushB T out (arrGetB T b j))
+        iteB (geB i la) takeB
+          (iteB (geB j lb) takeA
+            (caseB (appsB c [arrGetB T b j, arrGetB T a i])
+              [(0, fun _ => takeB), (0, fun _ => takeA), (0, fun _ => takeA)]))))
+      fun _ out => out)
+
+/-- `std.array.sort[T] cmp a`: `a` sorted by `cmp`, stably (Rust `sort`, `sort_by`; `sort_by_key` is `sort` with a
+comparator of the keys). Top-down merge sort: recursion depth `log2 (len a)`, `O(n log n)` comparisons. -/
+def sortDef : DefDecl :=
+  let T := tv 0
+  gdef 1 [cmpT T, .array T] (.array T) (a2 fun c a =>
+    letB (arrLenB T a) fun n =>
+    iteB (leB n (intB 1)) a
+      (letB (divB n (intB 2)) fun mid =>
+        callT "std.array.merge" [T] [c,
+          callT "std.array.sort" [T] [c, arrSliceB T a (intB 0) mid],
+          callT "std.array.sort" [T] [c, arrSliceB T a mid (subB n mid)]]))
+
 /-! ## Maps -/
 
 section
@@ -306,6 +341,7 @@ def coreDefs : List (DefId × DefDecl) :=
     ("std.array.range", rangeDef), ("std.array.tabulate", tabulateDef), ("std.array.concat", concatDef),
     ("std.array.insert_at", insertAtDef), ("std.array.remove_at", removeAtDef), ("std.array.filter", filterDef),
     ("std.array.any", anyDef), ("std.array.all", allDef), ("std.array.bsearch_go", bsearchGoDef), ("std.array.bsearch", bsearchDef),
+    ("std.array.merge", mergeDef), ("std.array.sort", sortDef),
     ("std.map.empty", mapEmptyDef), ("std.map.singleton", mapSingletonDef), ("std.map.entries", mapEntriesDef),
     ("std.map.size", mapSizeDef), ("std.map.search", mapSearchDef), ("std.map.get", mapGetDef),
     ("std.map.get_or", mapGetOrDef), ("std.map.has", mapHasDef), ("std.map.insert", mapInsertDef),
