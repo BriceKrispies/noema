@@ -139,6 +139,9 @@ def totalityChecks : IO Nat := do
     "a library still refuses a reachable hole" "")
   bad := bad + (← report (((NoemaTests.AppEmit.checks snap [("tot.t.deep", "deep")] "" true).1).isEmpty)
     "a library's check lists no totality refusal" "")
+  let libBox := NoemaTests.AppEmit.emit snap [("tot.t.viaBox", "via")] "" (library := true)
+  bad := bad + (← report (match libBox with | .ok e => (e.iface.splitOn "\n").contains "type Ttot_t_Box = tot.t.Box[]" | .error _ => false)
+    "a library's interface names the code type of each program type" (match libBox with | .ok e => e.iface | .error rs => toString rs))
   -- a mutual tail cycle is admitted and lowered to one loop per member: a loop over the member tag
   let m := run ["tot.t.even"]
   let cyc := m.plan.tailOnly.find? (·.length == 2)

@@ -103,9 +103,9 @@ def emit (snap : Snapshot) (exports : List (String × String)) (cmdTy : String) 
   -- a member of a bounded recursion checks its component's depth and the stack at entry
   let bounded := ((tot.plan.bounded.zip (List.range tot.plan.bounded.length)).flatMap fun ((ms, n), k) =>
     ((ms.filter (!Codegen.Totality.isLambda ·)).map defOf).eraseDups.map fun d => (d, k, n))
-  match Codegen.Kernel.buildExportsPlaced Codegen.Rust.spec P exports loops bounded mloops deep with
+  match Codegen.Kernel.buildExportsTyped Codegen.Rust.spec P exports loops bounded mloops deep with
   | .error rs => .error (rs.map fun r => s!"REFUSED ({r.construct}): {r.site}: {r.reason}")
-  | .ok (m, places) =>
+  | .ok (m, places, types) =>
     match Codegen.Rust.check m with
     | r :: rs => .error ((r :: rs).map fun r => s!"REFUSED ({r.construct}): {r.site}: {r.reason}")
     | [] =>
@@ -118,7 +118,9 @@ def emit (snap : Snapshot) (exports : List (String × String)) (cmdTy : String) 
       let (files, report) := Codegen.RustCrates.crates pfx bound m places stateAlias
       let iface := String.intercalate "\n"
         (exports.map (fun (id, nm) => s!"export nm_export_{nm} = {id}") ++
-         (if cmdTy.isEmpty then [] else Codegen.App.interface Codegen.HostEgui.runtime)) ++ "\n"
+         (if cmdTy.isEmpty then [] else Codegen.App.interface Codegen.HostEgui.runtime) ++
+         -- a library's host converts its values to and from the program's types: which code type is which
+         (if library then types.map fun (nm, key) => s!"type {nm} = {key}" else [])) ++ "\n"
       let bytes := files.foldl (fun a (_, t) => a + t.utf8ByteSize) 0
       let crates := (files.filter (·.1.endsWith "/Cargo.toml")).length
       .ok { files, report, iface, info := [info1] ++ info2 ++

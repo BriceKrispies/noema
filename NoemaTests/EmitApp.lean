@@ -15,6 +15,8 @@ noema-emit-app --db DB --out DIR --library --export ID=NAME ... [--crate-prefix 
 application runtime's rules (an application may not abort, and may not recurse without a declared bound, WG-6874).
 A library's recursion is the caller's Rust recursion, and a failure is a panic (`__nm_fail`) in the caller's thread.
 Holes, the scan's refusals, the host operations and the Rust check refuse as before.
+Its `interface.txt` also lists every algebraic type instance the code declares, `type <code name> = <program type>`,
+so the host can convert its own values to and from them.
 
 `--check` runs steps 1, 1b and 2 only, prints every refusal (not only the first step's) and writes nothing; an
 application's landing check runs it.
