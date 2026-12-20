@@ -14,8 +14,36 @@ open Lean (Json toJson)
 private def missing (s : String) : Bool :=
   s.trimAscii.isEmpty || s == "?" || s == "<bad string index>" || s == "<invalid utf8>"
 
+/-- The edge list for liveness omits imaginary and cleanup edges. The export must have
+in-bounds targets even for edges that the translation does not follow. -/
+private def otherTargets : TermKind → List Nat
+  | .falseEdge _ b => [b]
+  | .call _ _ _ _ (.cleanup b) _ _ | .drop _ _ (.cleanup b) _ | .assert _ _ _ _ (.cleanup b)
+  | .falseUnwind _ (.cleanup b) | .inlineAsm _ _ (.cleanup b) => [b]
+  | _ => []
+
+/-- Referenced definition and whether the target is a compiler intrinsic. -/
+private def callee? : TermKind → Option (Nat × Bool)
+  | .call _ _ _ _ _ _ res | .tailCall _ _ res =>
+    match res with
+    | .intrinsic d _ => some (d, true)
+    | .item d _ | .shim _ d _ | .generic d _ | .virtual_ d _ _ => some (d, false)
+    | .unknown | .fnPointer | .closure => none
+  | _ => none
+
+private def checkBlocks (where_ : String) (defCount : Nat) (blocks : List Block) : Except String Unit := do
+  let n := blocks.length
+  if n == 0 then throw s!"account: missing entry block in {where_}"
+  for (blk, i) in blocks.zipIdx do
+    for target in termSuccs blk.term.kind ++ otherTargets blk.term.kind do
+      if target >= n then throw s!"account: invalid block target bb{target} from bb{i} in {where_}"
+    -- CV appends synthetic definitions. A bad raw index must not resolve to one of them.
+    if let some (d, _) := callee? blk.term.kind then
+      if d >= defCount then throw s!"account: missing callee identity def {d} in {where_}"
+
 /-- Canonicalise before building the world's cross-crate indices, not just before printing. -/
-def orderCrates (cs : Array Crate) : Except String (Array Crate) := do
+private def orderCrates (cs : Array Crate) : Except String (Array Crate) := do
+  if cs.isEmpty then throw "account: no input crates"
   let mut seen : Std.HashMap String Unit := {}
   let mut entries := #[]
   for c in cs do
@@ -23,9 +51,25 @@ def orderCrates (cs : Array Crate) : Except String (Array Crate) := do
       | throw "account: missing crate identity"
     if missing name then throw "account: missing crate identity"
     if seen.contains name then throw s!"account: duplicate crate identity {name}"
+    let defCount := c.defs.length
+    for b in c.bodies do checkBlocks s!"{name} def {b.def_}" defCount b.blocks
+    for b in c.promoted do checkBlocks s!"{name} def {b.owner} promoted {b.index}" defCount b.blocks
+    for (b, i) in c.instances.zipIdx do checkBlocks s!"{name} def {b.def_} instance {i}" defCount b.blocks
     seen := seen.insert name ()
     entries := entries.push (name, c)
   return (entries.qsort (·.1 < ·.1)).map Prod.snd
+
+/-- Optional standard library inputs shared by coverage and accounting. -/
+structure Models where
+  signatures : Std.HashMap String ModelSig
+  byDisplay : Std.HashMap String String
+
+def prepareWorld (cs : Array Crate) (std : Option Models) : World :=
+  let w := (World.ofCrates cs std.isSome).finish
+  match std with
+  | some lib =>
+    ({ w with models := lib.signatures, stdByDisplay := lib.byDisplay } : World).withHeapPtrs.withEffects.withThreads
+  | none => w
 
 private def source (cv : CV) (spans : Array Span) (ix : Nat) : Json := Id.run do
   let some sp := spans[ix]? | return .null
@@ -43,14 +87,9 @@ including associated functions, for which there may be no dispatch candidate. -/
 private def externalCalls (t : TCtx) (blocks : List Block) : Except String (List String) := do
   let mut items := []
   for blk in blocks do
-    match blk.term.kind with
-    | .call _ _ _ _ _ _ res | .tailCall _ _ res =>
-      match res with
-      | .item d _ | .shim _ d _ | .generic d _ | .virtual_ d _ _ =>
-        let some di := t.cv.def? d | throw s!"account: missing callee identity {t.cv.name} def {d}"
-        if !t.w.body.contains di.path then items := di.path :: items
-      | _ => pure ()
-    | _ => pure ()
+    if let some (d, intrinsic) := callee? blk.term.kind then
+      let some di := t.cv.def? d | throw s!"account: missing callee identity {t.cv.name} def {d}"
+      if intrinsic || !t.w.body.contains di.path then items := di.path :: items
   return items
 
 private structure Inventory where
@@ -93,11 +132,14 @@ private def accountCrate (acc : Inventory) (w : World) (cv : CV) (c : Crate) : E
   let tys := c.types.toArray
   for di in rawDefs do
     if missing di.path || missing di.crate then throw s!"account: missing definition identity in {cv.name}"
+    if di.path != di.crate && (!di.path.startsWith (di.crate ++ "::") || di.path.endsWith "::") then
+      throw s!"account: definition path {di.path} does not identify an item of {di.crate}"
   let mut inv := acc
   let mut owners : Std.HashMap Nat Body := {}
   for (raw, i) in c.bodies.zipIdx do
     let some di := rawDefs[raw.def_]? | throw s!"account: missing body identity {cv.name} def {raw.def_}"
-    if di.crate != cv.name || di.cls != 0 then throw s!"account: nonlocal body identity {di.path} in {cv.name}"
+    if di.path == di.crate || di.crate != cv.name || di.cls != 0 then
+      throw s!"account: invalid local body identity {di.path} in {cv.name}"
     let some b := cv.bodies[i]? | throw s!"account: missing prepared body {di.path}"
     owners := owners.insert raw.def_ b
     inv ← inv.add t di.path "body" (source cv spans b.span) b.generics b.locals b.blocks (translateBody t b)
@@ -110,7 +152,8 @@ private def accountCrate (acc : Inventory) (w : World) (cv : CV) (c : Crate) : E
   -- Reconstruct each raw key against the original type table, before CV retargets function types.
   let mut i := c.bodies.length
   for ib in c.instances do
-    let some _ := rawDefs[ib.def_]? | throw s!"account: missing instance identity {cv.name} def {ib.def_}"
+    let some di := rawDefs[ib.def_]? | throw s!"account: missing instance identity {cv.name} def {ib.def_}"
+    if di.path == di.crate then throw s!"account: invalid instance identity {di.path}"
     let key := instKey rawDefs tys cv.consts ib.def_ ib.args
     if key.contains '?' || key.contains "..." then throw s!"account: incomplete instance identity {key}"
     let src := source cv spans ib.span
@@ -125,9 +168,11 @@ private def accountCrate (acc : Inventory) (w : World) (cv : CV) (c : Crate) : E
   if i != cv.bodies.size then throw s!"account: unmatched prepared instances in {cv.name}"
   return inv
 
-/-- Count raw records independently of the prepared world's path maps, which collapse duplicates. -/
-def report (cs : Array Crate) (w : World) : Except String Json := do
-  if cs.size != w.crates.size then throw "account: crate count mismatch"
+/-- Build the world from precisely the inputs being counted. Count the raw records independently
+of the prepared world's path maps, which collapse duplicates. -/
+def report (raw : Array Crate) (std : Option Models := none) : Except String Json := do
+  let cs ← orderCrates raw
+  let w := prepareWorld cs std
   let mut inv : Inventory := {}
   let mut expected := 0
   for (c, cv) in cs.zip w.crates do

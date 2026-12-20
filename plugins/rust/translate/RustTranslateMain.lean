@@ -53,26 +53,24 @@ def loadCrates (files : List String) : IO (Array RustMir.Crate) := do
     | .error e => throw (IO.userError s!"{f}: refused at {e.pos}: {e.what}")
   return cs
 
-def prepareWorld (cs : Array RustMir.Crate) : IO World := do
-  let w := (World.ofCrates cs (← stdModels.get).isSome).finish
+def translationModels : IO (Option Account.Models) := do
   match ← stdModels.get with
   | some l =>
     let models := modelSigs l
     let byDisp := (← stdIds.get).fold (fun (m : Std.HashMap String String) disp id =>
       if models.contains ("rust.std." ++ id) then m.insert (normDisplay disp) ("rust.std." ++ id) else m) {}
-    return ({ w with models, stdByDisplay := byDisp } : World).withHeapPtrs.withEffects.withThreads
-  | none => return w
+    return some { signatures := models, byDisplay := byDisp }
+  | none => return none
 
 def loadAll (files : List String) : IO World := do
-  prepareWorld (← loadCrates files)
+  return Account.prepareWorld (← loadCrates files) (← translationModels)
 
 /-- One local translation decision per NMRX body record. Emit nothing on an invalid inventory. -/
 def accountCmd (files : List String) : IO UInt32 := do
   if files.isEmpty then
     IO.eprintln "usage: noema-rust-translate [--std DIR] account FILE.nmrx..."
     return 2
-  let cs ← IO.ofExcept (Account.orderCrates (← loadCrates files))
-  let report ← IO.ofExcept (Account.report cs (← prepareWorld cs))
+  let report ← IO.ofExcept (Account.report (← loadCrates files) (← translationModels))
   IO.println report.compress
   return 0
 
