@@ -59,30 +59,32 @@ def addresses (P : Program) (exports : List (String × String)) : List String :=
   if exports.any (·.2 == "view") then Codegen.Address.check P exports else []
 
 /-- Every refusal of the checks before the lowering: holes, totality, addresses, host operations. -/
-def checks (snap : Snapshot) (exports : List (String × String)) (cmdTy : String) : List String × List String :=
+def checks (snap : Snapshot) (exports : List (String × String)) (cmdTy : String) (library : Bool := false) :
+    List String × List String :=
   let roots := exports.map (·.1)
   let holes := Noema.Lang.reachableHoles snap roots
   let hs := holes.map fun (d, ms) => s!"REFUSED (hole): {d} {ms}"
   let t := totality snap exports
-  let ts := t.refusals.map fun r =>
+  let ts := (if library then [] else t.refusals).map fun r =>
     let c := (r.splitOn ":").headD "totality"
     s!"REFUSED ({c}): {String.ofList (r.toList.drop (c.length + 2))}"
   let P := snap.toProgram
   let adr := addresses P exports
   let cs := if cmdTy.isEmpty then [] else
     (Codegen.App.commandProblems P Codegen.HostEgui.runtime cmdTy).map fun p => s!"REFUSED (host operation): {p}"
-  (hs ++ ts ++ adr ++ cs, [s!"totality: {t.nodes} nodes, {t.edges} edges, {t.plan.tailOnly.length} tail-only and {t.plan.bounded.length} bounded components"])
+  (hs ++ ts ++ adr ++ cs, [s!"totality: {t.nodes} nodes, {t.edges} edges, {t.plan.tailOnly.length} tail-only and {t.plan.bounded.length} bounded components"] ++
+    (if library then [s!"library: {t.refusals.length} totality findings do not apply to a library (its caller is host code, not the application runtime)"] else []))
 
 /-- The emitted crate graph (crate names `pfx_*`, at most `bound` bytes of declarations per crate); or every
 refusal. -/
 def emit (snap : Snapshot) (exports : List (String × String)) (cmdTy : String) (pfx : String := "nm")
-    (bound : Nat := defaultCrateBytes) : Except (List String) Emitted :=
+    (bound : Nat := defaultCrateBytes) (library : Bool := false) : Except (List String) Emitted :=
   let roots := exports.map (·.1)
   let holes := Noema.Lang.reachableHoles snap roots
   if !holes.isEmpty then .error (holes.map fun (d, ms) => s!"REFUSED (hole): {d} {ms}") else
   let info1 := s!"no hole or refusal is reachable from {roots}"
   let tot := totality snap exports
-  if !tot.refusals.isEmpty then .error ((checks snap exports "").1) else
+  if !library && !tot.refusals.isEmpty then .error ((checks snap exports "").1) else
   let info1 := info1 ++ s!"; totality: {tot.nodes} nodes, {tot.plan.tailOnly.length} tail-only and {tot.plan.bounded.length} bounded components"
   let P := snap.toProgram
   let addrs := addresses P exports

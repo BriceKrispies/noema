@@ -130,6 +130,15 @@ def totalityChecks : IO Nat := do
   let h := run ["tot.t.bad"]
   bad := bad + (← report (h.refusals == ["totality.abort: def tot.t.bad: a hole \"hole:later\" is reachable from tot.t.bad"])
     "a reachable hole is refused with its path" (toString h.refusals))
+  -- a library (`noema-emit-app --library`): the totality findings do not stop the emission, a hole still does
+  let isOk : Except (List String) NoemaTests.AppEmit.Emitted → Bool | .ok _ => true | .error _ => false
+  bad := bad + (← report (!isOk (NoemaTests.AppEmit.emit snap [("tot.t.deep", "deep")] "")) "an application refuses an unbounded recursion" "")
+  bad := bad + (← report (isOk (NoemaTests.AppEmit.emit snap [("tot.t.deep", "deep")] "" (library := true)))
+    "a library admits an unbounded recursion" "")
+  bad := bad + (← report (!isOk (NoemaTests.AppEmit.emit snap [("tot.t.bad", "bad")] "" (library := true)))
+    "a library still refuses a reachable hole" "")
+  bad := bad + (← report (((NoemaTests.AppEmit.checks snap [("tot.t.deep", "deep")] "" true).1).isEmpty)
+    "a library's check lists no totality refusal" "")
   -- a mutual tail cycle is admitted and lowered to one loop per member: a loop over the member tag
   let m := run ["tot.t.even"]
   let cyc := m.plan.tailOnly.find? (·.length == 2)
