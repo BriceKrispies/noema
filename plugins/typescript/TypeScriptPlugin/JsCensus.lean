@@ -1032,8 +1032,12 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) : m Run := do
   -- declaration, in some entry module's evaluation order (WG-6979 S2), in a module that reaches the cell's module
   -- through imports. The global order below still ranks the cells and the starting-heap pieces.
   let order ← P.span "js.run.evalOrder" (fun _ => [("files", .n t.files.size)]) fun _ => JsModules.evalOrder t
-  let rank : Nat → Nat := if P.fullRounds then fun f => order.findIdx (· == f)
-    else (OrderIndex.ofList order).rank
+  -- Bind the data outside the function. Specialization can otherwise
+  -- move index construction inside every lookup.
+  let orderIx := if P.fullRounds then none else some (OrderIndex.ofList order)
+  let rank (f : Nat) := match orderIx with
+    | none => order.findIdx (· == f)
+    | some ix => ix.rank f
   let reachMap : Std.HashMap Nat (List Nat) ← P.span "js.run.reachMap" (fun _ => [("files", .n t.files.size)]) fun _ =>
     (List.range (t.files.size + 1)).foldl (fun (m : Std.HashMap Nat (List Nat)) f => m.insert f (reachFiles t f)) {}
   let hasInitializer (d : NodeRec) : Bool := (valueKids t d.id).length == 2
@@ -1120,11 +1124,11 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) : m Run := do
         | _ => none
     -- Rows change after settling refusals. Rebuild the first-occurrence
     -- index for this pass only, including refusals and duplicate keys.
-    let rowOf : String → Option (Construct × Except Refusal DefDecl) :=
-      if P.fullRounds then fun key => rs.find? (fun p => p.1.key == key)
-      else
-        let rows := firstIndex (fun (p : Construct × Except Refusal DefDecl) => p.1.key) rs
-        fun key => rows.get? key
+    let rows := if P.fullRounds then none else
+      some (firstIndex (fun (p : Construct × Except Refusal DefDecl) => p.1.key) rs)
+    let rowOf (key : String) : Option (Construct × Except Refusal DefDecl) := match rows with
+      | none => rs.find? (fun (p : Construct × Except Refusal DefDecl) => p.1.key == key)
+      | some ix => ix.get? key
     let outcomeOf (key : String) : Except String (DefId × Nat × Bool) :=
       match rowOf key with
       | some (cn, .ok _) => .ok (defId key, paramCount t cn.node, hasRestParam t cn.node)
