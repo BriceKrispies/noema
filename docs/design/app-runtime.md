@@ -625,6 +625,62 @@ budget of 7.2 being 32 MiB); the failure of the panic hook itself.  A run that e
 way writes its telemetry window and the trace from a panic hook and a Windows unhandled-exception filter before it ends
 (the flush-first rule the store load already follows), so it can be replayed.
 
+### 7.5 Ownership in the emitted Rust: moves at last use, in-place growth, shared constants (WG-7259)
+
+**The flaw.**  The Rust lowering gave each read of a place its own copy (`x.f.clone()`, `match &*x.v`, one clone per
+binder).  That copy is cheap for an `Arc`, but the `Arc` is then shared, so the next `arrPush`, `std.array.concat`
+or text append found a reference count of 2 and copied the whole value.  A fold or loop that carries an array or a
+text in its state (a tuple or a record) therefore copied it on every step, which made the loop quadratic:
+`std.str.nfc` (`std.unicode.reorder_step`) took 2.2 s on 8000 characters at opt-level 0 and stopped with
+`alloc.total` at 16000; `std.array.sort` on 10001 records stopped in `std.array.merge`.  A text append always
+allocated a new text, so an accumulating append was quadratic even with a single owner.  A closed constant subterm
+(a 1484-entry table built from `arrPush` and literals, the std ccc table) was rebuilt on every call.
+
+**The rule.**  The emitted code keeps the semantics of a value language (no aliasing is observable) and lets the
+Rust ownership system find the unique owner:
+
+1. **Last use moves.**  A liveness pass over the lowered code (`Rust.liveSts`, `moveSet`) works on *tokens*: a
+   variable `x`, or a field path `x.f` (`x.f.g`).  A token is moved, not cloned, when it occurs once in the statement,
+   the statement does not also read its whole variable (or, for `x`, any of its fields), and neither the token nor its
+   variable is live after the statement.  A moved field prints as `x.f` (a Rust partial move), a moved variable as
+   `x`; a field read of a temporary prints as `(e).f` with no clone.  A borrow at the last use (`arrLen`, `arrGet`,
+   the right side of an append) prints as `{x}`, which drops the reference at that point, so a later update of the same
+   value sees a single owner.
+2. **Destructuring an owned value moves its parts.**  A `case` whose scrutinee is owned (moved, or a temporary)
+   matches `Arc::unwrap_or_clone(s.v)` by value and moves its binders out; a shared scrutinee keeps the borrow and
+   clones the binders it uses.  A record update `{ x with f = e }` whose base is a variable prints every field: the
+   kept fields move out of `x` when `x` dies there.
+3. **Field reads are atoms in the kernel lowering.**  `Codegen.Kernel` binds a non-atomic operand to a local before a
+   call.  A field of a variable is now an atom, so it is read in place at its use: a local would hold a second
+   reference to the array for as long as it lives.
+4. **Updates under a unique owner happen in place.**  The array prelude already updated in place under a single owner
+   (`Arc::make_mut`, charging only the new element); the moves above make that the common case.  Text becomes `Arc<String>` (it was `Arc<str>`, which cannot grow): `__nm_cat(a, b)` takes `a` by
+   value and, when `Arc::get_mut` succeeds, appends `b` in place (amortised growth); otherwise it copies as before.
+
+**Same observable behaviour.**  Values are unchanged (moves and clones are the same value).  Failure order is
+unchanged: no evaluation is reordered, only a copy is dropped.  Fuel (`__nm_tick`) is charged per step as before.  The
+allocation counter (`__nm_alloc`, `alloc.size` 1 GiB per value, `alloc.total` 4 GiB per call) still charges the bytes
+of every new value: an in-place append charges the appended bytes, a copy the whole result, so a linear loop now
+stays far under `alloc.total` and a runaway one still stops.  The size cap is checked before an append in either case.
+
+**What is left.**  Functions lowered as a dispatch loop (the irreducible ones) still clone at each read; an element
+read from an array (`arrGet`) is a clone of the element (cheap for an `Arc`); the C target is unchanged (it has no
+`str`, `array` or closures to share).
+
+**Constants.**  The kernel lowering hoists every closed subterm that is data only (literals, constructors, primitives,
+`if`, `let`, references to other constants; no functions, folds, effects or foreign calls) and that allocates (a text
+or bytes literal, a large integer, a sum value, an array, text or bytes primitive) into a parameterless function named
+`OWNER_kHASH`, shared by all uses with the same text in the same definition.  The Rust printer emits each
+parameterless function as a constant (docs/design/emitted-constants-and-small-ints.md): computed at first use on the
+thread and then shared.  Evaluation is deferred to first use, exactly as a fresh evaluation would be at that point, so
+a trap in a constant still occurs where it did; its allocations are charged to the call that first evaluates it.
+
+**Evidence.**  `noema-rust-target-test` (NoemaTests/RustOwnership.lean) emits definitions over the standard library
+and checks, through the allocation counter, that 10^6 `arrPush` and 10^5 text appends in fold state allocate a
+linear amount, that `std.str.nfc` of 65536 ASCII characters and of 4096 copies of a mixed combining-mark text agrees
+with the reference within the limits, that `std.array.sort` of 10^5 integers is sorted, and that a 300-entry table
+allocates nothing on its second call.  Each check fails on the emitter before WG-7259.
+
 ## 8. Jobs: heavy work off the UI thread
 
 ### 8.1 The model

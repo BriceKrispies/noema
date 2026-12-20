@@ -128,7 +128,7 @@ def tyS : Ty → String
   | .fn ps r => String.append "fn(" (String.append (tysS ps) (String.append ") -> " (tyS r)))
   | .sum n => ident n
   | .array t => String.append "Arc<Vec<" (String.append (tyS t) ">>")
-  | .str => "Arc<str>"
+  | .str => "Arc<String>"
   | .big => "Big"
   | .clo ps r => String.append "Arc<dyn Fn(" (String.append (tysS ps) (String.append ") -> " (String.append (tyS r) ">")))
 def tysS : List Ty → String
@@ -197,7 +197,7 @@ def zeroOpt (env : Env) : Nat → Ty → Option Text
           some (j [id_ n, s " { v: Arc::new(", s (enumName n), s "::", id_ c,
                    (match zs with | [] => Text.nil | _ :: _ => j [s "(", commaSep zs, s ")"]), s ") }"])
   | _ + 1, .array _ => some (s "Arc::new(Vec::new())")
-  | _ + 1, .str => some (s "Arc::<str>::from(\"\")")
+  | _ + 1, .str => some (s "Arc::new(String::new())")
   | _ + 1, .big => some (s "Big::default()")
   | _ + 1, .clo ps r =>
       some (j [s "(Arc::new(|", s (fnParams 0 ps), s "| -> ", s (tyS r), s " { __nm_trap() }) as ", s (tyS (.clo ps r)), s ")"])
@@ -335,11 +335,13 @@ def rustStr (x : String) : String := String.join (x.toList.map rustChar)
 
 def argAt (ts : List Text) (i : Nat) : Text := ts.getD i Text.nil
 
-def strRef (t : Text) : Text := j [s "&*(", t, s ")"]
+/-- A text operand that is only read: `&*{t}`.  The block moves a variable printed bare (its last use, `moveSet`) into a
+temporary that is dropped at the end of the statement, so the variable stops holding a reference to the text there. -/
+def strRef (t : Text) : Text := j [s "&*{", t, s "}"]
 
 def strOpText (op : StrOp) (ts : List Text) : Text :=
   match op with
-  | .cat => j [s "__nm_cat(", strRef (argAt ts 0), s ", ", strRef (argAt ts 1), s ")"]
+  | .cat => j [s "__nm_cat(", argAt ts 0, s ", ", strRef (argAt ts 1), s ")"]
   | .eq => j [s "__nm_seq(", strRef (argAt ts 0), s ", ", strRef (argAt ts 1), s ")"]
   | .lt => j [s "__nm_slt(", strRef (argAt ts 0), s ", ", strRef (argAt ts 1), s ")"]
   | .len => j [s "__nm_slen(", strRef (argAt ts 0), s ")"]
@@ -353,13 +355,13 @@ def strOpText (op : StrOp) (ts : List Text) : Text :=
   | .validUtf8 => j [s "(std::str::from_utf8(", strRef (argAt ts 0), s ").is_ok() as u8)"]
   | .ofBytes =>
       j [s "(match std::str::from_utf8(", strRef (argAt ts 0),
-         s ") { Ok(__nm_s) => { __nm_alloc(__nm_s.len()); Arc::<str>::from(__nm_s) }, Err(_) => __nm_trap() })"]
+         s ") { Ok(__nm_s) => { __nm_alloc(__nm_s.len()); Arc::new(String::from(__nm_s)) }, Err(_) => __nm_trap() })"]
   | .hexBytes =>
       j [s "{ let __nm_bytes: Arc<Vec<u8>> = ", argAt ts 0,
          s "; let __nm_n = __nm_bytes.len().saturating_mul(2); __nm_alloc(__nm_n); ",
          s "let mut __nm_out = String::with_capacity(__nm_n); let __nm_hex = b\"0123456789abcdef\"; ",
          s "for &__nm_b in __nm_bytes.iter() { __nm_out.push(__nm_hex[(__nm_b >> 4) as usize] as char); ",
-         s "__nm_out.push(__nm_hex[(__nm_b & 15) as usize] as char); } Arc::<str>::from(__nm_out) }"]
+         s "__nm_out.push(__nm_hex[(__nm_b & 15) as usize] as char); } Arc::new(__nm_out) }"]
 
 def bigOpText (op : BigOp) (ts : List Text) : Text :=
   let call (f : String) : Text := j [s f, s "(", commaSep ts, s ")"]
@@ -406,6 +408,35 @@ def mkCloText (t : Ty) (f : String) (caps : List Text) : Text :=
          capArgs 0 caps.length, cloArgs 0 ps.length, s ") }) as ", s (tyS t), s ") }"]
   | _ => s "ECG_REFUSED_MKCLO"
 
+/-- The token of field `f` of variable `x`. -/
+def fieldTok (x f : String) : String := x ++ "." ++ f
+
+/-- A variable-rooted chain of field reads `x.f.g...`: the variable and the fields, outermost last. -/
+def fieldPath : Ex → Option (String × List String)
+  | .var x => some (x, [])
+  | .field e f => (fieldPath e).map fun (x, fs) => (x, fs ++ [f])
+  | _ => none
+
+/-- The token a field chain reads: `x.f` for `x.f.g...`. -/
+def pathTok (x : String) (fs : List String) : String :=
+  match fs with
+  | [] => x
+  | f :: _ => fieldTok x f
+
+/-- The variable of a token (the part before its first `.`). -/
+def tokVar (t : String) : String := (t.splitOn ".").headD t
+
+/-- A variable or a field chain of one, read in place (borrowed, not cloned); `none` for anything else. -/
+def placeText (e : Ex) : Option Text :=
+  (fieldPath e).map fun (x, fs) => j [id_ x, j (fs.map fun g => j [s ".", id_ g])]
+
+/-- A place only read (its length, an element): borrowed where it is, or, at its last use (`moveSet`), moved into a
+temporary (`{x}`) that the end of the statement drops, so the variable or field stops holding a reference to the
+collection there and a later update of the collection finds it unshared. -/
+def borrowPlace (c : Fc) (x : String) (fs : List String) : Text :=
+  let p := j [id_ x, j (fs.map fun g => j [s ".", id_ g])]
+  if c.mv.contains (pathTok x fs) && !(fs.isEmpty && copyVar c x) then j [s "{", p, s "}"] else p
+
 mutual
 def ex (c : Fc) : Ex → Text
   | .var x => if copyVar c x || c.mv.contains x then id_ x else j [id_ x, s ".clone()"]
@@ -430,7 +461,14 @@ def ex (c : Fc) : Ex → Text
        | [] => zeroOf c.env (.agg n)
        | _ :: _ =>
          j [id_ n, s " { ", aggInit (match c.env.aggs.lookup n with | some fl => fl | none => []) (exTexts c fs), s " }"])
-  | .field e f => j [(match e with | .var x => id_ x | _ => paren (ex c e)), s ".", id_ f, s ".clone()"]
+  | .field e f =>
+      -- a field chain of a variable is read in place, and moved when its token may move (`moveSet`); a field of
+      -- any other expression is taken out of that expression's value, which is a temporary
+      (match fieldPath (.field e f) with
+       | some (x, fs) =>
+         let p := j [id_ x, j (fs.map fun g => j [s ".", id_ g])]
+         if c.mv.contains (pathTok x fs) then p else j [p, s ".clone()"]
+       | none => j [paren (ex c e), s ".", id_ f])
   | .mkSum n k fs =>
       if k == "" then zeroOf c.env (.sum n)
       else
@@ -440,9 +478,9 @@ def ex (c : Fc) : Ex → Text
       (match es with
        | [] => j [s "Arc::new(Vec::<", s (tyS t), s ">::new())"]
        | _ :: _ => j [s "Arc::new(vec![", exList c es, s "])"])
-  | .arrLen a => j [s "(", (match a with | .var x => id_ x | _ => paren (ex c a)), s ".len() as u64)"]
+  | .arrLen a => j [s "(", (match fieldPath a with | some (x, fs) => borrowPlace c x fs | none => paren (ex c a)), s ".len() as u64)"]
   | .arrGet _ a i =>
-      j [(match a with | .var x => id_ x | _ => paren (ex c a)), s "[__nm_ix(", ex c i, s ")].clone()"]
+      j [(match fieldPath a with | some (x, fs) => borrowPlace c x fs | none => paren (ex c a)), s "[__nm_ix(", ex c i, s ")].clone()"]
   | .arrSet _ a i v =>
       j [s "{ let mut __t = ", ex c a, s "; let __i = __nm_ix(", ex c i, s "); let __v = ", ex c v,
          s "; __nm_set(\"", s (rustStr c.def_), s "\", &mut __t, __i, __v); __t }"]
@@ -454,11 +492,23 @@ def ex (c : Fc) : Ex → Text
       j [s "__nm_arr_slice(\"", s (rustStr c.def_), s "\", ", ex c a, s ", ", ex c o, s ", ", ex c n, s ")"]
   | .arrConcat _ a b =>
       j [s "__nm_arr_concat(\"", s (rustStr c.def_), s "\", ", ex c a, s ", ", ex c b, s ")"]
-  | .strLit x => j [s "Arc::<str>::from(\"", s (rustStr x), s "\")"]
+  | .strLit x => if x.isEmpty then s "Arc::new(String::new())" else j [s "Arc::new(String::from(\"", s (rustStr x), s "\"))"]
   | .strOp op args => strOpText op (exTexts c args)
   | .bigOp .lit [.strLit x] => bigLitText x
   | .bigOp op args => bigOpText op (exTexts c args)
-  | .recUpd n b fs => j [id_ n, s " { ", exFields c fs, s "..", ex c b, s " }"]
+  | .recUpd n b fs =>
+      -- an update of a record variable names every field: a replaced one is its new value, a kept one is moved out
+      -- of the variable when its token may move, else cloned (never the whole record, whose replaced fields would
+      -- be cloned for nothing and whose moved-out fields could not be)
+      (match b, c.env.aggs.lookup n with
+       | .var x, some fl =>
+         let ups := exNamed c fs
+         j [id_ n, s " { ", commaSep (fl.map fun (g, _) =>
+              match ups.lookup g with
+              | some t => j [id_ g, s ": ", t]
+              | none => j [id_ g, s ": ", id_ x, s ".", id_ g, if c.mv.contains (fieldTok x g) then Text.nil else s ".clone()"]),
+            s " }"]
+       | _, _ => j [id_ n, s " { ", exFields c fs, s "..", ex c b, s " }"])
   | .mkClo t fn caps => mkCloText t fn (exTexts c caps)
   | .callClo _ fv args => j [s "(&*(", ex c fv, s "))(", exList c args, s ")"]
 def exList (c : Fc) : List Ex → Text
@@ -473,6 +523,9 @@ def exFields (c : Fc) : List (String × Ex) → Text
 def exTexts (c : Fc) : List Ex → List Text
   | [] => []
   | e :: es => ex c e :: exTexts c es
+def exNamed (c : Fc) : List (String × Ex) → List (String × Text)
+  | [] => []
+  | (n, e) :: fs => (n, ex c e) :: exNamed c fs
 end
 
 /-! ## 6. Statements and functions -/
@@ -517,10 +570,11 @@ def setText (c : Fc) (x : String) (e : Ex) : Text :=
       else plain
   | _ => plain
 
-def binderAssign (c : Fc) (k : Nat) : List String → Text
+/-- The arm's binders from the pattern's fields: moved when the match is by value, else cloned from the reference. -/
+def binderAssign (byVal : Bool) (k : Nat) : List String → Text
   | [] => Text.nil
   | x :: xs =>
-    .cat (if x == "" then Text.nil else j [id_ x, s " = __f", sp k, s ".clone();\n"]) (binderAssign c (k + 1) xs)
+    .cat (if x == "" then Text.nil else j [id_ x, s " = __f", sp k, if byVal then s ";\n" else s ".clone();\n"]) (binderAssign byVal (k + 1) xs)
 
 /-- `__f0, __f1, ..` for the fields from `i` on, `k` of them. -/
 def patFrom : Nat → Nat → Text
@@ -540,99 +594,126 @@ def jumpArms (c : Fc) (ty : Ty) : List Arm → Text
   | [] => Text.nil
   | .mk v l :: rest => .cat (j [sp v, s (bitsTy ty), s " => { ", jumpTo c l, s "}\n"]) (jumpArms c ty rest)
 
-/-! ### Moves at last use (WG-6867)
+/-! ### Moves at last use (WG-6867), of variables and of record fields
 
 A variable read by a statement is cloned, since the value stays in the variable.  When nothing reads that value
-afterwards, the statement moves it instead: an array or map then has one owner and an update of it changes it in place
-(`Arc::make_mut` copies only a shared value), where a clone made every update copy the whole collection.  Whether
-anything reads the value afterwards is liveness over the structured statements: `liveSts` gives the variables whose
-current value some path from a point reads before assigning them; a loop is its fixpoint.  A variable may move in a
-statement when it occurs once in what the statement itself evaluates (so no other operand of the same statement reads
-it) and is not live after it.  Rust's own initialisation check is the same liveness, so a wrong move cannot compile
-silently.  Functions printed as a jump dispatch (`blockJumps`) clone as before. -/
+afterwards, the statement moves it instead: an array, a map or a text then has one owner and an update of it changes it
+in place (`Arc::make_mut` / `Arc::get_mut` copy only a shared value), where a clone made every update copy the whole
+collection.  Whether anything reads the value afterwards is liveness over the structured statements: `liveSts` gives
+what some path from a point reads before assigning it; a loop is its fixpoint.
+
+What liveness tracks are *tokens*: a variable `x`, and a field `x.f` of a record variable (`fieldTok`).  Reading a
+field (`x.f`, or `x.f.g...`, whose token is `x.f`) reads only that token; reading the whole variable reads `x`; a
+record update `R { f: e, ..x }` reads the fields of `x` it keeps (`x.g` for every field `g` it does not replace).
+Assigning `x` kills `x` and every `x.f`.  So destructuring a fold's state record `(acc, n)` reads `x.f_0` and `x.f_1`
+separately, and each can move at its last read while the other is still live: the array in the state then has one
+owner when the step updates it (WG-7259).
+
+A token may move in a statement when it is read once in what the statement itself evaluates (no other operand of the
+same statement reads it or its whole variable) and neither it nor its variable (for a field) nor any field of it (for a
+variable) is live after.  Rust's own initialisation check is the same flow-sensitive analysis over whole variables and
+fields (a partially moved record may be reassigned, not read whole), so a wrong move cannot compile silently.
+Functions printed as a jump dispatch (`blockJumps`) clone as before. -/
 
 abbrev VS := Std.HashSet String
 
+/-- The records' fields, by record name (`Env.aggs`). -/
+abbrev AggT := List (String × List (String × Ty))
+
 mutual
-/-- Every variable occurrence in `e`, with repeats. -/
-def exOcc : Ex → List String
+/-- Every token occurrence in `e`, with repeats. -/
+def exOcc (ag : AggT) : Ex → List String
   | .var x => [x]
   | .int _ _ => [] | .floatBits _ _ => [] | .addr _ => [] | .funcRef _ => [] | .strLit _ => []
-  | .bin _ _ a b => exOcc a ++ exOcc b
-  | .cmp _ _ a b => exOcc a ++ exOcc b
-  | .bnot _ a => exOcc a | .conv _ _ a => exOcc a | .bitcast _ _ a => exOcc a | .sat _ _ a => exOcc a
-  | .sqrt _ a => exOcc a | .load _ a => exOcc a
-  | .offset a b => exOcc a ++ exOcc b
-  | .call _ args => exsOcc args
-  | .select a b d => exOcc a ++ exOcc b ++ exOcc d
-  | .callInd _ f args => exOcc f ++ exsOcc args
-  | .mkAgg _ fs => exsOcc fs
-  | .field e _ => exOcc e
-  | .mkSum _ _ fs => exsOcc fs
-  | .mkArr _ es => exsOcc es
-  | .arrLen a => exOcc a
-  | .arrGet _ a i => exOcc a ++ exOcc i
-  | .arrSet _ a i v => exOcc a ++ exOcc i ++ exOcc v
-  | .arrPush _ a v => exOcc a ++ exOcc v
-  | .arrMake _ n v => exOcc n ++ exOcc v
-  | .arrSlice _ a o n => exOcc a ++ exOcc o ++ exOcc n
-  | .arrConcat _ a b => exOcc a ++ exOcc b
-  | .strOp _ args => exsOcc args
-  | .bigOp _ args => exsOcc args
-  | .recUpd _ b fs => exOcc b ++ fieldsOcc fs
-  | .mkClo _ _ caps => exsOcc caps
-  | .callClo _ f args => exOcc f ++ exsOcc args
-def exsOcc : List Ex → List String
+  | .bin _ _ a b => exOcc ag a ++ exOcc ag b
+  | .cmp _ _ a b => exOcc ag a ++ exOcc ag b
+  | .bnot _ a => exOcc ag a | .conv _ _ a => exOcc ag a | .bitcast _ _ a => exOcc ag a | .sat _ _ a => exOcc ag a
+  | .sqrt _ a => exOcc ag a | .load _ a => exOcc ag a
+  | .offset a b => exOcc ag a ++ exOcc ag b
+  | .call _ args => exsOcc ag args
+  | .select a b d => exOcc ag a ++ exOcc ag b ++ exOcc ag d
+  | .callInd _ f args => exOcc ag f ++ exsOcc ag args
+  | .mkAgg _ fs => exsOcc ag fs
+  | .field e f =>
+    match fieldPath (.field e f) with
+    | some (x, fs) => [pathTok x fs]
+    | none => exOcc ag e
+  | .mkSum _ _ fs => exsOcc ag fs
+  | .mkArr _ es => exsOcc ag es
+  | .arrLen a => exOcc ag a
+  | .arrGet _ a i => exOcc ag a ++ exOcc ag i
+  | .arrSet _ a i v => exOcc ag a ++ exOcc ag i ++ exOcc ag v
+  | .arrPush _ a v => exOcc ag a ++ exOcc ag v
+  | .arrMake _ n v => exOcc ag n ++ exOcc ag v
+  | .arrSlice _ a o n => exOcc ag a ++ exOcc ag o ++ exOcc ag n
+  | .arrConcat _ a b => exOcc ag a ++ exOcc ag b
+  | .strOp _ args => exsOcc ag args
+  | .bigOp _ args => exsOcc ag args
+  | .recUpd n b fs =>
+    (match b, ag.lookup n with
+     | .var x, some fl => (fl.filter fun p => !(fs.any (·.1 == p.1))).map fun p => fieldTok x p.1
+     | _, _ => exOcc ag b) ++ fieldsOcc ag fs
+  | .mkClo _ _ caps => exsOcc ag caps
+  | .callClo _ f args => exOcc ag f ++ exsOcc ag args
+def exsOcc (ag : AggT) : List Ex → List String
   | [] => []
-  | e :: es => exOcc e ++ exsOcc es
-def fieldsOcc : List (String × Ex) → List String
+  | e :: es => exOcc ag e ++ exsOcc ag es
+def fieldsOcc (ag : AggT) : List (String × Ex) → List String
   | [] => []
-  | (_, e) :: fs => exOcc e ++ fieldsOcc fs
+  | (_, e) :: fs => exOcc ag e ++ fieldsOcc ag fs
 end
 
 def addAll (v : VS) (xs : List String) : VS := xs.foldl (fun a x => a.insert x) v
 
 def unionVS (a b : VS) : VS := b.fold (fun acc x => acc.insert x) a
 
+/-- `v` without the variable `y` and its fields: what an assignment of `y` kills. -/
+def killVar (v : VS) (y : String) : VS :=
+  let v := v.erase y
+  let pre := y ++ "."
+  if v.fold (fun b t => b || pre.isPrefixOf t) false then v.fold (fun acc t => if pre.isPrefixOf t then acc.erase t else acc) v
+  else v
+
 /-- What a statement evaluates itself (not its nested statements). -/
-def headOcc : St → List String
-  | .set _ e => exOcc e
-  | .store _ a b => exOcc a ++ exOcc b
-  | .eval e => exOcc e
-  | .copyBytes a b _ => exOcc a ++ exOcc b
-  | .zeroBytes a _ => exOcc a
-  | .trap c e => exOcc c ++ exOcc e
-  | .branch c _ _ => exOcc c
-  | .switch _ e _ _ => exOcc e
-  | .ret e => exOcc e
-  | .ite c _ _ => exOcc c
-  | .sw _ e _ _ => exOcc e
-  | .cases _ e _ _ => exOcc e
-  | .fail e => exOcc e
+def headOcc (ag : AggT) : St → List String
+  | .set _ e => exOcc ag e
+  | .store _ a b => exOcc ag a ++ exOcc ag b
+  | .eval e => exOcc ag e
+  | .copyBytes a b _ => exOcc ag a ++ exOcc ag b
+  | .zeroBytes a _ => exOcc ag a
+  | .trap c e => exOcc ag c ++ exOcc ag e
+  | .branch c _ _ => exOcc ag c
+  | .switch _ e _ _ => exOcc ag e
+  | .ret e => exOcc ag e
+  | .ite c _ _ => exOcc ag c
+  | .sw _ e _ _ => exOcc ag e
+  | .cases _ e _ _ => exOcc ag e
+  | .fail e => exOcc ag e
   | .goto _ => [] | .retVoid => [] | .unreachable => [] | .loop _ _ => [] | .brk _ => [] | .cont _ => []
 
-/-- Live sets at the exit and at the head of the enclosing loops, by label. -/
+/-- Live sets at the exit and at the head of the enclosing loops, by label, and the records' fields. -/
 structure LCtx where
   brk : List (String × VS) := []
   cont : List (String × VS) := []
+  ag : AggT := []
 
 mutual
-/-- Every variable occurrence in `x`, nested statements included, with repeats. -/
-def occSt : St → List String
-  | .ite c t e => exOcc c ++ occSts t ++ occSts e
-  | .sw _ e arms d => exOcc e ++ occSw arms ++ occSts d
-  | .cases _ e arms d => exOcc e ++ occCases arms ++ occSts d
-  | .loop _ body => occSts body
-  | other => headOcc other
-def occSts : List St → List String
+/-- Every token occurrence in `x`, nested statements included, with repeats. -/
+def occSt (ag : AggT) : St → List String
+  | .ite c t e => exOcc ag c ++ occSts ag t ++ occSts ag e
+  | .sw _ e arms d => exOcc ag e ++ occSw ag arms ++ occSts ag d
+  | .cases _ e arms d => exOcc ag e ++ occCases ag arms ++ occSts ag d
+  | .loop _ body => occSts ag body
+  | other => headOcc ag other
+def occSts (ag : AggT) : List St → List String
   | [] => []
-  | x :: xs => occSt x ++ occSts xs
-def occSw : List (Nat × List St) → List String
+  | x :: xs => occSt ag x ++ occSts ag xs
+def occSw (ag : AggT) : List (Nat × List St) → List String
   | [] => []
-  | arm :: rest => occSts arm.2 ++ occSw rest
-def occCases : List (String × List String × List St) → List String
+  | arm :: rest => occSts ag arm.2 ++ occSw ag rest
+def occCases (ag : AggT) : List (String × List String × List St) → List String
   | [] => []
-  | arm :: rest => occSts arm.2.2 ++ occCases rest
+  | arm :: rest => occSts ag arm.2.2 ++ occCases ag rest
 end
 
 /-- Iterate `step` from `head` until the set stops growing, at most `fuel` times.  The sets only grow (`step` is
@@ -644,27 +725,27 @@ def growFix (step : VS → VS) : Nat → VS → VS
     if next.size == head.size then head else growFix step fuel next
 
 mutual
-/-- The variables live before `x` given those live after it.  A loop is the fixpoint of its head's live set, which
-holds only variables that occur in the body, in `after` or in the live sets of the enclosing loops; the fuel is the
+/-- The tokens live before `x` given those live after it.  A loop is the fixpoint of its head's live set, which
+holds only tokens that occur in the body, in `after` or in the live sets of the enclosing loops; the fuel is the
 size of that universe plus one, so the iteration always reaches the fixpoint. -/
 def liveSt (k : LCtx) (after : VS) (x : St) : VS :=
   match x with
-  | .set y e => addAll (after.erase y) (exOcc e)
-  | .ret e => addAll {} (exOcc e)
-  | .fail e => addAll {} (exOcc e)
+  | .set y e => addAll (killVar after y) (exOcc k.ag e)
+  | .ret e => addAll {} (exOcc k.ag e)
+  | .fail e => addAll {} (exOcc k.ag e)
   | .retVoid => {}
   | .unreachable => {}
-  | .ite c t e => addAll (unionVS (liveSts k after t) (liveSts k after e)) (exOcc c)
-  | .sw _ e arms d => addAll (liveSw k after arms (liveSts k after d)) (exOcc e)
-  | .cases _ e arms d => addAll (liveCases k after arms (liveSts k after d)) (exOcc e)
+  | .ite c t e => addAll (unionVS (liveSts k after t) (liveSts k after e)) (exOcc k.ag c)
+  | .sw _ e arms d => addAll (liveSw k after arms (liveSts k after d)) (exOcc k.ag e)
+  | .cases _ e arms d => addAll (liveCases k after arms (liveSts k after d)) (exOcc k.ag e)
   | .loop l body =>
-    let names := (occSts body).length + after.size + (k.brk.foldl (fun n p => n + p.2.size) 0)
+    let names := (occSts k.ag body).length + after.size + (k.brk.foldl (fun n p => n + p.2.size) 0)
       + (k.cont.foldl (fun n p => n + p.2.size) 0) + 1
     growFix (fun head =>
-      unionVS head (liveSts { brk := (l, after) :: k.brk, cont := (l, head) :: k.cont } head body)) names {}
+      unionVS head (liveSts { k with brk := (l, after) :: k.brk, cont := (l, head) :: k.cont } head body)) names {}
   | .brk l => match k.brk.lookup l with | some v => v | none => after
   | .cont l => match k.cont.lookup l with | some v => v | none => after
-  | other => addAll after (headOcc other)
+  | other => addAll after (headOcc k.ag other)
 def liveSts (k : LCtx) (after : VS) : List St → VS
   | [] => after
   | x :: xs => liveSt k (liveSts k after xs) x
@@ -674,32 +755,43 @@ def liveSw (k : LCtx) (after : VS) : List (Nat × List St) → VS → VS
 def liveCases (k : LCtx) (after : VS) : List (String × List String × List St) → VS → VS
   | [], acc => acc
   | arm :: rest, acc =>
-    let inArm := arm.2.1.foldl (fun v b => v.erase b) (liveSts k after arm.2.2)
+    let inArm := arm.2.1.foldl (fun v b => killVar v b) (liveSts k after arm.2.2)
     liveCases k after rest (unionVS acc inArm)
 end
 
-/-- The variables statement `x` may move: those occurring once in what it evaluates itself and not live after that
+/-- The tokens statement `x` may move: those occurring once in what it evaluates itself, whose variable is not also
+read whole by it (for a field), none of whose fields it also reads (for a variable), and that are not live after that
 evaluation (`after` for a plain statement; the start of the branches for a branching one; for `set y e`, the old value
-of `y` is dead once `e` is evaluated). -/
-def moveSet (c : Fc) (k : LCtx) (after : VS) (x : St) : Std.HashSet String :=
-  if !c.moves then {} else
-  let occ := headOcc x
+of `y` is dead once `e` is evaluated), nor is their variable (for a field) or any of their fields (for a variable). -/
+def moveSet (moves : Bool) (k : LCtx) (after : VS) (x : St) : Std.HashSet String :=
+  if !moves then {} else
+  let occ := headOcc k.ag x
   if occ.isEmpty then {} else
   let liveAfterHead : VS := match x with
-    | .set y _ => after.erase y
+    | .set y _ => killVar after y
     | .ret _ => {}
     | .fail _ => {}
     | .ite _ t e => unionVS (liveSts k after t) (liveSts k after e)
     | .sw _ _ arms d => liveSw k after arms (liveSts k after d)
     | .cases _ _ arms d => liveCases k after arms (liveSts k after d)
     | _ => after
-  occ.foldl (fun m v => if occ.count v == 1 && !liveAfterHead.contains v then m.insert v else m) {}
+  -- the variables some field of which is live after, or read by the statement
+  let liveFieldOf : VS := liveAfterHead.fold (fun acc t => if t.contains '.' then acc.insert (tokVar t) else acc) {}
+  let occFieldOf : VS := occ.foldl (fun acc t => if t.contains '.' then acc.insert (tokVar t) else acc) {}
+  occ.foldl (fun m v =>
+    let ok :=
+      if v.contains '.' then
+        let x := tokVar v
+        occ.count v == 1 && !occ.contains x && !liveAfterHead.contains v && !liveAfterHead.contains x
+      else
+        occ.count v == 1 && !occFieldOf.contains v && !liveAfterHead.contains v && !liveFieldOf.contains v
+    if ok then m.insert v else m) {}
 
 instance : Inhabited Text := ⟨.nil⟩
 
 mutual
 def st (c0 : Fc) (k : LCtx) (after : VS) (x : St) : Text :=
-  let c : Fc := { c0 with mv := moveSet c0 k after x }
+  let c : Fc := { c0 with mv := moveSet c0.moves k after x }
   match x with
   | .set x e => setText c x e
   | .store _ _ _ => s "ECG_REFUSED_STORE;\n"
@@ -722,14 +814,23 @@ def st (c0 : Fc) (k : LCtx) (after : VS) (x : St) : Text :=
          s "}\n}\n"]
   | .loop l body =>
       let head : VS := if c0.moves then liveSt k after (.loop l body) else {}
-      let k' : LCtx := { brk := (l, after) :: k.brk, cont := (l, head) :: k.cont }
+      let k' : LCtx := { k with brk := (l, after) :: k.brk, cont := (l, head) :: k.cont }
       let tick := if c.guarded then j [s "__nm_tick(\"", s (rustStr c.def_), s "\");\n"] else s ""
       j [loopLabel l, s ": loop {\n", tick, (stsL c0 k' head body).1, s "}\n"]
   | .brk l => j [s "break ", loopLabel l, s ";\n"]
   | .cont l => j [s "continue ", loopLabel l, s ";\n"]
   | .fail e => j [s "__nm_fail(\"", s (rustStr c.def_), s "\", ", strRef (ex c e), s ");\n"]
   | .cases n e arms d =>
-      j [s "{ let __nm_s = ", ex c e, s ";\nmatch &*__nm_s.v {\n", caseArms c0 k after n arms, s "_ => {\n", (stsL c0 k after d).1, s "}\n}\n}\n"]
+      -- a scrutinee the statement owns (moved, or a temporary) is matched by value: its fields are moved out when its
+      -- node has one owner (`Arc::unwrap_or_clone`), so an array or text held in a constructor keeps one owner;
+      -- any other is matched by reference and the fields its arms bind are cloned
+      let owned := match fieldPath e with
+        | some (x, fs) => c.mv.contains (pathTok x fs)
+        | none => true
+      if owned then
+        j [s "{ let __nm_s = ", ex c e, s ";\nmatch Arc::unwrap_or_clone(__nm_s.v) {\n", caseArms c0 k after n true arms, s "_ => {\n", (stsL c0 k after d).1, s "}\n}\n}\n"]
+      else
+        j [s "{ let __nm_s = ", ex c e, s ";\nmatch &*__nm_s.v {\n", caseArms c0 k after n false arms, s "_ => {\n", (stsL c0 k after d).1, s "}\n}\n}\n"]
 /-- The statements of a list and the variables live before them: each statement is printed with the variables live after
 it (`after` for the last), found from the right. -/
 def stsL (c : Fc) (k : LCtx) (after : VS) : List St → Text × VS
@@ -741,11 +842,11 @@ def stsL (c : Fc) (k : LCtx) (after : VS) : List St → Text × VS
 def swArms (c : Fc) (k : LCtx) (after : VS) (ty : Ty) : List (Nat × List St) → Text
   | [] => Text.nil
   | arm :: rest => .cat (j [sp arm.1, s (bitsTy ty), s " => {\n", (stsL c k after arm.2).1, s "}\n"]) (swArms c k after ty rest)
-def caseArms (c : Fc) (k : LCtx) (after : VS) (n : String) : List (String × List String × List St) → Text
+def caseArms (c : Fc) (k : LCtx) (after : VS) (n : String) (byVal : Bool) : List (String × List String × List St) → Text
   | [] => Text.nil
   | arm :: rest =>
-    .cat (j [ctorPat n arm.1 (ctorArity c.env n arm.1), s " => {\n", binderAssign c 0 arm.2.1, (stsL c k after arm.2.2).1, s "}\n"])
-      (caseArms c k after n rest)
+    .cat (j [ctorPat n arm.1 (ctorArity c.env n arm.1), s " => {\n", binderAssign byVal 0 arm.2.1, (stsL c k after arm.2.2).1, s "}\n"])
+      (caseArms c k after n byVal rest)
 end
 
 /-- The statements of a list, each printed with the variables live after it. -/
@@ -843,23 +944,29 @@ def funcAs (env : Env) (vis nm : String) : Func → Text
         if jumpsSts body then
           j [head, s "let mut __nm_bb: u32 = 0;\n'__nm_d: loop {\nmatch __nm_bb {\n", dispatchArms c 0 bs,
              s "_ => { __nm_trap(); }\n}\n}\n}\n\n"]
-        else j [head, sts { c with moves := true } {} {} body, s "}\n\n"]
+        else j [head, sts { c with moves := true } { ag := env.aggs } {} body, s "}\n\n"]
     | _ =>
         j [head, s "let mut __nm_bb: u32 = ", sp (entryIdx entry bs), s ";\n'__nm_d: loop {\nmatch __nm_bb {\n",
            dispatchArms c 0 bs, s "_ => { __nm_trap(); }\n}\n}\n}\n\n"]
 
-/-- A function with no parameters and a result is a constant (WG-6865): this target has no memory, no extern call
-and no clock, so its result is the same every time.  It is evaluated on first use and kept (a thread-local, since a
-value may hold an `Arc<dyn Fn>` that is not `Sync`); each call returns a clone.  A trap in its evaluation traps again at
-the next use, as a fresh evaluation would.  Any other function is printed as it is. -/
+/-- The key of a constant in the table of `__nm_konst`: the first 64 bits of the SHA-256 of its name. -/
+def konstKey (name : String) : Nat :=
+  (String.ofList ((Noema.Hash.sha256HexBA name.toUTF8).toList.take 16)).foldl
+    (fun acc c => acc * 16 + (if c.isDigit then c.toNat - 48 else c.toNat - 87)) 0
+
+/-- A function with no parameters and a result is a constant (WG-6865, WG-7259): this target has no memory, no extern
+call and no clock, so its result is the same every time.  It is evaluated on first use and kept in the thread's table of
+constants (`__nm_konst`, keyed by its name: one table, not a thread-local per constant, which would make every constant
+cost the compiler a lazy cell); each call returns a clone.  A trap in its evaluation traps again at the next use, as a
+fresh evaluation would.  Any other function is printed as it is. -/
 def func (env : Env) : Func → Text
   | f@(.mk name _ ret [] _ _ _ _) =>
     match ret with
     | .void => funcAs env "pub fn " name f
     | _ =>
       j [funcAs env "fn " (String.append name "__nm_init") f,
-         s "pub fn ", id_ name, s "()", retText ret, s " {\nthread_local! { static __NM_C: ", s (tyS ret),
-         s " = ", id_ (String.append name "__nm_init"), s "(); }\n__NM_C.with(|c| c.clone())\n}\n\n"]
+         s "pub fn ", id_ name, s "()", retText ret, s " { __nm_konst(", sp (konstKey name), s "u64, \"", s (rustStr name),
+         s "\", ", id_ (String.append name "__nm_init"), s ") }\n\n"]
   | f@(.mk name _ _ _ _ _ _ _) => funcAs env "pub fn " name f
 
 def aggFieldsText : List (String × Ty) → Text
@@ -928,17 +1035,17 @@ def prelude : String :=
 /-- The helpers of the text, closure and failure constructs (WG-6697); printed only into a unit that uses one of
 them, so the units of the earlier constructs keep their text. -/
 def kernelPrelude : String :=
-  r#"fn __nm_cat(a: &str, b: &str) -> Arc<str> { __nm_alloc(a.len() + b.len()); let mut t = String::with_capacity(a.len() + b.len()); t.push_str(a); t.push_str(b); Arc::from(t) }
+  r#"fn __nm_cat(mut a: Arc<String>, b: &str) -> Arc<String> { if b.is_empty() { return a } let n = a.len().saturating_add(b.len()); if n > (1usize << 30) { __nm_fail("?", "alloc.size") } if let Some(m) = Arc::get_mut(&mut a) { __nm_alloc(b.len()); m.push_str(b); return a } __nm_alloc(n); let mut t = String::with_capacity(n); t.push_str(&a); t.push_str(b); Arc::new(t) }
 fn __nm_seq(a: &str, b: &str) -> u8 { (a == b) as u8 }
 fn __nm_slt(a: &str, b: &str) -> u8 { (a < b) as u8 }
 fn __nm_slen(a: &str) -> u64 { a.chars().count() as u64 }
 fn __nm_sblen(a: &str) -> u64 { a.len() as u64 }
 fn __nm_sbat(a: &str, i: u64) -> u8 { let k = __nm_ix(i); if k < a.len() { a.as_bytes()[k] } else { __nm_trap() } }
 fn __nm_sbound(a: &str, i: u64) -> u8 { let k = __nm_ix(i); (k <= a.len() && a.is_char_boundary(k)) as u8 }
-fn __nm_sslice(a: &str, o: u64, n: u64) -> Arc<str> { let o = __nm_ix(o); let n = __nm_ix(n); match o.checked_add(n) { Some(e) if e <= a.len() && a.is_char_boundary(o) && a.is_char_boundary(e) => Arc::from(&a[o..e]), _ => __nm_trap() } }
-fn __nm_sofs(x: i128) -> Arc<str> { Arc::from(x.to_string()) }
-fn __nm_sofu(x: u128) -> Arc<str> { Arc::from(x.to_string()) }
-fn __nm_squote(a: &str) -> Arc<str> { let mut t = String::with_capacity(a.len() + 2); t.push('"'); for c in a.chars() { match c { '"' => t.push_str("\\\""), '\\' => t.push_str("\\\\"), '\n' => t.push_str("\\n"), '\r' => t.push_str("\\r"), '\t' => t.push_str("\\t"), c if (c as u32) < 0x20 => t.push_str(&format!("\\u{:04x}", c as u32)), c => t.push(c) } } t.push('"'); Arc::from(t) }
+fn __nm_sslice(a: &str, o: u64, n: u64) -> Arc<String> { let o = __nm_ix(o); let n = __nm_ix(n); match o.checked_add(n) { Some(e) if e <= a.len() && a.is_char_boundary(o) && a.is_char_boundary(e) => Arc::new(String::from(&a[o..e])), _ => __nm_trap() } }
+fn __nm_sofs(x: i128) -> Arc<String> { Arc::new(x.to_string()) }
+fn __nm_sofu(x: u128) -> Arc<String> { Arc::new(x.to_string()) }
+fn __nm_squote(a: &str) -> Arc<String> { let mut t = String::with_capacity(a.len() + 2); t.push('"'); for c in a.chars() { match c { '"' => t.push_str("\\\""), '\\' => t.push_str("\\\\"), '\n' => t.push_str("\\n"), '\r' => t.push_str("\\r"), '\t' => t.push_str("\\t"), c if (c as u32) < 0x20 => t.push_str(&format!("\\u{:04x}", c as u32)), c => t.push(c) } } t.push('"'); Arc::new(t) }
 #[derive(Clone, Default, PartialEq, Eq)]
 struct Lg { neg: bool, mag: Vec<u32> }
 fn __nm_lnorm(mut b: Lg) -> Lg { while b.mag.last() == Some(&0) { b.mag.pop(); } if b.mag.is_empty() { b.neg = false; } b }
@@ -961,7 +1068,7 @@ fn __nm_lemod(a: Lg, b: Lg) -> Lg { __nm_ldm(&a, &b).1 }
 fn __nm_llt(a: Lg, b: Lg) -> u8 { (if a.neg != b.neg { a.neg } else { let o = __nm_mcmp(&a.mag, &b.mag); if a.neg { o == std::cmp::Ordering::Greater } else { o == std::cmp::Ordering::Less } }) as u8 }
 fn __nm_leq(a: Lg, b: Lg) -> u8 { (a == b) as u8 }
 fn __nm_lle(a: Lg, b: Lg) -> u8 { __nm_llt(a.clone(), b.clone()) | __nm_leq(a, b) }
-fn __nm_ldec(a: Lg) -> Arc<str> { if a.mag.is_empty() { return Arc::from("0"); } let mut m = a.mag.clone(); let mut parts: Vec<u32> = Vec::new(); while !m.is_empty() { let mut rem = 0u64; for w in m.iter_mut().rev() { let t = (rem << 32) | *w as u64; *w = (t / 1_000_000_000) as u32; rem = t % 1_000_000_000; } while m.last() == Some(&0) { m.pop(); } parts.push(rem as u32); } let mut s = String::new(); if a.neg { s.push('-'); } s.push_str(&parts.last().unwrap().to_string()); for p in parts.iter().rev().skip(1) { s.push_str(&format!("{:09}", p)); } Arc::from(s) }
+fn __nm_ldec(a: Lg) -> Arc<String> { if a.mag.is_empty() { return Arc::new(String::from("0")); } let mut m = a.mag.clone(); let mut parts: Vec<u32> = Vec::new(); while !m.is_empty() { let mut rem = 0u64; for w in m.iter_mut().rev() { let t = (rem << 32) | *w as u64; *w = (t / 1_000_000_000) as u32; rem = t % 1_000_000_000; } while m.last() == Some(&0) { m.pop(); } parts.push(rem as u32); } let mut s = String::new(); if a.neg { s.push('-'); } s.push_str(&parts.last().unwrap().to_string()); for p in parts.iter().rev().skip(1) { s.push_str(&format!("{:09}", p)); } Arc::new(s) }
 fn __nm_loff(x: f64) -> Lg { let bits = x.to_bits(); let e = ((bits >> 52) & 0x7ff) as i64; let f = bits & ((1u64 << 52) - 1); let (m, ex) = if e == 0 { (f, -1074i64) } else { (f | (1u64 << 52), e - 1075) }; let neg = (bits >> 63) != 0; if ex >= 0 { let mut mag = vec![m as u32, (m >> 32) as u32]; let mut sh = ex as usize; while sh >= 32 { mag.insert(0, 0); sh -= 32; } if sh > 0 { let mut c = 0u32; for w in mag.iter_mut() { let nc = *w >> (32 - sh); *w = (*w << sh) | c; c = nc; } if c > 0 { mag.push(c); } } __nm_lnorm(Lg { neg, mag }) } else { let sh = (-ex) as u32; let v = if sh >= 64 { 0 } else { m >> sh }; __nm_lnorm(Lg { neg, mag: vec![v as u32, (v >> 32) as u32] }) } }
 fn __nm_ltof64(a: Lg) -> f64 { __nm_ldec(a).parse::<f64>().unwrap() }
 fn __nm_ltof32(a: Lg) -> f32 { __nm_ldec(a).parse::<f32>().unwrap() }
@@ -983,7 +1090,7 @@ fn __nm_bemod(a: Big, b: Big) -> Big { if let (Big::S(x), Big::S(y)) = (&a, &b) 
 fn __nm_blt(a: Big, b: Big) -> u8 { if let (Big::S(x), Big::S(y)) = (&a, &b) { return (x < y) as u8; } __nm_llt(__nm_lg(&a), __nm_lg(&b)) }
 fn __nm_beq(a: Big, b: Big) -> u8 { (a == b) as u8 }
 fn __nm_ble(a: Big, b: Big) -> u8 { if let (Big::S(x), Big::S(y)) = (&a, &b) { return (x <= y) as u8; } __nm_lle(__nm_lg(&a), __nm_lg(&b)) }
-fn __nm_bdec(a: Big) -> Arc<str> { match a { Big::S(x) => Arc::from(x.to_string()), Big::L(l) => __nm_ldec(l) } }
+fn __nm_bdec(a: Big) -> Arc<String> { match a { Big::S(x) => Arc::new(x.to_string()), Big::L(l) => __nm_ldec(l) } }
 fn __nm_boff(x: f64) -> Big { __nm_un(__nm_loff(x)) }
 fn __nm_btof64(a: Big) -> f64 { match a { Big::S(x) => x as f64, Big::L(l) => __nm_ltof64(l) } }
 fn __nm_btof32(a: Big) -> f32 { match a { Big::S(x) => x as f32, Big::L(l) => __nm_ltof32(l) } }
@@ -1048,7 +1155,7 @@ macro_rules! __nm_same_eq { ($($t:ty),*) => { $(impl NmSame for $t { #[inline] f
 __nm_same_eq!(u8, u16, u32, u64, u128, i8, i16, i32, i64, i128, (), Big);
 impl NmSame for f32 { #[inline] fn same(&self, o: &Self, _b: &mut __nm_SameB) -> bool { self.to_bits() == o.to_bits() } }
 impl NmSame for f64 { #[inline] fn same(&self, o: &Self, _b: &mut __nm_SameB) -> bool { self.to_bits() == o.to_bits() } }
-impl NmSame for Arc<str> { #[inline] fn same(&self, o: &Self, _b: &mut __nm_SameB) -> bool { Arc::ptr_eq(self, o) || **self == **o } }
+impl NmSame for Arc<String> { #[inline] fn same(&self, o: &Self, _b: &mut __nm_SameB) -> bool { Arc::ptr_eq(self, o) || **self == **o } }
 impl<T: NmSame> NmSame for Arc<Vec<T>> { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(self, o) { return true } if self.len() != o.len() || b.d == 0 || (b.n as usize) < self.len() { return false } b.n -= self.len() as u32; b.d -= 1; let r = self.iter().zip(o.iter()).all(|(x, y)| x.same(y, b)); b.d += 1; r } }
 macro_rules! __nm_same_clo { ($($a:ident),*) => { impl<$($a,)* R> NmSame for Arc<dyn Fn($($a),*) -> R> { #[inline] fn same(&self, o: &Self, _b: &mut __nm_SameB) -> bool { Arc::ptr_eq(self, o) } } } }
 __nm_same_clo!(); __nm_same_clo!(A0); __nm_same_clo!(A0, A1); __nm_same_clo!(A0, A1, A2); __nm_same_clo!(A0, A1, A2, A3); __nm_same_clo!(A0, A1, A2, A3, A4); __nm_same_clo!(A0, A1, A2, A3, A4, A5);
@@ -1070,6 +1177,29 @@ __nm_lazy_n!(__nm_lazy4; A a 0, B b 1, C c 2, D d 3); __nm_lazy_n!(__nm_lazy5; A
 
 "#
 
+/-- The table of constants (`func`): per thread, a map from a constant's key and name to its value, filled at the
+constant's first evaluation.  The key's hash is the key itself (it is already a hash of the name), and two keys are
+the same only with the same name, so two constants never share an entry.  The map is only looked up, never iterated.
+A value is cloned out of the table; the table holds one reference, so a constant is never updated in place.  Printed
+into a unit that has a constant, and always into the runtime crate. -/
+def konstPrelude : String :=
+  r#"#[derive(Default)]
+struct __nm_KH(u64);
+impl std::hash::Hasher for __nm_KH { fn finish(&self) -> u64 { self.0 } fn write(&mut self, b: &[u8]) { for &x in b { self.0 = self.0.rotate_left(8) ^ x as u64 } } fn write_u64(&mut self, n: u64) { self.0 = n } }
+#[derive(PartialEq, Eq)]
+struct __nm_KK(u64, &'static str);
+impl std::hash::Hash for __nm_KK { fn hash<H: std::hash::Hasher>(&self, h: &mut H) { h.write_u64(self.0) } }
+thread_local! { static __NM_KONST: std::cell::RefCell<std::collections::HashMap<__nm_KK, Box<dyn std::any::Any>, std::hash::BuildHasherDefault<__nm_KH>>> = std::cell::RefCell::new(std::collections::HashMap::default()); }
+fn __nm_konst<T: Clone + 'static>(k: u64, n: &'static str, init: fn() -> T) -> T { if let Some(v) = __NM_KONST.with(|m| m.borrow().get(&__nm_KK(k, n)).and_then(|b| b.downcast_ref::<T>()).cloned()) { return v } let v = init(); __NM_KONST.with(|m| m.borrow_mut().insert(__nm_KK(k, n), Box::new(v.clone()))); v }
+
+"#
+
+/-- Whether a module has a constant (a function of no parameters with a result, `func`). -/
+def usesKonst (ds : List Decl) : Bool :=
+  ds.any fun d => match d with
+    | .func (.mk _ _ ret [] _ _ _ _) => match ret with | .void => false | _ => true
+    | _ => false
+
 def usesKernelIds (m : Module) : Bool :=
   (moduleUses m).any fun u => u.ids.any fun i =>
     Target.kernelIds.contains i || ["ex.arrPush", "ex.arrSet", "ex.arrMake", "ex.arrSlice", "ex.arrConcat"].contains i
@@ -1078,7 +1208,8 @@ def usesKernelIds (m : Module) : Bool :=
 def unit : Module → Text
   | .mk ds =>
     .cat (s prelude) (.cat (s (if usesKernelIds (.mk ds) then kernelPrelude else ""))
-      (.cat (s (if usesLazy ds then lazyPrelude else "")) (decls (envOf (.mk ds)) ds)))
+      (.cat (s (if usesLazy ds then lazyPrelude else "")) (.cat (s (if usesKonst ds then konstPrelude else ""))
+        (decls (envOf (.mk ds)) ds))))
 
 /-! ## 7. The target as data -/
 
@@ -1142,7 +1273,7 @@ def supports : List (String × Support) :=
     ("ty.float.*", .refused "Rust has stable binary32 and binary64 only (f16 and f128 are unstable)"),
     ("ty.ptr", .refused memoryWhy),
     ("ty.void", .native), ("ty.agg", .native), ("ty.fn", .native), ("ty.sum", .native), ("ty.array", .native),
-    ("ty.str", .shim "Arc<str>"), ("ty.big", .shim "Big (sign and u32 limbs, in the prelude)"), ("ty.clo", .shim "Arc<dyn Fn>"),
+    ("ty.str", .shim "Arc<String>"), ("ty.big", .shim "Big (sign and u32 limbs, in the prelude)"), ("ty.clo", .shim "Arc<dyn Fn>"),
     ("ex.var", .native), ("ex.int", .native), ("ex.floatBits", .shim "f32/f64::from_bits"),
     ("ex.bin.add", .shim "wrapping_add"), ("ex.bin.sub", .shim "wrapping_sub"), ("ex.bin.mul", .shim "wrapping_mul"),
     ("ex.bin.shl", .shim "wrapping_shl"), ("ex.bin.shr", .shim "wrapping_shr"),
@@ -1244,7 +1375,7 @@ def spec : TargetSpec :=
                ("sum", "enum __nm_<name> (#[derive(Clone)]) behind struct <name> { v: Arc<__nm_<name>> }"),
                ("array", "Arc<Vec<T>>: a read shares, an update copies when shared"),
                ("bytes", "Arc<Vec<u8>> with copy-on-write updates and little-endian scalar access"),
-               ("string", "Arc<str>: text is immutable UTF-8, a clone is a count"),
+               ("string", "Arc<String>: UTF-8 text, a clone is a count; an append to a text with one owner grows it in place"),
                ("ident", "the model's name verbatim, a raw identifier for a Rust keyword, one flat module")] }
 
 /-- The Rust target: the table, the scan and the printer. -/

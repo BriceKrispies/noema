@@ -20,8 +20,16 @@ memory, extern calls and clocks (`Rust.memoryWhy`): the function is pure, so its
 printer emits the body as `NAME__nm_init()` and
 
 ```rust
-pub fn NAME() -> R { thread_local! { static __NM_C: R = NAME__nm_init(); } __NM_C.with(|c| c.clone()) }
+pub fn NAME() -> R { __nm_konst(KEY, "NAME", NAME__nm_init) }
 ```
+
+`__nm_konst` (in the runtime prelude, `Rust.konstPrelude`) looks the value up in one per-thread table,
+`thread_local! { static __NM_KONST: RefCell<HashMap<__nm_KK, Box<dyn Any>, BuildHasherDefault<__nm_KH>>> }`, keyed
+by the first 64 bits of the SHA-256 of the name (computed at emission, so the hash is the identity) and the name
+itself (so a key collision cannot confuse two constants).  On a miss it runs `NAME__nm_init()` and stores a clone.
+One table, not one `thread_local!` per constant (WG-7259): the kernel lowering now also hoists closed constant
+subterms (docs/design/app-runtime.md 7.5), the Strata kernel has about 7900 of them, and a thread-local each raised
+its debug build time by half.  No `unsafe`, `OnceLock` or `static mut` is used.
 
 - Evaluated at first use, then kept.  A thread-local, because a value may hold an `Arc<dyn Fn>` (not `Sync`) and the
   host runs a program on one thread.  Every result type is `Clone` (an `Arc`, a scalar, a derived-`Clone` aggregate).

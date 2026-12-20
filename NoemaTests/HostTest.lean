@@ -219,7 +219,9 @@ def recUpdChecks : IO Nat := do
     | .error e => "(lowering error) " ++ e
   let mut bad := 0
   let b := rust "upd.t.bump"
-  bad := bad + (← report ((b.splitOn ", ..").length > 1) "a record rebuilt at its own type is a record update" b)
+  -- a record update of a record variable names every field: the kept one is moved out of the base, not cloned (WG-7259)
+  bad := bad + (← report ((b.splitOn "f_1: a0.f_1 }").length > 1 && (b.splitOn "a0.f_1.clone()").length == 1)
+    "a record rebuilt at its own type is a record update that moves the kept field" b)
   let r := rust "upd.t.retype"
   bad := bad + (← report (!r.startsWith "(" && (r.splitOn ", ..").length == 1)
     "a record rebuilt at other type arguments is built whole" r)

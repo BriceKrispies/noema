@@ -8,7 +8,7 @@ pub fn __nm_ix(i: u64) -> usize { usize::try_from(i).unwrap_or(usize::MAX) }
 pub fn __nm_trap() -> ! { panic!("trap") }
 
 #[inline]
-pub fn __nm_cat(a: &str, b: &str) -> Arc<str> { __nm_alloc(a.len() + b.len()); let mut t = String::with_capacity(a.len() + b.len()); t.push_str(a); t.push_str(b); Arc::from(t) }
+pub fn __nm_cat(mut a: Arc<String>, b: &str) -> Arc<String> { if b.is_empty() { return a } let n = a.len().saturating_add(b.len()); if n > (1usize << 30) { __nm_fail("?", "alloc.size") } if let Some(m) = Arc::get_mut(&mut a) { __nm_alloc(b.len()); m.push_str(b); return a } __nm_alloc(n); let mut t = String::with_capacity(n); t.push_str(&a); t.push_str(b); Arc::new(t) }
 #[inline]
 pub fn __nm_seq(a: &str, b: &str) -> u8 { (a == b) as u8 }
 #[inline]
@@ -22,13 +22,13 @@ pub fn __nm_sbat(a: &str, i: u64) -> u8 { let k = __nm_ix(i); if k < a.len() { a
 #[inline]
 pub fn __nm_sbound(a: &str, i: u64) -> u8 { let k = __nm_ix(i); (k <= a.len() && a.is_char_boundary(k)) as u8 }
 #[inline]
-pub fn __nm_sslice(a: &str, o: u64, n: u64) -> Arc<str> { let o = __nm_ix(o); let n = __nm_ix(n); match o.checked_add(n) { Some(e) if e <= a.len() && a.is_char_boundary(o) && a.is_char_boundary(e) => Arc::from(&a[o..e]), _ => __nm_trap() } }
+pub fn __nm_sslice(a: &str, o: u64, n: u64) -> Arc<String> { let o = __nm_ix(o); let n = __nm_ix(n); match o.checked_add(n) { Some(e) if e <= a.len() && a.is_char_boundary(o) && a.is_char_boundary(e) => Arc::new(String::from(&a[o..e])), _ => __nm_trap() } }
 #[inline]
-pub fn __nm_sofs(x: i128) -> Arc<str> { Arc::from(x.to_string()) }
+pub fn __nm_sofs(x: i128) -> Arc<String> { Arc::new(x.to_string()) }
 #[inline]
-pub fn __nm_sofu(x: u128) -> Arc<str> { Arc::from(x.to_string()) }
+pub fn __nm_sofu(x: u128) -> Arc<String> { Arc::new(x.to_string()) }
 #[inline]
-pub fn __nm_squote(a: &str) -> Arc<str> { let mut t = String::with_capacity(a.len() + 2); t.push('"'); for c in a.chars() { match c { '"' => t.push_str("\\\""), '\\' => t.push_str("\\\\"), '\n' => t.push_str("\\n"), '\r' => t.push_str("\\r"), '\t' => t.push_str("\\t"), c if (c as u32) < 0x20 => t.push_str(&format!("\\u{:04x}", c as u32)), c => t.push(c) } } t.push('"'); Arc::from(t) }
+pub fn __nm_squote(a: &str) -> Arc<String> { let mut t = String::with_capacity(a.len() + 2); t.push('"'); for c in a.chars() { match c { '"' => t.push_str("\\\""), '\\' => t.push_str("\\\\"), '\n' => t.push_str("\\n"), '\r' => t.push_str("\\r"), '\t' => t.push_str("\\t"), c if (c as u32) < 0x20 => t.push_str(&format!("\\u{:04x}", c as u32)), c => t.push(c) } } t.push('"'); Arc::new(t) }
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct Lg { neg: bool, mag: Vec<u32> }
 #[inline]
@@ -72,7 +72,7 @@ pub fn __nm_leq(a: Lg, b: Lg) -> u8 { (a == b) as u8 }
 #[inline]
 pub fn __nm_lle(a: Lg, b: Lg) -> u8 { __nm_llt(a.clone(), b.clone()) | __nm_leq(a, b) }
 #[inline]
-pub fn __nm_ldec(a: Lg) -> Arc<str> { if a.mag.is_empty() { return Arc::from("0"); } let mut m = a.mag.clone(); let mut parts: Vec<u32> = Vec::new(); while !m.is_empty() { let mut rem = 0u64; for w in m.iter_mut().rev() { let t = (rem << 32) | *w as u64; *w = (t / 1_000_000_000) as u32; rem = t % 1_000_000_000; } while m.last() == Some(&0) { m.pop(); } parts.push(rem as u32); } let mut s = String::new(); if a.neg { s.push('-'); } s.push_str(&parts.last().unwrap().to_string()); for p in parts.iter().rev().skip(1) { s.push_str(&format!("{:09}", p)); } Arc::from(s) }
+pub fn __nm_ldec(a: Lg) -> Arc<String> { if a.mag.is_empty() { return Arc::new(String::from("0")); } let mut m = a.mag.clone(); let mut parts: Vec<u32> = Vec::new(); while !m.is_empty() { let mut rem = 0u64; for w in m.iter_mut().rev() { let t = (rem << 32) | *w as u64; *w = (t / 1_000_000_000) as u32; rem = t % 1_000_000_000; } while m.last() == Some(&0) { m.pop(); } parts.push(rem as u32); } let mut s = String::new(); if a.neg { s.push('-'); } s.push_str(&parts.last().unwrap().to_string()); for p in parts.iter().rev().skip(1) { s.push_str(&format!("{:09}", p)); } Arc::new(s) }
 #[inline]
 pub fn __nm_loff(x: f64) -> Lg { let bits = x.to_bits(); let e = ((bits >> 52) & 0x7ff) as i64; let f = bits & ((1u64 << 52) - 1); let (m, ex) = if e == 0 { (f, -1074i64) } else { (f | (1u64 << 52), e - 1075) }; let neg = (bits >> 63) != 0; if ex >= 0 { let mut mag = vec![m as u32, (m >> 32) as u32]; let mut sh = ex as usize; while sh >= 32 { mag.insert(0, 0); sh -= 32; } if sh > 0 { let mut c = 0u32; for w in mag.iter_mut() { let nc = *w >> (32 - sh); *w = (*w << sh) | c; c = nc; } if c > 0 { mag.push(c); } } __nm_lnorm(Lg { neg, mag }) } else { let sh = (-ex) as u32; let v = if sh >= 64 { 0 } else { m >> sh }; __nm_lnorm(Lg { neg, mag: vec![v as u32, (v >> 32) as u32] }) } }
 #[inline]
@@ -113,7 +113,7 @@ pub fn __nm_beq(a: Big, b: Big) -> u8 { (a == b) as u8 }
 #[inline]
 pub fn __nm_ble(a: Big, b: Big) -> u8 { if let (Big::S(x), Big::S(y)) = (&a, &b) { return (x <= y) as u8; } __nm_lle(__nm_lg(&a), __nm_lg(&b)) }
 #[inline]
-pub fn __nm_bdec(a: Big) -> Arc<str> { match a { Big::S(x) => Arc::from(x.to_string()), Big::L(l) => __nm_ldec(l) } }
+pub fn __nm_bdec(a: Big) -> Arc<String> { match a { Big::S(x) => Arc::new(x.to_string()), Big::L(l) => __nm_ldec(l) } }
 #[inline]
 pub fn __nm_boff(x: f64) -> Big { __nm_un(__nm_loff(x)) }
 #[inline]
@@ -186,7 +186,7 @@ macro_rules! __nm_same_eq { ($($t:ty),*) => { $(impl NmSame for $t { #[inline] f
 __nm_same_eq!(u8, u16, u32, u64, u128, i8, i16, i32, i64, i128, (), Big);
 impl NmSame for f32 { #[inline] fn same(&self, o: &Self, _b: &mut __nm_SameB) -> bool { self.to_bits() == o.to_bits() } }
 impl NmSame for f64 { #[inline] fn same(&self, o: &Self, _b: &mut __nm_SameB) -> bool { self.to_bits() == o.to_bits() } }
-impl NmSame for Arc<str> { #[inline] fn same(&self, o: &Self, _b: &mut __nm_SameB) -> bool { Arc::ptr_eq(self, o) || **self == **o } }
+impl NmSame for Arc<String> { #[inline] fn same(&self, o: &Self, _b: &mut __nm_SameB) -> bool { Arc::ptr_eq(self, o) || **self == **o } }
 impl<T: NmSame> NmSame for Arc<Vec<T>> { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(self, o) { return true } if self.len() != o.len() || b.d == 0 || (b.n as usize) < self.len() { return false } b.n -= self.len() as u32; b.d -= 1; let r = self.iter().zip(o.iter()).all(|(x, y)| x.same(y, b)); b.d += 1; r } }
 macro_rules! __nm_same_clo { ($($a:ident),*) => { impl<$($a,)* R> NmSame for Arc<dyn Fn($($a),*) -> R> { #[inline] fn same(&self, o: &Self, _b: &mut __nm_SameB) -> bool { Arc::ptr_eq(self, o) } } } }
 __nm_same_clo!(); __nm_same_clo!(A0); __nm_same_clo!(A0, A1); __nm_same_clo!(A0, A1, A2); __nm_same_clo!(A0, A1, A2, A3); __nm_same_clo!(A0, A1, A2, A3, A4); __nm_same_clo!(A0, A1, A2, A3, A4, A5);
@@ -209,4 +209,14 @@ pub fn __nm_lazy_sweep() -> (u64, u64, usize) { __NM_LAZY.with(|c| { let mut l =
 macro_rules! __nm_lazy_n { ($name:ident; $($a:ident $x:ident $i:tt),*) => { pub fn $name<$($a: NmSame + Clone + 'static,)* R: Clone + 'static>(site: u64, $($x: $a,)* f: Arc<dyn Fn($($a),*) -> R>) -> R { __nm_lazy_run(site, ($($x,)*), |k| f($(k.$i.clone()),*)) } } }
 __nm_lazy_n!(__nm_lazy1; A a 0); __nm_lazy_n!(__nm_lazy2; A a 0, B b 1); __nm_lazy_n!(__nm_lazy3; A a 0, B b 1, C c 2);
 __nm_lazy_n!(__nm_lazy4; A a 0, B b 1, C c 2, D d 3); __nm_lazy_n!(__nm_lazy5; A a 0, B b 1, C c 2, D d 3, E e 4); __nm_lazy_n!(__nm_lazy6; A a 0, B b 1, C c 2, D d 3, E e 4, F f5 5);
+
+#[derive(Default)]
+pub struct __nm_KH(u64);
+impl std::hash::Hasher for __nm_KH { fn finish(&self) -> u64 { self.0 } fn write(&mut self, b: &[u8]) { for &x in b { self.0 = self.0.rotate_left(8) ^ x as u64 } } fn write_u64(&mut self, n: u64) { self.0 = n } }
+#[derive(PartialEq, Eq)]
+pub struct __nm_KK(u64, &'static str);
+impl std::hash::Hash for __nm_KK { fn hash<H: std::hash::Hasher>(&self, h: &mut H) { h.write_u64(self.0) } }
+thread_local! { static __NM_KONST: std::cell::RefCell<std::collections::HashMap<__nm_KK, Box<dyn std::any::Any>, std::hash::BuildHasherDefault<__nm_KH>>> = std::cell::RefCell::new(std::collections::HashMap::default()); }
+#[inline]
+pub fn __nm_konst<T: Clone + 'static>(k: u64, n: &'static str, init: fn() -> T) -> T { if let Some(v) = __NM_KONST.with(|m| m.borrow().get(&__nm_KK(k, n)).and_then(|b| b.downcast_ref::<T>()).cloned()) { return v } let v = init(); __NM_KONST.with(|m| m.borrow_mut().insert(__nm_KK(k, n), Box::new(v.clone()))); v }
 

@@ -234,6 +234,8 @@ def cases : List Case := [
   std "f64 total order" .str floatOrderBody,
   std "text" .str textBody,
   std "unicode properties, lowercase, uppercase, graphemes" .str unicodeBody,
+  -- the text of combining marks whose normal form `noema-rust-target-test --run` repeats 4096 times (WG-7259)
+  std "nfc combining marks" .str (callT "std.str.nfc" [] [strB "e\u0301a\u0323\u0301o\u0308\u0304\u1100\u1161\u11a8x\u0327\u0301"]),
   std "failure: large trigonometric argument" .u64 (f1 "sin" 0x7E37E43C8800759C),
   std "failure: negative powi exponent" .u64 (fbits (callT "std.f64.powi" [] [fx 0x3FF8000000000000, intB (-1)])),
   std "failure: negative tabulate" .int (sumArr (callT "std.array.tabulate" [.int] [intB (-1), fnB .int .int fun j => j]))]

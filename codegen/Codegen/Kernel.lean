@@ -348,6 +348,10 @@ structure LS where
   owners : List (String × Place) := []
   /-- every module-level name given so far -> the key it was given for (a collision is an error, never a rename) -/
   given : Std.HashMap String String := {}
+  /-- the constants hoisted out of the functions lowered so far (`lowerConst`): key -> function name and kernel type -/
+  consts : Std.HashMap String (String × KTy) := {}
+  /-- a constant's own body is being lowered: nothing in it is hoisted again -/
+  inConst : Bool := false
 
 abbrev M := StateT LS (Except String)
 
@@ -516,8 +520,12 @@ def anyE : List Ex → Ex
   | [c] => c
   | c :: cs => bor8 c (anyE cs)
 
+/-- An expression that is bound to no local: a variable, a literal, or a field of a variable (`Slot.fld`: the record is
+an atom nothing assigns while the field can be read, and a read cannot fail, so reading it where it is used is the same
+run, and no local keeps a second reference to the field's value, WG-7259). -/
 def isAtom : Ex → Bool
   | .var _ => true
+  | .field (.var _) _ => true
   | .int _ _ => true
   | .floatBits _ _ => true
   | .strLit _ => true
@@ -1093,7 +1101,73 @@ def linkName (fname : String) (bnd : Option (Nat × Nat)) : M String := do
     | d, some (k, n) => d ++ "#" ++ fname ++ "#b#" ++ toString k ++ "#" ++ toString n
     | d, none => if s.deep.contains d then d ++ "#" ++ fname ++ "#s" else d ++ "#" ++ fname
 
-/-! ## 9. Expressions -/
+/-! ## 9. Constants (WG-7259)
+
+A closed subterm of a definition built from data only (literals, constructors, primitives, `if`, `let`, a failure and
+references to definitions that are themselves constants) has the same value at every evaluation, like a definition of
+no argument (WG-6865, `docs/design/emitted-constants-and-small-ints.md`).  It is lowered once as a function of no
+argument (`lowerConst`), which the Rust printer evaluates at first use and keeps, and each evaluation of the subterm is a
+call of it, so a table written as a literal or a chain of pushes of literals is built once, not at every call.
+
+Not hoisted: a term with a free variable, an application (a call may do unbounded work, whose result would then be
+kept for the life of the thread), a function, a `case`, an effect, and the primitives that build a value of a size the
+program computes (`arrMake`, `bytesMake`) or run a function (`arrFold`, `arrMap`); and a term that allocates nothing
+(a number, a record of numbers), for which the call would cost more than the evaluation.  So what is kept is bounded by
+the size of the program's text.  The key is the function being lowered and the term, so a constant is placed with the
+function that uses it (no edge between crates is added) and a failure in it names that function's definition. -/
+
+/-- Whether a closed `e` (under `d` binders of its own) is data only (see above); `false` for a free variable. -/
+def constBody (P : Noema.Program) : Nat → Nat → KE → Bool
+  | 0, _, _ => false
+  | f + 1, d, e =>
+    match e with
+    | .var i => i < d
+    | .lit _ => true
+    | .fail _ _ => true
+    | .ref r _ => match P.def? r with
+      | some dd => (match dd.body with | .fn _ _ _ _ => false | _ => true)
+      | none => false
+    | .con _ _ _ args => args.all (constBody P f d)
+    | .prim p args =>
+      (match p with
+       | .arrMake _ => false | .bytesMake => false | .arrFold _ _ => false | .arrMap _ _ => false
+       | .arrFoldK _ _ => false | .arrMapK _ _ => false | .callForeign _ _ _ => false
+       | _ => true) && args.all (constBody P f d)
+    | .ite c t e' => constBody P f d c && constBody P f d t && constBody P f d e'
+    | .letE v b => constBody P f d v && constBody P f (d + 1) b
+    | .fn _ _ _ _ => false
+    | .app _ _ => false
+    | .case _ _ => false
+    | .perform _ _ => false
+
+/-- Whether evaluating a data-only term allocates: a text, a byte buffer, an integer beyond 64 bits, a sum (a node
+behind an `Arc`), an array, or anything containing one. -/
+def constAllocs (P : Noema.Program) : Nat → KE → Bool
+  | 0, _ => false
+  | f + 1, e =>
+    match e with
+    | .lit (.str _) => true
+    | .lit (.bytes _) => true
+    | .lit (.int v) => v < -9223372036854775808 || v > 9223372036854775807
+    | .lit _ => false
+    | .con t _ _ args =>
+      (match P.type? t with
+       | some td => isSumTy td
+       | none => true) || args.any (constAllocs P f)
+    | .prim p args =>
+      let pid := primId p
+      "prim.arr".isPrefixOf pid || "prim.str".isPrefixOf pid || "prim.bytes".isPrefixOf pid || args.any (constAllocs P f)
+    | .ite c t e' => constAllocs P f c || constAllocs P f t || constAllocs P f e'
+    | .letE v b => constAllocs P f v || constAllocs P f b
+    | _ => false
+
+/-- Whether `e` is hoisted as a constant: a literal, constructor or primitive (the forms a table is written with) that
+is closed, data only and allocates. -/
+def hoistable (P : Noema.Program) (e : KE) : Bool :=
+  (match e with | .lit _ => true | .con _ _ _ _ => true | .prim _ _ => true | _ => false)
+    && constBody P 100000 0 e && constAllocs P 100000 e
+
+/-! ## 10. Expressions -/
 
 
 mutual
@@ -1102,6 +1176,7 @@ to be used once, and the kernel type of the value. -/
 def lowerE : Nat → Env → KE → M (Ex × KTy)
   | 0, _, _ => throw "lowering depth exhausted"
   | f + 1, Γ, e => do
+    if !(← get).inConst && hoistable (← get).prog e then return ← lowerConst f e
     match e with
     | .var i => lookupVar Γ i
     | .lit l => litEx l
@@ -1222,6 +1297,25 @@ def lowerE : Nat → Env → KE → M (Ex × KTy)
       match sty with
       | .adt n targs => lowerCase f Γ se n targs alts
       | _ => throw "case on a non-algebraic type"
+
+/-- The constant of the closed data-only term `e` (section 9): a call of the function of no argument that computes it,
+lowered the first time the function being lowered uses it.  Its declaration goes where that function's go. -/
+def lowerConst : Nat → KE → M (Ex × KTy)
+  | 0, _ => throw "lowering depth exhausted"
+  | f + 1, e => do
+    let s0 ← get
+    let key := "const|" ++ s0.cur ++ "|" ++ e.fmt
+    if let some (nm, ty) := s0.consts.get? key then return (.call nm [], ty)
+    let nm ← giveName (s0.cur ++ "_k" ++ h8 key) key
+    modify fun s => { s with next := 0, cur := nm, inConst := true, entryBound := none }
+    let ((re, rt), fs) ← withFn (lowerE f [] e)
+    let cty ← ctyM rt
+    let owner := if s0.def_ == "" then nm else s0.def_
+    pushDeclAt s0.place (.func (.mk nm (owner ++ "#" ++ nm) cty [] fs.locals.reverse [] "entry"
+      [Block.mk "entry" (fs.stmts.reverse ++ [.ret re])]))
+    modify fun s => { s with next := s0.next, cur := s0.cur, inConst := s0.inConst, place := s0.place,
+                             def_ := s0.def_, entryBound := s0.entryBound, consts := s.consts.insert key (nm, rt) }
+    pure (.call nm [], rt)
 
 /-- A fold whose function is a literal two-argument function is lowered as a loop with the function body inline: the
 accumulator is one local, assigned the body's result at the end of each step, so a body such as `push acc x` updates
@@ -1439,7 +1533,7 @@ def liftFn : Nat → Env → KTy → List String → KTy → KE → Option Strin
     pure (fname, capExs, cloTy)
 end
 
-/-! ## 10. Definitions -/
+/-! ## 11. Definitions -/
 
 /-- The leading `n` functions of a body (argument type, effects, result type of each) and what is under them. -/
 def peelFns : Nat → KE → List (KTy × List String × KTy) × KE
@@ -1584,7 +1678,7 @@ def lowerWorker (fuel : Nat) (d : DefId) (targs : List KTy) (name _cname : Strin
     let link ← linkName name bnd
     pushDecl (.func (.mk name link cres params (locals ++ extra) [] "entry" [Block.mk "entry" (selfInit ++ body)]))
 
-/-! ## 11. The outcome line: `show` functions -/
+/-! ## 12. The outcome line: `show` functions -/
 
 def q (s : String) : String := Noema.Json.quote s
 
@@ -1673,7 +1767,7 @@ def lowerShow (t : KTy) (name : String) : M Unit := do
     )
   pushDecl (.func (.mk name name .str [Var.mk "a0" ct] fs.locals.reverse [] "entry" [Block.mk "entry" fs.stmts.reverse]))
 
-/-! ## 12. The driver of the lowering -/
+/-! ## 13. The driver of the lowering -/
 
 /-- Process queued definition instances and show functions until none is left (at most `fuel` of them). -/
 def drain : Nat → M Unit
