@@ -88,6 +88,34 @@ exit 101 and no output. `noema-rust-target-test --run` compiles each in the rele
   variable moves in a statement when it occurs once in what the statement evaluates itself and is not live after it.
   Rust's own check of moved values is the same liveness, so a wrong move is a compile error, never a silent change. A
   function printed as a jump dispatch clones as before.
+* **Small functions** (`Codegen.Outline`). A definition that does something different for each of many constructors
+  was one function: a `case` is one statement whose arms hold all of each constructor's code. Strata's rule-language
+  evaluator was 188 KB with 6,031 locals; rustc took over twenty minutes on its crate at `opt-level=3` (nine to ten at
+  1 and 2), crashed with debug information, and its frame held every arm's locals at once, so the emitted crates were
+  built unoptimised and ran 3 to 80 times slower than the Rust they replaced. Every lowered function now goes through
+  `Outline.split`: a function of more than `Cfg.maxNodes` (120) statements has each branch (an arm of `ite`, `sw`,
+  `cases`, a default) of at least `Cfg.minNodes` (12) statements that can stand alone made a function
+  `<function>_o<n>`, outermost first, and one made so is split again while too large; a function still too large after
+  that (many small arms) has its branches of 3 statements or more cut. A branch stands alone when control leaves it
+  only by completing or ending the program (no jump, no `ret`, no `brk` / `cont` of a loop outside it: an arm that
+  continues a tail loop stays, its own branches are tried). Its parameters are the variables live at its head that it
+  names, its result the one variable it assigns that is live after it (two: it stays); a branch that never completes
+  is the call followed by `unreachable`. The meaning is unchanged: the same statements on the same values in the same
+  order; the link name is the definition's, so failures and fuel are charged as before. `noema-rust-agree --outline N`
+  cuts every function over `N` statements down to single statements, to check the outlining on the whole corpus.
+* **Arms that are one computation** (`Outline.shareArms`). A source `_ -> e` reaches the kernel as one arm per
+  constructor, each lowered on its own: Strata's `Expr.eq` was forty `cases` of forty arms. The largest group of at
+  least two arms that bind no field they read and are the same statements up to their own fresh locals (`armKey`) is
+  lowered once, as the `cases` default.
+* **Locals in the narrowest block** (`Rust.placeLocals`). A local is declared at the head of the innermost block that
+  holds every statement naming it, if it is dead there (no path from the head reads it first), else in the block
+  around it: declared there without a value (`let mut x: T;`), since every read follows an assignment, which Rust's
+  initialisation check, the same flow analysis, confirms. Only a local live at the head of the body keeps its zero.
+  Each function's frame holds the locals of the branch it runs, a record or sum local no longer allocates a zero it
+  never reads, and an arm's field that the arm never reads is not bound (no clone). A function printed as a jump
+  dispatch declares its locals at its head as before.
+* **Unsigned comparisons with zero** (`x < 0`, `x >= 0` and their mirrors on an unsigned type) print their fixed
+  answer after evaluating the operand, so the emitted code has no `unused_comparisons` warning.
 * **Failures** (`fail`, division by zero, checked overflow, out of range) are `st.fail` with the reference's message;
   the generated program prints the same `failed` outcome line and exits 10. `nm_entry` returns the outcome line of
   the root and the driver prints it.
