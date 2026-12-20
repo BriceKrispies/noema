@@ -275,7 +275,7 @@ fn click_info(c: crate::model::ClickInfo) -> em::Tstd_app_ClickInfo {
     use em::{__nm_Tstd_app_ClickSource as CS, __nm_Tstd_app_MouseButton as MB};
     let button = match c.button { B::Primary => MB::C0, B::Secondary => MB::C1, B::Middle => MB::C2, B::Back => MB::C3, B::Forward => MB::C4 };
     let source = match c.source { S::Mouse => CS::C0, S::Pen => CS::C1, S::Touch => CS::C2, S::Keyboard => CS::C3, S::Assistive => CS::C4 };
-    let key = match &c.key { m::Key::None => K::C0, m::Key::Num(n) => K::C1(*n), m::Key::Text(t) => K::C2(Arc::from(t.as_str())) };
+    let key = match &c.key { m::Key::None => K::C0, m::Key::Num(n) => K::C1(*n), m::Key::Text(t) => K::C2(Arc::new(t.clone())) };
     let m = c.mods;
     em::Tstd_app_ClickInfo {
         f_0: em::Tstd_app_MouseButton { v: Arc::new(button) },
@@ -385,7 +385,7 @@ mod tests {
 
     #[test]
     fn commands_follow_the_declared_operations() {
-        let t: Arc<str> = "x".into();
+        let t: Arc<String> = Arc::new("x".into());
         let all = [
             mk(C::C0(t.clone())), mk(C::C1(t.clone())), mk(C::C2(t.clone())), mk(C::C3(t.clone(), t.clone())),
             mk(C::C4(1, t.clone())), mk(C::C5(9)), mk(C::C6), mk(C::C7), mk(C::C8(t.clone())), mk(C::C9(2, t.clone())),

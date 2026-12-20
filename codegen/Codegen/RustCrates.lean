@@ -40,7 +40,7 @@ def header : String :=
 each `fn __nm_` is `pub` and, unless it has attributes already, `#[inline]` (a helper is still inlined across crates);
 `Big` is a `pub` type with private fields (only the helpers build one). -/
 def rtBody : String :=
-  let lines := ((Codegen.Rust.prelude ++ Codegen.Rust.kernelPrelude ++ Codegen.Rust.lazyPrelude).splitOn "\n").drop 3
+  let lines := ((Codegen.Rust.prelude ++ Codegen.Rust.kernelPrelude ++ Codegen.Rust.lazyPrelude ++ Codegen.Rust.konstPrelude).splitOn "\n").drop 3
   let step (acc : List String × String) (l : String) : List String × String :=
     let (out, prev) := acc
     let l' := if l.startsWith "fn __nm_" then "pub " ++ l

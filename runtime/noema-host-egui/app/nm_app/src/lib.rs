@@ -9,10 +9,7 @@ fn nm_export_init__nm_init() -> Tui_demo_State {
 return k_ui_demo_init_fb104201();
 }
 
-pub fn nm_export_init() -> Tui_demo_State {
-thread_local! { static __NM_C: Tui_demo_State = nm_export_init__nm_init(); }
-__NM_C.with(|c| c.clone())
-}
+pub fn nm_export_init() -> Tui_demo_State { __nm_konst(2278966315686383310u64, "nm_export_init", nm_export_init__nm_init) }
 
 pub fn nm_export_step(mut a0: Tui_demo_State, mut a1: u64, mut a2: Tstd_app_Event) -> Tui_demo_Out {
 return k_ui_demo_step_39e7000f_u(a0, a1, a2);
