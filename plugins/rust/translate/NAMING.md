@@ -20,6 +20,32 @@ impls (`core::num::{impl#9}::wrapping_mul`), so a model name is stable only for 
 The readable path (`core::num::<impl u64>::wrapping_mul`) is in the same table; a model library keyed by the readable
 path is the more durable choice, and the translation reports both.
 
+## Local translation accounting (WG-7275)
+
+`noema-rust-translate [--std DIR] account FILE.nmrx...` writes one JSON object to stdout with
+`schema` set to `noema.rust.account.v1` and `scope` set to `local-translation`. The command orders the
+crates by name before translation and sorts `rows` by unique Rust `path`. A missing or duplicate
+body identity, including a shared instance exported twice, fails the command without a report.
+Run separate inventories to inspect exports with overlapping names.
+
+Each row gives the exporting `crate`, `kind` (`body`, `instance`, or `promoted`), and `source` with
+the NMRX file, line and column range when available. A promoted constant has no item span and
+gets `null`. The `status` is `translated` when local rules produced definitions or `refused` with
+all refusal occurrences in `refusals` (each has `name` and `detail`). A translated row alone makes
+no claim about linking, type checking, execution or agreement with Rust.
+
+- `dependencies` lists direct Rust body paths from the MIR reach analysis. `items` includes
+  unresolved calls and dispatch candidates. `traits` lists trait requirements from that analysis.
+  These sets precede dispatch resolution and do not describe a complete call graph.
+- `definitions` lists every emitted Noema definition id, including blocks. `references` lists
+  definition references in their expressions, including internal edges. These sets do not include
+  dependencies on types or effects.
+- `totals.bodies` counts the original body, promoted and instance records. It equals both the row
+  count and `totals.translated + totals.refused`. The latter refusal count includes
+  `totals.unselected_instances`, marked `account:instance-not-selected` because the translator
+  retained the polymorphic route. Subtract these records from bodies and refusals to compare
+  with `coverage` for the same prepared crates. ADT declarations are outside this inventory.
+
 ## Instance-specific models
 
 Some items are generic over a trait method: `Ord::max`, `str::starts_with` (the pattern type `P`), `From::from`.
