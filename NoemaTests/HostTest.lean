@@ -130,6 +130,18 @@ def totalityChecks : IO Nat := do
   let h := run ["tot.t.bad"]
   bad := bad + (← report (h.refusals == ["totality.abort: def tot.t.bad: a hole \"hole:later\" is reachable from tot.t.bad"])
     "a reachable hole is refused with its path" (toString h.refusals))
+  -- a library (`noema-emit-app --library`): the totality findings do not stop the emission, a hole still does
+  let isOk : Except (List String) NoemaTests.AppEmit.Emitted → Bool | .ok _ => true | .error _ => false
+  bad := bad + (← report (!isOk (NoemaTests.AppEmit.emit snap [("tot.t.deep", "deep")] "")) "an application refuses an unbounded recursion" "")
+  bad := bad + (← report (isOk (NoemaTests.AppEmit.emit snap [("tot.t.deep", "deep")] "" (library := true)))
+    "a library admits an unbounded recursion" "")
+  bad := bad + (← report (!isOk (NoemaTests.AppEmit.emit snap [("tot.t.bad", "bad")] "" (library := true)))
+    "a library still refuses a reachable hole" "")
+  bad := bad + (← report (((NoemaTests.AppEmit.checks snap [("tot.t.deep", "deep")] "" true).1).isEmpty)
+    "a library's check lists no totality refusal" "")
+  let libBox := NoemaTests.AppEmit.emit snap [("tot.t.viaBox", "via")] "" (library := true)
+  bad := bad + (← report (match libBox with | .ok e => (e.iface.splitOn "\n").contains "type Ttot_t_Box = tot.t.Box[]" | .error _ => false)
+    "a library's interface names the code type of each program type" (match libBox with | .ok e => e.iface | .error rs => toString rs))
   -- a mutual tail cycle is admitted and lowered to one loop per member: a loop over the member tag
   let m := run ["tot.t.even"]
   let cyc := m.plan.tailOnly.find? (·.length == 2)
@@ -149,6 +161,33 @@ def totalityChecks : IO Nat := do
     if let .ok t := Codegen.Rust.emit md then
       IO.FS.createDirAll "out/wg6874-merged"
       IO.FS.writeFile "out/wg6874-merged/lib.rs" (Text.render t)
+  pure bad
+
+/-- A record rebuilt with some fields unchanged is a record update only at the same type arguments: rebuilding a
+`P(int, str)` as a `P(str, str)` changes the type, which `S { f_0: x, ..base }` cannot. -/
+def recUpdSource : String := "module upd.t.
+type $P(A, B) :: P(a: A, b: B).
+def $bump :: arrow(adt($P, [int, str]), [], adt($P, [int, str])).
+$bump(P(A, B)) := con($P, [int, str], 'P', [prim(intAdd, [A, lit(int(1))]), B]).
+def $retype :: arrow(adt($P, [int, str]), [], adt($P, [str, str])).
+$retype(P(A, B)) := con($P, [str, str], 'P', [prim(strOfInt, [A]), B]).
+"
+
+def recUpdChecks : IO Nat := do
+  let p ← match Noema.Lang.elabFile { checkSpec := false } recUpdSource with
+    | .error e => throw (IO.userError s!"record update fixture: {e.render}")
+    | .ok p => pure p
+  let snap := Snapshot.ofList (Noema.Stdlib.objects ++ p.objs.toList)
+  let rust (d : String) : String :=
+    match Codegen.Kernel.lowerExportsPlaced snap.toProgram [(d, "f")] with
+    | .ok (md, _) => match Codegen.Rust.emit md with | .ok t => Text.render t | .refused _ => "(print refused)"
+    | .error e => "(lowering error) " ++ e
+  let mut bad := 0
+  let b := rust "upd.t.bump"
+  bad := bad + (← report ((b.splitOn ", ..").length > 1) "a record rebuilt at its own type is a record update" b)
+  let r := rust "upd.t.retype"
+  bad := bad + (← report (!r.startsWith "(" && (r.splitOn ", ..").length == 1)
+    "a record rebuilt at other type arguments is built whole" r)
   pure bad
 
 /-- The address fixture (WG-6968): one definition per refusal of `Codegen.Address`, and the patterns it admits. -/
@@ -341,6 +380,7 @@ def checks (write : Bool) : IO Nat := do
   bad := bad + (← report (rt.sourceSha256 == src) "declared source hash equals the crate's files" s!"declared {rt.sourceSha256}, files {src}")
   bad := bad + (← report (rt.lockSha256 == lock) "declared lock hash equals Cargo.lock" s!"declared {rt.lockSha256}, file {lock}")
   bad := bad + (← totalityChecks)
+  bad := bad + (← recUpdChecks)
   bad := bad + (← addressChecks)
   pure bad
 

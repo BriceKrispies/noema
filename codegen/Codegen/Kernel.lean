@@ -1352,13 +1352,15 @@ def lowerCase : Nat → Env → Ex → String → List KTy → List KE → M (Ex
       let Γ' : Env := ((fs.zip (List.range fs.length)).map fun (ft, i) => (ft, Slot.fld se (fieldName i))).reverse ++ Γ
       -- a one-constructor type rebuilt with some fields unchanged is a record update
       match alt with
-      | .con t _ 0 args =>
+      | .con t cargs 0 args =>
         let nf := fs.length
         let same : List Bool := (List.range nf).map fun k =>
           match args[k]? with
           | some (Noema.Expr.var j) => j == nf - 1 - k
           | _ => false
-        if t == n && args.length == nf && same.any id && !same.all id then
+        -- only at the same type arguments: `Pair(f(A), B)` at `Pair(str, X)` from `Pair(int, X)` is another type,
+        -- which Rust's `S { f_0: x, ..base }` cannot build
+        if t == n && cargs == targs && args.length == nf && same.any id && !same.all id then
           let mut ups : List (String × Ex) := []
           let mut k := 0
           for a in args do
@@ -1737,15 +1739,28 @@ def lowerExport (d : DefId) (name : String) : M Unit := do
   pushDecl (.func (.mk ("nm_export_" ++ name) ("nm_export_" ++ name) rt params fs.locals.reverse []
     "entry" [Block.mk "entry" fs.stmts.reverse]))
 
+/-- The algebraic type instances a lowering declared: each one's code name and its type as the program writes it
+(`KTy.fmt`), sorted by code name.  A host that calls a library's exports (`noema-emit-app --library`) converts its
+own values to and from these types; the table tells it which code type is which program type. -/
+def typeTable (s : LS) : List (String × String) :=
+  (s.adts.map fun (key, (nm, _)) => (nm, key)).toArray.qsort (fun a b => a.1 < b.1) |>.toList
+
+/-- Lower a set of exports (and everything they reach), with where each declaration belongs (WG-6776) and the
+type table (`typeTable`); the module has no `nm_entry`. -/
+def lowerExportsTyped (P : Noema.Program) (exports : List (DefId × String)) (loops : List DefId := [])
+    (bounded : List (DefId × Nat × Nat) := []) (mloops : List (List DefId) := []) (deep : List DefId := []) :
+    Except String (Module × List (String × Place) × List (String × String)) := do
+  let ((), s) ← (do
+    for (d, nm) in exports do lowerExport d nm
+    drain 100000).run { prog := P, loops, bounded, mloops, deep }
+  pure (.mk s.decls.reverse, s.owners.reverse, typeTable s)
+
 /-- Lower a set of exports (and everything they reach), with where each declaration belongs (WG-6776); the module
 has no `nm_entry`. -/
 def lowerExportsPlaced (P : Noema.Program) (exports : List (DefId × String)) (loops : List DefId := [])
     (bounded : List (DefId × Nat × Nat) := []) (mloops : List (List DefId) := []) (deep : List DefId := []) :
-    Except String (Module × List (String × Place)) := do
-  let ((), s) ← (do
-    for (d, nm) in exports do lowerExport d nm
-    drain 100000).run { prog := P, loops, bounded, mloops, deep }
-  pure (.mk s.decls.reverse, s.owners.reverse)
+    Except String (Module × List (String × Place)) :=
+  (lowerExportsTyped P exports loops bounded mloops deep).map fun (m, p, _) => (m, p)
 
 /-- Lower a set of exports (and everything they reach); the module has no `nm_entry`. -/
 def lowerExports (P : Noema.Program) (exports : List (DefId × String)) : Except String Module :=
@@ -1777,6 +1792,18 @@ def buildExports (spec : Target.TargetSpec) (P : Noema.Program) (exports : List 
     match lowerExports P exports with
     | .error e => .error [{ target := spec.id, construct := "lowering.error", site := "exports", reason := e }]
     | .ok m => .ok m
+
+/-- `buildExports` with where each declaration belongs (WG-6776) and the type table (`typeTable`). -/
+def buildExportsTyped (spec : Target.TargetSpec) (P : Noema.Program) (exports : List (DefId × String))
+    (loops : List DefId := []) (bounded : List (DefId × Nat × Nat) := []) (mloops : List (List DefId) := [])
+    (deep : List DefId := []) :
+    Except (List Target.Refusal) (Module × List (String × Place) × List (String × String)) :=
+  match scan spec P (exports.map (·.1)) true with
+  | r :: rs => .error (r :: rs)
+  | [] =>
+    match lowerExportsTyped P exports loops bounded mloops deep with
+    | .error e => .error [{ target := spec.id, construct := "lowering.error", site := "exports", reason := e }]
+    | .ok r => .ok r
 
 /-- `buildExports` with where each declaration belongs, for a printer that splits the module (WG-6776). -/
 def buildExportsPlaced (spec : Target.TargetSpec) (P : Noema.Program) (exports : List (DefId × String))

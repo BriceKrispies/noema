@@ -59,30 +59,32 @@ def addresses (P : Program) (exports : List (String × String)) : List String :=
   if exports.any (·.2 == "view") then Codegen.Address.check P exports else []
 
 /-- Every refusal of the checks before the lowering: holes, totality, addresses, host operations. -/
-def checks (snap : Snapshot) (exports : List (String × String)) (cmdTy : String) : List String × List String :=
+def checks (snap : Snapshot) (exports : List (String × String)) (cmdTy : String) (library : Bool := false) :
+    List String × List String :=
   let roots := exports.map (·.1)
   let holes := Noema.Lang.reachableHoles snap roots
   let hs := holes.map fun (d, ms) => s!"REFUSED (hole): {d} {ms}"
   let t := totality snap exports
-  let ts := t.refusals.map fun r =>
+  let ts := (if library then [] else t.refusals).map fun r =>
     let c := (r.splitOn ":").headD "totality"
     s!"REFUSED ({c}): {String.ofList (r.toList.drop (c.length + 2))}"
   let P := snap.toProgram
   let adr := addresses P exports
   let cs := if cmdTy.isEmpty then [] else
     (Codegen.App.commandProblems P Codegen.HostEgui.runtime cmdTy).map fun p => s!"REFUSED (host operation): {p}"
-  (hs ++ ts ++ adr ++ cs, [s!"totality: {t.nodes} nodes, {t.edges} edges, {t.plan.tailOnly.length} tail-only and {t.plan.bounded.length} bounded components"])
+  (hs ++ ts ++ adr ++ cs, [s!"totality: {t.nodes} nodes, {t.edges} edges, {t.plan.tailOnly.length} tail-only and {t.plan.bounded.length} bounded components"] ++
+    (if library then [s!"library: {t.refusals.length} totality findings do not apply to a library (its caller is host code, not the application runtime)"] else []))
 
 /-- The emitted crate graph (crate names `pfx_*`, at most `bound` bytes of declarations per crate); or every
 refusal. -/
 def emit (snap : Snapshot) (exports : List (String × String)) (cmdTy : String) (pfx : String := "nm")
-    (bound : Nat := defaultCrateBytes) : Except (List String) Emitted :=
+    (bound : Nat := defaultCrateBytes) (library : Bool := false) : Except (List String) Emitted :=
   let roots := exports.map (·.1)
   let holes := Noema.Lang.reachableHoles snap roots
   if !holes.isEmpty then .error (holes.map fun (d, ms) => s!"REFUSED (hole): {d} {ms}") else
   let info1 := s!"no hole or refusal is reachable from {roots}"
   let tot := totality snap exports
-  if !tot.refusals.isEmpty then .error ((checks snap exports "").1) else
+  if !library && !tot.refusals.isEmpty then .error ((checks snap exports "").1) else
   let info1 := info1 ++ s!"; totality: {tot.nodes} nodes, {tot.plan.tailOnly.length} tail-only and {tot.plan.bounded.length} bounded components"
   let P := snap.toProgram
   let addrs := addresses P exports
@@ -101,9 +103,9 @@ def emit (snap : Snapshot) (exports : List (String × String)) (cmdTy : String) 
   -- a member of a bounded recursion checks its component's depth and the stack at entry
   let bounded := ((tot.plan.bounded.zip (List.range tot.plan.bounded.length)).flatMap fun ((ms, n), k) =>
     ((ms.filter (!Codegen.Totality.isLambda ·)).map defOf).eraseDups.map fun d => (d, k, n))
-  match Codegen.Kernel.buildExportsPlaced Codegen.Rust.spec P exports loops bounded mloops deep with
+  match Codegen.Kernel.buildExportsTyped Codegen.Rust.spec P exports loops bounded mloops deep with
   | .error rs => .error (rs.map fun r => s!"REFUSED ({r.construct}): {r.site}: {r.reason}")
-  | .ok (m, places) =>
+  | .ok (m, places, types) =>
     match Codegen.Rust.check m with
     | r :: rs => .error ((r :: rs).map fun r => s!"REFUSED ({r.construct}): {r.site}: {r.reason}")
     | [] =>
@@ -116,7 +118,9 @@ def emit (snap : Snapshot) (exports : List (String × String)) (cmdTy : String) 
       let (files, report) := Codegen.RustCrates.crates pfx bound m places stateAlias
       let iface := String.intercalate "\n"
         (exports.map (fun (id, nm) => s!"export nm_export_{nm} = {id}") ++
-         (if cmdTy.isEmpty then [] else Codegen.App.interface Codegen.HostEgui.runtime)) ++ "\n"
+         (if cmdTy.isEmpty then [] else Codegen.App.interface Codegen.HostEgui.runtime) ++
+         -- a library's host converts its values to and from the program's types: which code type is which
+         (if library then types.map fun (nm, key) => s!"type {nm} = {key}" else [])) ++ "\n"
       let bytes := files.foldl (fun a (_, t) => a + t.utf8ByteSize) 0
       let crates := (files.filter (·.1.endsWith "/Cargo.toml")).length
       .ok { files, report, iface, info := [info1] ++ info2 ++
