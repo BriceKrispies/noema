@@ -26,6 +26,7 @@ import Codegen.Tail
 import Codegen.Totality
 import Codegen.Address
 import Codegen.Target
+import Codegen.TypeScript
 import Codegen.Rust
 import Codegen.Runtime
 import Codegen.HostEgui

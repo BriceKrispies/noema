@@ -1,6 +1,7 @@
 import NoemaShell.Telemetry
 import NoemaShell.Sandbox
 import Codegen.Tail
+import NoemaTests.TypeScriptTarget
 import NoemaTests.TargetFixture
 import NoemaTests.CBackend
 import NoemaTests.PinnedGcc
@@ -77,6 +78,8 @@ def sortedUnique (xs : List String) : List String :=
 
 def checks : IO Nat := do
   let mut bad := 0
+  for (name, ok) in NoemaTests.TypeScriptTarget.checks do
+    bad := bad + (← report ok ("TypeScript target " ++ name))
   let spec := Codegen.C.spec
   -- byte identity
   for (n, m) in fixtures do
@@ -195,6 +198,7 @@ def runMain : IO Nat := do
 end NoemaTests.TargetTest
 
 def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch args fun rest => do
+  if rest == ["--typescript-integers"] then return ← NoemaTests.TypeScriptTarget.fixture
   let bad ← NoemaTests.TargetTest.checks
   let extra ← if rest.contains "--run" then NoemaTests.TargetTest.runMain else pure 0
   let bad := bad + extra

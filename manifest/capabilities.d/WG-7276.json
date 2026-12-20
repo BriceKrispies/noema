@@ -1,0 +1,13 @@
+[
+  {
+    "capability": "Emit TypeScript from typed fixed-width integer expressions using the common code target.",
+    "status": "partial",
+    "modules": [
+      "Codegen.TypeScript"
+    ],
+    "limitations": [
+      "Single-return functions over signed and unsigned 8-, 16- and 32-bit integers, with wrapping addition, subtraction and multiplication. Refuse unsupported shapes and operators.",
+      "The source target does not build projects. The agreement harness uses pinned TypeScript and Node for pointwise checks."
+    ]
+  }
+]

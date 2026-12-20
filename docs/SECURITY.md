@@ -1243,3 +1243,12 @@ every crate with its checksum). Known gap: the pinned `rustc` tree of the Rust t
 the runtime crate is built with the development host's `cargo`/`rustc` 1.96.0, outside the sandbox and the
 toolchain tree pin. Closing it needs a `cargo` and a wasm32 standard library in the pinned tree, and `wasm-bindgen`
 at the version the lock pins, as tool objects.
+
+## TypeScript arithmetic target (WG-7276)
+
+The source printer relies on ECMAScript number and bitwise semantics, including
+an unmodified `Math.imul`. Callers supply integer arguments in the declared domains.
+The coordinator check in `scripts/check-typescript-target.py` compiles and runs
+only a fixed, trusted fixture from the target tests. It checks the Node executable
+and TypeScript compiler against `plugins/typescript/pins.json` and trusts their
+standard libraries. This check grants no execution authority to ingested programs.

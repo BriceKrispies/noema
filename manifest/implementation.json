@@ -4730,9 +4730,25 @@
    ["The SQLite connection is read-only. In WAL mode SQLite can manage its own shared-memory files.",
     "A successful evaluation is one execution. It grants no proof, commit or deployment authority."],
    "capability":
-   "Evaluate named monomorphic unit functions against a file and optional existing store with noema-lang eval. Check reachable definitions, apply a step budget and report effect requests without performing them."}],
+   "Evaluate named monomorphic unit functions against a file and optional existing store with noema-lang eval. Check reachable definitions, apply a step budget and report effect requests without performing them."},
+  {"status": "partial",
+   "source": "WG-7275.json",
+   "modules": ["RustTranslate.Account"],
+   "limitations":
+   ["The inventory covers exported MIR bodies, promoted constants and instances. It does not certify source completeness, dynamic dispatch, linking, type checking or execution.",
+    "Ambiguous identities fail the inventory. Unresolved items and external models remain obligations."],
+   "capability":
+   "Report local Rust MIR translations and named refusals with dependency witnesses."},
+  {"status": "partial",
+   "source": "WG-7276.json",
+   "modules": ["Codegen.TypeScript"],
+   "limitations":
+   ["Single-return functions over signed and unsigned 8-, 16- and 32-bit integers, with wrapping addition, subtraction and multiplication. Refuse unsupported shapes and operators.",
+    "The source target does not build projects. The agreement harness uses pinned TypeScript and Node for pointwise checks."],
+   "capability":
+   "Emit TypeScript from typed fixed-width integer expressions using the common code target."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 522,
+  "modules_audited": 523,
   "exported_theorems": 2581,
-  "constants_audited": 71414}}
+  "constants_audited": 71469}}
