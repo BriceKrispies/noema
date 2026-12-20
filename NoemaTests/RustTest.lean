@@ -4,6 +4,7 @@ import NoemaTests.TargetFixture
 import NoemaTests.RustCorpus
 import NoemaTests.PinnedRustc
 import Codegen.Kernel
+import NoemaTests.RustOwnership
 /-!
 # The Rust target (`noema-rust-test`, WG-6501)
 
@@ -82,12 +83,14 @@ def has (hay needle : String) : Bool := (hay.splitOn needle).length > 1
 test, take each FAIL line's digest (the `-- <digest>` detail, which is `digestOf` of the current print), and
 replace that entry here.  Never edit a digest without the printer change that caused it.  The raw and types
 digests were re-recorded for the WG-6774 printer (aggregate `__nm_zero` impls, commit ae6d0b2b); trap-trap for WG-6874
-(a failure names its definition, `__nm_fail(def, msg)`, and is contained by the host). -/
+(a failure names its definition, `__nm_fail(def, msg)`, and is contained by the host); raw, trap-index and trap-trap for
+WG-7259 (a field read at its last use is moved, a borrowed operand at its last use is moved into a temporary, a constant
+lives in the table of constants `__nm_konst`). -/
 def golden : List (String × String) :=
-  [("raw", "4ebc1ef969d613d61f9ebc2f3255e6aedf84a404e1101331c3e55c1345c57dc6"),
+  [("raw", "6c9d72de51034eb752a9113f441397e0e0376a6c5bbcdd2adc2cfeacdd898ab7"),
    ("types", "d48288325123939908f2fdcf8b08b493627f1fc27297b52a0970fb72b9298ff5"),
-   ("trap-index", "92c2168a46ec8cdf4961aa846ea6a11d1d06ede31950f3d3db6f8b381ce7837b"),
-   ("trap-trap", "3ba7ae524a6cf3a7a995fb05c63b582b027b66355b79c027f0b1b7fe9b4a3a48"),
+   ("trap-index", "7c3727fc04c184fca1a33a6d0a5de45f9f3f658b619e29e81001e845654b3271"),
+   ("trap-trap", "465d658f2d0ecebb8c3599739a81eb62631f853e1a29d5127c05f6f57d516a6a"),
    ("trap-unreachable", "27dc61af024e62f374bd5af4cd49731edf9ff32258c8a73184db54cf2e57a564")]
 
 def smallFixtures : List (String × Module) :=
@@ -168,6 +171,16 @@ def checks : IO Nat := do
         ["__nm_arr_make(\"bulk\",", "__nm_arr_slice(\"bulk\",", "__nm_arr_concat(\"bulk\",",
          "__nm_arr_concat(\"shared\",", "__nm_arr_concat(\"empty\",", "__nm_set(\"write\","].all (has src))
       "guarded byte operations use bulk array helpers with the definition id and no element loop")
+  -- ownership-aware lowering and hoisted constants (WG-7259)
+  bad := bad + (← report (match Noema.Check.checkSnapshot NoemaTests.RustOwnership.snapshot with | .ok _ => true | .error _ => false)
+    "the ownership fixtures type check over the standard library")
+  match NoemaTests.RustOwnership.module with
+  | .error rs => bad := bad + (← report false "lower the ownership fixtures" (String.intercalate "; " ((rs.take 3).map Refusal.text)))
+  | .ok m =>
+    let src := render (Codegen.Rust.unit m)
+    bad := bad + (← report (Codegen.Rust.check m).isEmpty "Rust prints the ownership fixtures with no refusal")
+    for (ok, what) in NoemaTests.RustOwnership.structural src do
+      bad := bad + (← report ok s!"ownership fixtures: {what}")
   for name in ["Big", "Lg"] do
     bad := bad + (← report ((names (Codegen.Rust.check (.mk [.aggregate name []]))).contains "name.reserved")
       s!"the prelude type {name} cannot be shadowed")
@@ -342,6 +355,10 @@ def runMain : IO Nat := do
       { outcome := "ran", console := corpusExpected, exit := 0 } (driverWith bulkGuardChecks))
     for (n, m) in trapModules do
       bad := bad + (← runOne repo snap step s!"trap-{n}" m inputText { outcome := "trap", console := "", exit := 101 })
+    match NoemaTests.RustOwnership.module with
+    | .ok m => bad := bad + (← runOne repo snap step "ownership" m "" { outcome := "ran", console := "ownership checks passed\n", exit := 0 }
+        NoemaTests.RustOwnership.driver)
+    | .error rs => do IO.println s!"FAIL  ownership fixtures: {rs.map Refusal.text}"; bad := bad + 1
   pure bad
 
 end NoemaTests.RustTest
