@@ -460,7 +460,7 @@ def main (args : List String) : IO UInt32 := do
       | fs => pure ("\n".intercalate (← fs.mapM fun (f : String) => IO.FS.readFile (System.FilePath.mk f)))
     let t0 ← IO.monoMsNow
     let input ← Computation.source text
-    let parsed ← input.node.derive "query.parse" fun s => pure (Datalog.prepareProgram s)
+    let parsed ← input.node.derive "query.parse" Datalog.prepareProgram
     -- Plan from every rule body (including negation and aggregates) and
     -- query. Preserve full row statistics and the independent validation path.
     let summaryOnly ← if c.runs.isEmpty || c.stats || (← Computation.validationEnabled) then pure false else do

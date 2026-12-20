@@ -109,19 +109,13 @@ programs. Per-file checks equal exported plus refused plus rejections that pass 
 2. Each owning unit still creates its program (parse and bind of everything it loads). The per-unit program cost is outside
    this task; the check, the larger part of the 253 s, is what goes away.
 
-## Second stage: each source file parsed once per process (WG-6772)
+## Independent compiler programs (WG-7305)
 
-A unit's program parses every file it loads, so a file that several units load (the library, the packages every unit imports)
-is read and parsed again for each unit: `ts.program` was 66 s over 17 programs. The units run in one process per compiler
-(`--unit 0,1,2,...`, in plan order; the driver starts a new process when a unit declares another compiler), and with
-`--share-sources` a unit's program takes a file's syntax tree from a registry keyed by file name, exact decoded source,
-language version, module and JSX settings, the
-implied module format, the JS doc parsing mode and the document registry's key for the compilation settings (the options that
-affect a source file or its binding). Two programs under one key get one tree. The registry is the compiler host's
-`getSourceFile`; nothing else in the program changes. The counters `ts.source.parsed` and `ts.source.shared` in the journal
-show the reuse. The byte comparison of the exports decides whether sharing is safe: the checker binds a tree once, and a
-difference in any export would mean a bound tree is not program-independent for that option set, in which case the
-registry key has to name the option that differs.
+Several units can use one compiler process. Each unit creates its own host,
+source files and checker. A file's text and parser options do not determine
+the current contents of a mutable, already bound tree. The exporter shares
+only input bytes that it rechecks before publication and pure encodings of
+exact strings. A planned alias cannot authorize a diagnostic or a rejection.
 
 ## The export does not depend on check order (WG-6772)
 
@@ -143,30 +137,13 @@ is deterministic, and equal to the pipeline before the build-unit model on the p
 independent of the check set is its own task (needed by incremental ingest, which must not depend on what was checked);
 `scripts/ts-order-check.sh` reports these rows and is its acceptance test.
 
-### Releasing trees
+### Request-local computation
 
-Which files a unit loads is known only once its program is created, so the last unit that uses a tree cannot be named ahead:
-the plan knows each unit's roots, not what module resolution reaches. A tree is therefore released once it has not been used
-by the last `--share-window` units (default 2); a released tree is parsed again if a later unit needs it, so the policy changes
-the time, never the bytes.
-
-### Request-local reuse (WG-7237)
-
-The driver enables source sharing within a compiler batch. Every request
-still reads through the compiler host and participates in input validation.
-A changed dependency, a forced fresh source, a missing file or an exception
-cannot produce a cache hit. The registry retains at most 6,000 files and
-24 Mi UTF-16 code units of source. Tree memory depends on the syntax.
-Earlier Angular measurements with the unbounded registry showed an additional
-0.7 to 1.4 GB of peak memory. Use `NOEMA_SHARE_SOURCES=0` to disable tree reuse.
-
-Each active unit creates its own program and checker. Diagnostics, refusal
-chains, file hashes and per-export identifiers are computed as before.
-Type rendering depends on checker identity, type identity and formatting
-flags. Only code-unit encoding can cross checker boundaries, keyed by the
-exact string. The driver runs `census-both` to check and translate each
-export once, then emits both reports, checks the native definitions and
-writes the same up-rows. The combined launcher result is in `04-both-N.out`.
+Census and fact extraction may consume one immutable decoded document.
+The second consumer reopens the export, checks the original bytes and
+validates the references again. An index belongs to the exact input tree.
+An edit constructs a new set of indexes. The native translation run
+is sampled once for the report, with no mutable compiler objects retained.
 
 Use `NOEMA_COMPUTE=off` with `scripts/ts-ingest.sh` for a comparison with
 separate census processes and no compiler computation reuse. Input byte

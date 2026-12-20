@@ -28,7 +28,7 @@ def check (path src text calls observations : String) : Except String Evidence :
   let [file] := d.files | throw "expected one closed module"
   unless file.idx == 1 && file.path == utf16Units path && file.bytes == src.utf8ByteSize &&
       file.sha256 == Hash.sha256HexBA src.toUTF8 && d.imports.isEmpty do throw "TSX1 source mismatch or imports"
-  let tree := JsModules.withAliasMemo {Tree.ofDoc d with srcs := #[utf16Units src]}
+  let tree := JsModules.withAliasMemo (Tree.ofDoc d #[utf16Units src])
   let inputs : JsCensus.TreeAnalysis tree := {}
   let lowered := JsCensus.run tree inputs
   let verdicts := JsCensus.verdictMap tree lowered inputs

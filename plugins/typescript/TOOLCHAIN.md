@@ -223,7 +223,7 @@ tsc -b). A reader per build system can replace them if they assign files wrongly
   configurations form a group. Each configuration of a group is its own export (`export-<program>.tsx1`); a configuration
   is run once (`--unit N`), its program created once and checking only the files offered to it, and a later one whose earlier
   ones accepted every file is not built. A configuration with the same fingerprint (roots, options, references) as an earlier one
-  of its chain is planned as its alias and reads that unit's check.
+  of its chain may be planned as its alias. Each active configuration checks its own files.
 * **Provenance:** an export of a plan records the configuration that checked and accepted all its files, and that
   configuration's place in its group: `PROGRAM <u16 tsconfig> <rank> <ranks>` (`FORMAT` table in
   `TypeScriptPlugin/Export.lean`).
@@ -236,25 +236,18 @@ tsc -b). A reader per build system can replace them if they assign files wrongly
   file) are listed under path `-` in that configuration's own `<export>.refused.tsv` and are not passed on. Every other file
   is exported and goes on to census, translation and l2.
 
-## Shared parser inputs (WG-7288)
+## Compiler isolation (WG-7305)
 
-The batch memoizer can retain several dependency tuples for a key under
-one entry and weight budget. The TypeScript host keeps up to two variants
-per path, bounded across all paths by 6,000 trees and 24 Mi source code
-units. An alternating configuration can reuse a previous tree only after
-reading its text again and matching the complete parser settings. A forced
-fresh parse invalidates every variant of that path. Each unit runs its own
-checker unless it independently qualifies for the checked alias rule above.
-The `compute.alternate.ts.parse` counter records hits on an older retained
-variant. Validation compares every staged output with a fresh export.
+Each active configuration opens a new compiler host and checks its own program.
+The exporter never passes a parsed source, type object or diagnostic verdict
+from one program to another. Older callers may pass `--share-sources` or
+`--share-window` without restoring that behavior. The `ts.source.parsed`
+and `ts.source.parsed_nodes` counters measure parsing, including dependencies.
 
-The workspace uses the active settings and syntax nodes per retained character
-to decide which entries to keep under pressure. These scores only affect
-eviction. Reuse also checks parser-owned root fields, top-level statement
-identity and order, and redirect status. Trees stay private to the compiler
-host. These checks do not certify arbitrary third-party edits within a tree.
-The `ts.source.parsed_nodes` and `ts.source.shared_nodes` counters count syntax
-work, while `ts.source.retained_chars` records the current weight after each unit.
+Single exports and multi-unit plans stage outputs until the input witnesses
+have been checked. `NOEMA_INPUTS=off` disables retaining input buffers.
+Read verification remains mandatory. `NOEMA_VALIDATE_REUSE=1` adds a
+fresh plan export and checks the full set of output bytes before publication.
 
 The input batch evaluates every live filesystem predicate. It records the
 reader, exact absolute path and answer together for ordered final replay.
@@ -266,7 +259,9 @@ against a fresh read, even if all file stamps agreed.
 
 After the source commit, `scripts/ts-ingest.sh` runs `noema-ts checked-batch` in
 program order. Each program has one decoded compiler export. The census checks
-its references and translates the source. Before deriving facts, Noema rereads
+its references and verifies each file against the compiler's byte length and digest.
+For a join to stored syntax, the reconstructed bytes must also match. The translator
+consumes that same verified input. Before deriving facts, Noema rereads
 the export, compares the full input and checks the references again. A change
 aborts the batch. Only the current program's syntax is expanded for queries.
 Every program, including an empty one, retains its normal transactions.

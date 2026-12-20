@@ -4909,12 +4909,11 @@
    "Share pure analyses across readers of one immutable input. Tie the result to the input and derivation in its type and support independent evaluation that bypasses the shared thunk."},
   {"status": "implemented",
    "source": "WG-7301-compiler.json",
-   "modules":
-   ["runtime/compute/node.cjs", "plugins/typescript/export/tsexport.cjs"],
+   "modules": ["runtime/compute/node.cjs"],
    "limitations":
-   ["Context and syntax density guide eviction only. The workspace remains bounded by the existing entry, variant, weight and generation limits. A cache hit still requires live input reads and compatible parser settings."],
+   ["Compiler-owned graphs are ineligible. Only the closed UTF-16 encoder skips replay on an exact string hit."],
    "capability":
-   "Retain reusable computations by work per unit of space across ordered workspace scans, checking exact input tuples and guarding compiler-owned syntax roots before reuse."},
+   "Bound the retention of scalar computations by weight, context and entry count. Recheck caller-supplied derivations before consuming a hit."},
   {"status": "implemented",
    "source": "WG-7301-identity.json",
    "modules": ["Noema.Graph.Hash", "Noema.Rev.Listing", "Noema.Rev.Store"],
@@ -4932,9 +4931,34 @@
    "limitations":
    ["Open calls end provisionally at the last observed clock. Inclusive durations can overlap. A final profile rescans the directory and rechecks raw input bytes before reusing any accumulated state."],
    "capability":
-   "Fold live or closed telemetry into per-process span summaries for Datalog and exact profiles, with byte-verified reuse of complete journal lines."}],
+   "Fold live or closed telemetry into per-process span summaries for Datalog and exact profiles, with byte-verified reuse of complete journal lines."},
+  {"status": "implemented",
+   "source": "WG-7305.json",
+   "modules":
+   ["NoemaShell.Computation",
+    "NoemaShell.ProofCheck",
+    "NoemaShell.Repo",
+    "NoemaShell.NativeBuild",
+    "runtime/inputs/node.cjs",
+    "runtime/compute/node.cjs"],
+   "limitations":
+   ["Input checks detect observed changes. Publication across multiple files is not a filesystem transaction. Differential test binaries are compared with a separate reference."],
+   "capability":
+   "Isolate mutable inputs across consumers. Restrict cached graph derivations to pure functions, resample IO, and check stored ingestion results and live proof obligations independently."},
+  {"status": "implemented",
+   "source": "WG-7305.json",
+   "modules":
+   ["TypeScriptMain",
+    "TypeScriptPlugin.JsTree",
+    "TypeScriptPlugin.JsCensus",
+    "plugins/typescript/export/tsexport.cjs",
+    "plugins/typescript/export/checked.cjs"],
+   "limitations":
+   ["Checks cover files named by the export and stored syntax participating in the join. They do not attest the behavior of the compiler itself."],
+   "capability":
+   "Keep compiler state local to each configuration. Bind checked files to the exact live and stored inputs used in translation, and bind derived tree indexes to their source."}],
  "audit":
  {"violation_count": 0,
   "modules_audited": 528,
   "exported_theorems": 2598,
-  "constants_audited": 72377}}
+  "constants_audited": 72427}}

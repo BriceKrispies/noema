@@ -67,8 +67,18 @@ function retention() {
 // One owner per immutable request or checker. Keys locate candidates. The full
 // dependency tuple must match before reuse. Only synchronous derivations belong
 // here. Never memoize authorization, input validation or publication.
-function memo(tel, name, {maxEntries, maxWeight = Infinity, maxVariants = 1, enabled = true, validate = false,
-    same = Object.is, priority, reusable} = {}) {
+function scalar(value) {
+  return value === null || (typeof value !== "object" && typeof value !== "function");
+}
+
+// Only closed, built-in operations on scalar inputs may skip replay. Neither
+// a name, an option nor a comparator supplied by a caller confers that right.
+function memo(tel,name,options) {
+  return table(tel,name,options,true);
+}
+
+function table(tel, name, {maxEntries, maxWeight = Infinity, maxVariants = 1, enabled = true, validate = false,
+    same = Object.is, priority, reusable} = {}, replay = true) {
   if (!Number.isSafeInteger(maxEntries) || maxEntries < 1 || !(maxWeight > 0) ||
       !Number.isSafeInteger(maxVariants) || maxVariants < 1)
     throw new RangeError("invalid computation bounds");
@@ -132,6 +142,14 @@ function memo(tel, name, {maxEntries, maxWeight = Infinity, maxVariants = 1, ena
     },
     get(key, deps, derive, weight = 1, generation = 0) {
       if (!enabled) return derive();
+      // A reference is not a snapshot, even if Object.freeze was called
+      // on its root. Never retain compiler objects, buffers or their aliases.
+      if (!scalar(key) || !Array.isArray(deps) || deps.some(x=>!scalar(x))) {
+        counts.bypass++;
+        const answer = derive();
+        if (answer && typeof answer.then === "function") throw new TypeError("async derivation");
+        return answer;
+      }
       const old = candidate(key,deps);
       if (old) {
         const slot = variants ? old : key;
@@ -146,11 +164,13 @@ function memo(tel, name, {maxEntries, maxWeight = Infinity, maxVariants = 1, ena
           if (!valid) counts.mutated++;
         }
         if (valid) {
-          if (validate) {
+          if (replay || validate) {
             try {
               const expected = tel.span("compute.reference."+name,derive);
               if (expected && typeof expected.then === "function") throw new TypeError("async derivation");
-              if (!same(old.value,expected)) throw new Error("reuse mismatch: "+name);
+              const equal = same(old.value,expected);
+              if (equal !== true || !Object.is(old.value,expected))
+                throw new Error("reuse mismatch: "+name);
               tel.count("compute.validated."+name,1);
             } catch (err) {
               invalidate(key);
@@ -181,6 +201,7 @@ function memo(tel, name, {maxEntries, maxWeight = Infinity, maxVariants = 1, ena
       const snapshot = deps.length ? deps.slice() : empty;
       const value = derive();
       if (value && typeof value.then === "function") throw new TypeError("async derivation");
+      if (!scalar(value)) { counts.bypass++; return value; }
       if (typeof weight === "function") weight = weight(value);
       if (!Number.isSafeInteger(weight) || weight < 0) throw new RangeError("invalid weight");
       // Finish every user callback before taking any occupancy snapshot.
@@ -227,4 +248,27 @@ function memo(tel, name, {maxEntries, maxWeight = Infinity, maxVariants = 1, ena
     }
   };
 }
-module.exports = {memo};
+const hex = Array.from({length:256},(_,i)=>i.toString(16).padStart(2,"0"));
+function encode(s) {
+  // Preserve individual code units, including unpaired surrogates.
+  if (s.length > 128) return Buffer.from(s,"utf16le").swap16().toString("hex");
+  let r = "";
+  for (let i=0; i<s.length; i++) {
+    const c = s.charCodeAt(i);
+    r += hex[c >>> 8] + hex[c & 255];
+  }
+  return r;
+}
+
+function utf16(tel,{enabled=true,validate=false}={}) {
+  const cache=table(tel,"utf16",{enabled,validate,maxEntries:16384,maxWeight:4*1024*1024},false);
+  const empty=Object.freeze([]);
+  return {
+    encode(text) {
+      if (typeof text !== "string") throw new TypeError("expected a string");
+      return cache.get(text,empty,()=>encode(text),text.length*4);
+    },
+    flush:cache.flush
+  };
+}
+module.exports = {memo,utf16,encode};

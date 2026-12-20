@@ -356,6 +356,25 @@ executable cannot start processes).
   shape: the shell executes `ShellCmd`s (database reads/writes, file output,
   process launch) and re-enters the core with their results.
 
+### Reuse at a trust boundary (WG-7305)
+
+An optimization may authorize a result only through a proof of equivalence,
+an isolated computation over fully identified immutable inputs, or independent
+verification before publication. This applies to success, absence and refusal.
+A filename, timestamp, object identity, root-level comparison or cache key
+alone is insufficient. If none of the three conditions holds, compute afresh.
+
+* Keep mutable compiler objects inside the operation that created them.
+  Bind derived indexes to their exact sources. Rebuild after an edit.
+* Use pure derivations for versioned nodes. Observe IO anew, including
+  when the explicit input revision has not changed. A live proof request
+  obtains a fresh verdict from the configured toolchain.
+* Check input witnesses and output sets at publication. A changed input or
+  failed comparison invalidates the candidate even when a caller catches
+  the error. Extra validation modes can add checks, never remove the baseline.
+* Exercise a fresh control and a deliberately changed input in regression
+  tests. Preserve negative results, output ordering and the failure path.
+
 ## 9. Proof rules
 
 * No `sorry`, `admit`, `sorryAx`, unapproved axioms, vacuous premises or

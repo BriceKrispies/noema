@@ -7,13 +7,14 @@ For sequential consumers of one immutable input snapshot. A source owns its
 revision counter. Each derived node closes over its actual upstream nodes,
 so equal counters belonging to different sources can never alias. A refresh
 publishes only after successful evaluation. No persistent or cross-authority
-entries, and no hashes standing in for equality. Derivations may emit telemetry
-but must depend only on their arguments. Keep checks and output effects outside.
+entries, and no hashes standing in for equality. Only pure functions can populate a derived cache. An IO observation is
+sampled anew and advances its revision on every successful read. Keep checks and output effects outside.
 Store snapshots continue to use Noema.Incr.Cache and its locality certificates.
 -/
 namespace NoemaShell.Computation
 
 structure Node (α : Type) where
+  private mk ::
   sample : IO (Nat × α)
   /-- Recursively replay without consulting or populating any derived node. -/
   fresh : IO α
@@ -44,7 +45,8 @@ def Node.validate (n : Node α) (name : String) (same : α → α → Bool)
     throw e
 
 structure Source (α : Type) where
-  current : IO.Ref (Nat × α)
+  private mk ::
+  private current : IO.Ref (Nat × α)
 
 def source (initial : α) : IO (Source α) := do
   return ⟨← IO.mkRef (0, initial)⟩
@@ -55,7 +57,7 @@ def Source.replace (src : Source α) (value : α) : IO Unit :=
   src.current.modify fun old => (old.1 + 1, value)
 
 private def cached [BEq κ] (name : String) (inputs : IO (κ × α))
-    (freshInputs : IO α) (clearInputs : IO Unit) (f : α → IO β) : IO (Node β) := do
+    (freshInputs : IO α) (clearInputs : IO Unit) (f : α → β) : IO (Node β) := do
   let last ← IO.mkRef (none : Option (κ × Nat × β))
   let revision ← IO.mkRef 0
   let sample := do
@@ -67,41 +69,54 @@ private def cached [BEq κ] (name : String) (inputs : IO (κ × α))
         return (version, result)
       Telemetry.count ("compute.invalidate." ++ name) 1
     Telemetry.count ("compute.miss." ++ name) 1
-    let result ← f data
+    let result := f data
     let version := (← revision.get) + 1
     revision.set version
     last.set (some (key, version, result))
     return (version, result)
-  return ⟨sample, freshInputs >>= f, last.set none *> clearInputs⟩
+  return ⟨sample, f <$> freshInputs, last.set none *> clearInputs⟩
 
-def Node.derive (upstream : Node α) (name : String) (f : α → IO β) : IO (Node β) :=
+def Node.derive (upstream : Node α) (name : String) (f : α → β) : IO (Node β) :=
   cached name upstream.sample upstream.fresh upstream.invalidate f
 
 def Node.zipWith (left : Node α) (right : Node β) (name : String)
-    (f : α → β → IO γ) : IO (Node γ) :=
+    (f : α → β → γ) : IO (Node γ) :=
   cached name (do
     let (i, a) ← left.sample
     let (j, b) ← right.sample
     return ((i, j), (a, b))) (do return (← left.fresh, ← right.fresh))
       (left.invalidate *> right.invalidate) (fun (a, b) => f a b)
 
+/-- IO actions can observe mutable dependencies which no version tuple can
+describe. Every success is a distinct sample, including after a refusal.
+Downstream pure consumers therefore cannot hit using an old observation. -/
+def Node.observe (upstream : Node α) (f : α → IO β) : IO (Node β) := do
+  let serial ← IO.mkRef 0
+  let sample := do
+    let value ← f (← upstream.get)
+    let i ← serial.modifyGet fun n => (n + 1, n + 1)
+    return (i, value)
+  return ⟨sample, upstream.fresh >>= f, upstream.invalidate⟩
+
 /-- Share one decoded immutable input between independent consumers. Reopen
 the original input at the handoff boundary, even when the first consumer
 reported a negative finding. Never authorize a hit from file metadata, a
 digest, or an on-disk derivative. Each consumer keeps its own checks. -/
-def handoff [BEq α] [BEq β] (name : String) (read : IO α) (decode : α → IO β)
-    (consume : β → IO Unit) (validate := false) : IO β := do
+def handoff [BEq α] [LawfulBEq α] [BEq β] (name : String) (read : IO α)
+    (decode : α → Except String β) (consume : β → IO Unit) (validate := false)
+    (stage : String := "compute.decode") (describe : β → IO Unit := fun _ => pure ()) : IO β := do
   let initial ← read
-  let src ← source initial
-  let decoded ← src.node.derive name decode
-  consume (← decoded.get)
+  let value ← Telemetry.stage stage do
+    let d ← IO.ofExcept (← Telemetry.spanPure (fun _ => stage ++ ".parse") fun _ => decode initial)
+    describe d
+    pure d
+  consume value
   let current ← Telemetry.stage ("compute.recheck." ++ name) read
   if initial != current then
-    decoded.invalidate
     Telemetry.count ("compute.invalidate." ++ name) 1
     throw (IO.userError ("input changed between consumers: " ++ name))
   if validate || (← validationEnabled) then
-    decoded.validate name (· == ·) (some (decode current))
-  else decoded.get
+    verify name (· == ·) value (do IO.ofExcept (decode current))
+  else pure value
 
 end NoemaShell.Computation

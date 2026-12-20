@@ -25,7 +25,7 @@ def tree (input : J) : Except String Tree := do
     unless s.utf8ByteSize == f.bytes && Hash.sha256HexBA s.toUTF8 == f.sha256 do
       throw s!"native.source.mismatch {path}"
     srcs := srcs.push (utf16Units s)
-  return JsModules.withAliasMemo { Tree.ofDoc d with srcs := srcs }
+  return JsModules.withAliasMemo (Tree.ofDoc d srcs)
 
 def checkedSnapshot (t : Tree) (r : Run) (vs : Std.HashMap Nat Census.Verdict := verdictMap t r) : Except String Snapshot := do
   for (c, result) in r.rows do

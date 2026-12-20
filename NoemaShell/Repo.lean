@@ -256,7 +256,7 @@ def levelRank (l : String) : Nat := (["bytes", "syntax", "semantics", "meaning"]
 
 /-- Run `go`, or reuse a stored record of the same step whose every read still holds and whose outputs are still
 stored as recorded. A step's result depends only on its trace: `go` sees the trusted foundation, never the store. -/
-private def step (validate : Bool) (snap : Snapshot) (prev : Std.HashMap String (Array (ObjId × StepRec)))
+private def step (snap : Snapshot) (prev : Std.HashMap String (Array (ObjId × StepRec)))
     (holds : Read → Bool) (tool name path mode blob : String) (index : Nat) (go : IO StepOut) : IO Done := do
   let ident := stepIdentity name tool path mode blob
   let stored := fun ((i, c) : ObjId × String) => match snap.get? i with
@@ -265,9 +265,8 @@ private def step (validate : Bool) (snap : Snapshot) (prev : Std.HashMap String 
   match (prev.getD ident #[]).find? (fun (_, s) => s.reads.all holds && s.outputs.all stored) with
   | some (sid, s) => do
     let outputs := s.outputs.filterMap fun (i, _) => (snap.get? i).map (i, ·)
-    if validate then
-      let saved : StepOut := ⟨s.reads, outputs, s.level, s.reason⟩
-      let _ ← Computation.verify "ingest.step" (· == ·) saved go
+    let saved : StepOut := ⟨s.reads, outputs, s.level, s.reason⟩
+    let _ ← Computation.verify "ingest.step" (· == ·) saved go
     pure { sid, index, path, name, outputs, level := s.level, reason := s.reason, ran := none }
   | none =>
     let r ← Telemetry.span "ingest.step" do
@@ -302,11 +301,10 @@ def runH (tools : List IngestTool) (cs : List Claimer) (formats : List SourceFor
       let mut puts : Array (ObjId × SemObject) := #[]
       let mut changed : Array ObjId := #[]
       let mut stats : List (String × J) := []
-      let validate ← Computation.validationEnabled
+      -- A recorded trace cannot witness hidden dependencies of an IO
+      -- plugin. Recompute before reusing a persisted result or whole root.
       let intact := rootIntact snap rid
-      if intact && !validate then
-        stats := [("files", .num 0), ("stepsRun", .num 0), ("stepsReused", .num 0), ("newSources", .num 0)]
-      else
+      do
         for e in listed do
           if e.kind != "blob" then
             throw (IO.userError s!"'{e.path}' is a {e.kind} (mode {e.mode}); only blobs are ingested")
@@ -339,10 +337,10 @@ def runH (tools : List IngestTool) (cs : List Claimer) (formats : List SourceFor
         for f in files do
           let sid := sourceId t.repo f.mode f.gitBlob f.path
           if let some saved := snap.get? sid then
-            if validate then
-              let _ ← Computation.verify "ingest.source" (· == ·) saved do
-                let b ← blobBytes f.gitBlob
-                return SemObject.source (sourceOf t.repo { f with bytes := b.toList })
+            let _ ← Computation.verify "ingest.source" (· == ·) saved do
+              let b ← blobBytes f.gitBlob
+              return SemObject.source (sourceOf t.repo { f with bytes := b.toList })
+            pure ()
           else
             fresh := fresh + 1
             let b ← blobBytes f.gitBlob
@@ -352,7 +350,7 @@ def runH (tools : List IngestTool) (cs : List Claimer) (formats : List SourceFor
           let (lvl0, why0) ← Telemetry.spanPure (fun _ => "ingest.claim") fun _ => levelOf cs path
           census := census.push { path := f.path, source := sid, level := lvl0.name, reason := why0 }
           if let some fmt := formats.find? (·.claims path) then
-            done := done.push (← step validate snap prev holds tool s!"format:{fmt.name}" path f.mode f.gitBlob index do
+            done := done.push (← step snap prev holds tool s!"format:{fmt.name}" path f.mode f.gitBlob index do
               let bytes ← blobBytes f.gitBlob
               pure <| match fmt.read bytes with
                 | .error why => { level := "bytes", reason := s!"{fmt.name}: {why}" }
@@ -363,7 +361,7 @@ def runH (tools : List IngestTool) (cs : List Claimer) (formats : List SourceFor
           -- A semantic checker and a syntax reader can both own the same
           -- source. Each has an independent trace, writer and refusal.
           for compiler in es.filter (·.claims path) do
-            done := done.push (← step validate snap prev holds tool s!"elaborator:{compiler.name}" path f.mode f.gitBlob index do
+            done := done.push (← step snap prev holds tool s!"elaborator:{compiler.name}" path f.mode f.gitBlob index do
               let trace ← IO.mkRef (#[] : Array Read)
               let inputs : SourceInputs := {
                 toolDigest := fun p => toolDigests[p.toString]?
@@ -371,8 +369,7 @@ def runH (tools : List IngestTool) (cs : List Claimer) (formats : List SourceFor
                   let (md, id) := at_ q
                   trace.modify (·.push (.blob q md id))
                   if id.isEmpty then return none
-                  unless validate do
-                    if let some digest := (← digests.get)[id]? then return digest
+                  if let some digest := (← digests.get)[id]? then return digest
                   let bytes ← blobBytes id
                   let digest := (String.fromUTF8? bytes).map (fun t => Hash.sha256HexBA t.crlfToLf.toUTF8)
                   digests.modify (·.insert id digest)
@@ -459,7 +456,7 @@ def runH (tools : List IngestTool) (cs : List Claimer) (formats : List SourceFor
         let rootRec : RootRec :=
           { repo := t.repo, path := t.path, tree := treeKey, census := cid,
             tool := toolId tool, steps := (order.map (·.sid)).toList }
-        if validate && intact then
+        if intact then
           unless snap.get? rid == some rootRec.toValue && snap.get? cid == some (.census c) do
             throw (IO.userError "reuse mismatch: ingest.root")
           Telemetry.count "compute.validated.ingest.root" 1

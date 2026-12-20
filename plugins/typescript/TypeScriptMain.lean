@@ -388,17 +388,32 @@ def docAttrs (d : Doc) : IO Unit := do
 
 end TsTel
 
-/-- A decoded export as a tree, with the source text of each file read from the project directory. -/
-def treeOf (d : Doc) (projectDir : String) : IO Tree := NoemaShell.Telemetry.stage "ts.tree" do
+/-- A checker export identifies raw file bytes, before any text decoding.
+An optional store lookup is scoped to the exact checked server snapshot. -/
+abbrev StoredSource := String → Except String (Option ByteArray)
+
+private def checkSource (f : FileRec) (path : String) (bytes : ByteArray) : IO Unit := do
+  unless bytes.size == f.bytes && Noema.Hash.sha256HexBA bytes == f.sha256 do
+    throw (IO.userError s!"compiler source mismatch: {path}")
+
+/-- Read once. Only the bytes that passed the compiler and optional
+layer-1 equality checks may enter the semantic tree. -/
+def treeOf (d : Doc) (projectDir : String) (stored : StoredSource := fun _ => .ok none) :
+    IO Tree := NoemaShell.Telemetry.stage "ts.tree" do
   let mut srcs : Array (Array UInt16) := #[]
   for f in d.files do
+    let path := unitsStr f.path
     let s ← NoemaShell.Telemetry.span "ts.source" do
-      NoemaShell.Telemetry.attr "path" (fun _ => unitsStr f.path)
-      let s ← IO.FS.readFile (projectDir ++ "/" ++ unitsStr f.path)
-      NoemaShell.Telemetry.attrNat "bytes" (fun _ => s.utf8ByteSize)
-      pure s
+      NoemaShell.Telemetry.attr "path" (fun _ => path)
+      let bytes ← IO.FS.readBinFile (projectDir ++ "/" ++ path)
+      NoemaShell.Telemetry.attrNat "bytes" (fun _ => bytes.size)
+      checkSource f path bytes
+      if let some original ← IO.ofExcept (stored path) then
+        unless original == bytes do throw (IO.userError s!"stored source mismatch: {path}")
+      let some text := String.fromUTF8? bytes | throw (IO.userError s!"invalid UTF-8 source: {path}")
+      pure text
     srcs := srcs.push (utf16Units s)
-  NoemaShell.Telemetry.stagePure "ts.tree.index" fun _ => TypeScriptPlugin.JsModules.withAliasMemo { Tree.ofDoc d with srcs := srcs }
+  NoemaShell.Telemetry.stagePure "ts.tree.index" fun _ => TypeScriptPlugin.JsModules.withAliasMemo (Tree.ofDoc d srcs)
 
 /-- The export file decoded (`ts.export.read`, `ts.export.decode`, with the sizes). -/
 private def readExport (path : String) : IO String :=
@@ -446,6 +461,7 @@ def flagOf (args : List String) (name : String) : Option String :=
 structure StoredFile where
   path : String
   expand : Unit → TypeScriptPlugin.Query.File
+  original : Unit → Except String ByteArray
 
 def prepareFiles (entries : List (ObjId × SemObject)) (repo : String) : List StoredFile := Id.run do
   let pre := "syn.file:" ++ repo ++ ":"
@@ -467,7 +483,8 @@ def prepareFiles (entries : List (ObjId × SemObject)) (repo : String) : List St
           if t.grammar == "typescript" || t.grammar == "tsx" || t.grammar == "javascript" then
             let path := (id.drop pre.length).toString
             let kinds := kindsOf.getD t.grammar #[]
-            out := ⟨path, fun _ => TypeScriptPlugin.Query.File.ofTree kinds path t⟩ :: out
+            out := ⟨path, (fun _ => TypeScriptPlugin.Query.File.ofTree kinds path t),
+              (fun _ => Noema.Layer1.printE 16 t)⟩ :: out
         | none => pure ()
       | _ => pure ()
   return out.reverse
@@ -480,14 +497,30 @@ structure Item where
   path : Option String
   pre : String
 
+/-- Only stored files selected by this export can contribute syntax facts.
+A missing tree contributes no facts. A present raw or configuration file
+still supplies a byte identity, even when the grammar refused it. -/
+private def storedSource (repo pre : String) (files : Std.HashMap String StoredFile)
+    (index : Std.HashMap ObjId SemObject) : StoredSource := fun path => do
+  let full := pre ++ path
+  if let some file := files[full]? then return some (← file.original ())
+  for id in [rawId repo full, configId repo full] do
+    if let some (.value v) := index[id]? then
+      if let some b := bytesOfObject? v.val then return some b
+  return none
+
+abbrev Report := String → String → StoredSource → Doc → IO Unit
+
 private def process (db repo : String) (items : List Item) (commit : Bool) (out : Option String)
-    (report : Option (String → String → Doc → IO Unit) := none) (audit := false) : IO UInt32 := do
+    (report : Option Report := none) (audit := false) : IO UInt32 := do
   let reads := fun id => (id : String).startsWith (fileId repo "") ||
+    id.startsWith (rawId repo "") || id.startsWith (configId repo "") ||
     ["typescript", "tsx", "javascript"].any (fun g => id == kindsId g)
   let prepare := fun entries => Telemetry.stagePure "ts.l2.files" fun _ =>
-    (prepareFiles entries repo, Std.HashMap.ofList entries)
+    let files := prepareFiles entries repo
+    (files, Std.HashMap.ofList (files.map fun f => (f.path, f)), Std.HashMap.ofList entries)
   try
-    deriveBatch db "WG-6596: TypeScript constructs and links" reads prepare items Item.name fun (files, index) item => do
+    deriveBatch db "WG-6596: TypeScript constructs and links" reads prepare items Item.name fun (files, byPath, index) item => do
       let t0 ← IO.monoMsNow
       if let some dir := out then
         let marker := s!"{dir}/{item.name}.done"
@@ -495,16 +528,23 @@ private def process (db repo : String) (items : List Item) (commit : Bool) (out 
       let checker ← match item.path with
         | none => pure none
         | some ep => do
+          let stored := storedSource repo item.pre byPath index
           let doc ← match report with
             | none => loadDoc ep
             | some consume => do
               let decoded ← Computation.handoff "compiler.document" (readExport ep)
-                (fun text => do IO.ofExcept (← decodeExport text)) (consume item.name ep) audit
+                decode (consume item.name ep stored) audit "ts.export.decode" TsTel.docAttrs
               pure (.ok decoded)
           match doc with
           | .ok d =>
             let problems ← Telemetry.stagePure "ts.export.check" fun _ => d.check
             if let e :: _ := problems then throw (IO.userError s!"export: {e}")
+            -- Combined reports already compared the very same checked
+            -- source bytes with this snapshot before producing any rows.
+            if report.isNone then
+              for f in d.files do
+                let path := unitsStr f.path
+                if let some bytes ← IO.ofExcept (stored path) then checkSource f path bytes
             Telemetry.stagePure "ts.l2.checker" fun _ => some (TypeScriptPlugin.Query.Checker.ofDoc d item.pre)
           | .error e => throw (IO.userError s!"export: {e}")
       -- Validate every stored tree once. Expand only the checked program's
@@ -543,7 +583,7 @@ def run (args : List String) (commit : Bool) : IO UInt32 := do
 
 /-- A .done file reports publication only. Neither it nor file metadata
 authorizes skipping a decode, a store check, or a transaction. -/
-def batch (args : List String) (report : Option (String → String → Doc → IO Unit) := none) : IO UInt32 := do
+def batch (args : List String) (report : Option Report := none) : IO UInt32 := do
   let some db := flagOf args "--db" | do IO.eprintln "--db DB"; return 2
   let some list := flagOf args "--list" | do IO.eprintln "--list LIST"; return 2
   let out := flagOf args "--out"
@@ -654,7 +694,8 @@ select the pinned TypeScript lib directory."#
 /-- One immutable tree owns the dependency graph for both reports. Output and
     validation are consumers, never cache entries. -/
 private def censusDecoded (path proj : String) (syntaxReport : Bool) (up : Option String)
-    (audit : Bool) (result : Except String Doc) : IO UInt32 := do
+    (audit : Bool) (result : Except String Doc) (stored : StoredSource := fun _ => .ok none) :
+    IO UInt32 := do
   let .ok d := result | do
     if let .error e := result then
       if syntaxReport then IO.eprintln s!"CENSUS-FAIL decode: {e}"
@@ -665,15 +706,19 @@ private def censusDecoded (path proj : String) (syntaxReport : Bool) (up : Optio
     if !problems.isEmpty then
       for p in problems do IO.eprintln s!"CHECK {p}"
       return 1
-  let src ← NoemaShell.Computation.source (← treeOf d proj)
+  let src ← NoemaShell.Computation.source (← treeOf d proj stored)
   let tree := src.node
   let validate := audit || (← NoemaShell.Computation.validationEnabled)
   -- One exact source owns its derived inputs. A source replacement
   -- rebuilds the entire package before either consumer can read it.
-  let analyses ← tree.derive "ts.analysis" fun t => pure (⟨t, {}⟩ : Sigma TreeAnalysis)
-  let translated ← analyses.derive "ts.translate" fun p => TsTel.runTimed p.1 validate p.2
-  let verdicts ← analyses.zipWith translated "ts.verdicts" fun p r =>
-    NoemaShell.Telemetry.stagePure "ts.verdicts" fun _ => verdictMap p.1 r p.2
+  let analyses ← tree.derive "ts.analysis" fun t => (⟨t, {}⟩ : Sigma TreeAnalysis)
+  -- Observe the instrumented run once. Only its immutable result belongs
+  -- to this report, never the IO action or a later compiler session.
+  let p ← analyses.get
+  let run ← TsTel.runTimed p.1 validate p.2
+  let translated := (← NoemaShell.Computation.source run).node
+  let verdicts ← analyses.zipWith translated "ts.verdicts" fun q r => verdictMap q.1 r q.2
+  let _ ← NoemaShell.Telemetry.stage "ts.verdicts" verdicts.get
   let checked ← if validate then do
     let _ ← verdicts.get
     let t ← tree.fresh
@@ -727,14 +772,14 @@ census-both. A malformed export is fatal to the independent layer-2 check.
 Only the batch has a process exit status. -/
 private def checkedBatch (project dir : String) (args : List String) : IO UInt32 := do
   IO.FS.createDirAll dir
-  let consume := fun (name path : String) (d : Doc) => NoemaShell.Telemetry.stage "ts.census.program" do
+  let consume := fun (name path : String) (stored : StoredSource) (d : Doc) => NoemaShell.Telemetry.stage "ts.census.program" do
     NoemaShell.Telemetry.attr "program" fun _ => name
     let i := (name.drop 3).toString
     let stem := s!"{dir}/04-both-{i}"
     let code ← IO.FS.withFile (stem ++ ".out") .write fun stdout =>
       IO.FS.withFile (stem ++ ".err") .write fun stderr => do
         let result ← IO.withStdout (← reportStream stdout) <| IO.withStderr (← reportStream stderr) <|
-          censusDecoded path project true (some s!"{dir}/up-{i}.tsv") (args.contains "--validate-reuse") (.ok d)
+          censusDecoded path project true (some s!"{dir}/up-{i}.tsv") (args.contains "--validate-reuse") (.ok d) stored
         stdout.flush
         stderr.flush
         return result

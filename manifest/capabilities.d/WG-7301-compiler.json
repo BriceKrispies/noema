@@ -1,13 +1,12 @@
 [
   {
-    "capability": "Retain reusable computations by work per unit of space across ordered workspace scans, checking exact input tuples and guarding compiler-owned syntax roots before reuse.",
+    "capability": "Bound the retention of scalar computations by weight, context and entry count. Recheck caller-supplied derivations before consuming a hit.",
     "status": "implemented",
     "modules": [
-      "runtime/compute/node.cjs",
-      "plugins/typescript/export/tsexport.cjs"
+      "runtime/compute/node.cjs"
     ],
     "limitations": [
-      "Context and syntax density guide eviction only. The workspace remains bounded by the existing entry, variant, weight and generation limits. A cache hit still requires live input reads and compatible parser settings."
+      "Compiler-owned graphs are ineligible. Only the closed UTF-16 encoder skips replay on an exact string hit."
     ]
   }
 ]

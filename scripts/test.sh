@@ -86,7 +86,7 @@ build_start=$(date +%s%N)
 # The coordinator probes import these modules directly. Building the
 # executables alone leaves their oleans missing in a clean checkout.
 targets=$(echo "$TESTS" | awk 'NF && $1 != "lang-eval" && $1 != "typescript-units" && $1 != "typescript-rename-golden" && $1 != "native-branches" && $1 != "native-revisions" && $1 != "auto-telemetry" {print $1}' | tr -d '-' | sed 's/^noemarusttargettest$/noemaruststarget/')
-if ! lake build $targets noemats noemaquery noemasandboxdemo noemaleanbatch noemaleanindex noemalang noemacli \
+if ! lake build $targets noemats noemasyntax noemaquery noemasandboxdemo noemaleanbatch noemaleanindex noemalang noemacli \
     Noema:static NoemaShell:static LeanElab.SharedTheorems LeanElab.CommandOrigins \
     LeanElab.MutualExtract LeanElab.QuoteProgram > out-test-build.log 2>&1; then
   grep -E "^error" out-test-build.log | head -20
@@ -198,7 +198,7 @@ run_one() {
   elif [ "$exe" = lang-eval ]; then
     python -B scripts/test-lang-eval.py > "out/test/$exe.log" 2>&1
   elif [ "$exe" = typescript-units ]; then
-    python -B scripts/check-typescript-units.py > "out/test/$exe.log" 2>&1
+    (python -B scripts/check-typescript-units.py && python -B scripts/check-typescript-source-snapshot.py) > "out/test/$exe.log" 2>&1
   elif [ "$exe" = auto-telemetry ]; then
     (python scripts/check-auto-telemetry.py && node scripts/check-inputs.cjs && node scripts/check-ts7.cjs) > "out/test/$exe.log" 2>&1
   elif [ "$exe" = native-branches ]; then

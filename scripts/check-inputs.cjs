@@ -18,10 +18,10 @@ try {
   const cache = memo(tel,"example",{maxEntries:2,maxWeight:4});
   let calls = 0;
   const calc = () => ++calls;
-  const deps = ["text",{}];
+  const deps = ["text",1];
   assert.equal(cache.get("key",deps,calc,2),1);
-  assert.equal(cache.get("key",deps,calc,2),1);
-  deps[1] = {};
+  assert.equal(cache.get("key",deps,()=>1,2),1);
+  deps[1] = 2;
   assert.equal(cache.get("key",deps,calc,2),2);
   deps[0] = "changed";
   assert.throws(()=>cache.get("key",deps,()=>{throw Error("retry");}),/retry/);
@@ -41,7 +41,9 @@ try {
   let seen = 0;
   for (const gen of [1,2]) for (let i=0;i<8;i++)
     assert.equal(scan.get(i,[],()=>{seen++;return i;},1,gen),i);
-  assert.equal(seen,13);
+  assert.equal(seen,16); // generic callbacks must be independently replayed
+  scan.flush();
+  assert.equal(counts.get("compute.hit.scan"),3);
   scan.expire(2);
   assert.equal(scan.size,0);
   // Exercise eviction across Map compaction and explicit invalidation.
@@ -105,6 +107,86 @@ try {
     fs.writeFileSync(file,"new");
     assert.throws(()=>mutable.finish(),/input changed/);
   } finally { fs.statSync = stat; }
+
+  // Encoding and pathname spellings share the same byte obligation,
+  // including uncached reads and a decoder that owns its mutable options.
+  for (const [location,encoding] of [
+    [file,{encoding:"utf8",flag:"r"}],[file,"utf-8"],
+    [Buffer.from(file),"utf16le"],[require("node:url").pathToFileURL(file),"hex"],
+    [path.relative(process.cwd(),file),"base64"]
+  ]) {
+    const input = io.batch(tel), sink = io.outputs(root);
+    fs.writeFileSync(file,original);
+    const read = input.wrap(()=>fs.readFileSync(location,encoding));
+    const expected = fs.readFileSync(location,encoding);
+    assert.equal(read(),expected);
+    assert.equal(read(),expected);
+    assert.deepEqual(input.fresh(location),original);
+    fs.writeFileSync(sink.output("result"),expected);
+    fs.writeFileSync(file,"new");
+    assert.throws(()=>sink.publish(input),/input changed/);
+    assert(!fs.existsSync(path.join(root,"result")));
+    assert.throws(()=>input.fresh(file),/closed/);
+  }
+  // Unreplayable operations poison the batch even when their caller
+  // suppresses the failure. A rejected write flag must never truncate.
+  const fd = fs.openSync(file,"r");
+  try {
+    for (const read of [()=>fs.readFileSync(fd),()=>fs.readFileSync(file,{flag:"w"}),()=>Promise.resolve(1)]) {
+      const guarded = io.batch(tel);
+      assert.throws(guarded.wrap(read),/input changed/);
+      assert.throws(()=>guarded.finish(),/input changed/);
+      assert.equal(fs.readFileSync(file,"utf8"),"new");
+    }
+  } finally { fs.closeSync(fd); }
+  const probes = io.batch(tel), filter = [".ts"], names = [];
+  const listMatching = extensions=>names.filter(n=>extensions.some(ext=>n.endsWith(ext)));
+  assert.deepEqual(probes.lookup("list",listMatching,[filter]),[]);
+  filter[0]=".js";
+  names.push("late.ts");
+  assert.throws(()=>probes.finish(),/input changed/);
+  // Structured cloning alone aliases SharedArrayBuffer views. Never
+  // accept stale observations or argument tuples through those aliases.
+  for (const kind of ["argument","result","falsey"]) {
+    const guarded=io.batch(tel), bytes=new Uint8Array(new SharedArrayBuffer(1));
+    assert.throws(()=>{
+      if (kind==="argument") guarded.lookup("shared",index=>index[0],[bytes]);
+      else guarded.observe("shared",()=>{ if (kind==="falsey") throw 0; return bytes; });
+    });
+    assert.throws(()=>guarded.finish(),/lookup failed/);
+  }
+  // A comparison authorizes only its exact output set. A caught failure,
+  // replacement, deletion or extra file cannot publish a partial batch.
+  for (const kind of ["accepted","caught","replacement","missing","extra","self","collision","falsey"]) {
+    const candidate=io.outputs(root), cold=io.outputs(root), input=io.batch(tel);
+    const name="compared-"+kind, target=path.join(root,name), pending=candidate.output(name);
+    fs.writeFileSync(pending,"old");
+    fs.writeFileSync(cold.output(name),kind==="caught"?"other":"old");
+    if (kind==="collision") {
+      fs.writeFileSync(candidate.output("z"),"other");
+      fs.writeFileSync(cold.output("z"),"other");
+      fs.mkdirSync(path.join(root,"z"));
+    }
+    if (kind==="caught") assert.throws(()=>candidate.compare(cold),/mismatch/);
+    else if (kind==="self") assert.throws(()=>candidate.compare(candidate),/independent output/);
+    else if (kind==="falsey") {
+      const read = fs.readFileSync;
+      try {
+        fs.readFileSync = ()=>{ throw null; };
+        assert.throws(()=>candidate.compare(cold));
+      } finally { fs.readFileSync = read; }
+    } else candidate.compare(cold);
+    if (kind==="replacement") fs.writeFileSync(pending,"new");
+    if (kind==="missing") fs.unlinkSync(pending);
+    if (kind==="extra") fs.writeFileSync(path.join(candidate.dir,"extra"),"unverified");
+    if (kind==="accepted") {
+      candidate.publish(input);
+      assert.equal(fs.readFileSync(target,"utf8"),"old");
+    } else {
+      assert.throws(()=>candidate.publish(input),/mismatch|unexpected batch output|already exists/);
+      assert(!fs.existsSync(target));
+    }
+  }
 
   // Same exact mixed-language bundle, refusal stream and counts, with the
   // read-ahead disabled and enabled. Check the large-file continuation too.
@@ -190,15 +272,11 @@ export function count(n: number): number {return n===0?0:1+count(n-1);}`);
     assert.equal(records.some(r=>r.n==="compute.validated.ts.export"),mode==="on");
     assert.equal(records.some(r=>r.n==="input.hits"), mode==="on");
     assert.equal(records.some(r=>r.n==="input.rechecks"), mode==="on");
-    for (const key of ["ts.parse","ts.render","utf16"])
-      assert.equal(records.some(r=>r.n==="compute.hit."+key && r.v>0),mode==="on",key);
+    assert.equal(records.some(r=>r.n==="compute.hit.utf16" && r.v>0),mode==="on");
     const files = Object.fromEntries(fs.readdirSync(dir).map(n=>[n,fs.readFileSync(path.join(dir,n))]));
-    assert.equal(records.some(r=>r.n==="compute.alternate.ts.parse" && r.v>0),mode==="on");
-    assert.equal(records.some(r=>r.n==="compute.distinct.ts.parse" && r.v>0),mode==="on");
-    assert.equal(records.some(r=>r.n==="ts.source.shared_nodes" && r.v>0),mode==="on");
-    assert.equal(records.some(r=>r.n==="ts.source.parsed_nodes" && r.v>0),mode==="on");
-    for (const r of records.filter(r=>r.n==="ts.source.retained_chars"))
-      assert(r.v>=0 && r.v<=24*1024*1024);
+    assert(!records.some(r=>["compute.hit.ts.parse","compute.hit.ts.render","ts.source.shared",
+      "ts.source.shared_nodes","shared_check"].includes(r.n) && r.v>0));
+    assert(records.some(r=>r.n==="ts.source.parsed_nodes" && r.v>0));
     if (mode==="on") for (const {name} of units.slice(3)) {
       const i=records.findIndex(r=>r.k==="a" && r.n==="unit" && r.s===name);
       assert(i>=0,name);
@@ -219,7 +297,7 @@ export function count(n: number): number {return n===0?0:1+count(n-1);}`);
     }
     const types = i=>files["export-"+i+".tsx1"].toString().match(/^TYPE .*$/gm);
     assert.notDeepEqual(types(0),types(1),"changed ambient type must reach the second checker");
-    assert.notDeepEqual(types(0),types(2),"reused syntax must use the third checker");
+    assert.notDeepEqual(types(0),types(2),"the third checker must observe its own ambient declarations");
     assert.notDeepEqual(types(1),types(2),"alternate parser context must stay isolated");
     if (mode === "on") {
       const exe = path.resolve(process.env.NOEMA_BIN_DIR || ".lake/build/bin","noema-ts.exe");
@@ -251,9 +329,9 @@ export function count(n: number): number {return n===0?0:1+count(n-1);}`);
       assert.equal(shared.filter(x=>x.k==="b" && x.n==="ts.export.check").length,2);
       assert(shared.some(x=>x.n==="compute.validated.compiler.document"));
       for (const key of ["ts.translate","ts.verdicts"]) {
-        assert.equal(events.filter(r=>r.n==="compute.miss."+key).length,1);
+        assert.equal(events.filter(r=>r.k==="b" && r.n===key).length,1);
         assert(events.some(r=>r.n==="compute.validated."+key));
-        assert(events.some(r=>r.n==="compute.hit."+key));
+        if (key==="ts.verdicts") assert(events.some(r=>r.n==="compute.hit."+key));
       }
       // Validation compares the full run, including definition bodies,
       // refusal locations and verdicts, with the unaccelerated scheduler.

@@ -227,16 +227,14 @@ def resolveAlias (t : Tree) (fuel : Nat) (a : NodeRec) : Res :=
 resolved its alias again, walking the modules the name is re-exported through (a barrel of thousands of statements, once
 per identifier), which made a program's translation grow with uses times barrel size (WG-6762). -/
 def resolveAlias256 (t : Tree) (a : NodeRec) : Res :=
-  match t.aliasMemo.get? a.id with
-  | some th => th.get
+  match t.indexes.aliasMemo.get? a.id with
+  | some th => if t.node? a.id == some a then th.get else resolveAlias t 256 a
   | none => resolveAlias t 256 a
 
 /-- The tree with a lazily computed `resolveAlias t 256` for each alias node (an import or export specifier, a clause, a
 namespace import or export): each is resolved at most once, on first use. -/
 def withAliasMemo (t : Tree) : Tree :=
-  let memo := t.nodes.foldl (fun (m : Std.HashMap Nat (Thunk Res)) n =>
-    if isAlias n.kind then m.insert n.id (Thunk.mk fun _ => resolveAlias t 256 n) else m) {}
-  { t with aliasMemo := memo }
+  t.withAliases fun tree => resolveAlias tree 256
 
 /-- A type-only import contributes symbols to checking, but never evaluates
 the referenced module. The clause starts at the `type` token, before its first

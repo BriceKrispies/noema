@@ -24,17 +24,11 @@ inductive Res where
   | missing
   deriving BEq, Repr, Inhabited
 
-structure Tree where
-  nodes : Array NodeRec
-  kids : Array (Array Nat)
-  /-- Source-local changes to child lists. Only the changed parents get a
-  replacement. Nested translations inherit their caller's view. -/
-  childEdits : Std.HashMap Nat (Array Nat) := {}
-  copyChildren : Bool := false
-  /-- Per-translation traversal results. Child edits override the direct
-  lookup and invalidate transitive walks, including cached empty walks. -/
-  childLists : Option (Array (List NodeRec)) := none
-  walks : Std.HashMap Nat (Thunk (List NodeRec)) := {}
+/-- The immutable input of all per-tree indexes. An edited input has a
+different type of index, even when every file and node ID is unchanged. -/
+structure TreeSource where
+  /-- Raw records, before resolving lexical shorthand bindings. -/
+  records : Array NodeRec
   texts : Std.HashMap Nat JsStr
   syms : Array SymRec
   /-- The checker types, by index minus one (the type field of a node is the index, `0` for none). -/
@@ -43,8 +37,6 @@ structure Tree where
   /-- The source text of each file (UTF-16 code units), by file index minus one. The export does not record an
   operator that is not a child node (the `-` of a prefix expression), so the translation reads it here. -/
   srcs : Array (Array UInt16) := #[]
-  /-- The root (`SourceFile`) node of each project file, by file index: the module record of the file. -/
-  sfOf : Std.HashMap Nat Nat := {}
   /-- The project file an import or export declaration (or a dynamic import) names, by the node of the declaration. A
   module reference to a file outside the project (a package, a library file) has no entry. -/
   targetOf : Std.HashMap Nat Nat := {}
@@ -52,12 +44,26 @@ structure Tree where
   (WG-6752): a file of another program of the same ingest, by the node of the declaration (the hex of its file name). A
   declaration file (`.d.ts`) is not one: it declares, it has no code to translate. -/
   otherProgOf : Std.HashMap Nat String := {}
+  /-- The declaration file of each symbol declared outside the project's files (`ORIGIN`, WG-6643), by symbol index. -/
+  origins : Std.HashMap Nat String := {}
+
+/-- Only this module can construct or update this record. The source is a
+type parameter, with no runtime test or structural traversal on a hit. -/
+structure TreeIndexes (source : TreeSource) where
+  private mk ::
+  nodes : Array NodeRec
+  kids : Array (Array Nat)
+  /-- The root (`SourceFile`) node of each project file, by file index: the module record of the file. -/
+  sfOf : Std.HashMap Nat Nat := {}
   /-- The function declarations of a function body that capture variables of the functions around them and translate as
   closures made where they are declared (`closureFnDecls`, WG-6752), by node; and their names' symbols. -/
   closureFns : Std.HashSet Nat := {}
   closureFnSyms : Std.HashSet Nat := {}
-  /-- The declaration file of each symbol declared outside the project's files (`ORIGIN`, WG-6643), by symbol index. -/
-  origins : Std.HashMap Nat String := {}
+  /-- Hiding optional-chain markers is the only permitted local view edit.
+  It can affect child traversal, never declaration or alias bindings. -/
+  childEdits : Std.HashMap Nat (Array Nat) := {}
+  childLists : Option (Array (List NodeRec)) := none
+  walks : Std.HashMap Nat (Thunk (List NodeRec)) := {}
   /-- The texts of the checker's object or primitive types (an object, an enum or a non-primitive flag, not a type
   parameter), once (WG-6734): `memberNonNullish` looked each union member up by a scan of every type of the program.
   `none` for a tree not made by `ofDoc`, whose lookups scan. -/
@@ -71,6 +77,22 @@ structure Tree where
   identMin : Option (Thunk (Std.HashMap (Nat × Nat) Nat)) := none
   /-- Shared by all consumers of this tree. Hand-built trees can omit the index. -/
   semantics : Option (Thunk Noema.Query.SemanticIndex) := none
+
+structure Tree extends TreeSource where
+  copyChildren : Bool := false
+  indexes : TreeIndexes toTreeSource
+
+@[inline] def Tree.nodes (t : Tree) := t.indexes.nodes
+@[inline] def Tree.kids (t : Tree) := t.indexes.kids
+@[inline] def Tree.sfOf (t : Tree) := t.indexes.sfOf
+@[inline] def Tree.closureFns (t : Tree) := t.indexes.closureFns
+@[inline] def Tree.closureFnSyms (t : Tree) := t.indexes.closureFnSyms
+
+/-- Start an uncached reference evaluation without losing local view edits. -/
+def Tree.forScan (t : Tree) : Tree :=
+  { t with copyChildren := true, indexes := {
+      nodes := t.nodes, kids := t.kids, sfOf := t.sfOf, closureFns := t.closureFns,
+      closureFnSyms := t.closureFnSyms, childEdits := t.indexes.childEdits } }
 
 /-- A JavaScript string of ASCII names as a Lean string (code units above 127 are not expected in names). -/
 def unitsStr (u : JsStr) : String :=
@@ -218,13 +240,8 @@ def closureFnDecls (ns : Array NodeRec) (kids : Array (Array Nat)) (syms : Array
     if !changed then break
   return (out, outSyms)
 
-private def Tree.baseOfDoc (d : Doc) : Tree :=
-  let ns := d.nodes.toArray
-  let kids := ns.foldl (fun (acc : Array (Array Nat)) n =>
-    if n.parent == 0 then acc else acc.modify (n.parent - 1) (·.push n.id))
-    (Array.replicate ns.size #[])
+private def TreeSource.ofDoc (d : Doc) (srcs : Array (Array UInt16)) : TreeSource :=
   let texts := d.texts.foldl (fun (m : Std.HashMap Nat JsStr) (t : Nat × JsStr × JsStr) => m.insert t.1 t.2.1) {}
-  let sfOf := ns.foldl (fun (m : Std.HashMap Nat Nat) n => if n.parent == 0 then m.insert n.file n.id else m) {}
   let targetOf := d.imports.foldl (fun (m : Std.HashMap Nat Nat) (im : ImportRec) =>
     if im.target.startsWith "F" then
       match (im.target.drop 1).toNat? with
@@ -236,24 +253,32 @@ private def Tree.baseOfDoc (d : Doc) : Tree :=
     if im.target.startsWith "E" && !im.target.endsWith "002e0064002e00740073" then m.insert im.node (im.target.drop 1).toString
     else m) {}
   let origins := d.origins.foldl (fun (m : Std.HashMap Nat String) (o : Nat × JsStr) => m.insert o.1 (unitsStr o.2)) {}
-  let nonNull := d.types.foldl (fun (s : Std.HashSet String) (ty : TypeRec) =>
+  { records := d.nodes.toArray, texts, syms := d.syms.toArray, types := d.types.toArray,
+    files := d.files.toArray, srcs, targetOf, otherProgOf, origins }
+
+private def Tree.prepare (source : TreeSource) : Tree :=
+  let ns := source.records
+  let kids := ns.foldl (fun (acc : Array (Array Nat)) n =>
+    if n.parent == 0 then acc else acc.modify (n.parent - 1) (·.push n.id))
+    (Array.replicate ns.size #[])
+  let sfOf := ns.foldl (fun (m : Std.HashMap Nat Nat) n => if n.parent == 0 then m.insert n.file n.id else m) {}
+  let nonNull := source.types.foldl (fun (s : Std.HashSet String) (ty : TypeRec) =>
     if ty.flags &&& (524288 ||| 67108864 ||| 2097152) != 0 && ty.flags &&& 262144 == 0 then s.insert (unitsStr ty.text) else s) {}
-  let ns := resolveShorthands ns kids d.syms.toArray
-  let (closureFns, closureFnSyms) := closureFnDecls ns kids d.syms.toArray
-  { nodes := ns, kids := kids, texts := texts, syms := d.syms.toArray, types := d.types.toArray, files := d.files.toArray, sfOf := sfOf,
-    targetOf := targetOf, otherProgOf := otherProgOf,
-    identMin := some (Thunk.mk fun _ => ns.foldl (fun (m : Std.HashMap (Nat × Nat) Nat) n =>
+  let ns := resolveShorthands ns kids source.syms
+  let (closureFns, closureFnSyms) := closureFnDecls ns kids source.syms
+  { toTreeSource := source, indexes := {
+    nodes := ns, kids, sfOf, closureFns, closureFnSyms,
+    nonNullTexts := some nonNull, identMin := some (Thunk.mk fun _ => ns.foldl (fun (m : Std.HashMap (Nat × Nat) Nat) n =>
       if n.kind == "Identifier" then
         match m.get? (n.sym, n.file) with
         | some s => if n.start < s then m.insert (n.sym, n.file) n.start else m
         | none => m.insert (n.sym, n.file) n.start
-      else m) {}),
-    closureFns := closureFns, closureFnSyms := closureFnSyms, origins := origins, nonNullTexts := some nonNull }
+      else m) {}) } }
 
 /-- Whether `m` is the text of a type of the program that the checker gives an object or primitive kind (and that is not a
 type parameter). -/
 def Tree.nonNullishTypeText (t : Tree) (m : String) : Bool :=
-  match t.nonNullTexts with
+  match t.indexes.nonNullTexts with
   | some s => s.contains m
   | none => t.types.any fun ty => unitsStr ty.text == m && ty.flags &&& (524288 ||| 67108864 ||| 2097152) != 0 &&
       ty.flags &&& 262144 == 0
@@ -263,19 +288,19 @@ def Tree.node? (t : Tree) (id : Nat) : Option NodeRec := t.nodes[id - 1]?
 /-- Whether an identifier with symbol `sym` starts before `start` in file `file`: the same answer as a scan of every node
 (WG-6762), from the index when the tree has one. -/
 def Tree.identBefore (t : Tree) (sym file start : Nat) : Bool :=
-  match t.identMin with
+  match t.indexes.identMin with
   | some th => ((th.get).get? (sym, file)).any (· < start)
   | none => t.nodes.any fun m => m.kind == "Identifier" && m.sym == sym && m.file == file && m.start < start
 
 def Tree.childIds (t : Tree) (id : Nat) : Array Nat :=
   let i := id - 1
-  if !t.childEdits.isEmpty then t.childEdits.getD i (t.kids.getD i #[])
+  if !t.indexes.childEdits.isEmpty then t.indexes.childEdits.getD i (t.kids.getD i #[])
   else t.kids.getD i #[]
 
 /-- The children of a node, in source order. -/
 def Tree.children (t : Tree) (id : Nat) : List NodeRec :=
-  if let some lists := t.childLists then
-    if t.childEdits.isEmpty || !t.childEdits.contains (id - 1) then lists.getD (id - 1) []
+  if let some lists := t.indexes.childLists then
+    if t.indexes.childEdits.isEmpty || !t.indexes.childEdits.contains (id - 1) then lists.getD (id - 1) []
     else (t.childIds id).toList.filterMap t.node?
   else (t.childIds id).toList.filterMap t.node?
 
@@ -284,9 +309,30 @@ translation tests the receiver of the link itself, then translates the link as a
 def Tree.hideQDot (t : Tree) (id : Nat) : Tree :=
   let ks := (t.childIds id).filter fun i => (t.node? i).all fun n => n.kind != "QuestionDotToken"
   if t.copyChildren then
-    { t with kids := t.kids.modify (id - 1) fun _ => ks, childEdits := t.childEdits.erase (id - 1),
-             childLists := none, walks := {} }
-  else { t with childEdits := t.childEdits.insert (id - 1) ks }
+    { t with indexes := { t.forScan.indexes with
+        kids := t.kids.modify (id - 1) (fun _ => ks),
+        childEdits := t.indexes.childEdits.erase (id - 1) } }
+  else { t with indexes := { t.indexes with childEdits := t.indexes.childEdits.insert (id - 1) ks } }
+
+/-- Pre-order traversal with an exact depth bound on a checked tree. -/
+def Tree.descend : Nat → Tree → Nat → List NodeRec
+  | 0, _, _ => []
+  | n + 1, t, id => (t.children id).flatMap fun c => c :: Tree.descend n t c.id
+
+def Tree.withWalks (t : Tree) (roots : List Nat) : Tree := Id.run do
+  if !t.indexes.childEdits.isEmpty || t.copyChildren then return t
+  let lists := t.kids.map fun ids => ids.toList.filterMap t.node?
+  let base := { t with indexes := { t.indexes with childLists := some lists, walks := {} } }
+  let walks := roots.foldl (fun (m : Std.HashMap Nat (Thunk (List NodeRec))) id =>
+    m.insert id (Thunk.mk fun _ => Tree.descend base.nodes.size base id)) {}
+  return { base with indexes := { base.indexes with walks } }
+
+/-- Build lazy bindings from this tree. No alias table from another source
+can be assigned to the tree by a record update. -/
+def Tree.withAliases (t : Tree) (resolve : Tree → NodeRec → Res) : Tree :=
+  let memo := t.nodes.foldl (fun (m : Std.HashMap Nat (Thunk Res)) n =>
+    if moduleAliasKinds.contains n.kind then m.insert n.id (Thunk.mk fun _ => resolve t n) else m) {}
+  { t with indexes := { t.indexes with aliasMemo := memo } }
 
 def Tree.symName (t : Tree) (sym : Nat) : String :=
   if sym == 0 then "" else
@@ -381,21 +427,27 @@ def Tree.semanticIndex (t : Tree) : Noema.Query.SemanticIndex := Id.run do
 
 /-- Attach a fresh lazy index after the node, child and symbol tables are final. -/
 def Tree.withSemanticIndex (t : Tree) : Tree :=
-  let base := { t with semantics := none }
-  { base with semantics := some (Thunk.mk fun _ => base.semanticIndex) }
+  let base := { t with indexes := { t.indexes with semantics := none } }
+  { base with indexes := { base.indexes with semantics := some (Thunk.mk fun _ => base.semanticIndex) } }
 
-def Tree.ofDoc (d : Doc) : Tree := (Tree.baseOfDoc d).withSemanticIndex
+/-- Build a tree for a new set of checked input records. No indexes carry
+over, including previously empty lookups or child edits. -/
+def Tree.ofSource (source : TreeSource) : Tree :=
+  (Tree.prepare source).withSemanticIndex
+
+def Tree.ofDoc (d : Doc) (srcs : Array (Array UInt16) := #[]) : Tree :=
+  Tree.ofSource (TreeSource.ofDoc d srcs)
 
 def Tree.hasParameter (t : Tree) (file pos sym : Nat) : Bool :=
   let isParam := fun (p : NodeRec) => p.kind == "Parameter" && p.file == file &&
     p.start == pos && t.nameSym? p.id == some sym
-  match t.semantics with
+  match t.indexes.semantics with
   | some ix => (ix.get.declarations sym).any fun id => (t.node? id).any isParam
   | none => t.nodes.any isParam
 
 /-- Whether the program declares a class or an interface with this name (WG-6762: from the index when the tree has one). -/
 def Tree.declaresTypeNamed (t : Tree) (txt : String) : Bool :=
-  match t.semantics with
+  match t.indexes.semantics with
   | some ix => ix.get.byName.contains ("ClassDeclaration", txt) || ix.get.byName.contains ("InterfaceDeclaration", txt)
   | none => t.nodes.any fun d => (d.kind == "ClassDeclaration" || d.kind == "InterfaceDeclaration") &&
       (t.nameSym? d.id).map t.symName == some txt

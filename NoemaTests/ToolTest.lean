@@ -62,7 +62,7 @@ private def checkComputation : IO Bool := do
   -- A same-length replacement between consumers cannot inherit the
   -- previous decode. A second invocation must see the replacement.
   let file ← IO.mkRef "first"
-  let decode : String → IO String := fun s => pure s.toUpper
+  let decode : String → Except String String := fun s => .ok s.toUpper
   try
     let _ ← NoemaShell.Computation.handoff "test.document" file.get decode (fun _ => file.set "other")
     return false
@@ -73,40 +73,42 @@ private def checkComputation : IO Bool := do
   let calls ← IO.mkRef 0
   let input ← NoemaShell.Computation.source 3
   let scale ← NoemaShell.Computation.source 5
-  let twice ← input.node.derive "test.twice" fun n => do
-    calls.modify (· + 1)
-    return n + n
-  let pair ← twice.zipWith scale.node "test.product" fun x y => pure (x * y)
-  unless (← pair.get) == 30 && (← pair.get) == 30 && (← calls.get) == 1 do return false
+  let twice ← input.node.derive "test.twice" fun n => n + n
+  let pair ← twice.zipWith scale.node "test.product" (· * ·)
+  let (v, a) ← pair.sample
+  let (again, b) ← pair.sample
+  unless a == 30 && b == 30 && v == again do return false
   scale.replace 7
-  unless (← pair.get) == 42 && (← calls.get) == 1 do return false
+  let (changed, c) ← pair.sample
+  unless c == 42 && changed != v do return false
   input.replace 4
-  unless (← pair.get) == 56 && (← calls.get) == 2 do return false
-  let retry ← input.node.derive "test.retry" fun n => do
+  unless (← pair.get) == 56 do return false
+  let retry ← input.node.observe fun n => do
     calls.modify (· + 1)
-    if (← calls.get) == 3 then throw (IO.userError "retry")
+    if (← calls.get) == 1 then throw (IO.userError "retry")
     return n
   try
     let _ ← retry.get
     return false
   catch _ => pure ()
-  unless (← retry.get) == 4 && (← calls.get) == 4 do return false
+  unless (← retry.get) == 4 && (← calls.get) == 2 do return false
   for (n, k) in [(4, 7), (0, 7), (0, 0), (4, 7)] do
     input.replace n
     scale.replace k
     unless (← pair.validate "test.graph" (· == ·)) == 2*n*k do return false
-  -- Deliberately violate the purity contract. Detect a hidden input even
-  -- when the source revision did not change, then recover downstream.
+  -- IO observations must refresh without an opt-in comparison, even when
+  -- the revision of their explicit source has not changed.
   let hidden ← IO.mkRef 1
-  let stale ← input.node.derive "test.hidden" fun n => do return n + (← hidden.get)
-  let child ← stale.derive "test.child" fun n => pure (n * 2)
+  let live ← input.node.observe fun n => do return n + (← hidden.get)
+  let child ← live.derive "test.child" fun n => n * 2
   unless (← child.get) == 10 do return false
   hidden.set 2
+  unless (← child.get) == 12 do return false
   try
-    let _ ← stale.validate "test.hidden" (· == ·)
+    let _ ← twice.validate "test.hidden" (· == ·) (some (pure 999))
     return false
   catch _ => pure ()
-  unless (← child.get) == 12 do return false
+  unless (← twice.get) == 8 do return false
   try
     let _ ← child.validate "test.child" (· == ·) (some (throw (IO.userError "bad reference")))
     return false

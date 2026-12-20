@@ -17,8 +17,7 @@
 #   export   the checker export of the unit with the compiler it declares (Node, tsexport.cjs): its program is created once,
 #            checks only the files offered to it, and exports every program of the plan that is its own; a file its checker
 #            rejects is refused by name, its errors in OUT/export-N.tsx1.refused.tsv. A unit offered no file is not built,
-#            recorded with its configuration path in stages.tsv; a unit whose roots and options are those of an earlier unit
-#            of its chain (an alias, decided by the plan) reads that unit's check instead of building its program.
+#            recorded with its configuration path in stages.tsv. Each active unit checks its own program.
 #   census   the TypeScript census (noema-ts census)
 #   jscensus the layer-3 translation of every function and class (noema-ts js-census)
 #   commit   layer 1 into a fresh store OUT/store.db (noema-syntax commit)
@@ -255,7 +254,7 @@ node_export() {
     --grant-tree-r "$(w "$ROOT")" --grant-r "$(w "$PWD/plugins/typescript/export")" --grant-r "$(w "$PWD/runtime/telemetry")" --grant-r "$(w "$PWD/runtime/compute")" --grant-r "$(w "$PWD/runtime/inputs")" --grant-r "${tsl%\\lib}" --grant-w "$(w "$OUT")" \
     "${trace_node[@]}" --mem "$export_mem" --cpu 1800000 --wall "$NOEMA_WALL_MS" -- "$(heap_for "$export_mem")" --expose-gc --preserve-symlinks --preserve-symlinks-main \
     "$(w "$PWD/plugins/typescript/export/tsexport.cjs")" --tslib "$tsl" --project "$(w "$PROJECT/tsconfig.json")" \
-    --plan "$(w "$OUT/plan.json")" --unit "$units" --out-dir "$(w "$OUT")" --toolchain-dir "$(w "$OUT")" $([ "${NOEMA_SHARE_SOURCES:-1}" = 1 ] && echo --share-sources) --share-window "${NOEMA_SHARE_WINDOW:-2}" $([ "${NOEMA_COMPUTE:-on}" = off ] && echo --no-compute) \
+    --plan "$(w "$OUT/plan.json")" --unit "$units" --out-dir "$(w "$OUT")" --toolchain-dir "$(w "$OUT")" $([ "${NOEMA_COMPUTE:-on}" = off ] && echo --no-compute) \
     "${reuse_args[@]}" "--telemetry=$(trace_file "02-export-$BATCH")" "--telemetry-run=$RUN"
 }
 # the programs of unit $1, from the plan

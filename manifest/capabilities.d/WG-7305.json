@@ -1,0 +1,31 @@
+[
+  {
+    "capability": "Isolate mutable inputs across consumers. Restrict cached graph derivations to pure functions, resample IO, and check stored ingestion results and live proof obligations independently.",
+    "status": "implemented",
+    "modules": [
+      "NoemaShell.Computation",
+      "NoemaShell.ProofCheck",
+      "NoemaShell.Repo",
+      "NoemaShell.NativeBuild",
+      "runtime/inputs/node.cjs",
+      "runtime/compute/node.cjs"
+    ],
+    "limitations": [
+      "Input checks detect observed changes. Publication across multiple files is not a filesystem transaction. Differential test binaries are compared with a separate reference."
+    ]
+  },
+  {
+    "capability": "Keep compiler state local to each configuration. Bind checked files to the exact live and stored inputs used in translation, and bind derived tree indexes to their source.",
+    "status": "implemented",
+    "modules": [
+      "TypeScriptMain",
+      "TypeScriptPlugin.JsTree",
+      "TypeScriptPlugin.JsCensus",
+      "plugins/typescript/export/tsexport.cjs",
+      "plugins/typescript/export/checked.cjs"
+    ],
+    "limitations": [
+      "Checks cover files named by the export and stored syntax participating in the join. They do not attest the behavior of the compiler itself."
+    ]
+  }
+]

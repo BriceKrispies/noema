@@ -3,6 +3,7 @@ import NoemaShell.Sandbox
 import NoemaShell.ExecMethods
 import NoemaShell.Telemetry
 import NoemaShell.Computation
+import NoemaShell.Rpc
 /-!
 # Lean proof checking (imperative shell)
 
@@ -75,13 +76,13 @@ def stagedDlls (t : Toolchain) : List String :=
 
 Granting the AppContainer read access to the toolchain's `lib/lean` (15,554 files) cost about 4 s per
 launch (the inherited ACE is propagated to every file, then revoked again).  Instead the files Lean
-loads on `import` (`.olean`, `.olean.private`, `.olean.server`, `.ir`, `.ir.sig`; about 230 MB) are copied once into
+loads on `import` (`.olean`, `.olean.private`, `.olean.server`, `.ir`, `.ir.sig`) are copied once into
 `%LOCALAPPDATA%\Noema\sandbox\stage\<key>`, `key` = SHA-256 of the pinned `lean.exe`'s hash and
 `--version`.  The directory carries one permanent read+execute ACE for the private capability
 `stageCapName` (inherited by every file); a launch gets that capability in its token and needs no ACL
-change at all.  The copy is built beside it and renamed into place.  Per process, before first use, the
-tree is checked against its manifest (every file's relative path, size and modification time; no
-other file); a tree that does not match is moved aside and rebuilt. -/
+change at all.  The copy is built beside it and renamed into place.  Before each independent launch, the
+tree is checked against its manifest and the installed library bytes. A mismatch
+causes a rebuild or refusal before Lean runs. -/
 
 def stageCapName : String := "noema.stage.toolchain.v1"
 
@@ -135,24 +136,35 @@ def buildStage (t : Toolchain) (dest : System.FilePath) : IO Unit := do
     if ← dest.pathExists then IO.FS.removeDirAll tmp   -- another process finished first
     else throw e
 
-initialize stageChecked : IO.Ref (List String) ← IO.mkRef []
+/-- A stage manifest is an early rejection test only. Compare the actual
+library inventory and contents before trusting a previously staged tree. -/
+private def matchesLibrary (t : Toolchain) (dest : System.FilePath) (count : Nat) : IO Bool := do
+  let src ← IO.FS.realPath (t.prefixDir / "lib" / "lean")
+  let mut seen := 0
+  for f in ← System.FilePath.walkDir src do
+    let rel := relOf src f
+    if (stageExts.any fun e => rel.endsWith e) && (← f.metadata).type == .file then
+      let staged := dest / rel
+      unless ← staged.pathExists do return false
+      unless (← IO.FS.readBinFile f) == (← IO.FS.readBinFile staged) do return false
+      seen := seen + 1
+  return seen == count
 
 /-- The staged library directory for `t`, built if missing or if it no longer matches its manifest. -/
 def ensureStage (t : Toolchain) : IO System.FilePath := do
   let dest := (← stageRoot) / stageKey t
-  let key := dest.toString
-  if (← stageChecked.get).contains key then return dest
   IO.FS.createDirAll (← stageRoot)
   let ok ← do
     if !(← (dest / "manifest.txt").pathExists) then pure false
     else
       let want := ((← IO.FS.readFile (dest / "manifest.txt")).splitOn "\n").filter (· != "")
-      pure (want == (← stageManifest dest))
+      if want != (← stageManifest dest) then pure false else matchesLibrary t dest want.length
   if !ok then
     if ← dest.pathExists then
       IO.FS.rename dest (dest.withFileName (s!"{dest.fileName.getD "stage"}.stale-{← freshNonce}"))
     buildStage t dest
-  stageChecked.modify (key :: ·)
+    unless ← matchesLibrary t dest (← stageManifest dest).length do
+      throw (IO.userError "staged library differs from installed toolchain")
   IO.FS.realPath dest
 
 /-- Run the pinned `lean` on `file` inside the sandbox. -/
@@ -170,25 +182,8 @@ def runLean (repo : System.FilePath) (t : Toolchain) (workDir file : System.File
   pure { exitCode := r.exitCode.toNat, timedOut := r.timedOut, memoryLimitHit := r.memoryLimitHit,
          cpuLimitHit := r.cpuLimitHit, stdout := r.stdout, stderr := r.stderr }
 
-initialize locateCache : IO.Ref (List ((String × String) × Toolchain)) ← IO.mkRef []
-
-/-- `locate`, remembered for the process (it runs `lean --print-prefix` and `lean --version` and hashes
-`lean.exe`; the toolchain does not change under a running process). -/
-def locateCached (repo : System.FilePath) : IO (Except String Toolchain) := do
-  if ← Computation.validationEnabled then return ← locate repo
-  let key := (repo.toString, ← IO.FS.readFile (repo / "lean-toolchain"))
-  if let some (_, t) := (← locateCache.get).find? (·.1 == key) then return .ok t
-  match ← locate repo with
-  | .error e => pure (.error e)
-  | .ok t => locateCache.modify ((key, t) :: ·); pure (.ok t)
-
-/-- Verdicts remembered for the process.  The check is deterministic, so the same obligation, proof,
-filter and limits under the same toolchain (hash and version) and the same Noema oleans (hash of
-`Noema.olean`) and checker (`checkerVersion`) have the same verdict.  Only conclusive results are kept:
-`proven`, and refusals that come from the text itself, never a limit, a sandbox or a checker failure. -/
-initialize verdictCache : IO.Ref (List (List String × Noema.Evidence.Outcome)) ← IO.mkRef []
-
-def checkerVersion : String := "evidence-check-3"
+/-- Resolve the live toolchain on every independent check. -/
+def locateCached := locate
 
 def conclusive : Noema.Evidence.Outcome → Bool
   | .proven .. => true
@@ -197,11 +192,6 @@ def conclusive : Noema.Evidence.Outcome → Bool
     | .sorryUsed | .axiomUsed | .statementMismatch | .extraDeclaration | .elaborationError
     | .forbiddenToken | .malformed => true
     | _ => false
-
-def cacheKey (repo : System.FilePath) (t : Toolchain) (oleanSha : String) (o : Noema.Evidence.Obligation) (proof : String)
-    (lim : Limits) (filter : Bool) : List String :=
-  [checkerVersion, repo.toString, t.lean.toString, t.sha256, t.version, oleanSha, o.statement, proof,
-   toString filter, toString lim.memoryLimitBytes, toString lim.cpuLimitMs, toString lim.wallTimeoutMs]
 
 def noemaOleanSha (repo : System.FilePath) : IO String :=
   sha256File (repo / ".lake" / "build" / "lib" / "lean" / "Noema.olean")
@@ -243,34 +233,7 @@ def checkOnce (repo : System.FilePath) (t : Toolchain) (o : Noema.Evidence.Oblig
   | .error r => pure (.refused r h)
   | .ok v => provenOutcome repo t o h v.axioms
 
-/-- Recheck a conclusive verdict under the same sandbox and limits. -/
-private def validatedHit (key : List String) (out : Noema.Evidence.Outcome)
-    (fresh : IO Noema.Evidence.Outcome) : IO Noema.Evidence.Outcome := do
-  unless ← Computation.validationEnabled do return out
-  try
-    Computation.verify "proof.verdict"
-      (fun a b => (a.toJson "").render == (b.toJson "").render) out fresh
-  catch e =>
-    verdictCache.modify fun entries => entries.filter (·.1 != key)
-    throw e
-
-def check (repo : System.FilePath) (o : Noema.Evidence.Obligation) (proof : String) (lim : Limits := {})
-    (filter : Bool := true) : IO Noema.Evidence.Outcome := do
-  let h := statementHash o
-  if filter then
-    if let some r := admit o proof then return .refused r h
-  let repo ← IO.FS.realPath repo
-  match ← locateCached repo with
-  | .error e => return .refused ⟨.checkerFailure, e⟩ h
-  | .ok t =>
-    let key := cacheKey repo t (← noemaOleanSha repo) o proof lim filter
-    if let some (_, out) := (← verdictCache.get).find? (·.1 == key) then
-      return ← validatedHit key out (checkOnce repo t o proof lim h)
-    let out ← checkOnce repo t o proof lim h
-    if conclusive out then verdictCache.modify ((key, out) :: ·)
-    pure out
-
-/-- `check` without the verdict cache (the fixture runner's equivalence comparison). -/
+/-- Live checks never consult another request's compiler or proof outcome. -/
 def checkUncached (repo : System.FilePath) (o : Noema.Evidence.Obligation) (proof : String) (lim : Limits := {})
     (filter : Bool := true) : IO Noema.Evidence.Outcome := do
   let h := statementHash o
@@ -280,6 +243,10 @@ def checkUncached (repo : System.FilePath) (o : Noema.Evidence.Obligation) (proo
   match ← locateCached repo with
   | .error e => return .refused ⟨.checkerFailure, e⟩ h
   | .ok t => checkOnce repo t o proof lim h
+
+def check (repo : System.FilePath) (o : Noema.Evidence.Obligation) (proof : String) (lim : Limits := {})
+    (filter : Bool := true) : IO Noema.Evidence.Outcome :=
+  checkUncached repo o proof lim filter
 
 /-! ## Several obligations in one Lean process (WG-6266) -/
 
@@ -334,8 +301,7 @@ def checkMany (repo : System.FilePath) (items : Array (Noema.Evidence.Obligation
     let root := repo / "out" / "evidence" / batchNonce
     IO.FS.createDirAll root
     let root ← IO.FS.realPath root
-    let oleanSha ← noemaOleanSha repo
-    -- decide what the cache, the filter and the files each item needs
+    -- Each request checks its own complete set of obligations.
     let mut result : Array (Option Noema.Evidence.Outcome) := Array.replicate items.size none
     let mut todo : Array (Nat × String × String) := #[]   -- index, nonce, file
     for i in [0:items.size] do
@@ -345,11 +311,6 @@ def checkMany (repo : System.FilePath) (items : Array (Noema.Evidence.Obligation
         if let some r := admit o proof then
           result := result.set! i (some (.refused r h))
           continue
-      let key := cacheKey repo t oleanSha o proof lim filter
-      if let some (_, out) := (← verdictCache.get).find? (·.1 == key) then
-        let actual ← validatedHit key out (checkOnce repo t o proof lim h)
-        result := result.set! i (some actual)
-        continue
       let nonce ← freshNonce
       let dir := root / s!"{todo.size}"
       IO.FS.createDir dir
@@ -379,7 +340,7 @@ def checkMany (repo : System.FilePath) (items : Array (Noema.Evidence.Obligation
       | some fs =>
         for k in [0:todo.size] do
           let (i, nonce, file) := todo[k]!
-          let (o, proof, filter) := items[i]!
+          let (o, _, _) := items[i]!
           let h := statementHash o
           let (code, text) := fs[k]!
           let out : Noema.Evidence.Outcome ←
@@ -388,7 +349,6 @@ def checkMany (repo : System.FilePath) (items : Array (Noema.Evidence.Obligation
                 cpuLimitHit := false, stdout := text, stderr := "" } with
             | .error r => pure (.refused r h)
             | .ok v => provenOutcome repo t o h v.axioms
-          if conclusive out then verdictCache.modify ((cacheKey repo t oleanSha o proof lim filter, out) :: ·)
           result := result.set! i (some out)
     pure (result.map fun r => r.getD (.refused ⟨.checkerFailure, "no result"⟩ ""))
 
@@ -406,7 +366,34 @@ def decLimits (j : J) : Limits := Id.run do
   { memoryLimitBytes := get "memoryMb" (d.memoryLimitBytes / 1048576) 1048576,
     cpuLimitMs := get "cpuMs" d.cpuLimitMs 1, wallTimeoutMs := get "wallMs" d.wallTimeoutMs 1 }
 
-def evidenceCheck (repo : System.FilePath) (_sv : Server) (p : J) :
+/-- The result of one explicit batch, scoped to its frozen inputs. It cannot
+be populated by a caller or implicitly consulted by another RPC request. -/
+private structure Batch where
+  repo : System.FilePath
+  results : List (String × String × Noema.Evidence.Outcome)
+
+private def checkBatch (repo : System.FilePath) (items : Array (Noema.Evidence.Obligation × String × Bool)) :
+    IO Batch := do
+  let repo ← IO.FS.realPath repo
+  let outs ← checkMany repo items
+  let results := (items.toList.zip outs.toList).filterMap fun ((o, proof, filter), out) =>
+    if filter && conclusive out then some (o.statement, proof, out) else none
+  return ⟨repo, results⟩
+
+private def inBatch (batch : Option Batch) (repo : System.FilePath) (o : Noema.Evidence.Obligation)
+    (proof : String) (lim : Limits := {}) : IO Noema.Evidence.Outcome := do
+  if let some b := batch then
+    let d : Limits := {}
+    if b.repo == (← IO.FS.realPath repo) && lim.memoryLimitBytes == d.memoryLimitBytes &&
+        lim.cpuLimitMs == d.cpuLimitMs && lim.wallTimeoutMs == d.wallTimeoutMs then
+      if let some (_, _, out) := b.results.find? (fun p => p.1 == o.statement && p.2.1 == proof) then
+        if ← Computation.validationEnabled then
+          return ← Computation.verify "proof.verdict"
+            (fun a b => (a.toJson "").render == (b.toJson "").render) out (check repo o proof lim)
+        return out
+  check repo o proof lim
+
+private def evidenceFor (repo : System.FilePath) (_sv : Server) (p : J) (batch : Option Batch := none) :
     IO (Except (Int × String × J) J) := do
   match (do
       let o ← decObligation (← field p "obligation")
@@ -415,7 +402,7 @@ def evidenceCheck (repo : System.FilePath) (_sv : Server) (p : J) :
       pure (o, proof, lim) : D _) with
   | .error e => pure (.error (eParams, e, .null))
   | .ok (o, proof, lim) =>
-    let out ← Telemetry.span "evidence.check" (check repo o proof lim)
+    let out ← Telemetry.span "evidence.check" (inBatch batch repo o proof lim)
     pure (.ok (out.toJson proof))
 
 /-! ## Attesting primitive agreement proofs for a commit -/
@@ -432,13 +419,13 @@ def primObligation (pd : PrimitiveDecl) : Option (Noema.Evidence.Obligation × S
   | _, _ => none
 
 /-- The `proven` agreement of each primitive of a snapshot that the sandboxed checker accepts for its
-rendered statement.  Verdicts are cached by statement, proof and checker identity (`check`). -/
-def attestSnapshot (repo : System.FilePath) (s : Snapshot) : IO (List (ObjId × PrimitiveDecl)) := do
+rendered statement.  Live calls independently check their proof obligations. -/
+private def attestedFor (repo : System.FilePath) (s : Snapshot) (batch : Option Batch := none) : IO (List (ObjId × PrimitiveDecl)) := do
   let mut att : List (ObjId × PrimitiveDecl) := []
   for e in s.entries do
     if let .primitive pd := e.2 then
       if let some (o, proof) := primObligation pd then
-        match ← check repo o proof with
+        match ← inBatch batch repo o proof with
         | .proven .. => att := att ++ [(e.1, pd)]
         | .refused .. => pure ()
   pure att
@@ -448,14 +435,14 @@ A transaction attests the agreement proofs it writes (`CommitPolicy.primAttested
 only).  Compile and plan requests (`exec.native`, `primitive.plan`) attest every primitive of the
 revision they read (`Primitive.Policy.attested`), so a persisted `proven` label is substituted only
 when the checker accepts its statement now. -/
-def attestPrimitives (repo : System.FilePath) (sv : Server) (req : J) : IO Server := do
+private def prepareFor (repo : System.FilePath) (sv : Server) (req : J) (batch : Option Batch := none) : IO Server := do
   match req.get? "method" with
   | some (.str m) =>
     let params := (req.get? "params").getD (.obj [])
     if m == "exec.native" || m == "primitive.plan" then
       match revOf sv.api params with
       | .ok rv =>
-        let att ← attestSnapshot repo rv.snapshot
+        let att ← attestedFor repo rv.snapshot batch
         return { sv with api := { sv.api with primPolicy := { sv.api.primPolicy with attested := att } } }
       | .error _ => return sv
     else if m != "txn.commit" && m != "txn.preview" && m != "txn.propose" then return sv
@@ -470,14 +457,40 @@ def attestPrimitives (repo : System.FilePath) (sv : Server) (req : J) : IO Serve
         for op in ops do
           if let .put id (.primitive pd) := op then
             if let some (o, proof) := primObligation pd then
-              match ← check repo o proof with
+              match ← inBatch batch repo o proof with
               | .proven .. => att := att ++ [(id, pd)]
               | .refused .. => pure ()
         return { sv with api := { sv.api with policy := { sv.api.policy with primAttested := att } } }
   | _ => return sv
 
-def methods (repo : System.FilePath) :
+private def methodsFor (repo : System.FilePath) (batch : Option Batch := none) :
     List (String × String × (Server → J → IO (Except (Int × String × J) J))) :=
-  descriptions.map fun (n, d) => (n, d, evidenceCheck repo)
+  descriptions.map fun (n, d) => (n, d, fun sv j => evidenceFor repo sv j batch)
+
+-- Live request handlers have no parameter through which another request's
+-- observation can supply a verdict.
+def evidenceCheck (repo : System.FilePath) (sv : Server) (p : J) := evidenceFor repo sv p
+
+def methods (repo : System.FilePath) := methodsFor repo
+
+def attestSnapshot (repo : System.FilePath) (s : Snapshot) := attestedFor repo s
+
+def attestPrimitives (repo : System.FilePath) (sv : Server) (req : J) := prepareFor repo sv req
+
+/-- Run a single, already enumerated fixture batch. Only this replay of the
+frozen requests can use its outcomes. No batch or hook escapes to the server. -/
+def replayBatch (repo : System.FilePath) (items : Array (Noema.Evidence.Obligation × String × Bool))
+    (lines : List String) (extra : Rpc.Hooks) : IO (Server × List String) := do
+  let batch := some (← checkBatch repo items)
+  let hooks : Rpc.Hooks :=
+    { extra with shell := extra.shell ++ methodsFor repo batch,
+                 prepare := fun sv j => prepareFor repo sv j batch }
+  let mut st := Server.init
+  let mut answers := #[]
+  for line in lines do
+    let (next, response) ← Rpc.step hooks st line
+    st := next
+    answers := answers.push response
+  return (st, answers.toList)
 
 end NoemaShell.ProofCheck

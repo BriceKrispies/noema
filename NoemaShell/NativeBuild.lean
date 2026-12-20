@@ -19,8 +19,8 @@ native executable:
    system DLLs, as the sandbox requires.
 
 The build directory is content addressed: `out/native/<sha256>/` where the hash covers
-the source text and the content hashes of both runtime libraries; an existing
-`prog.exe` there is reused.  Every failure is reported with its stage and output.
+the source and runtime build identifiers. Live builds always link a fresh executable
+in a private child directory. Differential tests compare their warmed executable against the reference.  Every failure is reported with its stage and output.
 -/
 namespace NoemaShell.NativeBuild
 
@@ -74,10 +74,18 @@ def buildNative (repo : System.FilePath) (src : String) (ensure : Bool := true) 
   if ensure then ensureRuntime repo
   let libHashes ← (runtimeLibs repo).mapM fun l => readOr (System.FilePath.mk (l.toString ++ ".hash"))
   let hash := Noema.Hash.sha256Hex (String.intercalate "\n" (src :: libHashes)).toUTF8.data.toList
-  let dir := repo / "out" / "native" / hash
+  let base := repo / "out" / "native" / hash
+  IO.FS.createDirAll base
+  -- A path, even a content-addressed one, cannot attest mutable output.
+  -- Only the differential harness (ensure=false) has a separate oracle.
+  let dir ← if ensure then do
+      let d := base / Noema.Canon.toHex (← IO.getRandomBytes 16).data.toList
+      IO.FS.createDir d
+      pure d
+    else pure base
   let exe := dir / "prog.exe"
-  if ← exe.pathExists then return ⟨dir, exe, hash, true⟩
-  IO.FS.createDirAll dir
+  if !ensure && (← exe.pathExists) && (← readOr (dir / "Main.lean")) == src then
+    return ⟨dir, exe, hash, true⟩
   IO.FS.writeFile (dir / "Main.lean") src
   let pfx ← toolchainPrefix repo
   let leanPath := (libDir repo / "lean").toString

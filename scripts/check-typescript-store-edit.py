@@ -331,6 +331,21 @@ def regression_checked_batch(tmp, ts):
     if marker.exists() or dump(batch) != expected:
         raise ValueError("Invalid export published a completion or changed the store")
 
+    # The compiler's checked document can remain unchanged even as a source
+    # it describes is replaced by another file of exactly the same length.
+    live = tmp / "live.ts"
+    live.write_bytes(b"export const x = 1;\n")
+    data = live.read_bytes()
+    name = live.name.encode("utf-16-be").hex()
+    digest = hashlib.sha256(data).hexdigest()
+    export.write_bytes(f"TSX1\nFILE 1 {name} {digest} {len(data)}\nEND\n".encode())
+    manifest.write_bytes(f"l2-1\t{export}\t\n".encode())
+    live.write_bytes(data.replace(b"1", b"2"))
+    run(ts, "checked-batch", tmp, facts, "--db", batch, "--list", manifest, "--out", facts,
+        refusal="compiler source mismatch")
+    if any((facts / n).exists() for n in ("l2-1.done", "l2-1.tsv", "04-both-1.status", "up-1.tsv")) or dump(batch) != expected:
+        raise ValueError("Published stale source facts or changed the store")
+
 
 def main():
     parser = argparse.ArgumentParser()

@@ -123,7 +123,7 @@ def constructs (t : Tree) : List Construct :=
 
 /-- The index of the declarations of the program: `(file, start)` of a declaration to its node. -/
 def declIndex (t : Tree) : Std.HashMap (Nat × Nat) Nat :=
-  match t.semantics with
+  match t.indexes.semantics with
   | some ix => ix.get.byLocation
   | none => t.nodes.foldl (fun m n =>
       if bindingKind n.kind then m.insert (n.file, n.start) n.id else m) {}
@@ -1298,9 +1298,7 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
 def run (t : Tree) (a : TreeAnalysis t := {}) : Run := Id.run (runM Probe.none t a)
 
 /-- Use the same fuel and schedule but no dirty sets or carried lookup tables. -/
-def referenceTree (t : Tree) : Tree :=
-  { t with aliasMemo := {}, nonNullTexts := none, identMin := none, semantics := none, copyChildren := true,
-           childLists := none, walks := {} }
+def referenceTree (t : Tree) : Tree := t.forScan
 
 def runFresh (t : Tree) : Run := Id.run (runM { Probe.none with fullRounds := true } (referenceTree t))
 
@@ -1652,14 +1650,12 @@ private def checkSemanticIndex : Bool := Id.run do
     node 16 15 "Identifier" 2, node 17 15 "Parameter" 0, node 18 17 "Identifier" 7,
     node 19 7 "MethodSignature" 0, node 20 19 "Identifier" 0, node 21 1 "ImportSpecifier" 0,
     { (node 22 1 "VariableDeclaration" 0) with start := 21 }]
-  let kids := ns.foldl (fun (a : Array (Array Nat)) n =>
-    if n.parent == 0 then a else a.modify (n.parent - 1) (·.push n.id)) (Array.replicate ns.size #[])
   let symbols := #["A", "first", "A", "second", "prop", "B", "p"].mapIdx fun i s =>
     (⟨i+1, utf16Units s, 0, 1, 0⟩ : SymRec)
   let types := #["A", "B", "C", "A<T>"].mapIdx fun i s => (⟨i+1, utf16Units s, 0⟩ : TypeRec)
-  let scan : Tree := { nodes := ns, kids, syms := symbols, types, files := #[], texts := {} }
-  let indexed := scan.withSemanticIndex
-  let some th := indexed.semantics | return false
+  let indexed := Tree.ofSource { records := ns, syms := symbols, types, files := #[], texts := {} }
+  let scan := indexed.forScan
+  let some th := indexed.indexes.semantics | return false
   let ix := th.get
   unless ix.named "InterfaceDeclaration" "A" == #[2,7] &&
       ix.membersOf 2 "MethodSignature" "first" == #[5] &&
@@ -1675,10 +1671,23 @@ private def checkSemanticIndex : Bool := Id.run do
     unless indexed.declaresTypeNamed name == scan.declaresTypeNamed name do return false
   for (f,p,s) in [(1,17,7),(1,17,2),(2,17,7),(1,18,7)] do
     unless indexed.hasParameter f p s == scan.hasParameter f p s do return false
-  let changed := { indexed with syms := symbols.modify 1 fun s => { s with name := utf16Units "renamed" } }
+  let prior := indexWalks (withAliasMemo indexed) [2]
+  let changed := Tree.ofSource { prior.toTreeSource with
+    syms := symbols.modify 1 fun s => { s with name := utf16Units "renamed" } }
+  -- Reparent the method without changing its ID. Child lists, descendant
+  -- walks and the membership index must all agree with the new parent.
+  let moved := Tree.ofSource { prior.toTreeSource with
+    records := ns.modify 4 fun n => { n with parent := 13 } }
+  unless (descendants prior 2).any (·.id == 5) && !(descendants moved 2).any (·.id == 5) &&
+      (moved.children 13).any (·.id == 5) &&
+      !prior.indexes.aliasMemo.isEmpty && moved.indexes.aliasMemo.isEmpty &&
+      moved.indexes.walks.isEmpty && moved.indexes.childLists.isNone do return false
+  let recv := { (node 23 1 "Identifier" 0) with ty := 1 }
   return indexed.hasParameter 1 17 7 && (declIndex indexed).get? (1,21) == some 22 &&
     (declIndex scan).get? (1,21) == some 22 &&
-    !ifaceMethod { t := changed.withSemanticIndex } { (node 23 1 "Identifier" 0) with ty := 1 } "first"
+    !ifaceMethod { t := moved } recv "first" && !ifaceMethod { t := moved.forScan } recv "first" &&
+    !ifaceMethod { t := changed } recv "first" && ifaceMethod { t := changed } recv "renamed" &&
+    ifaceMethod { t := changed.forScan } recv "renamed" && ifaceMethod { t := indexed } recv "first"
 
 #guard checkSemanticIndex
 
@@ -1687,10 +1696,12 @@ private def checkSemanticIndex : Bool := Id.run do
 -- would answer at least one query incorrectly in the second pass.
 private def checkAnalysisInputs : Bool := Id.run do
   let n : NodeRec := ⟨1, 1, 0, "VariableDeclaration", 3, 5, 1, 1, 0, 1, 0⟩
-  let t : Tree :=
-    { nodes := #[n], kids := #[#[]], texts := {}, files := #[],
-      syms := #[⟨1, utf16Units "binding", 0, 1, 3⟩], origins := ({} : Std.HashMap Nat String).insert 1 "lib/lib.es5.d.ts" }
-  let t' := { t with nodes := #[{ n with start := 4 }], origins := t.origins.insert 1 "lib/lib.dom.d.ts" }
+  let t := indexWalks (Tree.ofSource
+    { records := #[n], texts := {}, files := #[],
+      syms := #[⟨1, utf16Units "binding", 0, 1, 3⟩], origins := ({} : Std.HashMap Nat String).insert 1 "lib/lib.es5.d.ts" }) [1]
+  let t' := Tree.ofSource { t.toTreeSource with records := #[{ n with start := 4 }], origins := t.origins.insert 1 "lib/lib.dom.d.ts" }
+  unless t'.indexes.walks.isEmpty && t'.indexes.childLists.isNone && t'.indexes.aliasMemo.isEmpty &&
+      (declIndex t') == declIndex t'.forScan do return false
   let a : TreeAnalysis t := {}
   let b : TreeAnalysis t' := {}
   for fresh in [false, true, false] do
@@ -1734,9 +1745,8 @@ private def checkReadScopes : Bool := Id.run do
   let stop := node 7 0 "ClassDeclaration"
   let arrow := node 8 2 "ArrowFunction"
   let sup := node 9 8 "SuperKeyword"
-  let t : Tree :=
-    { nodes := #[cls, ctor, field, dec, mid, base, stop, arrow, sup],
-      kids := #[#[2,3], #[8], #[4], #[], #[], #[], #[], #[9], #[]],
+  let t := Tree.ofSource
+    { records := #[cls, ctor, field, dec, mid, base, stop, arrow, sup],
       texts := {}, syms := #[], files := #[] }
   let cl : JsClasses.ClassInfo :=
     { node := cls, key := "C", idx := 0, ctor := some ctor, decNode := some dec, super? := some 1 }

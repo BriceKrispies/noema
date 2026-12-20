@@ -13,7 +13,7 @@
 //     project reference, as the manifest `noema units plan`
 //     reads: a unit (name, directory, fingerprint of its verdicts) and the files it includes. Which unit owns which file, and
 //     in what order each is offered it (the most specific first, each passing on what it rejects), is decided there.
-//   --plan/--unit: run unit N (or units N,M,... in order, sharing the parsed files with --share-sources) of the plan (docs/design/build-units.md): the configuration's program is created once, checks the
+//   --plan/--unit: run unit N (or units N,M,... in order, each with its own compiler trees) of the plan (docs/design/build-units.md): the configuration's program is created once, checks the
 //     files offered to it (those of its programs that no earlier unit accepted, plus the files that have no owner in the
 //     project) and exports `export-<program>.tsx1` in DIR for each program of the plan that is its own, with every path
 //     relative to the project's directory.
@@ -33,18 +33,7 @@ const crypto = require("crypto");
 const tel = require("./telemetry.cjs");
 const T = tel.span;
 
-const {memo} = require("./compute.cjs");
-const hex = Array.from({length:256},(_,i)=>i.toString(16).padStart(2,"0"));
-function encode(s) {
-  // Preserve individual code units, including unpaired surrogates.
-  if (s.length > 128) return Buffer.from(s,"utf16le").swap16().toString("hex");
-  let r = "";
-  for (let i=0; i<s.length; i++) {
-    const c = s.charCodeAt(i);
-    r += hex[c >>> 8] + hex[c & 255];
-  }
-  return r;
-}
+const {utf16,encode} = require("./compute.cjs");
 
 function main(reference = null) {
 const root = tel.begin("node.export");
@@ -160,20 +149,20 @@ if (opt("--units-out")) {
 const planFile = opt("--plan");
 const planText = planFile ? fs.readFileSync(planFile,"utf8") : null;
 const planDoc = planFile ? JSON.parse(planText) : null;
-// the units this process runs, in order (`--unit 3` or `--unit 3,4,5`): one process per compiler, so that the files the units
-// share are parsed once (`--share-sources`, WG-6772)
+// One compiler process per toolchain. Each program owns its mutable compiler state.
 const unitNos = planDoc ? flag("--unit").split(",").map(Number) : [0];
 // Only the compiler's synchronous input loaders see the read view. The
 // compiler, checker, diagnostics, byte hashes and toolchain checks still run.
-const outDir = planDoc ? path.resolve(flag("--out-dir")) : null;
+const single = planDoc ? null : path.resolve(flag("--out"));
+const outDir = planDoc ? path.resolve(flag("--out-dir")) : path.dirname(single);
 const validate = !reference && planDoc && (process.env.NOEMA_VALIDATE_REUSE === "1" || process.argv.includes("--validate-reuse"));
 const useInputs = !reference && unitNos.length > 1 && process.env.NOEMA_INPUTS !== "off";
-const io = useInputs || validate ? require("../../../runtime/inputs/node.cjs") : null;
-const inputs = io && io.batch(tel,useInputs ? {} : {entries:0});
-if (inputs && inputs.read(path.resolve(planFile),"utf8") !== planText)
+// Disabling byte reuse never disables the input witness or publication check.
+const io = require("../../../runtime/inputs/node.cjs");
+const inputs = io.batch(tel,useInputs ? {} : {entries:0});
+if (planFile && inputs.read(path.resolve(planFile),"utf8") !== planText)
   throw new Error("input changed during batch: "+planFile);
-const pending = reference || (io && io.outputs(outDir));
-const checks = new Map();
+const pending = reference || io.outputs(outDir, {replace:!planDoc});
 function observeHost(host) {
   if (inputs) for (const name of ["fileExists","directoryExists","getDirectories","readDirectory","realpath"]) {
     if (!host[name]) continue;
@@ -182,7 +171,7 @@ function observeHost(host) {
     // realpath retain their full arguments and individual replay checks.
     host[name] = enabled && (name === "fileExists" || name === "directoryExists")
       ? inputs.pathPredicate(name,lookup)
-      : (...args) => inputs.observe(name+" "+args[0],()=>lookup(...args));
+      : (...args) => inputs.lookup(name+" "+args[0],lookup,args);
   }
   return host;
 }
@@ -192,89 +181,30 @@ const visible = file => pending ? pending.visible(file) : file;
 // Parser inputs are scoped to this compiler and batch. Always read the text
 // through the host, so even a hit participates in input revalidation.
 const enabled = !reference && process.env.NOEMA_COMPUTE !== "off" && !process.argv.includes("--no-compute");
-const shareSources = enabled && useInputs && process.argv.includes("--share-sources");
-const registry = ts.createDocumentRegistry();
-// The registry key serializes some options as text ("undefined" can
-// collide with absence). Keep the compiler's key and its typed inputs.
-// Cached SourceFiles also carry synthetic imports, which reflect isolation
-// and JSX settings even in compilers that omit them from the registry.
-const sourceOptions = ts.sourceFileAffectingCompilerOptions ||
-  ts.optionDeclarations?.filter(o=>o.affectsSourceFile || o.affectsBindDiagnostics);
-function sourceSettings(options) {
-  if (!sourceOptions?.length) return null;
-  const keys = new Set(["pathsBasePath","target","module","moduleDetection","moduleResolution",
-    "jsx","jsxImportSource","isolatedModules","verbatimModuleSyntax","importHelpers","strict"]);
-  for (const option of sourceOptions) keys.add(option.name);
-  const settings = [registry.getKeyForCompilationSettings(options)];
-  for (const key of keys) {
-    const value = options[key];
-    // Do not key on mutable compiler-owned structures.
-    if (value !== null && (typeof value === "object" || typeof value === "function")) return null;
-    settings.push(value);
-  }
-  return settings;
-}
-// Keep the compiler's mutable binding and resolution state out of identity.
-// A redirect or a tree whose parser-owned root changed must be parsed again.
-const parserFields = ["languageVersion","impliedNodeFormat","jsDocParsingMode","scriptKind",
-  "isDeclarationFile","statements","endOfFileToken","externalModuleIndicator","nodeCount"];
-const sourceArguments = new Set(["languageVersion","impliedNodeFormat","jsDocParsingMode",
-  "setExternalModuleIndicator","packageJsonLocations","packageJsonScope"]);
-const parsedFiles = memo(tel,"ts.parse",{
-  maxEntries:6000,maxWeight:24*1024*1024,maxVariants:2,
-  // Rank by syntax work per retained character. A fixed allowance models
-  // per-file setup. Quantize scores so similar inputs keep a stable order.
-  priority:({sf},chars)=>Math.floor(4*Math.log2(((sf.nodeCount || 0)+128)/Math.max(1,chars))),
-  reusable:({sf,fields,statements},name,deps)=>!sf.redirectInfo && sf.fileName===name &&
-    sf.text===deps.at(-1) && parserFields.every((key,i)=>Object.is(sf[key],fields[i])) &&
-    sf.statements.length===statements.length && statements.every((stmt,i)=>sf.statements[i]===stmt)
-});
-let sharedNodes = 0, parsedNodes = 0;
-const strings = memo(tel,"utf16",{enabled,validate,maxEntries:16384,maxWeight:4*1024*1024});
-const empty = [];
-const u16 = s => strings.get(s,empty,()=>encode(s),s.length*4);
-let unitSeq = 0;
-const shareWindow = process.argv.includes("--share-window") ? Number(flag("--share-window")) : 2;
-const sharedHost = options => {
+// Even a fully checked SourceFile is mutable below its root. No legacy flag
+// can hand one program another program's graph. Byte reuse stays in inputs,
+// which returns independent buffers and validates the batch before publish.
+const strings = utf16(tel,{enabled,validate});
+const u16 = strings.encode;
+const isolatedHost = options => {
   const host = observeHost(ts.createCompilerHost(options));
-  if (!shareSources) return host;
-  const settings = sourceSettings(options);
-  if (settings) parsedFiles.focus(settings);
   const original = host.getSourceFile.bind(host);
-  host.getSourceFile = (fileName, langOrOpts, onError, shouldCreate) => {
-    const o = typeof langOrOpts === "object" ? langOrOpts : {languageVersion:langOrOpts};
-    if (shouldCreate || !settings || Object.keys(o).some(key=>!sourceArguments.has(key))) {
-      parsedFiles.invalidate(fileName);
-      tel.count("ts.source.forced",1);
-      return original(fileName,langOrOpts,onError,shouldCreate);
+  host.getSourceFile = (...args) => {
+    const sf = original(...args);
+    if (sf) {
+      tel.count("ts.source.parsed",1);
+      tel.count("ts.source.parsed_nodes",sf.nodeCount || 0);
     }
-    let text;
-    try { text = host.readFile(fileName); }
-    catch (e) {
-      if (onError) onError(e.message);
-      return ts.createSourceFile(fileName,"",langOrOpts,false);
-    }
-    if (text === undefined) return undefined;
-    const deps = [...settings, o.languageVersion, o.impliedNodeFormat, o.jsDocParsingMode, text];
-    let hit = true;
-    const {sf} = parsedFiles.get(fileName,deps,()=>{
-      hit = false;
-      const sf = ts.createSourceFile(fileName,text,langOrOpts,false);
-      // A statement list can be edited in place without replacing the root.
-      return {sf,fields:parserFields.map(key=>sf[key]),statements:sf.statements.slice()};
-    },text.length,unitSeq);
-    if (hit) sharedNodes += sf.nodeCount || 0;
-    else parsedNodes += sf.nodeCount || 0;
-    tel.count(hit ? "ts.source.shared" : "ts.source.parsed",1);
     return sf;
   };
   return host;
 };
+
 function runUnit(unitNo) {
 if (planDoc && !(unitNo >= 0 && unitNo < planDoc.units.length)) throw new Error("no unit " + unitNo + " in the plan");
 const unitDoc = planDoc ? planDoc.units[unitNo] : null;
 const project = planDoc ? path.resolve(baseDir, unitDoc.name) : rootProject;
-const outFor = (idx) => (planDoc ? output("export-" + idx + ".tsx1") : path.resolve(flag("--out")));
+const outFor = (idx) => (planDoc ? output("export-" + idx + ".tsx1") : output(path.basename(single)));
 const runs = [];
 if (!planDoc) runs.push({ idx: null, prog: null, out: outFor(null), own: null, priorRows: null, exportsFile: () => true });
 else for (const idx of unitDoc.programs) {
@@ -325,27 +255,13 @@ const parsed = T("ts.config", () => load(()=>ts.getParsedCommandLineOfConfigFile
 if (!parsed) throw new Error("tsconfig did not parse");
 const options = effectiveOptions(parsed);
 const rootNames = load(()=>rootNamesOf(parsed, project, system));
-const identity = identityOf(parsed,project,rootNames);
 tel.attr("root_files", rootNames.length);
-// Share only within this checked batch. Neither a stale plan nor a previous
-// invocation's check-u file can establish this program's dependencies.
-const sharedFor = (R) => {
-  if (!R.prog || R.prog.aliasOf === null || R.prog.aliasOf === undefined) return null;
-  if (!enabled || !useInputs) return null;
-  const prior = checks.get(planDoc.programs[R.prog.aliasOf].unitIndex);
-  if (!prior || prior.identity !== identity) return null;
-  const c = prior.check;
-  if (c.version !== ts.version || c.tslib !== tslib || !c.shareable) return null;
-  const rejectedKeys = new Set(c.errors.filter((e) => e.file !== null).map((e) => key(path.resolve(baseDir, e.file))));
-  for (const k of R.own) if (!rejectedKeys.has(k)) return null;
-  return c;
-};
-const shares = runs.map(sharedFor);
+// A plan alias is a scheduling hint. No other checker owns this verdict.
 let program, checker, diags = [], entriesAll = null;
-if (!shares.every((c) => c)) {
+{
   // createProgram reads and parses every file the roots reach (module resolution included)
   program = T("ts.program", () => {
-    const p = load(() => ts.createProgram({ rootNames, options, host: inputs ? sharedHost(options) : undefined }));
+    const p = load(() => ts.createProgram({ rootNames, options, host: inputs ? isolatedHost(options) : undefined }));
     tel.attr("source_files", p.getSourceFiles().length);
     return p;
   }, true);
@@ -394,23 +310,17 @@ if (planDoc && entriesAll && planDoc.programs.some((q) => q.aliasOf !== null && 
   const check = { version: ts.version, tslib,
     shareable: !entriesAll.some((e) => e.file !== null && e.file.endsWith(".json")), errors: entriesAll,
     diags: diags.filter((d) => !d.file || !inBase(path.resolve(d.file.fileName))).map((d) => diagLine(d, 0)) };
-  checks.set(unitNo,{identity,check});
   fs.writeFileSync(output("check-u" + unitNo + ".json"),JSON.stringify(check)+"\n");
 }
 
-// A type object is meaningful only within its owning checker. Never reuse
-// numbering or file indices across exports, even for identical source text.
-const rendered = enabled && runs.length > 1
-  ? memo(tel,"ts.render",{validate,maxEntries:32768,maxWeight:8*1024*1024}) : null;
-runs.forEach((R, i) => T("ts.export.program", () => emitProgram(R, shares[i])));
-if (rendered) rendered.flush();
+// Checker-local types can acquire new information during traversal.
+// Render at the point of observation. Only string encoding is shared.
+runs.forEach(R => T("ts.export.program", () => emitProgram(R)));
 
-function emitProgram(R, shared) {
+function emitProgram(R) {
   const { prog, priorRows, out, exportsFile } = R;
-  const savedDiags = shared ? shared.diags : null;
-  const entries = shared ? shared.errors : entriesAll;
+  const entries = entriesAll;
   tel.attr("program", prog ? prog.unit : "-");
-  if (shared) tel.attr("shared_check", 1);
   const mine0 = entries.filter((e) => e.file === null || exportsFile(path.resolve(baseDir, e.file)));
   if (tel.on) {
     // the errors by code, and the modules that do not resolve (TS2307), as counters: what the program lacks
@@ -460,7 +370,7 @@ function emitProgram(R, shared) {
 
   // the files of the project: its own sources (not the default library, not node_modules, not declarations
   // of another package)
-  const files = (shared || !program ? [] : program.getSourceFiles())
+  const files = program.getSourceFiles()
     .filter((sf) => !program.isSourceFileDefaultLibrary(sf) && !program.isSourceFileFromExternalLibrary(sf))
     .filter((sf) => {
       const abs = path.resolve(sf.fileName);
@@ -482,11 +392,10 @@ function emitProgram(R, shared) {
     }
   }
   const {nodeCount, types, symbols} = writeExport({
-    ts, program, checker, options, files, relPath, prog, toolchain, out, u16, rendered, compact:enabled,
+    ts, program, checker, options, files, relPath, prog, toolchain, out, u16, compact:enabled,
     bytesOf: sf => inputs ? inputs.fresh(sf.fileName) : fs.readFileSync(sf.fileName),
     resolve: (sf, literal) => load(()=>ts.resolveModuleName(literal.text, sf.fileName, options, system)).resolvedModule,
     diagnostics(fileIndex) {
-      if (savedDiags) return savedDiags;
       // A refused file or another program's file is not exported.
       return diags.filter(d => !d.file || fileIndex.has(d.file) || !inBase(path.resolve(d.file.fileName)))
         .map(d => diagLine(d, d.file ? fileIndex.get(d.file) || 0 : 0));
@@ -495,23 +404,11 @@ function emitProgram(R, shared) {
   if (!reference) process.stdout.write(`${prog ? "program " + R.idx + ": " : ""}exported ${files.length} files, ${nodeCount} nodes, ${types} types, ${symbols} symbols\n`);
 }
 }
-// the heap each unit leaves behind (after a collection when node runs with --expose-gc): a unit's program and checker are
-// out of reach once it returns, so what stays is the shared trees; heap growing unit over unit beyond them is a leak to fix
 const heapMb = () => { if (global.gc) global.gc(); return Math.round(process.memoryUsage().heapUsed / 1048576); };
 for (const u of unitNos) {
-  unitSeq += 1;
   T("ts.unit", () => runUnit(u));
-  if (shareWindow > 0) parsedFiles.expire(unitSeq-shareWindow);
-  parsedFiles.flush();
-  if (shareSources) {
-    tel.count("ts.source.shared_nodes",sharedNodes);
-    tel.count("ts.source.parsed_nodes",parsedNodes);
-    tel.count("ts.source.retained_chars",parsedFiles.weight);
-    sharedNodes = parsedNodes = 0;
-  }
   strings.flush();
   tel.count("heap.after-unit-" + u + " MiB", heapMb());
-  tel.count("heap.shared-trees after-unit-" + u, parsedFiles.size);
 }
 if (validate) {
   const cold = io.outputs(outDir);
@@ -524,7 +421,8 @@ if (validate) {
     throw err;
   } finally { fs.rmSync(cold.dir,{recursive:true,force:true}); }
 }
-if (pending && !reference) pending.publish(inputs);
+if (reference) inputs.finish();
+else pending.publish(inputs);
 tel.end(root);
 }
 

@@ -534,24 +534,17 @@ def tableLookup (entries : List (TKey × Expr)) (keyV : Expr) : Expr :=
 /-! ## Syntactic analyses -/
 
 /-- Every descendant of a node, in pre-order. -/
-def descendantsF : Nat → Tree → Nat → List NodeRec
-  | 0, _, _ => []
-  | n + 1, t, id => (t.children id).flatMap fun c => c :: descendantsF n t c.id
+def descendantsF : Nat → Tree → Nat → List NodeRec := Tree.descend
 
 /-- Every descendant of a node, in pre-order (the depth of a tree is at most its node count, so the fuel is exact). -/
 def descendants (t : Tree) (id : Nat) : List NodeRec :=
-  match if t.childEdits.isEmpty then t.walks.get? id else none with
+  match if t.indexes.childEdits.isEmpty then t.indexes.walks.get? id else none with
   | some walk => walk.get
   | none => descendantsF t.nodes.size t id
 
 /-- Share immutable syntax across all translation rounds, including the
 sequential fallback. Never memoize a translation under changing callee flags. -/
-def indexWalks (t : Tree) (roots : List Nat) : Tree := Id.run do
-  if !t.childEdits.isEmpty || t.copyChildren then return t
-  let base := { t with childLists := some (t.kids.map fun ids => ids.toList.filterMap t.node?), walks := {} }
-  let walks := roots.foldl (fun (m : Std.HashMap Nat (Thunk (List NodeRec))) id =>
-    m.insert id (Thunk.mk fun _ => descendantsF base.nodes.size base id)) {}
-  return { base with walks }
+def indexWalks (t : Tree) (roots : List Nat) : Tree := t.withWalks roots
 
 def assignOps : List String :=
   ["EqualsToken", "PlusEqualsToken", "MinusEqualsToken", "AsteriskEqualsToken", "SlashEqualsToken", "PercentEqualsToken",
@@ -1520,7 +1513,7 @@ def ifaceMethod (c : Ctx) (o : NodeRec) (key : String) : Bool :=
   | some ty =>
     let txt := unitsStr ty.text
     !txt.isEmpty && txt.all (fun ch => ch.isAlphanum || ch == '_') &&
-      match c.t.semantics with
+      match c.t.indexes.semantics with
       | some ix => ix.get.hasMember "InterfaceDeclaration" txt "MethodSignature" key
       | none => c.t.nodes.any fun d => d.kind == "InterfaceDeclaration" &&
           (c.t.nameSym? d.id).map c.t.symName == some txt &&

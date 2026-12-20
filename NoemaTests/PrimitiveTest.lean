@@ -107,8 +107,8 @@ def main : IO UInt32 := do
   let lines := (text.splitOn "\n").filter (· ≠ "")
   -- every Lean proof the script submits (a primitive object's agreement evidence in a commit, or an
   -- `evidence.check` request) is checked in ONE sandboxed Lean process up front (`checkMany`: one import of
-  -- the Noema oleans, not one per request).  The verdicts land in the checker's verdict cache, so the
-  -- hooks below, which go through `ProofCheck.check` as production does, answer from it.
+  -- the Noema oleans). Only these hooks receive the result of this frozen batch.
+  -- A different statement, proof or limit still invokes the live checker.
   let mut proofs : Array (Evidence.Obligation × String × Bool) := #[]
   for l in lines do
     let some req := (parse l).toOption | continue
@@ -125,17 +125,11 @@ def main : IO UInt32 := do
               if let .put _ (.primitive pd) := op then
                 if let some (o, pf) := ProofCheck.primObligation pd then proofs := proofs.push (o, pf, true)
     | _ => pure ()
-  let _ ← ProofCheck.checkMany repo proofs
   let permit : Authority.Policy := []
-  let hooks : Rpc.Hooks :=
-    { shell := [("exec.native", "", fun (sv : Server) (j : J) => Exec.execNative repo sv permit j)] ++
-        ProofCheck.methods repo,
-      prepare := fun sv j => ProofCheck.attestPrimitives repo sv j }
-  let mut st : Server := Server.init
+  let (st, replies) ← ProofCheck.replayBatch repo proofs lines
+    { shell := [("exec.native", "", fun (sv : Server) (j : J) => Exec.execNative repo sv permit j)] }
   let mut answers : List (Nat × J) := []
-  for l in lines do
-    let (st', resp) ← Rpc.step hooks st l
-    st := st'
+  for (l, resp) in lines.zip replies do
     IO.println s!">> {cut l 160}{if l.length > 160 then " ..." else ""}"
     IO.println s!"<< {cut resp 1500}{if resp.length > 1500 then " ..." else ""}\n"
     if let .ok j := parse resp then
@@ -188,6 +182,7 @@ def main : IO UInt32 := do
   -- operator policy that also accepts differential evidence: both use the fast path
   let pol2 : Primitive.Policy := { accept := [.proven, .boundedVerified] }
   let st2 : Server := { st with api := { st.api with primPolicy := pol2 } }
+  let hooks : Rpc.Hooks := { prepare := fun sv j => ProofCheck.attestPrimitives repo sv j }
   let (_, resp2) ← Rpc.step hooks st2 ((Json.J.obj [("jsonrpc", .str "2.0"), ("id", .num 30), ("method", .str "primitive.plan"),
     ("params", .obj [])]).render)
   let r2 : J := match parse resp2 with | .ok j => (j.get? "result").getD .null | .error _ => .null
