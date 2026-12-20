@@ -228,8 +228,8 @@ def applyArgs (f : B) (args : List B) : B :=
 
 /-- The projections of the place that a getter `fn f(&mut self) -> &mut T` returns, found from its body: the body returns
 a borrow of `(*self).a.b` (through reborrow temporaries).  Only getters of the same crate (the field types are indices
-into that crate's table) whose parameter and result types are closed: lifetime parameters (`impl<'a> Checker<'a>`) are
-allowed, type and const parameters are not. Substitution eliminates the call, so the entire body must
+into that crate's table) passing `tyClosed` and declaring no type or const parameters on the method itself.
+Lifetime parameters are allowed. Substitution eliminates the call, so the entire body must
 be a single returning projection chain. Tracing only the result could discard a write, panic or loop. -/
 def getterProjs? (x : BCtx) (path : String) : Option (List Proj) := do
   let l ← x.t.w.body.get? path
