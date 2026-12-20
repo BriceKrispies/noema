@@ -9,5 +9,16 @@
       "The inventory covers exported MIR bodies, promoted constants and instances. It does not certify source completeness, dynamic dispatch, linking, type checking or execution.",
       "Ambiguous identities fail the inventory. Unresolved items and external models remain obligations."
     ]
+  },
+  {
+    "capability": "Export a kernel-checked closure from selected local Rust MIR bodies as a canonical snapshot with object identities and source provenance.",
+    "status": "partial",
+    "modules": [
+      "RustTranslate.Account",
+      "RustTranslate.Export"
+    ],
+    "limitations": [
+      "Only the selected kernel dependencies are checked. Missing definitions, foreign models and unsupported type declarations block export. Source inventory completeness and agreement with rustc are separate obligations."
+    ]
   }
 ]
