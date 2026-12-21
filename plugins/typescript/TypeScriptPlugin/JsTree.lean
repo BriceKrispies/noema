@@ -54,6 +54,9 @@ structure TreeSource where
   /-- The project file an import or export declaration (or a dynamic import) names, by the node of the declaration. A
   module reference to a file outside the project (a package, a library file) has no entry. -/
   targetOf : Std.HashMap Nat Nat := {}
+  /-- The compiler's decision for a top-level import or re-export. The
+  original source target remains available even for erased requests. -/
+  runtimeRequests : Std.HashMap Nat Bool := {}
   /-- The import or export declarations whose module is a source file of the project that this program does not export
   (WG-6752): a file of another program of the same ingest, by the node of the declaration (the hex of its file name). A
   declaration file (`.d.ts`) is not one: it declares, it has no code to translate. -/
@@ -248,7 +251,13 @@ def closureFnDecls (ns : Array NodeRec) (kids : Array (Array Nat)) (syms : Array
       let late := (refs.getD nameSym #[]).all fun r => r.file == n.file && (r.start > n.stop || inside n r.file r.start)
       -- a reference inside its own body is a recursive call before the binding is made: not this case
       let selfRef := (refs.getD nameSym #[]).any fun r => inside n r.file r.start && r.start != (kidsOf n.id |>.find? (·.kind == "Identifier") |>.map (·.start) |>.getD 0)
-      if caps && ok && late && !selfRef then
+      -- A returned or otherwise exposed local declaration has one identity
+      -- per activation, even with an empty environment. Direct calls alone
+      -- need no function object. Keep the same hoisting and recursion checks.
+      let escapes := (refs.getD nameSym #[]).any fun r =>
+        r.start > n.stop && !(node? r.parent).any fun p =>
+          p.kind == "CallExpression" && (kidsOf p.id).head?.any (·.id == r.id)
+      if (caps || escapes) && ok && late && !selfRef then
         out := out.insert n.id
         outSyms := outSyms.insert nameSym
         changed := true
@@ -327,6 +336,7 @@ private def TreeSource.ofDoc (d : Doc) (srcs : Array (Array UInt16)) : TreeSourc
     fieldModeKnown := (opts.lookup "useDefineForClassFields").isSome && (opts.lookup "nativeClassFields").isSome
     nativeFields := (opts.lookup "nativeClassFields").getD false
     nativeDefaultParameters := (opts.lookup "nativeDefaultParameters").getD true
+    runtimeRequests := d.requests.foldl (fun m r => m.insert r.1 r.2) {}
     files := d.files.toArray, srcs, targetOf, otherProgOf, origins }
 
 private def Tree.prepare (source : TreeSource) : Tree :=

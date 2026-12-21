@@ -4985,9 +4985,25 @@
     "Class substitution, unsupported descriptor changes and effectful descriptor reads refuse. Function name inference covers ordinary declarations and common expression contexts.",
     "Standard access and addInitializer functions have observable presence and identity. Invocation and initializer registration remain unsupported. The model does not supply a Symbol.metadata implementation."],
    "capability":
-   "Compiler-derived legacy TypeScript decorator groups and observable standard contexts (WG-7312). Preserve factory and application order, class and member targets, runtime parameter indexes, descriptor snapshots and reflection requests. Compare emitted JavaScript and native observations under explicit host replies."}],
+   "Compiler-derived legacy TypeScript decorator groups and observable standard contexts (WG-7312). Preserve factory and application order, class and member targets, runtime parameter indexes, descriptor snapshots and reflection requests. Compare emitted JavaScript and native observations under explicit host replies."},
+  {"status": "partial",
+   "source": "WG-7316.json",
+   "modules":
+   ["TypeScriptPlugin.Export",
+    "TypeScriptPlugin.JsCensus",
+    "TypeScriptPlugin.JsClasses",
+    "TypeScriptPlugin.JsHeap",
+    "TypeScriptPlugin.JsModules",
+    "TypeScriptPlugin.JsTranslate",
+    "TypeScriptPlugin.JsTree"],
+   "limitations":
+   ["A translated call can still encounter a refused target or an unavailable module at execution. Host behavior requires its explicit contract. Legacy exports without runtime request records use source syntax.",
+    "Receiver-sensitive module namespace calls, unsupported Function prototype operations, and local declarations whose hoisting or recursive binding is unrepresented can refuse.",
+    "Behavioral comparisons are pointwise against compiler emit and Node."],
+   "capability":
+   "Resolve TypeScript callable values through checked declarations, live imports, re-exports, local closures and factory results (WG-7316). Distinguish module initializers from callable bodies, preserve declaration identity and bind the callee before evaluating arguments. Use compiler erasure evidence for static ESM requests."}],
  "audit":
  {"violation_count": 0,
   "modules_audited": 533,
   "exported_theorems": 2598,
-  "constants_audited": 73302}}
+  "constants_audited": 73362}}

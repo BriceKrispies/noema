@@ -1651,6 +1651,16 @@ whether a node has such a part; `effExpr` sequences it; a node without one stays
   The stored `TYPE` rows retain the compiler's original masks. Unknown bits force conservative
   handling. Historical TypeScript 6 exports use their recorded compiler version to choose the layout.
 
+  For ES2015, ES2020, ES2022 and ESNext modules with static requests, the checked export
+  includes `REQUESTS <count>` followed by one `REQUEST <node> kept` or `REQUEST <node> erased`
+  per top-level import or re-export with a module specifier, in source order before the `IMPORT`
+  section. The TypeScript erasure transform supplies each decision by original declaration
+  identity. An import used only in a type may disappear. An emitted empty list still requests
+  the module and runs its effects. Declaration files do not emit requests. Dynamic imports
+  remain expressions evaluated at the call site. The checker’s `IMPORT` records retain every
+  source reference and resolution. The native module graph follows the retained edges.
+  Earlier exports and other module targets use the source’s explicit type modifiers.
+
   The checked export carries `METADATA <node> <key> <values>` in compiler order. Values are comma-separated
   runtime constructors, `class:<node>`, `undefined` or `?` for an unrepresented reference. A dash encodes an
   empty parameter array. The exporter reads TypeScript's own metadata transform. `DECGUARD <class> <reason>`

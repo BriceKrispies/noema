@@ -1,0 +1,20 @@
+[
+ {
+  "capability": "Resolve TypeScript callable values through checked declarations, live imports, re-exports, local closures and factory results (WG-7316). Distinguish module initializers from callable bodies, preserve declaration identity and bind the callee before evaluating arguments. Use compiler erasure evidence for static ESM requests.",
+  "status": "partial",
+  "modules": [
+   "TypeScriptPlugin.Export",
+   "TypeScriptPlugin.JsCensus",
+   "TypeScriptPlugin.JsClasses",
+   "TypeScriptPlugin.JsHeap",
+   "TypeScriptPlugin.JsModules",
+   "TypeScriptPlugin.JsTranslate",
+   "TypeScriptPlugin.JsTree"
+  ],
+  "limitations": [
+   "A translated call can still encounter a refused target or an unavailable module at execution. Host behavior requires its explicit contract. Legacy exports without runtime request records use source syntax.",
+   "Receiver-sensitive module namespace calls, unsupported Function prototype operations, and local declarations whose hoisting or recursive binding is unrepresented can refuse.",
+   "Behavioral comparisons are pointwise against compiler emit and Node."
+  ]
+ }
+]

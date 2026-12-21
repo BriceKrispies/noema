@@ -64,6 +64,9 @@ private def startsKeyword (t : Tree) (s : NodeRec) (offset : Nat) (keyword : Str
 private def typeModifier (t : Tree) (s : NodeRec) : Bool :=
   (t.children s.id).head?.any (fun b => s.start < b.start) && startsKeyword t s 0 "type"
 
+/-- Explicit type-only declarations forbid value lookup. A regular import
+can still supply a compile-time value (notably an inlined const enum) even
+when no request survives erasure. Keep lookup and evaluation separate. -/
 def typeOnlyRequest (t : Tree) (s : NodeRec) : Bool :=
   if s.kind == "ImportDeclaration" then
     (t.children s.id).any fun cl => cl.kind == "ImportClause" && typeModifier t cl
@@ -293,7 +296,8 @@ def withAliasMemo (t : Tree) : Tree :=
 /-- The project modules a module requests at runtime, in source order. -/
 def requested (t : Tree) (sf : Nat) : List Nat :=
   (t.children sf).filterMap fun s =>
-    if (s.kind == "ImportDeclaration" || s.kind == "ExportDeclaration") && !typeOnlyRequest t s then
+    if (s.kind == "ImportDeclaration" || s.kind == "ExportDeclaration") &&
+        ((t.runtimeRequests.get? s.id).getD (!typeOnlyRequest t s)) then
       t.targetOf.get? s.id else none
 
 /-- The depth-first visit of InnerModuleEvaluation: a module is finished after the modules it requests; `seen` holds

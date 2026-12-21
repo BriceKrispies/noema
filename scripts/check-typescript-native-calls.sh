@@ -56,7 +56,12 @@ reasons = ({'replacement': 'decorator-result', 'override': 'reflect-decorate',
             'descriptorKind': 'decorator-descriptor', 'descriptorRead': 'decorator-descriptor-read'}
            if legacy else
            {'direct': 'callee-refused', 'dynamic': 'callee-refused', 'replacement': 'decorator-result',
-            'poison': 'module-evaluation-refused', 'contextOperation': 'decorator-context-operation'})
+            'poison': 'module-evaluation-refused', 'contextOperation': 'decorator-context-operation',
+            'shadowedCall': 'shadowed-call', 'namespaceReceiver': 'namespace-receiver',
+            'refusedResult': 'callee-refused', 'invalidTarget': 'not-callable',
+            'namespaceTag': 'namespace-receiver', 'missingPrototype': 'function-property',
+            'missingBind': 'function-property', 'hasPrototype': 'function-property',
+            'unlinkedSide': 'module-evaluation-refused'})
 if len(expected) != len(reasons) or {row[0] for row in expected} != set(reasons):
     raise SystemExit('Missing or duplicate refusal controls')
 def probe(key):

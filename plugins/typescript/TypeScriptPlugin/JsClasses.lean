@@ -126,6 +126,8 @@ made proportional to the size of the program. Built by `Table.withIndex` once th
 structure TableIx where
   /-- the first cell of each declaration -/
   cellOf : Std.HashMap Nat Nat := {}
+  /-- position in the list of module function objects, by implementation node -/
+  functionOf : Std.HashMap Nat Nat := {}
   /-- the first class of each class declaration node -/
   classOf : Std.HashMap Nat Nat := {}
   /-- `keys` as a set -/
@@ -141,6 +143,9 @@ structure Table where
   /-- The first heap index after the objects of the classes: the cells of the module bindings follow. -/
   top : Nat := 2
   cells : Array CellInfo := #[]
+  /-- Function declarations instantiated once per module. The objects follow
+  the cells so they cannot shift an existing class or cell index. -/
+  functions : Array (NodeRec × String) := #[]
   inits : Array InitInfo := #[]
   /-- For each file, the files its code can reach through imports (itself included). -/
   reach : Std.HashMap Nat (List Nat) := {}
@@ -167,6 +172,15 @@ def Table.cellOf? (tb : Table) (decl : Nat) : Option CellInfo :=
   match tb.ix with
   | some ix => (ix.cellOf.get? decl).bind (tb.cells[·]?)
   | none => tb.cells.find? (·.decl == decl)
+
+/-- The object shared by every value reference to this module function,
+including references through different aliases and overload signatures. -/
+def Table.functionIndex? (tb : Table) (decl : Nat) : Option Nat := do
+  let offset ← match tb.ix with
+    | some ix => ix.functionOf.get? decl
+    | none => tb.functions.findIdx? (fun p => p.1.id == decl)
+  return tb.top + tb.cells.size + offset
+
 def Table.byNode? (tb : Table) (id : Nat) : Option ClassInfo :=
   match tb.ix with
   | some ix => (ix.classOf.get? id).bind (tb.classes[·]?)
@@ -199,6 +213,8 @@ def Table.namesClass (tb : Table) (t : Tree) (txt : String) : Bool :=
 def Table.withIndex (tb : Table) (t : Tree) : Table :=
   let cellOf := tb.cells.zipIdx.foldl (fun (m : Std.HashMap Nat Nat) (p : CellInfo × Nat) =>
     if m.contains p.1.decl then m else m.insert p.1.decl p.2) {}
+  let functionOf := tb.functions.zipIdx.foldl (fun (m : Std.HashMap Nat Nat) p =>
+    if m.contains p.1.1.id then m else m.insert p.1.1.id p.2) {}
   let classOf := tb.classes.zipIdx.foldl (fun (m : Std.HashMap Nat Nat) (p : ClassInfo × Nat) =>
     if m.contains p.1.node.id then m else m.insert p.1.node.id p.2) {}
   let keySet := tb.keys.foldl (fun (s : Std.HashSet String) k => s.insert k) {}
@@ -209,7 +225,7 @@ def Table.withIndex (tb : Table) (t : Tree) : Table :=
     match t.nameSym? cl.node.id with
     | some sym => s.insert (t.symName sym)
     | none => s) {}
-  { tb with ix := some { cellOf, classOf, keySet, members, names } }
+  { tb with ix := some { cellOf, functionOf, classOf, keySet, members, names } }
 def Table.get? (tb : Table) (i : Nat) : Option ClassInfo := tb.classes[i]?
 def Table.isEmpty (tb : Table) : Bool := tb.classes.isEmpty
 
@@ -573,7 +589,15 @@ def startWith (tb : Table) (lengthOf : NodeRec → Nat) : DefDecl :=
     objB (il 0) (refVB (il objectProtoIndex)) bTrue
       (if ci.tdz then emptySlots
        else arrPushB slotTy emptySlots (slotB (strKey "v") (dataPd undefB bTrue bTrue bTrue)))
-  let objs := objs ++ cellObjs
+  -- As in allocFunction and js.heap.allocClosure, with no captured locals.
+  -- The invoker reads the code slot, so a later refused body stays refused.
+  let declarations := tb.functions.toList.map fun (decl, name) =>
+    let code := numVB (fl (f64Of decl.id))
+    let slots := arrPushB slotTy emptySlots (slotB codeKey (dataPd code bFalse bFalse bFalse))
+    let slots := arrPushB slotTy slots (slotB envKey (dataPd (arrVB (arrEmptyB vTy)) bFalse bFalse bFalse))
+    objB (il 2) (refVB (il objectProtoIndex)) bTrue
+      (functionSlots slots (functionNameB name) (fl (f64Of (lengthOf decl))))
+  let objs := objs ++ cellObjs ++ declarations
   { params := 0, ty := heapTy
     body := (heapB (objs.foldl (fun (acc : B) (o : B) => arrPushB objTy acc o) (intr.foldl (fun (acc : B) (o : B) => arrPushB objTy acc o) (arrEmptyB objTy)))).run }
 
@@ -780,6 +804,18 @@ def localPairDef : DefDecl :=
         (objB (il 2) base bTrue cs))))]
   | _ => failB resTy "js.refused.internal-arity"
 
+/-- Function.prototype.call is not an ordinary installed method of this
+heap. Only a represented function with an unmodified prototype chain and
+no override can use its intrinsic calling convention. -/
+private def intrinsicCallBaseDef : DefDecl :=
+  defN [vTy, heapTy] vTy (args2 fun v h =>
+    let no := failB vTy "js.refused.shadowed-call"
+    refCase v (fun id =>
+      letB (objAt id h) fun o =>
+        let unshadowed := ilt (call3 "js.heap.find" (slotsOf o) (strLit "call") (il 0)) (il 0)
+        let standard := refCase (protoOf o) (fun p => ieq p (il objectProtoIndex)) bFalse
+        iteB (band (ieq (classOf o) (il 2)) (band unshadowed standard)) v no) no)
+
 /-- Only generated class references reach this projection. -/
 def localIndexDef : DefDecl :=
   defN [vTy] .int fun xs => refCase (fld xs 0) id (failB .int "js.refused.class-reference")
@@ -911,6 +947,7 @@ def libDefs : List (DefId × DefDecl) :=
   [ ("js.classes.descriptorObject", descriptorObjectDef), ("js.classes.descriptorAttribute", descriptorAttributeDef),
     ("js.classes.installDescriptor", installDescriptorDef), ("js.classes.decoratorContext", decoratorContextDef),
     ("js.classes.decoratorAccess", decoratorAccessDef), ("js.classes.allocFunction", allocFunctionDef),
+    ("js.classes.intrinsicCallBase", intrinsicCallBaseDef),
     ("js.classes.localPair", localPairDef), ("js.classes.index", localIndexDef),
     ("js.classes.localMember", localMemberDef), ("js.classes.localFunction", localFunctionDef),
     ("js.heap.instanceOf", instanceOfDef), ("js.heap.getVH", getVHDef), ("js.heap.putVI", putVIDef),

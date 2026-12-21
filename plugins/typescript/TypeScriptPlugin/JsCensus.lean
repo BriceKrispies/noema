@@ -1075,6 +1075,34 @@ def settleRowsM {m : Type → Type} [Monad m] (P : Probe m)
       (xs.filter fun (p : Construct × Except Refusal DefDecl) => match p.2 with | .ok _ => true | .error _ => false).length
     if okCount rs' == okCount rs then pure rs else settleRowsM P progOf t (k + 1) fuel rs'
 
+/-- Module instantiation creates a single object for a function declaration.
+Only references that can observe the value need an object. Resolve each
+such symbol once using the same alias and overload rules as translation.
+An ordinary direct call uses the definition. A wrapped name, namespace
+selection, argument or returned name can expose its identity. A function
+inside another activation must never share an object across calls. -/
+private def moduleFunctions (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat)
+    (defs : List Construct) : Array (NodeRec × String) := Id.run do
+  let candidates := defs.filter fun cn => cn.node.kind == "FunctionDeclaration" &&
+    (t.node? cn.node.parent).any (·.kind == "SourceFile") && t.hasBody cn.node
+  if candidates.isEmpty then return #[]
+  let c : Ctx := { t, decls }
+  let mut seen : Std.HashSet Nat := {}
+  let mut used : Std.HashSet Nat := {}
+  for n in t.nodes do
+    if n.kind != "Identifier" || n.sym == 0 || seen.contains n.sym then continue
+    let some p := t.node? n.parent | continue
+    if p.kind == "FunctionDeclaration" || JsModules.isAlias p.kind ||
+        (p.kind == "CallExpression" && (t.childIds p.id)[0]? == some n.id &&
+          !(t.children p.id).any (·.kind == "QuestionDotToken")) then continue
+    seen := seen.insert n.sym
+    if let some d := declOf c n then
+      if d.kind == "FunctionDeclaration" then used := used.insert d.id
+  return (candidates.filterMap fun cn => do
+    guard (used.contains cn.node.id)
+    let nm ← t.childOfKind? cn.node.id "Identifier"
+    return (cn.node, t.nameOf nm)).toArray
+
 /-- Every construct of the program, translated (the module constants first, then the functions to a fixpoint), with a
 probe timing its phases (WG-6711). -/
 def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysis t := {}) : m Run := do
@@ -1089,7 +1117,8 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
     match p.2.2 with
     | .ok (d, _, _) => some (defId p.2.1, d)
     | .error _ => none
-  let classCs := (a.definitions.read P.fullRounds).filter (·.node.kind == "ClassDeclaration")
+  let declarations := a.definitions.read P.fullRounds
+  let classCs := declarations.filter (·.node.kind == "ClassDeclaration")
   let boundary ← P.span "js.run.hostBoundary" (fun _ => []) fun _ => a.boundary.read P.fullRounds
   let tb0 ← P.span "js.run.classes" (fun _ => [("classes", .n classCs.length)]) fun _ =>
     JsClasses.build t (a.declarations.read P.fullRounds) (classCs.map fun cn => (cn.key, cn.node)) boundary.syms
@@ -1162,8 +1191,10 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
   -- `undefined` at its place in the evaluation order (`let`/`const`; a `var` piece is an identity, S1 below), so
   -- the declaration node itself carries a translation outcome instead of being a leftover binding
   let inits ← P.span "js.run.inits" (fun _ => []) fun _ => initConstructs t cellDs (fun _ => true) a P.fullRounds
+  let functions ← P.span "js.run.moduleFunctions" (fun _ => []) fun _ => moduleFunctions t decls0 declarations
   let tb : JsClasses.Table :=
     { tb0 with
+      functions := functions
       cells := (cellDs.zipIdx.map fun (p, i) =>
         ({ decl := p.1.id, idx := tb0.top + i, file := p.1.file, hasInit := hasInitializer p.1 || tdzIds.contains p.1.id,
            name := if p.1.kind == "ExportAssignment" then "default" else ((t.nameSym? p.1.id).map (t.symName ·)).getD "",
@@ -1175,9 +1206,22 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
       reach := reachMap, entryOrd := entryOrders, evaluation := evaluation }
   -- the table is final here: index it, so the lookups of the translation do not scan it (WG-6734)
   let tb ← P.span "js.run.tableIndex" (fun _ => []) fun _ => if P.fullRounds then tb else tb.withIndex t
-  let all ← P.span "js.run.constructs" (fun _ => []) fun _ => a.definitions.read P.fullRounds ++ memberConstructs tb ++ closureConstructs t ++ inits
+  let all ← P.span "js.run.constructs" (fun _ => []) fun _ => declarations ++ memberConstructs tb ++ closureConstructs t ++ inits
   let boxed ← P.span "js.run.boxedSyms" (fun _ => []) fun _ => boxedSyms t
   let rows0 ← fixpointM P t all infos tb boxed a
+  -- An emitted request must not turn a declaration-only module, an
+  -- unlinked project, or an unmodelled side effect into an empty module.
+  -- Named external bindings still use the explicit host request protocol.
+  let unlinked := t.runtimeRequests.fold (fun (s : Std.HashSet Nat) id kept => Id.run do
+    unless kept do return s
+    let some n := t.node? id | return s
+    let missing := match t.targetOf.get? id with
+      | some target =>
+        let path := t.fileName target
+        [".d.ts", ".d.mts", ".d.cts"].any (path.endsWith ·)
+      | none => t.otherProgOf.contains id || n.kind == "ExportDeclaration" ||
+          !(t.children id).any (·.kind == "ImportClause")
+    return if missing then s.insert n.file else s) {}
   let extraOf (rs : List (Construct × Except Refusal DefDecl)) : List (DefId × DefDecl) :=
     let hostDefs : Std.HashSet DefId := rs.foldl (fun (s : Std.HashSet DefId) (p : Construct × Except Refusal DefDecl) =>
       match p.2 with | .ok d => if JsHost.performsHost d.ty then s.insert (defId p.1.key) else s | .error _ => s) {}
@@ -1236,6 +1280,7 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
       if t.legacyDecorators == some true then cls.node.stop - 1 else cls.node.start
     -- every piece of module evaluation, with its definition when it was translated (WG-6642)
     let allPieces : List (Nat × Nat × Nat × Option DefId) :=
+      (unlinked.toList.mergeSort (· ≤ ·) |>.map fun f => (rank f, 0, f, none)) ++
       (tb.classes.toList.flatMap fun cls =>
         cls.members.filterMap fun m =>
           -- Every local static piece runs once per class evaluation at the statement.
@@ -1267,7 +1312,7 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
           if cellDs.any (·.1.id == p.1.id) || JsClasses.isAmbient t p.1 then none
           else some (rank p.1.file, p.1.start, p.1.file, none)
         | .ok _ => none)
-    if !tb.anyUsable && cl.isEmpty && tb.cells.isEmpty && allPieces.isEmpty && t.intrinsics.isEmpty then []
+    if !tb.anyUsable && cl.isEmpty && tb.cells.isEmpty && tb.functions.isEmpty && allPieces.isEmpty && t.intrinsics.isEmpty then []
     else
       -- the static initialisers that were translated, in the order the classes are defined and in source order within one
       -- (WG-6636: and the initialisers of the module cells and the top-level statements, all in module evaluation order).
@@ -1750,6 +1795,26 @@ private def checkAnalysisInputs : Bool := Id.run do
   return true
 
 #guard checkAnalysisInputs
+
+-- The symbol names an overload signature. Both value uses resolve to the
+-- single implementation, after the cells, on both table lookup paths.
+private def checkModuleFunctions : Bool := Id.run do
+  let node := fun (id parent : Nat) (kind : String) (sym : Nat) =>
+    (⟨1, id, parent, kind, id, id + 1, 1, id, 0, sym, 0⟩ : NodeRec)
+  let impl := node 4 1 "FunctionDeclaration" 0
+  let t := Tree.ofSource
+    { records := #[node 1 0 "SourceFile" 0, node 2 1 "FunctionDeclaration" 0, node 3 2 "Identifier" 1,
+        impl, node 5 4 "Identifier" 1, node 6 4 "Block" 0, node 7 1 "ArrayLiteralExpression" 0,
+        node 8 7 "Identifier" 1, node 9 7 "Identifier" 1],
+      texts := {}, syms := #[⟨1, utf16Units "pick", 16, 1, 2⟩], files := #[] }
+  let fs := moduleFunctions t (declIndex t) (constructs t)
+  unless fs == #[(impl, "pick")] do return false
+  let tb : JsClasses.Table :=
+    { cells := #[{ decl := 10, idx := 2, file := 1, hasInit := false }], functions := fs }
+  return [tb, tb.withIndex t].all fun table =>
+    table.functionIndex? 4 == some 3 && table.functionIndex? 2 == none
+
+#guard checkModuleFunctions
 
 -- The two starting points in a cycle need different first witnesses. The
 -- shared graph must retain that order and distinguish a leaf from absence.

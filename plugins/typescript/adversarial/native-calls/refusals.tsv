@@ -3,3 +3,12 @@ dynamic	src/refusals.ts:refusedDynamic
 replacement	src/negative.ts:unsupportedReplacement
 poison	src/poison.ts:mustRefuse
 contextOperation	src/context.ts:contextOperation
+shadowedCall	src/factory-controls.ts:shadowedCall
+namespaceReceiver	src/factory-controls.ts:namespaceReceiver
+refusedResult	src/factory-controls.ts:refusedResult
+invalidTarget	src/factory-controls.ts:invalidTarget
+namespaceTag	src/factory-controls.ts:namespaceTag
+missingPrototype	src/factory-controls.ts:missingPrototype
+missingBind	src/factory-controls.ts:missingBind
+hasPrototype	src/factory-controls.ts:hasPrototype
+unlinkedSide	src/unlinked-side.ts:unlinkedSide

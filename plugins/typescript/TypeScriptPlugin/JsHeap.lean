@@ -286,12 +286,24 @@ def preventExtensionsDef : DefDecl :=
 
 /-! ### Own properties -/
 
+/-- Class 2 holds callable objects. Missing slots for unrepresented built-ins
+cannot be reported as absent, including through aliases and computed keys.
+Own slots (for example a class's real prototype) still win. -/
+private def missingFunctionMember (o key : B) (ty : Ty) (fallback : B) : B :=
+  iteB (ieq (classOf o) (il 2))
+    (iteB (["prototype", "call", "apply", "bind", "caller", "arguments"].foldr
+      (fun name rest => bor (call2 "js.lib.bytesEq" key (strLit name)) rest) bFalse)
+      (failB ty "js.refused.function-property") fallback) fallback
+
 /-- `[[GetOwnProperty]]`: the complete descriptor, or the empty descriptor when the property is absent. -/
 def getOwnDef : DefDecl :=
   defN [.int, .bytes, heapTy] pdTy (args3 fun id key h =>
     letB (slotsOf (objAt id h)) fun slots =>
       letB (call3 "js.heap.find" slots key (il 0)) fun idx =>
-        iteB (ilt idx (il 0)) pdNone (slotPd slots idx))
+        iteB (ilt idx (il 0))
+          (iteB (band (ieq (classOf (objAt id h)) (il 2)) (call2 "js.lib.bytesEq" key (strLit "prototype")))
+            (failB pdTy "js.refused.function-property") pdNone)
+          (slotPd slots idx))
 
 /-- Whether the change `desc` is allowed on the existing property `cur` (`ValidateAndApplyPropertyDescriptor`, step 4). -/
 def pdAllowedDef : DefDecl :=
@@ -430,7 +442,8 @@ def hasPropertyDef : DefDecl :=
   defN [.int, .bytes, heapTy] .bool (args3 fun id key h =>
     letB (objAt id h) fun o =>
       iteB (ile (il 0) (call3 "js.heap.find" (slotsOf o) key (il 0))) bTrue
-        (refCase (protoOf o) (fun p => callN "js.heap.hasProperty" [p, key, h]) bFalse))
+        (missingFunctionMember o key .bool
+          (refCase (protoOf o) (fun p => callN "js.heap.hasProperty" [p, key, h]) bFalse)))
 
 /-- `[[Get]]` (`OrdinaryGet`): `get id key receiver call heap`. -/
 def getDef : DefDecl :=
@@ -439,7 +452,8 @@ def getDef : DefDecl :=
       letB (slotsOf o) fun slots =>
         letB (call3 "js.heap.find" slots key (il 0)) fun idx =>
           iteB (ilt idx (il 0))
-            (refCase (protoOf o) (fun p => callN "js.heap.get" [p, key, rcv, call, h]) (resB undefB h))
+            (missingFunctionMember o key resTy
+              (refCase (protoOf o) (fun p => callN "js.heap.get" [p, key, rcv, call, h]) (resB undefB h)))
             (withPd (slotPd slots idx) fun ds =>
               iteB (fld ds 4)
                 (valueCase (fld ds 5) [(0, 0, fun _ => resB undefB h)] (callN "js.heap.callWith" [call, fld ds 5, rcv, arrVB (arrEmptyB vTy), h]))

@@ -131,9 +131,11 @@ module.exports = ({crypto, path, fs, tel, T}) => function writeExport({u16, ts, 
   }
   const kindName = (k) => kindNameOf.get(k).name;
 
-  // Only decorated files need the TypeScript erasure transform. Keep the
-  // source identities of possible owners and targets, without retaining
-  // another entry per expression in the program.
+  // ESM requests and decorator metadata both depend on TypeScript erasure.
+  // Track original declarations by identity, never by their module text.
+  const esm = [ts.ModuleKind.ES2015, ts.ModuleKind.ES2020, ts.ModuleKind.ES2022, ts.ModuleKind.ESNext]
+    .includes(ts.getEmitModuleKind(options));
+  const requestNodes = new Map(), transformFiles = new Set();
   const metadataEnabled = options.experimentalDecorators && options.emitDecoratorMetadata;
   const metadataOwners = new Map(), decoratedFiles = new Set();
   const helperGuards = [], helperMode = new Map(), intrinsics = [];
@@ -154,8 +156,6 @@ module.exports = ({crypto, path, fs, tel, T}) => function writeExport({u16, ts, 
       // Imported helpers close over their provider's globals. ESM linkage
       // must be witnessed by the execution host, even if the decorated
       // declaration is in a function that the entry never invokes.
-      const esm = [ts.ModuleKind.ES2015, ts.ModuleKind.ES2020, ts.ModuleKind.ES2022, ts.ModuleKind.ESNext]
-        .includes(ts.getEmitModuleKind(options));
       const imported = external && esm && !options.noEmitHelpers;
       if (imported) intrinsics.push(`INTRINSIC ${fileIndex.get(sf)} tslib.legacy.v1`);
       helperMode.set(sf, {foreign:options.noEmitHelpers || (external && !imported),
@@ -176,7 +176,10 @@ module.exports = ({crypto, path, fs, tel, T}) => function writeExport({u16, ts, 
     if (options.experimentalDecorators && !sf.isDeclarationFile && ts.isClassLike(n))
       guardLegacyHelper(sf, n, id);
     if (metadataEnabled && !sf.isDeclarationFile) {
-      if (ts.isDecorator(n)) decoratedFiles.add(sf);
+      if (ts.isDecorator(n)) {
+        decoratedFiles.add(sf);
+        transformFiles.add(sf);
+      }
       else if (ts.isClassDeclaration(n) || ts.isClassExpression(n) || ts.isPropertyDeclaration(n) ||
                ts.isMethodDeclaration(n) || ts.isGetAccessorDeclaration(n) || ts.isSetAccessorDeclaration(n))
         metadataOwners.set(n, id);
@@ -204,6 +207,10 @@ module.exports = ({crypto, path, fs, tel, T}) => function writeExport({u16, ts, 
     let literal;
     if ((ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier && ts.isStringLiteral(n.moduleSpecifier)) {
       literal = n.moduleSpecifier;
+      if (esm && n.parent === sf) {
+        requestNodes.set(n, id);
+        if (!sf.isDeclarationFile) transformFiles.add(sf);
+      }
     } else if (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword && n.arguments.length === 1 && ts.isStringLiteralLike(n.arguments[0])) {
       literal = n.arguments[0];
     }
@@ -241,8 +248,9 @@ module.exports = ({crypto, path, fs, tel, T}) => function writeExport({u16, ts, 
   // legacy-decorator and module transforms. Read that intermediate tree:
   // no printing, file writes, module execution or reconstruction from type
   // text. The same pass operates even when the project has noEmit set.
-  const metadataLines = [];
-  if (decoratedFiles.size) T("ts.export.metadata", () => {
+  const metadataLines = [], requestLines = [];
+  const kept = new Set();
+  if (transformFiles.size) T("ts.export.erasure", () => {
     const builtins = new Set(["Object", "Function", "Array", "String", "Number", "Boolean",
       "Symbol", "BigInt", "Promise", "Date", "RegExp", "Map", "Set", "WeakMap", "WeakSet", "Error"]);
     const rows = [];
@@ -291,25 +299,46 @@ module.exports = ({crypto, path, fs, tel, T}) => function writeExport({u16, ts, 
       }
       ts.forEachChild(n, c => scan(c, sf));
     }
-    for (const sf of decoratedFiles) {
+    for (const sf of transformFiles) {
       const result = ts.transformNodes(checker.getEmitResolver(sf), undefined, ts.factory,
         options, [sf], [ts.transformTypeScript], false);
       try {
-        if (result.diagnostics.length) throw new Error("TypeScript metadata transformation failed");
-        scan(result.transformed[0], sf);
+        if (result.diagnostics.length) throw new Error("TypeScript erasure transformation failed");
+        const output = result.transformed[0];
+        if (decoratedFiles.has(sf)) scan(output, sf);
+        if (esm) {
+          // An empty import retained by verbatimModuleSyntax still requests
+          // its module. A missing declaration has no runtime effect.
+          for (const s of output.statements) {
+            if (!(ts.isImportDeclaration(s) || ts.isExportDeclaration(s)) || !s.moduleSpecifier) continue;
+            const source = ts.getOriginalNode(s);
+            if (!requestNodes.has(source) || source.parent !== sf || kept.has(source) ||
+                ts.getOriginalNode(s.moduleSpecifier) !== source.moduleSpecifier)
+              throw new Error("unsupported emitted module request provenance");
+            kept.add(source);
+          }
+        }
       } finally { result.dispose(); }
     }
     // Stable sort preserves the compiler's order of helpers within a node.
     rows.sort((a, b) => a.id - b.id);
     for (const row of rows) metadataLines.push(row.line);
-    tel.attr("files", decoratedFiles.size);
+    tel.attr("files", transformFiles.size);
+    tel.attr("decoratedFiles", decoratedFiles.size);
+    tel.attr("requests", requestNodes.size);
+    tel.attr("kept", kept.size);
     tel.attr("records", rows.length);
   }, true);
+  if (requestNodes.size) {
+    requestLines.push(`REQUESTS ${requestNodes.size}`);
+    for (const [node, id] of requestNodes)
+      requestLines.push(`REQUEST ${id} ${kept.has(node) ? "kept" : "erased"}`);
+  }
 
   // ---- diagnostics the checker still reports as warnings or suggestions ----------------------------------
   const diagLines = diagnostics(fileIndex);
   if (compact) flushNodes();
-  for (const part of [typeLines, symLines, compact ? nodeBlocks : nodeLines, intrinsics, helperGuards, metadataLines, importLines, diagLines]) for (const l of part) lines.push(l);
+  for (const part of [typeLines, symLines, compact ? nodeBlocks : nodeLines, intrinsics, helperGuards, metadataLines, requestLines, importLines, diagLines]) for (const l of part) lines.push(l);
   lines.push("END");
   // a large program's export exceeds V8's maximum string length: write it in chunks
   const text = T("ts.export.write", () => {

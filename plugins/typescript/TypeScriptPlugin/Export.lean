@@ -23,6 +23,8 @@ program of one tsconfig as text, one record per line, in a fixed section order:
 | `INTRINSIC <file> <contract>` | | runtime implementation the host must witness before entry evaluation |
 | `DECGUARD <class id> <refusal>` | | a legacy decorator helper whose implementation or global bindings are outside the inline helper model |
 | `METADATA <id> <key> <values>` | | a compiler-injected decorator helper on a class or member, in node and evaluation order. Values are comma-separated builtin constructors, `class:<declaration id>`, `undefined`, or `?` for an unsupported emitted expression. `-` is the empty parameter array. |
+| `REQUESTS <count>` | | optional complete map of source-level static requests after TypeScript erasure |
+| `REQUEST <id> <kept or erased>` | | whether a top-level import or re-export still requests its module at runtime |
 | `IMPORT <file> <id> <u16 spec> <target>` | | a module reference: `F<file>` (a project file), `X<u16 name>` (an external package), `E<u16 base name>` (a library file), `U<u16 spec>` (unresolved) or `-` |
 | `DIAG <file> <code> <pos> <category> <u16 message>` | | a diagnostic the checker reports on an exported file or the program; a file with errors is refused by name and left out (WG-6725: `<export>.refused.tsv`) |
 | `END` | | the last line |
@@ -73,6 +75,8 @@ def schema : String → Option (List K)
   | "TEXT" => some [.n, .h, .h]
   | "INTRINSIC" | "DECGUARD" => some [.n, .w]
   | "METADATA" => some [.n, .w, .w]
+  | "REQUESTS" => some [.n]
+  | "REQUEST" => some [.n, .w]
   | "IMPORT" => some [.n, .n, .h, .w]
   | "DIAG" => some [.n, .n, .n, .n, .h]
   | _ => none
@@ -86,8 +90,10 @@ def phase : String → Option Nat
   | "NODE" | "TEXT" => some 4
   | "INTRINSIC" | "DECGUARD" => some 5
   | "METADATA" => some 6
-  | "IMPORT" => some 7
-  | "DIAG" => some 8
+  | "REQUESTS" => some 7
+  | "REQUEST" => some 8
+  | "IMPORT" => some 9
+  | "DIAG" => some 10
   | _ => none
 
 /-! ## Canonical printing -/
@@ -216,6 +222,11 @@ def typeMasks? : Line → Option (List Nat)
     return masks
   | _ => none
 
+def requestOf? : Line → Option (Nat × Bool)
+  | ⟨"REQUEST", [.n id, .w "kept"]⟩ => some (id, true)
+  | ⟨"REQUEST", [.n id, .w "erased"]⟩ => some (id, false)
+  | _ => none
+
 def parseLine (s : String) : Option Line :=
   match s.splitOn " " with
   | tag :: rest => do
@@ -226,6 +237,7 @@ def parseLine (s : String) : Option Line :=
     if tag == "INTRINSIC" then guard (intrinsicOf? row).isSome
     if tag == "DECGUARD" then guard (decoratorGuardOf? row).isSome
     if tag == "METADATA" then guard (metadataOf? row).isSome
+    if tag == "REQUEST" then guard (requestOf? row).isSome
     pure row
   | [] => none
 
@@ -364,6 +376,7 @@ def Doc.types (d : Doc) : List TypeRec := d.lines.filterMap typeOf?
 def Doc.syms (d : Doc) : List SymRec := d.lines.filterMap symOf?
 def Doc.nodes (d : Doc) : List NodeRec := d.lines.filterMap nodeOf?
 def Doc.imports (d : Doc) : List ImportRec := d.lines.filterMap importOf?
+def Doc.requests (d : Doc) : List (Nat × Bool) := d.lines.filterMap requestOf?
 def Doc.origins (d : Doc) : List (Nat × JsStr) := d.lines.filterMap originOf?
 def Doc.diags (d : Doc) : List DiagRec := d.lines.filterMap diagOf?
 def Doc.texts (d : Doc) : List (Nat × JsStr × JsStr) := d.lines.filterMap textOf?
@@ -415,6 +428,31 @@ private def checkMetadata (ns : List NodeRec) (guards : List (Nat × String))
   if !pending.isEmpty then return [s!"METADATA incomplete at {last}"]
   return []
 
+/-- Runtime requests join to the original static declarations in source order.
+Dynamic imports and nested ambient declarations never participate. A legacy
+document without the section keeps its syntax-based module graph. -/
+private def checkRequests (d : Doc) (ns : List NodeRec) (imports : List ImportRec) : List String := Id.run do
+  let counts := d.lines.filterMap fun l => match l with
+    | ⟨"REQUESTS", [.n n]⟩ => some n
+    | _ => none
+  let rows := d.requests
+  if counts.isEmpty && rows.isEmpty then return []
+  unless counts == [rows.length] && !rows.isEmpty do return ["REQUESTS invalid section length"]
+  let nodes := ns.toArray
+  let mut pending := rows
+  let mut prior := 0
+  for im in imports do
+    let some owner := nodes[im.node - 1]? | return [s!"REQUEST missing owner {im.node}"]
+    unless owner.id == im.node && owner.file == im.file do return [s!"REQUEST invalid owner {im.node}"]
+    if owner.kind == "ImportDeclaration" || owner.kind == "ExportDeclaration" then
+      if (nodes[owner.parent - 1]?).any (·.kind == "SourceFile") then
+        unless prior < im.node && pending.head?.map Prod.fst == some im.node do
+          return [s!"REQUEST missing or unordered at {im.node}"]
+        prior := im.node
+        pending := pending.drop 1
+  if !pending.isEmpty then return ["REQUEST without a corresponding static import or re-export"]
+  return []
+
 /-- Every reference of the export resolves, and the indices are the record positions. The empty list is a
 well-formed export. -/
 def Doc.check (d : Doc) : List String := Id.run do
@@ -450,12 +488,13 @@ def Doc.check (d : Doc) : List String := Id.run do
     | none => errs := errs ++ [s!"ORIGIN for unknown symbol {i}"]
   for (id, _, _) in d.texts do
     if id == 0 || id > ns.length then errs := errs ++ [s!"TEXT for unknown node {id}"]
-  for im in d.imports do
+  let imports := d.imports
+  for im in imports do
     if im.node == 0 || im.node > ns.length then errs := errs ++ [s!"IMPORT for unknown node {im.node}"]
     if im.file == 0 || im.file > nFiles then errs := errs ++ [s!"IMPORT in unknown file {im.file}"]
   for dg in d.diags do
     if dg.file > nFiles then errs := errs ++ [s!"DIAG in unknown file {dg.file}"]
-  pure (errs ++ checkMetadata ns d.decoratorGuards d.metadata)
+  pure (errs ++ checkRequests d ns imports ++ checkMetadata ns d.decoratorGuards d.metadata)
 
 -- The wire format must distinguish an explicit empty parameter array,
 -- a missing helper, an unsupported expression and the emitted void 0.
@@ -495,5 +534,24 @@ private def checkTypeMasks : Bool := Id.run do
   return true
 
 #guard checkTypeMasks
+
+private def checkRequestEncoding : Bool := Id.run do
+  let head := "TSX1\nFILE 1 0061 " ++ String.ofList (List.replicate 64 '0') ++ " 1\n" ++
+    "NODE 1 1 0 SourceFile 0 1 1 1 0 0 0\nNODE 1 2 1 ImportDeclaration 0 1 1 1 0 0 0\n" ++
+    "NODE 1 3 1 ExportDeclaration 0 1 1 1 0 0 0\nNODE 1 4 1 CallExpression 0 1 1 1 0 0 0\n"
+  let tail := "IMPORT 1 2 0061 F1\nIMPORT 1 3 0061 F1\nIMPORT 1 4 0061 F1\nEND\n"
+  let valid := fun middle => match decode (head ++ middle ++ tail) with
+    | .ok d => d.check.isEmpty
+    | .error _ => false
+  let a := "REQUEST 2 kept\n"
+  let b := "REQUEST 3 erased\n"
+  let h := "REQUESTS 2\n"
+  unless valid "" && valid (h ++ a ++ b) do return false
+  for bad in [a ++ b, h ++ h ++ a ++ b, h ++ a, "REQUESTS 1\n" ++ a, h ++ b ++ a,
+      h ++ a ++ a, h ++ a ++ "REQUEST 4 kept\n", h ++ a ++ "REQUEST 3 unknown\n"] do
+    if valid bad then return false
+  return true
+
+#guard checkRequestEncoding
 
 end TypeScriptPlugin.Export
