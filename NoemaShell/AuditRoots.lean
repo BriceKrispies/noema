@@ -3,6 +3,7 @@ import Noema.Lib.Num.Vectors
 import Noema.Lib.Stdlib.Vectors
 import Noema.Lib.Stdlib.UnicodeSample
 import Noema.Lib.Stdlib.UnicodePropTest
+import Noema.Lib.Stdlib.UnicodeNfCheck
 import Noema.Ingest.PluginContract
 import Noema.Ingest.Repo
 import Noema.Lang.Store

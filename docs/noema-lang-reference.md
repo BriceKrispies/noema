@@ -204,7 +204,7 @@ Parameter values, written as atoms: IntWidth: `u8` `u16` `u32` `u64` `i32` `i64`
 The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 
 <!-- generated:std -->
-60 types and 324 definitions.
+60 types and 328 definitions.
 
 | type | constructors |
 | --- | --- |
@@ -574,13 +574,11 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.unicode.bytes_of` | `arrow(array(u8), [], bytes)` |
 | `std.unicode.cased_after` | `arrow(str, [], arrow(int, [], bool))` |
 | `std.unicode.cased_before` | `arrow(str, [], arrow(int, [], bool))` |
-| `std.unicode.ccc_find` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
-| `std.unicode.compose_all` | `arrow(array(int), [], array(int))` |
-| `std.unicode.compose_step` | `arrow(tuple(array(int), tuple(int, int)), [], arrow(int, [], tuple(array(int), tuple(int, int))))` |
-| `std.unicode.decomp_at` | `arrow(int, [], array(int))` |
-| `std.unicode.decomp_find` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
-| `std.unicode.decomp_record` | `arrow(int, [], arrow(int, [], array(int)))` |
-| `std.unicode.decompose` | `arrow(array(int), [], array(int))` |
+| `std.unicode.compose_all` | `arrow(bytes, [], arrow(array(int), [], array(int)))` |
+| `std.unicode.compose_step` | `arrow(bytes, [], arrow(tuple(array(int), tuple(int, int)), [], arrow(int, [], tuple(array(int), tuple(int, int)))))` |
+| `std.unicode.cps_from` | `arrow(str, [], arrow(int, [], arrow(array(int), [], array(int))))` |
+| `std.unicode.decomp_at` | `arrow(bytes, [], arrow(int, [], array(int)))` |
+| `std.unicode.decompose` | `arrow(bytes, [], arrow(array(int), [], array(int)))` |
 | `std.unicode.encode` | `arrow(array(int), [], str)` |
 | `std.unicode.fold_find` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
 | `std.unicode.grapheme_break` | `arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], bool)))))` |
@@ -588,10 +586,16 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.unicode.is_case_ignorable` | `arrow(char, [], bool)` |
 | `std.unicode.is_cased` | `arrow(char, [], bool)` |
 | `std.unicode.lower_find` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
-| `std.unicode.pair_find` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
+| `std.unicode.nf_data` | `bytes` |
+| `std.unicode.nf_rec` | `arrow(bytes, [], arrow(int, [], int))` |
+| `std.unicode.nfc_full` | `arrow(str, [], str)` |
+| `std.unicode.nfd_full` | `arrow(str, [], str)` |
+| `std.unicode.norm_go` | `arrow(bytes, [], arrow(bool, [], arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], arrow(bool, [], arrow(str, [], str))))))))` |
+| `std.unicode.pair_scan` | `arrow(bytes, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
+| `std.unicode.put_utf8` | `arrow(tuple(bytes, int), [], arrow(int, [], tuple(bytes, int)))` |
 | `std.unicode.range_find` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], int)))))` |
-| `std.unicode.reorder` | `arrow(array(int), [], array(int))` |
-| `std.unicode.reorder_step` | `arrow(tuple(array(int), array(int)), [], arrow(int, [], tuple(array(int), array(int))))` |
+| `std.unicode.reorder` | `arrow(bytes, [], arrow(array(int), [], array(int)))` |
+| `std.unicode.reorder_step` | `arrow(bytes, [], arrow(tuple(array(int), array(int)), [], arrow(int, [], tuple(array(int), array(int)))))` |
 | `std.unicode.upper_find` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
 | `std.unicode.utf8_all` | `arrow(array(int), [], array(u8))` |
 | `std.utf8.width` | `arrow(str, [], arrow(int, [], int))` |
