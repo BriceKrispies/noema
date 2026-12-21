@@ -957,7 +957,7 @@ tested and measured stays a set value; one handed to a function that does not th
   `typeof` of it is `"symbol"` in a function that threads the heap. As a property key (`o[sym]`) a symbol is a byte string
   of odd length, which no string key can equal. Well-known symbols other than `Symbol.iterator` (WG-6638), `Symbol.keyFor`, `toString`
   of a symbol and `Object.keys`/`getOwnPropertySymbols` stay refused by name.
-* A class's static fields live on a per-class object of the starting heap; each initialiser and each `static { }` block is
+* A class's static fields live on its constructor object; each initialiser and each `static { }` block is
   translated as a definition and run, in order, when the starting heap is built (`js.heap.start`); one that makes host
   requests (WG-6643) runs only in its module's evaluation, as any other piece does (WG-6732). `Class.field` reads and
   writes go through the heap. When one of the initialisers of a class is refused, an access to its static fields is
@@ -1623,25 +1623,27 @@ whether a node has such a part; `effExpr` sequences it; a node without one stays
   returning one. Results: `undefined` keeps the current value (a previous decorator's replacement, threaded through
   the stack); a function replaces a method on the prototype (`Object.defineProperty` of its data descriptor) or one
   side of an accessor (`js.classes.accessorFn`, which reads the current descriptor and keeps the other side, and the
-  replacement is then invoked by `[[Get]]`/`[[Set]]` like any accessor: object-literal setter/getter closures are
-  invoker kinds 3/4 there, and a function value stored by a decorator replacement is told from a packed-argument call
-  by the argument's array tag — the one shape that cannot be told apart is an array written to such a replacement
-  setter, which is read as packed arguments); for the class itself only its own constructor object may come back, a
+  replacement is then invoked by `[[Get]]` and `[[Set]]` like any accessor). The invoker always receives a packed
+  argument list. A getter receives no arguments and a setter receives one, including when the value is an array.
+  For the class itself only its own constructor object may come back, a
   different replacement class is `js.refused.decorator-result` at run time (the binding of the name cannot be remade),
   and so is a field decorator returning a function (it would evaluate the field's initialiser). A result that is neither
   `undefined` nor a function throws the standard TypeError `Function expected`. Decorators on a static method or
-  accessor refuse the piece at translation time (`js.refused.decorator-static`: no function object of a static member
-  exists to apply to); an auto-accessor (`accessor`) member is `js.refused.accessor-declaration` and makes the class
+  accessor refuse the piece at translation time (`js.refused.decorator-static` for module-level classes); an auto-accessor (`accessor`) member is `js.refused.accessor-declaration` and makes the class
   unusable. A decorator given as a plain function declaration that needs a host call-back answer (the host constructs
   the class it is handed) is refused at run time by the host boundary's existing name
   (`js.refused.host-callback-without-function`); a decorator returned from a factory is a closure, threads the heap, and
   carries call-backs. A class whose decorator piece is refused is still usable as a class (its constructor and members
   translate as before); the piece's refusal stands on the `#dec` construct and, in module evaluation, refuses the
-  module's evaluation like any refused piece. A **function-local** decorated class is defined by each call of its
-  function, so its application is not modelled per call: the `#dec` construct (and the class, and any function whose
-  body declares it) refuses `js.refused.decorator-local` by name, its static pieces are excluded from module
-  evaluation with it, and the module itself evaluates and its sibling functions agree. The same containment
-  covers a decorated class *expression* in an initialiser position (`const C = class { @d m() {} }`): its piece
+  module's evaluation like any refused piece. A **function-local** declaration allocates a fresh constructor and prototype on
+  each evaluation. The methods share the defining lexical environment. The class's own decorator and static
+  pieces run at the declaration, with abrupt completions passed to its caller. The compiler options in `OPTIONS`
+  distinguish standard and legacy decorators, native and downlevel fields, and property definition versus assignment.
+  The supported legacy class decorators receive the constructor alone, after static initialization. Parameter
+  decorators, emitted metadata and legacy member descriptors have distinct refusal names.
+  Run `TSLIB=<typescript-lib> bash scripts/check-typescript-native-calls.sh <new-output-directory>`
+  to compare both emit modes with fresh Node observations and check named refusals.
+  A separate restriction applies to a decorated class *expression* in an initialiser position (`const C = class { @d m() {} }`): its piece
   is excluded from module evaluation and refuses by name at its construct, readers of the binding refuse by
   name, and the decorator's side effects do not run (a sibling function that only reads a shared log therefore
   misses them; the class itself is never silently half-applied).
@@ -1665,8 +1667,8 @@ whether a node has such a part; `effExpr` sequences it; a node without one stays
   with the setter kept (`accTest`), stacked inner-replace/outer-keep for a method (`stackedTest`) and a getter
   (`stackedGetterTest`), depth-3 stacking (inner replacement kept through two `undefined` results, for a method
   (`stack3Test`) and a getter (`stack3GetterTest`)), a setter-only replacement (`setterTest`), both accessors replaced (`bothAccTest`), the
-  static/instance application grouping (`orderTrace`), a sibling function beside a refused function-local decorated
-  class (`localSibling`; the local class's own constructs refuse `js.refused.decorator-local` in the census), field
+  static/instance application grouping (`orderTrace`), a sibling function beside a function-local decorated
+  class (`localSibling`), field
   initialisation order through an explicit `super()` (`makeDerived`) and an implicit constructor (`makeImplicit`), host
   heritage with a field and a host member write (`makeEl`, and its throw), and registration by a class decorator
   (`regInfo`: the define requests and the host constructing the class and calling its callback, logged identically on

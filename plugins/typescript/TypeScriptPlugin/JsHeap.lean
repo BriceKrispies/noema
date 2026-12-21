@@ -29,8 +29,8 @@ complete `js.PD`) in insertion order, so every order the specification asks for 
 string (UTF-16LE bytes); symbols are not modelled and a translation that needs one refuses it by name.
 
 The operations that may run user code (`get` through a getter, `set` through a setter) take `call`, a function of the
-function value, the receiver, one argument and the heap, answering a `js.Res`: the model does not choose how function values
-are represented, the translation supplies the invoker.
+function value, receiver, packed argument list and heap, answering a `js.Res`. Accessor calls use the same argument
+convention as ordinary calls, including when the single value being written is itself an array.
 
 The heap starts as `js.heap.start`: object 0 is `Object.prototype` and object 1 is `Array.prototype`, which the model
 needs in order to create arrays. Writes to either are refused by the translation (decision D14), not by the model.
@@ -442,7 +442,7 @@ def getDef : DefDecl :=
             (refCase (protoOf o) (fun p => callN "js.heap.get" [p, key, rcv, call, h]) (resB undefB h))
             (withPd (slotPd slots idx) fun ds =>
               iteB (fld ds 4)
-                (valueCase (fld ds 5) [(0, 0, fun _ => resB undefB h)] (callN "js.heap.callWith" [call, fld ds 5, rcv, undefB, h]))
+                (valueCase (fld ds 5) [(0, 0, fun _ => resB undefB h)] (callN "js.heap.callWith" [call, fld ds 5, rcv, arrVB (arrEmptyB vTy), h]))
                 (resB (fld ds 1) h)))
 
 /-- Apply the invoker (named so that the generated code stays readable). -/
@@ -471,7 +471,7 @@ def setDef : DefDecl :=
             (withPd (slotPd slots idx) fun ds =>
               iteB (fld ds 4)
                 (valueCase (fld ds 7) [(0, 0, fun _ => resB fV h)]
-                  (resCase (callN "js.heap.callWith" [call, fld ds 7, rcv, v, h]) fun r h2 =>
+                  (resCase (callN "js.heap.callWith" [call, fld ds 7, rcv, arrVB (arrPushB vTy (arrEmptyB vTy) v), h]) fun r h2 =>
                     iteB (call1 "js.lib.isThrown" r) (resB r h2) (resB tV h2)))
                 (iteB (fld ds 3) (callN "js.heap.setOnReceiver" [key, v, rcv, h]) (resB fV h))))
 
@@ -730,17 +730,18 @@ def newCellDef : DefDecl :=
 
 /-! ### Array methods taking a function value -/
 
-def pack2 (a b : B) : B := arrVB (arrPushB vTy (arrPushB vTy (arrEmptyB vTy) a) b)
-def pack3 (a b c : B) : B := arrVB (arrPushB vTy (arrPushB vTy (arrPushB vTy (arrEmptyB vTy) a) b) c)
+def packArgs (xs : List B) : B := arrVB (xs.foldl (arrPushB vTy) (arrEmptyB vTy))
+def pack2 (a b : B) : B := packArgs [a, b]
+def pack3 (a b c : B) : B := packArgs [a, b, c]
 
-/-- The common loop of `map`, `filter` and `forEach`: over elements `i` to `n` of `src`, call `f(element, index)`; a thrown
+/-- The common loop of `map`, `filter` and `forEach`: over elements `i` to `n` of `src`, call `f(element, index, src)`; a thrown
 completion stops it and is the answer; `step acc element result` is the next accumulator; `done acc h` the answer. -/
 def hofLoop (name : String) (step : B → B → B → B) (fin : B → B → B) : DefDecl :=
   defN [vTy, vTy, .int, .int, heapTy, .array vTy] resTy (fun
     | [src, f, i, n, h, acc] =>
       iteB (ile n i) (fin acc h)
         (letB (call3 "js.heap.iterAt" src (fofIntB i) h) fun el =>
-          resCase (callN "js.heap.invoke" [f, undefB, pack2 el (numVB (fofIntB i)), h]) fun v h2 =>
+          resCase (callN "js.heap.invoke" [f, undefB, pack3 el (numVB (fofIntB i)) src, h]) fun v h2 =>
             iteB (call1 "js.lib.isThrown" v) (resB v h2)
               (callN name [src, f, iadd i (il 1), n, h2, step acc el v]))
     | _ => failB resTy "js.refused.internal-arity")
@@ -760,13 +761,14 @@ def mapFDef : DefDecl := hofEntry "js.heap.mapGo" true
 def filterFDef : DefDecl := hofEntry "js.heap.filterGo" true
 def forEachFDef : DefDecl := hofEntry "js.heap.forEachGo" false
 
-/-- `reduce(f, init)`: the accumulator is a value. -/
+/-- `reduce(f, init)`: the fourth argument is the original source, including its heap identity.
+As in the other loops only the iteration bound is fixed at entry. -/
 def reduceGoDef : DefDecl :=
   defN [vTy, vTy, .int, .int, heapTy, vTy] resTy (fun
     | [src, f, i, n, h, acc] =>
       iteB (ile n i) (resB acc h)
         (letB (call3 "js.heap.iterAt" src (fofIntB i) h) fun el =>
-          resCase (callN "js.heap.invoke" [f, undefB, pack3 acc el (numVB (fofIntB i)), h]) fun v h2 =>
+          resCase (callN "js.heap.invoke" [f, undefB, packArgs [acc, el, numVB (fofIntB i), src], h]) fun v h2 =>
             iteB (call1 "js.lib.isThrown" v) (resB v h2)
               (callN "js.heap.reduceGo" [src, f, iadd i (il 1), n, h2, v]))
     | _ => failB resTy "js.refused.internal-arity")

@@ -93,7 +93,8 @@ private def booleanText (v : B) : String := run (boolVB (call1 "js.lib.truthyVal
 def invoker : B :=
   lamN [vTy, vTy, vTy, heapTy] resTy fun a =>
     match a with
-    | [f, rcv, arg, h] =>
+    | [f, rcv, args, h] =>
+      let arg := call2 "js.lib.idxGet" args (numI 0)
       iteB (call2 "js.heap.sameValue" f (sV "getter")) (resB (numI 42) h)
         (iteB (call2 "js.heap.sameValue" f (sV "setter"))
           (refCase rcv (fun rid => resCase (callN "js.heap.createDataProperty" [rid, strLit "backing", arg, h])
@@ -229,6 +230,11 @@ def accessors : B :=
     boolVB (callN "js.heap.hasProperty" [c, strLit "backing", h4])]
 
 #guard run accessors == "[42,true,7,undef,true]"
+
+-- An array assigned through a setter is a single argument, never the argument vector.
+#guard run (newObj (refVB (il 0)) startH fun o h1 =>
+  defn o "g" (accPd (sV "getter") (sV "setter") bFalse bTrue) h1 fun _ h2 =>
+  setR o "g" (pack2 (numI 7) (numI 8)) h2 fun _ h3 => gv o "backing" h3) == "[7,8]"
 
 /-- A getter-only accessor: assignment is refused (`false`), and the strict `put` is the named runtime refusal. -/
 def getterOnly : B :=

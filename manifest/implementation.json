@@ -3076,9 +3076,7 @@
     "A field decorator returning a function (it would evaluate the field initialiser) and a class decorator returning a different class are js.refused.decorator-result at run time; a result that is neither undefined nor a function throws the standard TypeError Function expected. Decorators on static methods/accessors refuse the piece at translation time (js.refused.decorator-static); auto-accessor members refuse the class (js.refused.accessor-declaration).",
     "A plain function-declaration decorator that passes the class to the host and needs a call-back answer (host constructs it) hits the host boundary's existing js.refused.host-callback-without-function; factory-returned (closure) decorators thread the heap and carry call-backs, as in the fixture and in corpus/web's element decorator.",
     "Heritage is modelled only for an identifier (through parentheses) base: a member-access or call heritage stays js.refused.class-extends. Member decorator nodes other than a class's first take their census verdict from their member construct, not from the #dec piece.",
-    "Function-local decorated classes are not applied per call: the #dec construct, the class and any enclosing function refuse js.refused.decorator-local by name (their static pieces are excluded from module evaluation, so the module still evaluates).",
-    "An array value written to a FunctionExpression closure stored as a setter by decorator replacement is read as packed call arguments (the invoker cannot tell it from a packed call); object-literal accessors and non-array writes are exact.",
-    "A decorated class expression in an initialiser position is contained like a function-local class: its piece is excluded from module evaluation, its construct and readers refuse by name, and its decorator side effects do not run (sibling functions sharing its log miss them), rather than the class being applied when the expression evaluates."],
+    "A decorated class expression in an initialiser position has a separate boundary: its piece is excluded from module evaluation, its construct and readers refuse by name, and its decorator side effects do not run (sibling functions sharing its log miss them), rather than the class being applied when the expression evaluates."],
    "capability":
    "Complete class translation for the TypeScript plugin (WG-6980): standard decorator application at class definition (one #dec construct per decorated class, in tsc 5.0.2 emit order: class decorator expressions, member decorator expressions in source order, member applications grouped static methods/accessors, instance methods/accessors, static fields, instance fields (each source-ordered, bottom-up per element), class applications bottom-up; called through js.heap.invokeH with a {kind,name,static,private} context record, so a registration decorator that calls customElements.define runs as modelled host requests with the class as a value); method and accessor replacement results threaded through stacked decorators (prototype defineOwn / js.classes.accessorFn, invoked through [[Get]]/[[Set]]); heritage over a host class through a parenthesised or plain identifier (hostBase super chaining as in WG-6643); decorated field declarations in field initialisation order; ambient declaration nodes classed erased in the census. Fixture plugins/typescript/fixtures/class-decorators (15 Node-agreeing cases). Web corpus: FeePreview, its show method and both classes' #dec pieces are host-relative defined; js.refused.decorator/class-declaration/constructor/heritage-clause/method-declaration/property-declaration NAME counts are 0 and Decorator KIND refused is 0; js-agree unchanged at 1516/1525."},
   {"status": "implemented",
@@ -4956,9 +4954,24 @@
    "limitations":
    ["Checks cover files named by the export and stored syntax participating in the join. They do not attest the behavior of the compiler itself."],
    "capability":
-   "Keep compiler state local to each configuration. Bind checked files to the exact live and stored inputs used in translation, and bind derived tree indexes to their source."}],
+   "Keep compiler state local to each configuration. Bind checked files to the exact live and stored inputs used in translation, and bind derived tree indexes to their source."},
+  {"status": "partial",
+   "source": "WG-7311.json",
+   "modules":
+   ["TypeScriptPlugin.JsCensus",
+    "TypeScriptPlugin.JsClasses",
+    "TypeScriptPlugin.JsHeap",
+    "TypeScriptPlugin.JsModules",
+    "TypeScriptPlugin.JsTranslate",
+    "TypeScriptPlugin.JsTree"],
+   "limitations":
+   ["An indirect call can reach a named refusal at runtime. A translated function may need a host or may be unreachable through an entry with a refused initializer.",
+    "The model covers a subset of decorator contexts and replacements. Legacy descriptors, parameter decorators and emitted metadata can require unsupported operations.",
+    "Module resolution relies on the exported program. The syntax of a value import alone cannot determine all compiler import elision decisions."],
+   "capability":
+   "Checked TypeScript call dependencies, class evaluation and live module bindings (WG-7311). Regenerate dispatch after invalidating broken callees and require closure and kernel typing on the final program. Invoke methods and accessors with packed arguments. Allocate local class objects and captured bindings per evaluation. Respect the compiler's class emit mode, module entry order, re-exported live bindings and default expression snapshots."}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 528,
+  "modules_audited": 531,
   "exported_theorems": 2598,
-  "constants_audited": 72427}}
+  "constants_audited": 72730}}

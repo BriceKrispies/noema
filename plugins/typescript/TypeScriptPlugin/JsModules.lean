@@ -32,6 +32,58 @@ def aliasKinds : List String := moduleAliasKinds
 
 def isAlias (kind : String) : Bool := aliasKinds.contains kind
 
+/-- TypeScript's structural walk does not emit a separate token for an export's
+`type` modifier. Read the next token after `export`, ignoring ECMAScript trivia.
+In particular text inside either kind of comment cannot supply the modifier. -/
+private inductive Trivia where
+  | gap | line | block
+
+private def startsKeyword (t : Tree) (s : NodeRec) (offset : Nat) (keyword : String) : Bool :=
+  match t.srcs[s.file - 1]? with
+  | none => false
+  | some src =>
+    let atPos (i : Nat) := if i < s.stop then src[i]?.map UInt16.toNat |>.getD 0 else 0
+    let rec go : Nat → Nat → Trivia → Bool
+      | 0, _, _ => false
+      | fuel + 1, i, mode =>
+        let u := atPos i
+        match mode with
+        | .line => go fuel (i + 1) (if [10, 13, 8232, 8233].contains u then .gap else .line)
+        | .block =>
+          if u == 42 && atPos (i + 1) == 47 then go fuel (i + 2) .gap else go fuel (i + 1) .block
+        | .gap =>
+          if (9 ≤ u && u ≤ 13) || [32, 160, 5760, 8232, 8233, 8239, 8287, 12288, 65279].contains u ||
+              (8192 ≤ u && u ≤ 8202) then go fuel (i + 1) .gap
+          else if u == 47 && atPos (i + 1) == 47 then go fuel (i + 2) .line
+          else if u == 47 && atPos (i + 1) == 42 then go fuel (i + 2) .block
+          else keyword.toList.zipIdx.all (fun p => atPos (i + p.2) == p.1.toNat)
+    go (s.stop - s.start) (s.start + offset) .gap
+
+/-- A clause or specifier starts at a modifier if present. A binding actually named
+`type` starts at its first child, so it stays a value binding even when aliased. -/
+private def typeModifier (t : Tree) (s : NodeRec) : Bool :=
+  (t.children s.id).head?.any (fun b => s.start < b.start) && startsKeyword t s 0 "type"
+
+def typeOnlyRequest (t : Tree) (s : NodeRec) : Bool :=
+  if s.kind == "ImportDeclaration" then
+    (t.children s.id).any fun cl => cl.kind == "ImportClause" && typeModifier t cl
+  else s.kind == "ExportDeclaration" && startsKeyword t s 6 "type"
+
+/-- Unlike a named alias, an expression export creates a distinct binding when evaluated.
+`export = e` is a different form, also an ExportAssignment in the compiler tree. -/
+def defaultExpression (t : Tree) (s : NodeRec) : Bool :=
+  s.kind == "ExportAssignment" && startsKeyword t s 6 "default"
+
+/-- Type-only aliases have no runtime binding, even when their target is also a class
+or enum or the same module is reachable over a second, value-level edge. -/
+def typeOnlyAlias (t : Tree) (a : NodeRec) : Bool :=
+  let rec up : Nat → NodeRec → Bool
+    | 0, _ => false
+    | fuel + 1, n =>
+      if n.kind == "ImportDeclaration" || n.kind == "ExportDeclaration" then typeOnlyRequest t n
+      else (t.node? n.parent).any (up fuel)
+  ((a.kind == "ImportSpecifier" || a.kind == "ExportSpecifier") && typeModifier t a) || up 5 a
+
 /-- The identifier children of a node, as names, in source order. -/
 def idents (t : Tree) (id : Nat) : List String :=
   (t.children id).filterMap fun c => if c.kind == "Identifier" then some (t.symName c.sym) else none
@@ -63,7 +115,8 @@ def hasSource (t : Tree) (s : NodeRec) : Bool := hasKid t s.id "StringLiteral"
 
 /-- A star export: `export * from "m"` (not `export * as n from` and not `export {} from`). -/
 def isStar (t : Tree) (s : NodeRec) : Bool :=
-  s.kind == "ExportDeclaration" && hasSource t s && !hasKid t s.id "NamedExports" && !hasKid t s.id "NamespaceExport"
+  s.kind == "ExportDeclaration" && hasSource t s && !hasKid t s.id "NamedExports" && !hasKid t s.id "NamespaceExport" &&
+    !typeOnlyRequest t s
 
 /-- The namespace object of the module a declaration names (`import * as N from`, `export * as N from`). -/
 def nsFrom (t : Tree) (decl : Nat) : Res :=
@@ -95,19 +148,19 @@ def explicitExport (t : Tree) (fuel : Nat) (vis : List (Nat × String)) (sf : Na
   match fuel with
   | 0 => none
   | fuel + 1 =>
-    if name == "default" then
+    if name == "default" && s.kind != "ExportDeclaration" then
       if (s.kind == "FunctionDeclaration" || s.kind == "ClassDeclaration") && hasKid t s.id "DefaultKeyword" then
         some (Res.decl s.id)
-      else if s.kind == "ExportAssignment" && !hasKid t s.id "EqualsToken" then
-        match idents t s.id with
-        | [x] => some (localBinding t fuel vis sf x)
-        | _ => none
+      else if defaultExpression t s then
+        -- This evaluates an expression and snapshots its value. It is not the live
+        -- alias supplied by `export { x as default }`.
+        some (.decl s.id)
       else none
-    else if s.kind == "ExportDeclaration" then
+    else if s.kind == "ExportDeclaration" && !typeOnlyRequest t s then
       (t.children s.id).findSome? fun c =>
         if c.kind == "NamedExports" then
           (t.children c.id).findSome? fun e =>
-            if e.kind != "ExportSpecifier" then none
+            if e.kind != "ExportSpecifier" || typeModifier t e then none
             else match specNames t e with
               | some (loc, exp) =>
                 if exp != name then none
@@ -141,7 +194,7 @@ def importBinding (t : Tree) (fuel : Nat) (vis : List (Nat × String)) (name : S
   match fuel with
   | 0 => none
   | fuel + 1 =>
-    if s.kind != "ImportDeclaration" then none
+    if s.kind != "ImportDeclaration" || typeOnlyRequest t s then none
     else
       (t.children s.id).findSome? fun cl =>
         if cl.kind != "ImportClause" then none
@@ -153,7 +206,7 @@ def importBinding (t : Tree) (fuel : Nat) (vis : List (Nat × String)) (name : S
               if idents t c.id == [name] then some (nsFrom t s.id) else none
             else if c.kind == "NamedImports" then
               (t.children c.id).findSome? fun sp =>
-                if sp.kind != "ImportSpecifier" then none
+                if sp.kind != "ImportSpecifier" || typeModifier t sp then none
                 else match specNames t sp with
                   | some (imp, loc) => if loc == name then some (importedFrom t fuel vis s.id imp) else none
                   | none => none
@@ -190,6 +243,7 @@ end
 /-- The binding of an alias node: the import or export specifier, namespace import, or namespace export that the checker
 gives the local symbol of an identifier. -/
 def resolveAlias (t : Tree) (fuel : Nat) (a : NodeRec) : Res :=
+  if typeOnlyAlias t a then .missing else
   match fuel with
   | 0 => .missing
   | fuel + 1 =>
@@ -235,16 +289,6 @@ def resolveAlias256 (t : Tree) (a : NodeRec) : Res :=
 namespace import or export): each is resolved at most once, on first use. -/
 def withAliasMemo (t : Tree) : Tree :=
   t.withAliases fun tree => resolveAlias tree 256
-
-/-- A type-only import contributes symbols to checking, but never evaluates
-the referenced module. The clause starts at the `type` token, before its first
-binding. A default binding named `type` starts at the binding itself. -/
-def typeOnlyRequest (t : Tree) (s : NodeRec) : Bool :=
-  if s.kind == "ImportDeclaration" then
-    (t.children s.id).any fun cl => cl.kind == "ImportClause" &&
-      (t.children cl.id).head?.any (fun b => cl.start < b.start) &&
-      (t.srcText cl).startsWith "type"
-  else s.kind == "ExportDeclaration" && ((t.srcText s).drop 6).trimAsciiStart.startsWith "type"
 
 /-- The project modules a module requests at runtime, in source order. -/
 def requested (t : Tree) (sf : Nat) : List Nat :=

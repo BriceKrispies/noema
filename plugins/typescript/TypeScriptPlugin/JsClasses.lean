@@ -59,6 +59,8 @@ structure ClassInfo where
   /-- The class's construct key (the key of its constructor definition). -/
   key : String
   idx : Nat
+  /-- The class name visible to legacy decorators on the constructor itself. -/
+  className : String := ""
   /-- The index in the table of the superclass, when the class extends a class of the table. -/
   super? : Option Nat := none
   /-- The class extends something the table does not hold (a built-in, a host class, an unresolved name). -/
@@ -77,8 +79,6 @@ structure ClassInfo where
   usable : Bool := true
   /-- The heap index of the class prototype. -/
   protoIdx : Nat := 0
-  /-- The heap index of the object holding the static fields of the class (`0`: the class has none). -/
-  staticsIdx : Nat := 0
   /-- The heap index of the class's constructor object (a function object): the class as a value. -/
   classObjIdx : Nat := 0
   /-- The class's own decorator nodes, in source order (WG-6980). -/
@@ -130,7 +130,7 @@ structure TableIx where
   classOf : Std.HashMap Nat Nat := {}
   /-- `keys` as a set -/
   keySet : Std.HashSet String := {}
-  /-- the instance members of the usable classes, as `<kind tag>:<key>` -/
+  /-- the members of the usable classes, as `<kind tag>:<key>` -/
   members : Std.HashSet String := {}
   /-- the names of the classes of the table (every class, usable or not) -/
   names : Std.HashSet String := {}
@@ -204,7 +204,7 @@ def Table.withIndex (tb : Table) (t : Tree) : Table :=
   let keySet := tb.keys.foldl (fun (s : Std.HashSet String) k => s.insert k) {}
   let members := tb.classes.foldl (fun (s : Std.HashSet String) c =>
     if !c.usable then s
-    else c.members.foldl (fun s m => if m.isStatic then s else s.insert (m.kind.tag ++ ":" ++ m.key)) s) {}
+    else c.members.foldl (fun s m => s.insert (m.kind.tag ++ ":" ++ m.key)) s) {}
   let names := tb.classes.foldl (fun (s : Std.HashSet String) cl =>
     match t.nameSym? cl.node.id with
     | some sym => s.insert (t.symName sym)
@@ -213,11 +213,11 @@ def Table.withIndex (tb : Table) (t : Tree) : Table :=
 def Table.get? (tb : Table) (i : Nat) : Option ClassInfo := tb.classes[i]?
 def Table.isEmpty (tb : Table) : Bool := tb.classes.isEmpty
 
-/-- Whether a class of the table, or one of its ancestors, has an instance member of that kind and key. -/
+/-- Whether a class of the table, or one of its ancestors, has a member of that kind and key. -/
 def Table.hasMember (tb : Table) (kind : MKind) (key : String) : Bool :=
   match tb.ix with
   | some ix => ix.members.contains (kind.tag ++ ":" ++ key)
-  | none => tb.classes.any fun c => c.usable && c.members.any fun m => m.kind == kind && !m.isStatic && m.key == key
+  | none => tb.classes.any fun c => c.usable && c.members.any fun m => m.kind == kind && m.key == key
 
 /-- The source text of a node. -/
 def srcText (t : Tree) (n : NodeRec) : String :=
@@ -343,8 +343,8 @@ def membersOf (t : Tree) (cls : NodeRec) (key : String) : List Member × Option 
           else
             let (k, tag) := match m.kind with
               | "MethodDeclaration" => (MKind.method, if isStatic then "#sm:" else "#m:")
-              | "GetAccessor" => (MKind.getter, "#g:")
-              | _ => (MKind.setter, "#s:")
+              | "GetAccessor" => (MKind.getter, if isStatic then "#sg:" else "#g:")
+              | _ => (MKind.setter, if isStatic then "#ss:" else "#s:")
             (ms ++ [{ node := m, kind := k, isStatic := isStatic, key := nm, construct := key ++ tag ++ nm,
                       decorators := decsOf t m, dname := memberDName t m }], ct, un)
     | "ClassStaticBlockDeclaration" =>
@@ -379,9 +379,17 @@ def buildRaw (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (cs : List (Strin
       | some i => if i.sym != 0 && hostSyms.contains i.sym then some (t.symName i.sym) else none
       | none => none
     let cds := decsOf t node
-    { node := node, key := key, idx := i, super? := sup, extendsOther := has && sup.isNone && !isErr && hostBase.isNone,
+    -- Parameter decorator applications are additional emitted calls, including on
+    -- constructors of otherwise undecorated classes. Give them their own refusal.
+    let paramDec := (t.children node.id).findSome? fun member =>
+      (t.children member.id).findSome? fun p => if p.kind == "Parameter" then (decsOf t p).head? else none
+    let un := match paramDec with
+      | some d => some ("js.refused.decorator-parameter", d.id)
+      | none => un
+    let className := (t.nameSym? node.id).map t.symName |>.getD ""
+    { node := node, key := key, className, idx := i, super? := sup, extendsOther := has && sup.isNone && !isErr && hostBase.isNone,
       extendsError := isErr, hostBase := hostBase, ctor := ct, members := ms, unsupported := un,
-      decorators := cds, decNode := (cds ++ ms.flatMap (·.decorators)).head?, isLocal := isLocalClass t node : ClassInfo }
+      decorators := cds, decNode := (cds ++ ms.flatMap (·.decorators) ++ paramDec.toList).head?, isLocal := isLocalClass t node : ClassInfo }
   { classes := infos.toArray }
 
 /-! ### Names -/
@@ -462,14 +470,11 @@ def isAmbient (t : Tree) (n : NodeRec) : Bool :=
   (t.fileName n.file).endsWith ".d.ts" || ambientF t.nodes.size t n.id
 
 /-- Whether a class, or an ancestor in the table, is not carried: an unsupported member, an ambient declaration, an
-`extends` of something outside the table, or a decorated function-local class (its application is per-call, not module
-evaluation: it and its callers refuse by name, the module is unaffected, WG-6980 review S4). Other decorators do not
-block a class: they are applied by the class's decorator construct (`translateClassDec`), whose own refusal stands on
-that construct. -/
+`extends` of something outside the table. Local definitions allocate their own class values at evaluation. -/
 def badDeep (t : Tree) (tb : Table) : Nat → ClassInfo → Bool
   | 0, _ => true
   | fuel + 1, c =>
-    c.extendsOther || c.unsupported.isSome || isAmbient t c.node || (c.isLocal && c.decNode.isSome) ||
+    c.extendsOther || c.unsupported.isSome || isAmbient t c.node ||
       (match c.super?.bind tb.get? with | some s => badDeep t tb fuel s | none => false)
 
 /-- The table of the classes of a list of `(construct key, class node)`, with the usable classes marked. -/
@@ -481,18 +486,14 @@ def build (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (cs : List (String �
   -- heap layout of the usable classes: object 0 and 1 are the intrinsics, then each class's prototype and the function
   -- object of each of its instance methods and accessors
   let (laid, top) := marked.foldl (fun (acc : Array ClassInfo × Nat) (c : ClassInfo) =>
-    if !c.usable then (acc.1.push c, acc.2)
+    if !c.usable || c.isLocal then (acc.1.push c, acc.2)
     else
       let cursor := acc.2
       let (ms, next) := c.members.foldl (fun (a : Array Member × Nat) (m : Member) =>
-        if m.isStatic || m.kind == .field then (a.1.push m, a.2)
+        if m.kind == .block || m.kind == .field then (a.1.push m, a.2)
         else (a.1.push { m with fnIdx := a.2 }, a.2 + 1)) (#[], cursor + 1)
-      -- the object of the static fields follows the function objects of the class
-      let hasStatics := ms.any fun m => m.isStatic && m.kind == .field
-      -- the constructor object follows the object of the static fields
-      let after := if hasStatics then next + 1 else next
-      (acc.1.push { c with protoIdx := cursor, members := ms.toList, staticsIdx := if hasStatics then next else 0, classObjIdx := after },
-        after + 1)) (#[], if hasErr then 3 else 2)
+      (acc.1.push { c with protoIdx := cursor, members := ms.toList, classObjIdx := next },
+        next + 1)) (#[], if hasErr then 3 else 2)
   let tb : Table := { classes := laid, top := top, errProto := if hasErr then 2 else 0 }
   { tb with keys := (tb.classes.toList.filter (·.usable)).flatMap fun c => (c.members.map (·.key)).filter (· != "") }
 
@@ -516,31 +517,35 @@ def startWith (tb : Table) : DefDecl :=
     [ objB (il 0) (refVB (il objectProtoIndex)) bTrue
         (arrPushB slotTy (arrPushB slotTy emptySlots (slotB (strLit "name") (dataPd (strVB (strLit "Error")) bTrue bFalse bTrue)))
           (slotB (strLit "message") (dataPd (strVB (strLit "")) bTrue bFalse bTrue))) ]
-  let objs : List B := (tb.classes.toList.filter (·.usable)).flatMap fun c =>
+  let objs : List B := (tb.classes.toList.filter (fun c => c.usable && !c.isLocal)).flatMap fun c =>
     let parent : B := match c.super?.bind tb.get? with
       | some s => refVB (il s.protoIdx)
       | none => if c.extendsError then refVB (il tb.errProto) else refVB (il objectProtoIndex)
-    let inst := c.members.filter fun m => !m.isStatic && m.kind != .field
-    let names := (inst.map (·.key)).eraseDups
-    let slots : B := names.foldl (fun (acc : B) (nm : String) =>
-      let ms := inst.filter (·.key == nm)
-      let pd : B :=
-        match ms.find? (·.kind == .getter), ms.find? (·.kind == .setter), ms.find? (·.kind == .method) with
-        | none, none, some m => dataPd (refVB (il m.fnIdx)) bTrue bFalse bTrue
-        | g, s, _ =>
-          accPd (match g with | some m => refVB (il m.fnIdx) | none => undefB)
-            (match s with | some m => refVB (il m.fnIdx) | none => undefB) bFalse bTrue
-      arrPushB slotTy acc (slotB (strKey nm) pd)) emptySlots
+    let funcs := c.members.filter fun m => m.kind != .field && m.kind != .block
+    let slotsOfSide (staticSide : Bool) : B :=
+      let inst := funcs.filter fun m => m.isStatic == staticSide
+      let names := (inst.map (·.key)).eraseDups
+      names.foldl (fun (acc : B) (nm : String) =>
+        let ms := inst.filter (·.key == nm)
+        let pd : B :=
+          match ms.find? (·.kind == .getter), ms.find? (·.kind == .setter), ms.find? (·.kind == .method) with
+          | none, none, some m => dataPd (refVB (il m.fnIdx)) bTrue bFalse bTrue
+          | g, s, _ =>
+            accPd (match g with | some m => refVB (il m.fnIdx) | none => undefB)
+              (match s with | some m => refVB (il m.fnIdx) | none => undefB) bFalse bTrue
+        arrPushB slotTy acc (slotB (strKey nm) pd)) emptySlots
+    let slots := slotsOfSide false
+    let slots := arrPushB slotTy slots (slotB (strLit "constructor") (dataPd (refVB (il c.classObjIdx)) bTrue bFalse bTrue))
     let protoObj := objB (il 0) parent bTrue slots
-    let fnObjs := inst.map fun _ => objB (il 2) (refVB (il objectProtoIndex)) bTrue emptySlots
-    -- the static fields exist, `undefined`, until their initialisers run (`startChain`)
-    let staticObjs : List B :=
-      if c.staticsIdx == 0 then []
-      else
-        [objB (il 0) (refVB (il objectProtoIndex)) bTrue
-          ((c.members.filter fun m => m.isStatic && m.kind == .field).foldl (fun (acc : B) (m : Member) =>
-            arrPushB slotTy acc (slotB (strKey m.key) (dataPd undefB bTrue bTrue bTrue))) emptySlots)]
-    protoObj :: fnObjs ++ staticObjs ++ [objB (il 2) (refVB (il objectProtoIndex)) bTrue emptySlots]
+    let fnObjs := funcs.map fun _ => objB (il 2) (refVB (il objectProtoIndex)) bTrue emptySlots
+    -- A derived constructor inherits from its base constructor. Fields and
+    -- accessors must stay visible through that same object and its aliases.
+    let base := (c.super?.bind tb.get?).map (·.classObjIdx) |>.getD objectProtoIndex
+    let cs := slotsOfSide true
+    let cs := if funcs.any (fun m => m.isStatic && m.key == "name") then cs else
+      arrPushB slotTy cs (slotB (strLit "name") (dataPd (strVB (strLit c.className)) bFalse bFalse bTrue))
+    let cs := arrPushB slotTy cs (slotB (strLit "prototype") (dataPd (refVB (il c.protoIdx)) bFalse bFalse bFalse))
+    protoObj :: fnObjs ++ [objB (il 2) (refVB (il base)) bTrue cs]
   -- the cells of the module bindings follow, `undefined` until their initialisers run (`startChain`)
   let cellObjs : List B := tb.cells.toList.map fun ci =>
     objB (il 0) (refVB (il objectProtoIndex)) bTrue
@@ -593,17 +598,13 @@ def invokeWith (tb : Table) (ok : String → Except String (DefId × Nat × Bool
       if rest then (List.range (n - 1)).map (fun j => call2 "js.lib.idxGet" arg (numVB (fl (f64Of j)))) ++
           [call2 "js.lib.arrRestRaw" arg (il (Int.ofNat (n - 1)))]
         else (List.range n).map (fun j => call2 "js.lib.idxGet" arg (numVB (fl (f64Of j))))
-    let entries : List (Nat × B) := (tb.classes.toList.filter (·.usable)).flatMap fun c =>
-      (c.members.filter fun m => !m.isStatic && m.kind != .field).map fun m =>
+    let entries : List (Nat × B) := (tb.classes.toList.filter (fun c => c.usable && !c.isLocal)).flatMap fun c =>
+      (c.members.filter fun m => m.kind != .block && m.kind != .field).map fun m =>
         let body : B :=
           match ok m.construct with
           | .error nm => failB resTy nm
           | .ok (d, n, rest) =>
-            match m.kind with
-            | .getter => callN d [recv, h]
-            | .setter => callN d [recv, arg, h]
-            | _ =>
-              callN d ([recv] ++ argList n rest ++ [h])
+            callN d ([recv] ++ argList n rest ++ [h])
         (m.fnIdx, body)
     refCase fn
       (fun id => entries.foldr (fun (e : Nat × B) (acc : B) => iteB (ieq id (il e.1)) e.2 acc)
@@ -613,20 +614,9 @@ def invokeWith (tb : Table) (ok : String → Except String (DefId × Nat × Bool
               (match e.2 with
                | .error nm => failB resTy nm
                | .ok (d, n, kind, rest) =>
-                 -- kind 3 (a setter closure) is called by the heap's [[Set]] with the single written value, kind 4
-                 -- (a getter closure) with no argument; every other call packs its arguments in an array (value tag
-                 -- 5), trailing rest packed raw (`arrRestRaw`, WG-6976), and a single written value (tag other
-                 -- than 5, from [[Set]] on a decorator-replaced setter) is the first argument with the rest empty
-                 -- (WG-6980 S1). A written array value to such a replacement setter is still read as packed
-                 -- arguments: the one shape tag discrimination cannot tell apart (WG-6988).
-                 let args : List B :=
-                   if kind == 3 then (if n == 0 then [] else [arg] ++ List.replicate (n - 1) undefB)
-                   else if kind == 4 then List.replicate n undefB
-                   else (List.range n).map (fun j =>
-                     iteB (ieq (call1 "js.lib.tag" arg) (il 5))
-                       (if rest && j == n - 1 then call2 "js.lib.arrRestRaw" arg (il (Int.ofNat (n - 1)))
-                        else call2 "js.lib.idxGet" arg (numVB (fl (f64Of j))))
-                       (if j == 0 then arg else if rest && j == n - 1 then arrEmptyB vTy else undefB))
+                 -- [[Get]] and [[Set]] also supply packed arguments. Never infer the calling
+                 -- convention from a JS value tag, since an array can itself be the only argument.
+                 let args := argList n rest
                  -- kind 0: a closure (its captured values first); 1: a function that threads the heap; 2: one that does not
                  if kind == 0 || kind == 3 || kind == 4 then callN d ([call2 "js.heap.closureEnv" id h, recv] ++ args ++ [h])
                  -- A declared receiver is separate from positional arguments.
@@ -646,9 +636,9 @@ def constructWith (t : Tree) (tb : Table) (ok : String → Bool) : DefDecl :=
   JsHost.defE [vTy, vTy, heapTy] resTy (args3 fun f arg h =>
     refCase f
       (fun id => ((tb.classes.toList.filter (·.usable)).filter (fun c => ok c.key)).foldr (fun (c : ClassInfo) (acc : B) =>
-        iteB (ieq id (il c.classObjIdx))
+        iteB (if c.isLocal then ieq (call2 "js.heap.closureCode" id h) (il c.node.id) else ieq id (il c.classObjIdx))
           -- the class's constructor definition (`js.def:<key>`): its arguments, then the heap
-          (callN ("js.def:" ++ c.key) ((List.range (ctorArity t tb 64 c)).map (fun j => call2 "js.lib.idxGet" arg (numVB (fl (f64Of j)))) ++ [h]))
+          (callN ("js.def:" ++ c.key) ((if c.isLocal then [f] else []) ++ (List.range (ctorArity t tb 64 c)).map (fun j => call2 "js.lib.idxGet" arg (numVB (fl (f64Of j)))) ++ [h]))
           acc) (failB resTy "js.refused.not-a-constructor"))
       (failB resTy "js.refused.not-a-constructor"))
 
@@ -739,9 +729,49 @@ def accessorFnDef : DefDecl :=
       resCase (callN "js.heap.defineOwn" [proto, key,
         accPd (iteB isGet fn (pdField pd 5)) (iteB isGet (pdField pd 7) fn) (pdField pd 9) (pdField pd 11), h]) fun _ h2 => h2)
 
+/-- The constructor and prototype are a pair allocated together for each evaluation.
+Their mutual links and descriptors exist before a decorator can inspect either. The
+constructor also carries the lexical environment shared by its methods and fields. -/
+def localPairDef : DefDecl :=
+  defN [vTy, vTy, .f64, vTy, vTy, heapTy] resTy (args6 fun parent base code caps name h =>
+    caseB h [(1, fun hs =>
+      let os := fld hs 0
+      let proto := refVB (arrLenB objTy os)
+      let ctor := refVB (iadd (arrLenB objTy os) (il 1))
+      let ps := arrPushB slotTy emptySlots (slotB (strLit "constructor") (dataPd ctor bTrue bFalse bTrue))
+      let cs := arrPushB slotTy emptySlots (slotB codeKey (dataPd (numVB code) bFalse bFalse bFalse))
+      let cs := arrPushB slotTy cs (slotB envKey (dataPd caps bFalse bFalse bFalse))
+      let cs := arrPushB slotTy cs (slotB (strLit "name") (dataPd name bFalse bFalse bTrue))
+      let cs := arrPushB slotTy cs (slotB (strLit "prototype") (dataPd proto bFalse bFalse bFalse))
+      resB ctor (heapB (arrPushB objTy (arrPushB objTy os (objB (il 0) parent bTrue ps))
+        (objB (il 2) base bTrue cs))))])
+
+/-- Only generated class references reach this projection. -/
+def localIndexDef : DefDecl :=
+  defN [vTy] .int fun xs => refCase (fld xs 0) id (failB .int "js.refused.class-reference")
+
+/-- Install a method closure or one side of an accessor. The closure's environment
+is the lexically declaring constructor, independent of the eventual receiver. -/
+def localMemberDef : DefDecl :=
+  defN [vTy, .int, .bytes, .int, .f64, heapTy] heapTy (args6 fun ctor target key kind code h =>
+    resCase (callN "js.heap.allocClosure" [code, ctor, h]) fun fn h1 =>
+      letB (callN "js.heap.getOwn" [target, key, h1]) fun pd =>
+        let desc := iteB (ieq kind (il 0)) (dataPd fn bTrue bFalse bTrue)
+          (accPd (iteB (ieq kind (il 1)) fn (pdField pd 5)) (iteB (ieq kind (il 2)) fn (pdField pd 7)) bFalse bTrue)
+        resCase (callN "js.heap.defineOwn" [target, key, desc, h1]) fun ok h2 =>
+          iteB (call1 "js.lib.truthyVal" ok) h2 (failB heapTy "js.refused.class-member"))
+
+/-- Read the installed function without calling an accessor. -/
+def localFunctionDef : DefDecl :=
+  defN [.int, .bytes, .int, heapTy] vTy (args4 fun target key kind h =>
+    letB (callN "js.heap.getOwn" [target, key, h]) fun pd =>
+      iteB (ieq kind (il 1)) (pdField pd 5) (iteB (ieq kind (il 2)) (pdField pd 7) (pdField pd 1)))
+
 /-- The definitions every program with classes adds to the heap library. -/
 def libDefs : List (DefId × DefDecl) :=
-  [ ("js.heap.instanceOf", instanceOfDef), ("js.heap.getVH", getVHDef), ("js.heap.putVI", putVIDef),
+  [ ("js.classes.localPair", localPairDef), ("js.classes.index", localIndexDef),
+    ("js.classes.localMember", localMemberDef), ("js.classes.localFunction", localFunctionDef),
+    ("js.heap.instanceOf", instanceOfDef), ("js.heap.getVH", getVHDef), ("js.heap.putVI", putVIDef),
     ("js.heap.defineField", defineFieldDef), ("js.heap.pushAny", pushAnyDef), ("js.lib.errIs", errIsDef),
     ("js.heap.instanceOfErr", instanceOfErrDef), ("js.heap.errorInit", errorInitDef),
     ("js.heap.promiseResolve", promiseResolveDef), ("js.classes.accessorFn", accessorFnDef) ]

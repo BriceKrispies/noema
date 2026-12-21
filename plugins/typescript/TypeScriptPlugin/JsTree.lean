@@ -1,3 +1,4 @@
+import Lean.Data.Json
 import TypeScriptPlugin.Export
 import Noema.Query.SemanticIndex
 import Std.Data.HashMap
@@ -29,6 +30,12 @@ different type of index, even when every file and node ID is unchanged. -/
 structure TreeSource where
   /-- Raw records, before resolving lexical shorthand bindings. -/
   records : Array NodeRec
+  /-- `none` denotes an older export with no decorator convention. -/
+  legacyDecorators : Option Bool := some false
+  decoratorMetadata : Bool := false
+  defineFields : Bool := true
+  fieldModeKnown : Bool := true
+  nativeFields : Bool := true
   texts : Std.HashMap Nat JsStr
   syms : Array SymRec
   /-- The checker types, by index minus one (the type field of a node is the index, `0` for none). -/
@@ -225,7 +232,8 @@ def closureFnDecls (ns : Array NodeRec) (kids : Array (Array Nat)) (syms : Array
       for d in ids do
         match syms[d.sym - 1]? with
         | some s =>
-          let isVar := s.flags &&& 3 != 0 || outSyms.contains d.sym
+          -- A block-local class is a lexical binding, allocated on each activation.
+          let isVar := s.flags &&& 35 != 0 || outSyms.contains d.sym
           if s.declFile != 0 && isVar && !inside n s.declFile s.declPos && fns.any (fun f => inside f s.declFile s.declPos) then
             caps := true
             if !(s.declFile == n.file && s.declPos < n.start) then ok := false
@@ -240,6 +248,18 @@ def closureFnDecls (ns : Array NodeRec) (kids : Array (Array Nat)) (syms : Array
     if !changed then break
   return (out, outSyms)
 
+/-- Keep the historical OPTIONS representation. Decode the key/value pairs
+without treating strings in nested arrays such as compiler libraries as flags. -/
+private def classOptions (d : Doc) : List (String × Bool) := Id.run do
+  for line in d.lines do
+    if let ⟨"OPTIONS", [.h text]⟩ := line then
+      let .ok (.arr entries) := Lean.Json.parse (unitsStr text) | return []
+      return entries.toList.filterMap fun e =>
+        match e with
+        | .arr #[.str key, .bool value] => some (key, value)
+        | _ => none
+  return []
+
 private def TreeSource.ofDoc (d : Doc) (srcs : Array (Array UInt16)) : TreeSource :=
   let texts := d.texts.foldl (fun (m : Std.HashMap Nat JsStr) (t : Nat × JsStr × JsStr) => m.insert t.1 t.2.1) {}
   let targetOf := d.imports.foldl (fun (m : Std.HashMap Nat Nat) (im : ImportRec) =>
@@ -253,7 +273,13 @@ private def TreeSource.ofDoc (d : Doc) (srcs : Array (Array UInt16)) : TreeSourc
     if im.target.startsWith "E" && !im.target.endsWith "002e0064002e00740073" then m.insert im.node (im.target.drop 1).toString
     else m) {}
   let origins := d.origins.foldl (fun (m : Std.HashMap Nat String) (o : Nat × JsStr) => m.insert o.1 (unitsStr o.2)) {}
+  let opts := classOptions d
   { records := d.nodes.toArray, texts, syms := d.syms.toArray, types := d.types.toArray,
+    legacyDecorators := opts.lookup "experimentalDecorators"
+    decoratorMetadata := (opts.lookup "emitDecoratorMetadata").getD false
+    defineFields := (opts.lookup "useDefineForClassFields").getD true
+    fieldModeKnown := (opts.lookup "useDefineForClassFields").isSome && (opts.lookup "nativeClassFields").isSome
+    nativeFields := (opts.lookup "nativeClassFields").getD false
     files := d.files.toArray, srcs, targetOf, otherProgOf, origins }
 
 private def Tree.prepare (source : TreeSource) : Tree :=

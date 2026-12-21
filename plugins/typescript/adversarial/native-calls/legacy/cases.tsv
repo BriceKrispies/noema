@@ -1,0 +1,3 @@
+order	src/legacy.ts:legacyOrder
+fields	src/legacy.ts:fieldMode
+super	src/legacy.ts:staticSuper

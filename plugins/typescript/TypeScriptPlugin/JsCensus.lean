@@ -48,12 +48,9 @@ def permanentName (t : Tree) (n : NodeRec) : Option String :=
     | none => none
   -- `import.meta`: the module's URL is the host's, not the program's
   | "MetaProperty" => some "js.refused.import-meta"
-  -- `export = e` is the CommonJS form; `export default e` for an expression other than a name is not modelled
+  -- An expression default is a cell initializer. The CommonJS form is outside this module model.
   | "ExportAssignment" =>
-    if kids.any (·.kind == "EqualsToken") then some "js.refused.export-equals"
-    else match kids.filter (·.kind != "ExportKeyword") with
-      | [x] => if x.kind == "Identifier" then none else some "js.refused.export-default-expression"
-      | _ => some "js.refused.export-default-expression"
+    if JsModules.defaultExpression t n then none else some "js.refused.export-equals"
   | "NewExpression" =>
     match kids with
     | c :: _ =>
@@ -111,7 +108,7 @@ def constructs (t : Tree) : List Construct :=
       match fnKey? t n with
       | some key => some ⟨key, n⟩
       -- a class declared inside a function body is a construct of its own, keyed by its node (its methods are
-      -- translated as its members; a name it captures from the function is refused by name)
+      -- translated as its members, with a runtime lexical environment)
       | none =>
         if n.kind == "ClassDeclaration" then some ⟨t.fileName n.file ++ ":class#" ++ toString n.id, n⟩
         -- a function declared inside a function body (a generator too) is a construct of its own, as a module function
@@ -230,10 +227,10 @@ def translateConstructR (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × 
     -- the decorator-application construct of the enclosing class (`<class>#dec`, WG-6980)
     match JsClasses.enclosing t c.cls cn.node.id with
     | some cls =>
-      -- a function-local class is defined by each call of its function: its application is not a piece of module
-      -- evaluation, and the construct refuses by name instead of poisoning the module (WG-6980 review S4)
-      if cls.isLocal then (.error ⟨"js.refused.decorator-local", cn.node.id⟩, #[])
-      else if cls.usable then (translateClassDec c cls).runR
+      -- A local class's application is called by its declaration statement with
+      -- its fresh constructor. Only module-level applications run at module start.
+      if cls.usable then (translateClassDec c cls).runR
+      else if let some (reason, loc) := cls.unsupported then (.error ⟨reason, loc⟩, #[])
       else (.error ⟨(unusableClassName c cls), cls.node.id⟩, #[])
     | none => (.error ⟨"js.refused.decorator", cn.node.id⟩, #[])
   | "ClassDeclaration" =>
@@ -251,7 +248,7 @@ def translateConstructR (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × 
           if cls.usable then (translateClassCtor c cls).runR
           else (.error ⟨(unusableClassName c cls), cn.node.id⟩, #[])
       | none => (.error ⟨"js.refused.class-declaration", cn.node.id⟩, #[])
-  | "VariableDeclaration" => translateCellInitR { c with pieceKey := pieceKeyOf t cn.node } cn.node
+  | "VariableDeclaration" | "ExportAssignment" => translateCellInitR { c with pieceKey := pieceKeyOf t cn.node } cn.node
   | k =>
     if isObjMember t cn.node then
       -- a method or an accessor of an object literal: a closure of the literal
@@ -374,7 +371,11 @@ roots of those writes, resolved to their declaration (an import is followed to t
 def mutatedDecls (t : Tree) (a : TreeAnalysis t := {}) (fresh := false) : List Nat :=
   let c : Ctx := { t := t, decls := a.declarations.read fresh }
   (t.nodes.toList.filter (·.kind == "SourceFile")).flatMap (fun sf =>
-    (mutatedInPlace t sf.id).filterMap fun r => (declOf c r).map (·.id)) |>.eraseDups
+    -- A default expression observes its operands at its evaluation point. Even a const
+    -- must retain its TDZ and object identity when snapshotted into another binding.
+    let observed := ((t.children sf.id).filter (JsModules.defaultExpression t)).flatMap fun s =>
+      (descendants t s.id).filter (·.kind == "Identifier")
+    (mutatedInPlace t sf.id ++ observed).filterMap fun r => (declOf c r).map (·.id)) |>.eraseDups
 
 /-- The top-level variable declarations of the modules that are cells of the starting heap, in module evaluation order
 and, within a module, in source order, with their keys. A `let` or `var`; a `const` whose object is changed in place
@@ -391,8 +392,12 @@ def moduleCellDecls (t : Tree) (excl : List Nat) (cr : List (NodeRec × String �
   let crRefused : Std.HashMap Nat Bool := cr.foldl (fun m p =>
     if m.contains p.1.id then m else m.insert p.1.id (match p.2.2 with | .error _ => true | .ok _ => false)) {}
   let varsByFile : Std.HashMap Nat (Array NodeRec) := t.nodes.foldl (fun m n =>
-    if n.kind == "VariableDeclaration" then m.insert n.file ((m.getD n.file #[]).push n) else m) {}
+    if n.kind == "VariableDeclaration" || JsModules.defaultExpression t n then
+      m.insert n.file ((m.getD n.file #[]).push n) else m) {}
   let isCell (n : NodeRec) : Bool :=
+    if n.kind == "ExportAssignment" then
+      (t.node? n.parent).any (·.kind == "SourceFile") && !JsClasses.isAmbient t n
+    else
     match t.node? n.parent with
     | some dl =>
       match t.node? dl.parent with
@@ -407,7 +412,8 @@ def moduleCellDecls (t : Tree) (excl : List Nat) (cr : List (NodeRec × String �
     | none => false
   (a.order.read fresh).flatMap fun f =>
     ((varsByFile.getD f #[]).toList.filter isCell).filterMap fun n =>
-      (t.nameSym? n.id).map fun sym => (n, t.fileName n.file ++ ":" ++ t.symName sym ++ "#cell")
+      if n.kind == "ExportAssignment" then some (n, t.fileName n.file ++ ":*default*#cell")
+      else (t.nameSym? n.id).map fun sym => (n, t.fileName n.file ++ ":" ++ t.symName sym ++ "#cell")
 
 /-- The files reachable from a file through imports and re-exports, the file included. -/
 def reachFiles (t : Tree) (f : Nat) : List Nat :=
@@ -444,7 +450,8 @@ def effectfulNode (t : Tree) (id : Nat) : Bool :=
     | _ => false
 
 /-- Whether a construct is a piece of module evaluation (a cell initialiser or a top-level statement). -/
-def isInitNode (n : NodeRec) : Bool := n.kind == "VariableDeclaration" || moduleStmtKinds.contains n.kind
+def isInitNode (n : NodeRec) : Bool :=
+  n.kind == "VariableDeclaration" || n.kind == "ExportAssignment" || moduleStmtKinds.contains n.kind
 
 /-- Whether a node sits inside a class expression (walking up to a `class` expression before any declaration). -/
 def inClassExprF : Nat → Tree → Nat → Bool
@@ -932,7 +939,8 @@ def missingDefsOf (P : Program) (d : DefDecl) : List DefId :=
 from the bodies `ds` is visited once, and the missing ones are propagated back along the reversed references. A body
 whose references meet this set needs a definition the program lacks, as `missingDefsOf` finds row by row; this answers
 for every row of a pass in one walk, where `missingDefsOf` walks the shared closure again for each row. -/
-private def danglingGraphFrom (P : Program) (starts : List (List DefId)) :
+private def danglingGraphFrom (P : Program) (starts : List (List DefId))
+    (expand : DefId → Bool := fun _ => true) :
     Std.HashSet DefId × Std.HashMap DefId (List DefId) := Id.run do
   -- Only the declarations found through this pass's P.def? enter the map.
   -- A missing key in the reachable subgraph denotes a missing definition.
@@ -954,7 +962,7 @@ private def danglingGraphFrom (P : Program) (starts : List (List DefId)) :
       match P.def? x with
       | none => bad := bad.push x
       | some dd =>
-        let refs := refDefsOf 100000000 dd.body
+        let refs := if expand x then refDefsOf 100000000 dd.body else []
         edges := edges.insert x refs
         for r in refs do
           rev := rev.insert r (x :: rev.getD r [])
@@ -1015,21 +1023,39 @@ def danglingRoots (P : Program) (dangling : Std.HashSet DefId) (ds : List DefDec
     (edges : Option (Std.HashMap DefId (List DefId)) := none) : List (DefId × Nat) :=
   danglingRootsFrom P dangling (ds.map fun d => refDefsOf 100000000 d.body) n edges
 
+/-- Declarations generated from a set of rows may change when that set shrinks. For
+example, a dispatch table replaces a refused method's arm with its named refusal.
+First remove dependencies that are broken even without expanding these declarations,
+including entire cycles with a missing outgoing edge. Never defer a missing key.
+
+The restricted walk is used only if it forces a removal: every reference it starts
+from is in an actual candidate row. A pass with no such removal always uses the
+complete graph, including every generated body. Thus an independently broken
+dispatcher cannot pass, and no tentative graph can certify the result. -/
+private def settlementGraph (p : Program) (starts : List (List DefId)) (generated : Std.HashSet DefId) :
+    Std.HashSet DefId × Std.HashMap DefId (List DefId) :=
+  let full := danglingGraphFrom p starts
+  if full.1.isEmpty || generated.isEmpty then full
+  else
+    let fixed := danglingGraphFrom p starts (fun k => !generated.contains k)
+    if fixed.1.isEmpty then full else fixed
+
 /-- The rows settled against the program they make: a translated row that needs a definition the program lacks is
 refused by name (`js.refused.dangling-definition`), one that does not have its declared type is refused as ill typed.
 A dropped row can take a definition away from the rows that call it, so the check repeats until no row changes. -/
-def settleRowsM {m : Type → Type} [Monad m] (P : Probe m) (progOf : List (Construct × Except Refusal DefDecl) → Program) (t : Tree) :
+def settleRowsM {m : Type → Type} [Monad m] (P : Probe m)
+    (progOf : List (Construct × Except Refusal DefDecl) → Program × Std.HashSet DefId) (t : Tree) :
     Nat → Nat → List (Construct × Except Refusal DefDecl) → m (List (Construct × Except Refusal DefDecl))
   | _, 0, rs => pure rs
   | k, fuel + 1, rs => do
-    let P' ← P.span "js.settle.program" (fun _ => [("pass", .n k)]) fun _ => progOf rs
+    let (P', generated) ← P.span "js.settle.program" (fun _ => [("pass", .n k)]) fun _ => progOf rs
     -- Tie references to the body, not its name. A pass may contain duplicate
     -- names, and the resolved declaration in P' may differ from a row.
     let rows := Analysis.share rs fun xs => xs.map fun p =>
       (p, match p.2 with | .ok d => refDefsOf 100000000 d.body | .error _ => [])
     let starts := fun (_ : Unit) => (rows.read P.fullRounds).map Prod.snd
     let (dangling, graph) ← P.span "js.settle.dangling" (fun _ => [("pass", .n k)]) fun _ =>
-      danglingGraphFrom P' (starts ())
+      settlementGraph P' (starts ()) generated
     -- which missing definitions take the rows down (telemetry only: the attributes are computed when a probe records them)
     P.span "js.settle.dangling-roots" (fun _ =>
       (danglingRootsFrom P' dangling (starts ()) 60 (if P.fullRounds then none else some graph)).map
@@ -1080,7 +1106,7 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
     | some ix => ix.rank f
   let reachMap : Std.HashMap Nat (List Nat) ← P.span "js.run.reachMap" (fun _ => [("files", .n t.files.size)]) fun _ =>
     (List.range (t.files.size + 1)).foldl (fun (m : Std.HashMap Nat (List Nat)) f => m.insert f (reachFiles t f)) {}
-  let hasInitializer (d : NodeRec) : Bool := (valueKids t d.id).length == 2
+  let hasInitializer (d : NodeRec) : Bool := d.kind == "ExportAssignment" || (valueKids t d.id).length == 2
   -- the pieces of module evaluation judged below against each entry's order, as (file, offset): an effectful
   -- piece (it calls, constructs, assigns, increments, awaits or tags a template -- it may read any cell), or a
   -- piece whose subtree references a module cell (a direct read in an initialiser, `const y2 = bv + 1`, reads
@@ -1097,9 +1123,10 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
   let judgePieces : List (Nat × Nat) ← P.span "js.run.pieces" (fun _ => []) fun _ =>
     ((a.statements.read P.fullRounds).filter (fun n => effectfulNode t n.id || refsCell 0 n.id)).map (fun n => (n.file, n.start)) ++
     (cellDs.filter (fun p => effectfulNode t p.1.id ||
-      refsCell ((t.children p.1.id).find? (·.kind == "Identifier") |>.map (·.id) |>.getD 0) p.1.id)).map
+      refsCell (if p.1.kind == "ExportAssignment" then 0 else
+        (t.children p.1.id).find? (·.kind == "Identifier") |>.map (·.id) |>.getD 0) p.1.id)).map
       (fun p => (p.1.file, p.1.start)) ++
-    (tb0.classes.toList.filter (·.usable)).flatMap (fun cls =>
+    (tb0.classes.toList.filter (fun cls => cls.usable && !cls.isLocal)).flatMap (fun cls =>
       (cls.members.filter fun m => m.isStatic && (m.kind == .field || m.kind == .block) &&
         (effectfulNode t m.node.id || refsCell 0 m.node.id)).map
         fun m => (m.node.file, m.node.start)) ++
@@ -1113,7 +1140,8 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
     (List.range t.files.size).map fun i => JsModules.evalOrderFrom t (i + 1)
   let evaluation ← P.span "js.run.evaluationIndex" (fun _ => [("entries", .n entryOrders.length)]) fun _ =>
     if P.fullRounds then none else some (EvaluationIndex.ofLists entryOrders reachMap)
-  let isLetConst (d : NodeRec) : Bool := ((t.node? d.parent).map (·.flags % 4)).any (· != 0)
+  let isLetConst (d : NodeRec) : Bool :=
+    d.kind == "ExportAssignment" || ((t.node? d.parent).map (·.flags % 4)).any (· != 0)
   let atRisk (d : NodeRec) : Bool :=
     match evaluation with
     | some ix =>
@@ -1138,7 +1166,8 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
     { tb0 with
       cells := (cellDs.zipIdx.map fun (p, i) =>
         ({ decl := p.1.id, idx := tb0.top + i, file := p.1.file, hasInit := hasInitializer p.1 || tdzIds.contains p.1.id,
-           name := ((t.nameSym? p.1.id).map (t.symName ·)).getD "", tdz := tdzIds.contains p.1.id, rank := rank p.1.file, start := p.1.start } : JsClasses.CellInfo)).toArray,
+           name := if p.1.kind == "ExportAssignment" then "default" else ((t.nameSym? p.1.id).map (t.symName ·)).getD "",
+           tdz := tdzIds.contains p.1.id, rank := rank p.1.file, start := p.1.start } : JsClasses.CellInfo)).toArray,
       inits := (inits.map fun cn => ({ node := cn.node.id, file := cn.node.file, effectful := effectfulNode t cn.node.id } : JsClasses.InitInfo)).toArray ++
         (tb0.classes.toList.filterMap fun cls => if cls.isLocal then none else (cls.decNode).map fun dn =>
           ({ node := dn.id, file := dn.file,
@@ -1184,7 +1213,10 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
       (ds.length - (if isHeap then 1 else 0), isHeap)
     let cl : List (Nat × Except String (DefId × Nat × Nat × Bool)) :=
       rs.filterMap fun (p : Construct × Except Refusal DefDecl) =>
-        if isClosureT t p.1.node then
+        if isClosureT t p.1.node ||
+            (["MethodDeclaration", "GetAccessor", "SetAccessor"].contains p.1.node.kind &&
+              (tb.byNode? p.1.node.parent).any (fun cls => cls.isLocal && cls.usable)) then
+          -- Local class methods carry the defining constructor as their closure environment.
           -- kind 3/4: an object-literal setter/getter closure, called by [[Set]]/[[Get]] with the single written
           -- value / no argument (WG-6980 review S1); kind 0: any other closure, called with packed arguments
           let k := match p.1.node.kind with | "SetAccessor" => 3 | "GetAccessor" => 4 | _ => 0
@@ -1199,13 +1231,15 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
               if recv then 5 else if isHeap then 1 else 2, hasRestParam t p.1.node))
           | .error e => some (p.1.node.id, .error e.name)
         else none
+    -- Legacy class decoration is emitted after the static fields and blocks.
+    let decorationSite (cls : JsClasses.ClassInfo) :=
+      if t.legacyDecorators == some true then cls.node.stop - 1 else cls.node.start
     -- every piece of module evaluation, with its definition when it was translated (WG-6642)
     let allPieces : List (Nat × Nat × Nat × Option DefId) :=
       (tb.classes.toList.flatMap fun cls =>
         cls.members.filterMap fun m =>
-          -- a decorated function-local class's static pieces are per-definition too: excluded with its #dec piece,
-          -- its constructs refuse by name and the module's evaluation is unaffected (WG-6980 review S4)
-          if cls.isLocal && cls.decNode.isSome then none
+          -- Every local static piece runs once per class evaluation at the statement.
+          if cls.isLocal then none
           else if m.isStatic && (m.kind == .field || m.kind == .block) then
             match rowOf m.construct with
             | some (_, .ok _) => some (rank m.node.file, m.node.start, m.node.file, if cls.usable then some (defId m.construct) else none)
@@ -1217,8 +1251,8 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
         | some _ =>
           if cls.isLocal then none
           else match rowOf (cls.key ++ "#dec") with
-          | some (_, .ok _) => some (rank cls.node.file, cls.node.start, cls.node.file, if cls.usable then some (defId (cls.key ++ "#dec")) else none)
-          | _ => some (rank cls.node.file, cls.node.start, cls.node.file, none)) ++
+          | some (_, .ok _) => some (rank cls.node.file, decorationSite cls, cls.node.file, if cls.usable then some (defId (cls.key ++ "#dec")) else none)
+          | _ => some (rank cls.node.file, decorationSite cls, cls.node.file, none)) ++
       (rs.filterMap fun (p : Construct × Except Refusal DefDecl) =>
         if isInitNode p.1.node then
           if hasDecoratedClassExpr t p.1.node.id then none
@@ -1239,7 +1273,7 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
       -- (WG-6636: and the initialisers of the module cells and the top-level statements, all in module evaluation order).
       -- A static initialiser that makes host requests is a piece of module evaluation like any other (WG-6732): it runs
       -- only in its module's evaluation, where the host answers; `js.heap.start` has no host, so it is left out of it
-      let staticInits : List (Nat × Nat × DefId) := (tb.classes.toList.filter (·.usable)).flatMap fun cls =>
+      let staticInits : List (Nat × Nat × DefId) := (tb.classes.toList.filter (fun cls => cls.usable && !cls.isLocal)).flatMap fun cls =>
         cls.members.filterMap fun m =>
           if m.isStatic && (m.kind == .field || m.kind == .block) then
             match rowOf m.construct with
@@ -1249,7 +1283,7 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
       let decInits : List (Nat × Nat × DefId) := tb.classes.toList.filterMap fun cls =>
         if cls.decNode.isNone || cls.isLocal then none
         else match rowOf (cls.key ++ "#dec") with
-          | some (_, .ok d) => if JsHost.performsHost d.ty then none else some (rank cls.node.file, cls.node.start, defId (cls.key ++ "#dec"))
+          | some (_, .ok d) => if JsHost.performsHost d.ty then none else some (rank cls.node.file, decorationSite cls, defId (cls.key ++ "#dec"))
           | _ => none
       let staticInits := staticInits ++ decInits
       -- a piece that makes host requests runs only in its module's evaluation, where the host answers (WG-6643)
@@ -1284,9 +1318,11 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
        ("js.heap.constructH", JsClasses.constructWith t tb (fun k => (outcomeOf k).toBool))] ++ modEvals ++ unbound
   -- "translated" implies well typed and closed: a definition the kernel's checker does not type at its declared type, or
   -- that names a definition the program lacks, is refused (the rows settle, see `settleRows`)
-  let progOf (rs : List (Construct × Except Refusal DefDecl)) : Program :=
-    program (defs ++ extraOf rs ++ rs.filterMap fun (p : Construct × Except Refusal DefDecl) =>
+  let progOf (rs : List (Construct × Except Refusal DefDecl)) : Program × Std.HashSet DefId :=
+    let extra := extraOf rs
+    let prog := program (defs ++ extra ++ rs.filterMap fun (p : Construct × Except Refusal DefDecl) =>
       match p.2 with | .ok d => some (defId p.1.key, d) | .error _ => none)
+    (prog, extra.foldl (fun ids p => ids.insert p.1) {})
   let rows ← settleRowsM P progOf t 0 (rows0.length + 1) rows0
   let extra ← P.span "js.run.extra" (fun _ => []) fun _ => extraOf rows
   P.span "js.run.constRows" (fun _ => []) fun _ =>
@@ -1377,9 +1413,10 @@ def hostAlias (t : Tree) (hb : JsHost.Boundary) (a : NodeRec) : Bool :=
 /-- The verdict of an alias (an import or export specifier, a namespace import or export, a default import): the binding
 it resolves to (`JsModules.resolveAlias`) is linked, or it is refused by its module refusal name. -/
 def aliasVerdict (t : Tree) (typeNames : Std.HashSet String) (hb : JsHost.Boundary) (a : NodeRec) : Verdict :=
+  if JsModules.typeOnlyAlias t a then { cls := .erased } else
   -- an import clause with no default binding (`import { a }`, `import * as n`) binds nothing itself: its specifiers do
   if a.kind == "ImportClause" && !(t.children a.id).any (·.kind == "Identifier") then
-    if (declOf t a).any (fun d => textStarts t d "import type") then { cls := .erased } else { cls := .translated }
+    { cls := .translated }
   else
   match JsModules.resolveAlias t (t.nodes.size + 1) a with
   | .decl _ => { cls := .translated }
@@ -1387,8 +1424,7 @@ def aliasVerdict (t : Tree) (typeNames : Std.HashSet String) (hb : JsHost.Bounda
   | r =>
     -- a name with no value binding is type-only when the statement says `import type` / `export type` or the name is an
     -- interface or a type alias of the project: TypeScript erases it, and a value use would not have checked
-    let typeOnly := (declOf t a).any fun d => textStarts t d "import type" || textStarts t d "export type"
-    if typeOnly || (textStarts t a "type " || declaresType typeNames (idents t a.id)) && r == .missing then
+    if declaresType typeNames (idents t a.id) && r == .missing then
       { cls := .erased }
     else match r with
       | .external =>
@@ -1730,6 +1766,38 @@ private def checkDanglingAnalysis : Bool := Id.run do
     graph.get? "leaf" == some [] && danglingRoots p bad ds 60 (some graph) == cold
 
 #guard checkDanglingAnalysis
+
+-- A dispatcher can close over its own users as well as a broken cycle.
+-- Rebuilding it must spare a valid user, while a permanent missing edge
+-- inside the dispatcher itself must still refuse that same user.
+private def checkSettlement : Bool := Id.run do
+  let decl := fun (e : Expr) => ({ params := 0, ty := .bool, body := e } : DefDecl)
+  let row := fun (id : Nat) (key : String) (body : Expr) =>
+    ((⟨key, ⟨1, id, 0, "FunctionDeclaration", 0, 1, 1, 1, 0, 0, 0⟩⟩ : Construct),
+      (.ok (decl body) : Except Refusal DefDecl))
+  let dep := fun (key : String) => Expr.ref (defId key) []
+  let rows := [row 1 "user" (.ref "dispatch" []), row 2 "a" (dep "b"),
+    row 3 "b" (.ite (.lit (.bool true)) (dep "a") (dep "missing")),
+    row 4 "invalid" (.lit .unit), row 5 "caller" (dep "invalid")]
+  let t := Tree.ofSource { records := #[], texts := {}, syms := #[], files := #[] }
+  let build (permanent : Bool) (rs : List (Construct × Except Refusal DefDecl)) : Program × Std.HashSet DefId :=
+    let defs := rs.filterMap fun (cn, r) => r.toOption.map fun d => (defId cn.key, d)
+    let arm := if permanent || defs.any (·.1 == defId "a") then dep "a"
+               else Expr.fail .bool "js.refused.dangling-definition"
+    let dispatch := decl (.ite (.lit (.bool true)) (dep "user") arm)
+    ({ type? := fun _ => none, eff? := fun _ => none, def? := fun k =>
+      if k == "dispatch" then some dispatch else (defs.find? (·.1 == k)).map Prod.snd },
+      ({} : Std.HashSet DefId).insert "dispatch")
+  for fresh in [false, true] do
+    for permanent in [false, true] do
+      let settled := Id.run (settleRowsM { Probe.none with fullRounds := fresh } (build permanent) t 0 (rows.length + 1) rows)
+      let reasons := settled.map fun p => match p.2 with | .ok _ => "" | .error e => e.name
+      let missing := "js.refused.dangling-definition"
+      unless reasons == [if permanent then missing else "", missing, missing, "js.refused.ill-typed-translation", missing] do
+        return false
+  return true
+
+#guard checkSettlement
 
 -- A member decorator observes its class's other members. Its refusal
 -- can invalidate readers even if no ordinary initializer changes.

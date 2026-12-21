@@ -439,7 +439,10 @@ def loadTree (exportPath projectDir : String) : IO (Except String Tree) := do
 
 /-- The definitions that do not have their declared type under the program: named, or none. -/
 def untyped (P : Noema.Program) (defs : List (Noema.DefId × Noema.DefDecl)) : List String :=
-  defs.filterMap fun (p : Noema.DefId × Noema.DefDecl) => if typeChecks P p.2 then none else some s!"UNTYPED {p.1}"
+  defs.filterMap fun (p : Noema.DefId × Noema.DefDecl) =>
+    match Noema.Check.infer P [] [] p.2.body with
+    | .error diag => some s!"UNTYPED {p.1} {reprStr diag}"
+    | .ok ty => if Noema.Ty.beq ty p.2.ty then none else some s!"UNTYPED {p.1} declared type mismatch"
 
 /-!
 # `noema-ts query-l2` and `noema-ts query-facts` (WG-6596)

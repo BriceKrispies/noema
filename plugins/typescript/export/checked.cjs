@@ -12,7 +12,15 @@ module.exports = ({crypto, path, fs, tel, T}) => function writeExport({u16, ts, 
   if (prog) lines.push(`PROGRAM ${u16(prog.unit)} ${prog.rank} ${prog.ranks}`);
   // the options that decide what the program means; paths are left out (they are machine-local)
   const optionKeys = ["target", "module", "moduleResolution", "strict", "allowJs", "checkJs", "skipLibCheck", "lib", "types", "jsx"];
-  lines.push(`OPTIONS ${u16(JSON.stringify(optionKeys.filter((k) => k in options).map((k) => [k, options[k]])))}`);
+  const meaning = optionKeys.filter((k) => k in options).map((k) => [k, options[k]]);
+  // Ask the loaded checker for the target-dependent default. These options
+  // change the emitted calls and writes even when the source AST is identical.
+  meaning.push(["experimentalDecorators", !!options.experimentalDecorators],
+    ["emitDecoratorMetadata", !!options.emitDecoratorMetadata],
+    ["useDefineForClassFields", ts.getUseDefineForClassFields(options)],
+    ["nativeClassFields", ts.getUseDefineForClassFields(options) &&
+      ts.getEmitScriptTarget(options) >= ts.ScriptTarget.ES2022]);
+  lines.push(`OPTIONS ${u16(JSON.stringify(meaning))}`);
 
   for (const sf of files) {
     const bytes = bytesOf(sf);

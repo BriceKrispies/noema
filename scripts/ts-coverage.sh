@@ -39,7 +39,7 @@ node_sbx() { .lake/build/bin/noema-sandbox-demo.exe "$NODE" --env "$ORACLE_ENV" 
 quiet() { tr -d '\r' | { grep -v '^EXIT' || true; }; }
 
 WP="$(cygpath -m "$(cd "$PROJECT" && pwd)")"
-node_sbx --grant-r "$(win "$PROJECT")" --grant-r "$(win plugins/typescript/export)" --grant-r "$(win runtime/telemetry)" --grant-r "$(win runtime/compute)" --grant-r "$TSLIB" --grant-w "$(win "$OUT")"   --mem 8000000000 --cpu 600000 --wall 300000 -- --preserve-symlinks --preserve-symlinks-main "$(win plugins/typescript/export/tsexport.cjs)"   --tslib "$TSLIB" --project "$(win "$PROJECT/tsconfig.json")" --out "$(win "$OUT/web.tsx1")" > "$OUT/export.txt"
+node_sbx --grant-r "$(win "$PROJECT")" --grant-r "$(win plugins/typescript/export)" --grant-r "$(win runtime/telemetry)" --grant-r "$(win runtime/compute)" --grant-r "$(win runtime/inputs)" --grant-r "$TSLIB" --grant-w "$(win "$OUT")"   --mem 8000000000 --cpu 600000 --wall 300000 -- --preserve-symlinks --preserve-symlinks-main "$(win plugins/typescript/export/tsexport.cjs)"   --tslib "$TSLIB" --project "$(win "$PROJECT/tsconfig.json")" --out "$(win "$OUT/web.tsx1")" > "$OUT/export.txt"
 bash $S noema-ts --ro "$OUT" --ro "$PROJECT" -- census "$WO/web.tsx1" "$WP" | quiet > "$OUT/census.txt"
 bash $S noema-ts --ro "$OUT" --ro "$PROJECT" --rw "$OUT" -- js-census "$WO/web.tsx1" "$WP" "$WO/up.tsv" | quiet > "$OUT/js-census.txt"
 bash $S noema-ts --ro "$OUT" --ro "$PROJECT" --rw "$OUT" -- host-boundary "$WO/web.tsx1" "$WP" "$WO/host-boundary.txt" | quiet > "$OUT/host-boundary.log"

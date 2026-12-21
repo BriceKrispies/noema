@@ -1,0 +1,19 @@
+[
+ {
+  "capability": "Checked TypeScript call dependencies, class evaluation and live module bindings (WG-7311). Regenerate dispatch after invalidating broken callees and require closure and kernel typing on the final program. Invoke methods and accessors with packed arguments. Allocate local class objects and captured bindings per evaluation. Respect the compiler's class emit mode, module entry order, re-exported live bindings and default expression snapshots.",
+  "status": "partial",
+  "modules": [
+   "TypeScriptPlugin.JsCensus",
+   "TypeScriptPlugin.JsClasses",
+   "TypeScriptPlugin.JsHeap",
+   "TypeScriptPlugin.JsModules",
+   "TypeScriptPlugin.JsTranslate",
+   "TypeScriptPlugin.JsTree"
+  ],
+  "limitations": [
+   "An indirect call can reach a named refusal at runtime. A translated function may need a host or may be unreachable through an entry with a refused initializer.",
+   "The model covers a subset of decorator contexts and replacements. Legacy descriptors, parameter decorators and emitted metadata can require unsupported operations.",
+   "Module resolution relies on the exported program. The syntax of a value import alone cannot determine all compiler import elision decisions."
+  ]
+ }
+]
