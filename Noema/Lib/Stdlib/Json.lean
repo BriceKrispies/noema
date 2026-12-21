@@ -49,6 +49,8 @@ def numT : Ty := .adt "std.json.Number" []
 def codeT : Ty := .adt "std.json.ErrorCode" []
 def errT : Ty := .adt "std.json.Error" []
 def objT : Ty := mapT .str valT
+/-- A member of an object as it is read: its key and value. -/
+def memT : Ty := tup2T .str valT
 
 /-- serde_json's error codes that `parse` can give, with their `Display` text, in constructor order. -/
 def codes : List (String × String) :=
@@ -360,7 +362,7 @@ def valueDef : DefDecl :=
                   (iteB (eqc c '[')
                     (nested (call "array" [s, addB i1 (intB 1), subB d (intB 1), trueB, arrEmptyB valT]))
                     (iteB (eqc c '{')
-                      (nested (call "object" [s, addB i1 (intB 1), subB d (intB 1), trueB, refT "std.map.empty" [.str, valT]]))
+                      (nested (call "object" [s, addB i1 (intB 1), subB d (intB 1), trueB, arrEmptyB memT]))
                       (failS valT "ExpectedSomeValue" (peekPos s i1)))))))))))
 
 /-- `array s i d first acc`: the rest of an array (serde_json's `SeqAccess`, then `end_seq`). -/
@@ -390,17 +392,19 @@ def member (s q d m : B) : B :=
     letB (peek s k2) fun c =>
     iteB (eqc c ':')
       (bindS valT valT (call "value" [s, addB k2 (intB 1), d]) fun v k3 =>
-        call "object" [s, k3, d, falseB, callT "std.map.insert" [.str, valT] [refT "std.cmp.str" [], m, key, v]])
+        call "object" [s, k3, d, falseB, arrPushB memT m (pairB .str valT key v)])
       (iteB (eqB c (intB (-1))) (failS valT "EofWhileParsingObject" (peekPos s k2))
         (failS valT "ExpectedColon" (peekPos s k2)))
 
-/-- `object s i d first m`: the rest of an object (serde_json's `MapAccess`, then `end_map`). Tail-recursive. -/
+/-- `object s i d first m`: the rest of an object (serde_json's `MapAccess`, then `end_map`). Tail-recursive. The
+members read so far are `m`, in order; at the end they are the map `std.map.of_entries` makes of them (a later
+duplicate key wins, as inserting each member did), sorted once instead of inserted one by one. -/
 def objectDef : DefDecl :=
-  gdef 0 [.str, .int, .int, .bool, objT] (stT valT) (a5 fun s i d first m =>
+  gdef 0 [.str, .int, .int, .bool, .array memT] (stT valT) (a5 fun s i d first m =>
     letB (call "skip_ws" [s, i]) fun j =>
     letB (peek s j) fun c =>
     iteB (eqB c (intB (-1))) (failS valT "EofWhileParsingObject" (peekPos s j))
-      (iteB (eqc c '}') (okS valT (objV m) (addB j (intB 1)))
+      (iteB (eqc c '}') (okS valT (objV (callT "std.map.of_entries" [.str, valT] [refT "std.cmp.str" [], m])) (addB j (intB 1)))
         (iteB first
           (iteB (eqc c '"') (member s j d m) (failS valT "KeyMustBeAString" (peekPos s j)))
           (iteB (eqc c ',')

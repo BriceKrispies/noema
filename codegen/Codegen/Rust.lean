@@ -641,6 +641,12 @@ def patFrom : Nat → Nat → Text
     | 0 => j [s "__f", sp i]
     | _ + 1 => j [s "__f", sp i, s ", ", patFrom (i + 1) k]
 
+/-- The pattern of a constructor that binds none of its fields: `C`, `C(..)`. -/
+def ctorPatAny (n k : String) (arity : Nat) : Text :=
+  match arity with
+  | 0 => j [s (enumName n), s "::", id_ k]
+  | _ + 1 => j [s (enumName n), s "::", id_ k, s "(..)"]
+
 /-- The pattern of a constructor of the given arity: `C`, `C(__f0, __f1)`. -/
 def ctorPat (n k : String) (arity : Nat) : Text :=
   match arity with
@@ -701,6 +707,14 @@ def moveSet (moves : Bool) (k : LCtx) (after : VS) (x : St) : Std.HashSet String
       else
         occ.count v == 1 && !occFieldOf.contains v && !liveAfterHead.contains v && !liveFieldOf.contains v
     if ok then m.insert v else m) {}
+
+/-- Whether the arm `arm` of a `case` on the place `x.fs` (not moved by the statement) takes the value apart and
+nothing reads the place after the arm's binders are bound: the arm may move it. -/
+def armMoves (k : LCtx) (after : VS) (x : String) (fs : List String) (arm : String × List String × List St) : Bool :=
+  let inArm := arm.2.1.foldl (fun v b => killVar v b) (liveSts k after arm.2.2)
+  let binds := arm.2.1.any fun b => b != "" && (liveVars (liveSts k after arm.2.2)).contains b
+  binds && (if fs.isEmpty then !(liveVars inArm).contains x
+            else !inArm.contains (pathTok x fs) && !inArm.contains x)
 
 instance : Inhabited Text := ⟨.nil⟩
 
@@ -836,8 +850,17 @@ def st (c0 : Fc) (k : LCtx) (after : VS) (kids : List (List Var)) (x : St) : Tex
         | none => true
       let (hd, kd) := placeLocals k after (kids.getD arms.length []) d
       let dflt := j [s "_ => {\n", declsText hd, (stsL c0 k after kd d).1, s "}\n}\n}\n"]
+      -- a scrutinee that some arm still reads (it returns the value whole) is not moved by the statement; an arm that
+      -- takes it apart and after which nothing reads it moves it there (`armMoves`): the statement matches it in place
+      -- to choose the arm, and that arm matches the moved value by value, so the fields it updates keep one owner
+      let mvArms : List Bool := match fieldPath e with
+        | some (x, fs) => if owned || !c0.moves then [] else arms.map fun a => armMoves k after x fs a
+        | none => []
       if owned then
         j [s "{ let __nm_s = ", ex c e, s ";\nmatch Arc::unwrap_or_clone(__nm_s.v) {\n", caseArms c0 k after n true kids arms, dflt]
+      else if let (true, some (x, fs)) := (mvArms.any id, fieldPath e) then
+        let place := j [id_ x, j (fs.map fun g => j [s ".", id_ g])]
+        j [s "{ match &*", place, s ".v {\n", caseArmsMixed c0 k after n place mvArms kids arms, dflt]
       else
         j [s "{ let __nm_s = ", ex c e, s ";\nmatch &*__nm_s.v {\n", caseArms c0 k after n false kids arms, dflt]
 /-- The statements of a list and the variables live before them: each statement is printed with the variables live after
@@ -868,6 +891,29 @@ def caseArms (c : Fc) (k : LCtx) (after : VS) (n : String) (byVal : Bool) (kids 
     .cat (j [ctorPat n arm.1 (ctorArity c.env n arm.1), s " => {\n", declsText h, binderAssign byVal 0 bs,
              (stsL c k after kb arm.2.2).1, s "}\n"])
       (caseArms c k after n byVal kids.tail rest)
+
+/-- The arms of a `case` matched in place where the arms flagged in `mv` move the scrutinee `place`: such an arm is
+chosen by its constructor alone (`C(..)`, binding nothing, so the borrow of the match ends there) and matches the
+moved value by value (`Arc::unwrap_or_clone`); the others bind clones of the fields as before. -/
+def caseArmsMixed (c : Fc) (k : LCtx) (after : VS) (n : String) (place : Text) :
+    List Bool → List (List Var) → List (String × List String × List St) → Text
+  | _, _, [] => Text.nil
+  | mv, kids, arm :: rest =>
+    let moved := mv.headD false
+    -- as `caseArms` prints one arm
+    let bs := if c.moves then
+        let live := liveVars (liveSts k after arm.2.2)
+        arm.2.1.map fun b => if live.contains b then b else ""
+      else arm.2.1
+    let (h, kb) := placeLocals k after (kids.headD []) arm.2.2 (bs.filter (· != ""))
+    let ar := ctorArity c.env n arm.1
+    let inner := j [ctorPat n arm.1 ar, s " => {\n", declsText h, binderAssign moved 0 bs,
+                    (stsL c k after kb arm.2.2).1, s "}\n"]
+    let this := if moved then
+        j [ctorPatAny n arm.1 ar, s " => {\nlet __nm_s = ", place, s ";\nmatch Arc::unwrap_or_clone(__nm_s.v) {\n",
+           inner, s "_ => { __nm_trap(); }\n}\n}\n"]
+      else inner
+    .cat this (caseArmsMixed c k after n place mv.tail kids.tail rest)
 end
 
 /-- The statements of a list, each printed with the variables live after it, declaring no local. -/
