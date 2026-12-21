@@ -285,7 +285,7 @@ def getPrototypeOfDef : DefDecl :=
 `OrdinaryHasInstance` and of `OrdinarySetPrototypeOf`. -/
 def protoHasDef : DefDecl :=
   def3 .int .int heapTy .bool fun target id h =>
-    refCase (protoOf (objAt id h))
+    refCase (call2 "js.heap.getPrototypeOfOrd" id h)
       (fun p => iteB (ieq p target) bTrue (callN "js.heap.protoHas" [target, p, h])) bFalse
 
 /-- `[[SetPrototypeOf]]` (ordinary): the new prototype is `null` or a `ref`. Answers the boolean. -/
@@ -462,7 +462,7 @@ def hasPropertyDef : DefDecl :=
     letB (objAt id h) fun o =>
       iteB (ile (il 0) (call3 "js.heap.find" (slotsOf o) key (il 0))) bTrue
         (missingFunctionMember o key .bool
-          (refCase (protoOf o) (fun p => callN "js.heap.hasProperty" [p, key, h]) bFalse)))
+          (refCase (call2 "js.heap.getPrototypeOfOrd" id h) (fun p => callN "js.heap.hasProperty" [p, key, h]) bFalse)))
 
 /-- `[[Get]]` (`OrdinaryGet`): `get id key receiver call heap`. -/
 def getDef : DefDecl :=
@@ -472,7 +472,7 @@ def getDef : DefDecl :=
         letB (call3 "js.heap.find" slots key (il 0)) fun idx =>
           iteB (ilt idx (il 0))
             (missingFunctionMember o key resTy
-              (refCase (protoOf o) (fun p => callN "js.heap.get" [p, key, rcv, call, h]) (resB undefB h)))
+              (refCase (call2 "js.heap.getPrototypeOfOrd" id h) (fun p => callN "js.heap.get" [p, key, rcv, call, h]) (resB undefB h)))
             (withPd (slotPd slots idx) fun ds =>
               iteB (fld ds 4)
                 (valueCase (fld ds 5) [(0, 0, fun _ => resB undefB h)] (callN "js.heap.callWith" [call, fld ds 5, rcv, arrVB (arrEmptyB vTy), h]))
@@ -499,7 +499,7 @@ def setDef : DefDecl :=
       letB (slotsOf o) fun slots =>
         letB (call3 "js.heap.find" slots key (il 0)) fun idx =>
           iteB (ilt idx (il 0))
-            (refCase (protoOf o) (fun p => callN "js.heap.set" [p, key, v, rcv, call, h])
+            (refCase (call2 "js.heap.getPrototypeOfOrd" id h) (fun p => callN "js.heap.set" [p, key, v, rcv, call, h])
               (callN "js.heap.setOnReceiver" [key, v, rcv, h]))
             (withPd (slotPd slots idx) fun ds =>
               iteB (fld ds 4)
@@ -732,13 +732,25 @@ def promoteDef : DefDecl :=
                 (objB (il 1) (refVB (il arrayProtoIndex)) bTrue slots)))) ]) ]
       (resB v h))
 
+/-- Test the current heap at each index. A callback can delete a later element, add
+one below the initial length, or leave a present property whose value is undefined.
+The dense value representation has every index. `find` intentionally uses Get alone. -/
+private def indexPresent (src i h : B) : B :=
+  refCase src (fun id => call3 "js.heap.hasProperty" id (call1 "js.lib.numToStr" (fofIntB i)) h) bTrue
+
+/-- A hole must not become a present undefined when moving to a dense array.
+Only a consumer with explicit Get semantics may materialize that value. -/
+private def denseElement (src i h : B) : B :=
+  iteB (indexPresent src i h) (call3 "js.heap.iterAt" src (fofIntB i) h)
+    (failB vTy "js.refused.sparse-array-conversion")
+
 /-- The elements of the array object `src` from index `i` to `n`, appended to `acc`. -/
 def toArrGoDef : DefDecl :=
   defN [vTy, .int, .int, heapTy, .array vTy] (.array vTy) (fun
     | [src, i, n, h, acc] =>
       iteB (ile n i) acc
         (callN "js.heap.toArrGo" [src, iadd i (il 1), n, h,
-          arrPushB vTy acc (call3 "js.heap.iterAt" src (fofIntB i) h)])
+          arrPushB vTy acc (denseElement src i h)])
     | _ => failB (.array vTy) "js.refused.internal-arity")
 
 /-- A reference to an array as the array value of its elements (what the value-model methods read); any other value as is. -/
@@ -783,12 +795,6 @@ def newCellDef : DefDecl :=
 def packArgs (xs : List B) : B := arrVB (xs.foldl (arrPushB vTy) (arrEmptyB vTy))
 def pack2 (a b : B) : B := packArgs [a, b]
 def pack3 (a b c : B) : B := packArgs [a, b, c]
-
-/-- Test the current heap at each index. A callback can delete a later element, add
-one below the initial length, or leave a present property whose value is undefined.
-The dense value representation has every index. `find` intentionally uses Get alone. -/
-private def indexPresent (src i h : B) : B :=
-  refCase src (fun id => call3 "js.heap.hasProperty" id (call1 "js.lib.numToStr" (fofIntB i)) h) bTrue
 
 /-- Even an empty array checks its callback. The invoker handles the specific
 implementation (including a refused body) only when an index is visited. -/
@@ -964,7 +970,7 @@ def demoteElemsDef : DefDecl :=
     | [v, i, n, h, d, acc] =>
       iteB (ile n i) acc
         (callN "js.heap.demoteElems" [v, iadd i (il 1), n, h, d,
-          arrPushB vTy acc (callN "js.heap.demote" [call3 "js.heap.iterAt" v (fofIntB i) h, h, isub d (il 1)])])
+          arrPushB vTy acc (callN "js.heap.demote" [denseElement v i h, h, isub d (il 1)])])
     | _ => failB (.array vTy) "js.refused.internal-arity")
 
 /-- A reference read into the value model, to the depth `d`: an array object as an array value, an ordinary object as a

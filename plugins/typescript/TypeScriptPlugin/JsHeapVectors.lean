@@ -310,7 +310,13 @@ def literals : B :=
     callN "js.heap.getV" [recv, strLit "k", h7], boolVB (call2 "js.lib.seq" r r), boolVB (call2 "js.lib.seq" r ra),
     refCase ra (fun i => callN "js.heap.ownKeys" [i, h7]) (failB vTy "not a ref")]
 
-#guard run literals == "[#2,#3,9,2,6,8,7,true,false,[0,1,length]]"
+-- Odd-width internal keys must not alias one another or the empty string.
+#guard run (obs [boolVB (call2 "js.lib.bytesEq" codeKey envKey),
+  boolVB (call2 "js.lib.bytesEq" codeKey (strLit "")),
+  boolVB (call2 "js.lib.bytesEq" envKey envKey)]) == "[false,false,true]"
+
+-- The three intrinsic prototypes precede both fresh, distinct allocations.
+#guard run literals == "[#3,#4,9,2,6,8,7,true,false,[0,1,length]]"
 
 def writeThroughValue : B :=
   resCase (callN "js.heap.putV" [numI 1, strLit "a", numI 9, startH]) fun r _ => r

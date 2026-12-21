@@ -39,8 +39,9 @@ def reachesArrayProtoDef : DefDecl :=
       (refCase (protoOf (objAt id h)) (fun p => callN "js.delOp.reachesArrayProto" [p, h]) bFalse))
 
 /-- `key in v` for an object `v`: `HasProperty` on the property key of `key`. A `false` answer is given only where the model
-is complete: a key that names a property of the built-in `Object.prototype`, or a chain that reaches `Array.prototype`,
-is refused by name instead (`js.refused.in-builtin-member`). -/
+is complete: a key that names a property of the built-in `Object.prototype`, or a non-index key on a chain reaching
+`Array.prototype`, is refused by name. Neither intrinsic supplies numeric
+indices. The preceding HasProperty lookup includes explicitly installed indices. -/
 def inVDef : DefDecl :=
   defN [vTy, vTy, heapTy] vTy (args3 fun key v h =>
     refCase v (fun id =>
@@ -48,7 +49,9 @@ def inVDef : DefDecl :=
           iteB (callN "js.heap.hasProperty" [id, kb, h]) (boolVB bTrue)
             (iteB (objectProtoNames.foldl (fun (acc : B) (nm : String) => bor acc (call2 "js.lib.bytesEq" kb (strLit nm))) bFalse)
               (failB vTy "js.refused.in-builtin-member")
-              (iteB (callN "js.delOp.reachesArrayProto" [id, h])
+              (iteB (band (callN "js.delOp.reachesArrayProto" [id, h])
+                  (bor (ieq (imod (primB .bytesLen [kb]) (il 2)) (il 1))
+                    (ilt (call1 "js.heap.indexOf" kb) (il 0))))
                 (failB vTy "js.refused.in-builtin-member")
                 (boolVB bFalse))))
       (failB vTy "js.refused.in-non-object"))

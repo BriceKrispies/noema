@@ -61,7 +61,8 @@ reasons = ({'replacement': 'decorator-result', 'override': 'reflect-decorate',
             'refusedResult': 'callee-refused', 'invalidTarget': 'not-callable',
             'namespaceTag': 'namespace-receiver', 'missingPrototype': 'function-property',
             'missingBind': 'function-property', 'hasPrototype': 'function-property',
-            'unlinkedSide': 'module-evaluation-refused', 'nsMethod': 'module-evaluation-refused'})
+            'unlinkedSide': 'module-evaluation-refused', 'nsMethod': 'module-evaluation-refused',
+            'sparseConversion': 'sparse-array-conversion', 'asyncParent': 'function-property'})
 if not legacy:
     trace = [s.split(' ', 7) for s in lines(out/'js-census.txt') if s.startswith('CAUSE ')]
     keys = {r[7].split(':')[-1]: r for r in trace if r[7].startswith('src/blocked-chain.ts:')}

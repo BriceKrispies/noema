@@ -5001,9 +5001,52 @@
     "Receiver-sensitive module namespace calls, unsupported Function prototype operations, and local declarations whose hoisting or recursive binding is unrepresented can refuse.",
     "Behavioral comparisons are pointwise against compiler emit and Node."],
    "capability":
-   "Resolve TypeScript callable values through checked declarations, live imports, re-exports, local closures and factory results (WG-7316). Distinguish module initializers from callable bodies, preserve declaration identity and bind the callee before evaluating arguments. Use compiler erasure evidence for static ESM requests."}],
+   "Resolve TypeScript callable values through checked declarations, live imports, re-exports, local closures and factory results (WG-7316). Distinguish module initializers from callable bodies, preserve declaration identity and bind the callee before evaluating arguments. Use compiler erasure evidence for static ESM requests."},
+  {"status": "partial",
+   "source": "WG-7319.json",
+   "modules": ["TypeScriptPlugin.JsCensus", "TypeScriptPlugin.JsTranslate"],
+   "limitations":
+   ["Unsupported namespace evaluation and unlinked runtime effects refuse. Multiple possible blocking effects remain unresolved.",
+    "Executable comparisons are pointwise."],
+   "capability":
+   "Keep lexical initialization checks at cyclic module boundaries. Preserve emitted side-effect requests and cite a failed initializer when a module-state blocker is unique. (WG-7319)"},
+  {"status": "partial",
+   "source": "WG-7320.json",
+   "modules":
+   ["TypeScriptPlugin.JsArrays",
+    "TypeScriptPlugin.JsClasses",
+    "TypeScriptPlugin.JsHeap",
+    "TypeScriptPlugin.JsTranslate"],
+   "limitations":
+   ["The pure array representation is dense. Heap iteration supports ordinary arrays. Replaced methods and unsupported receivers, accessors and callback effects can refuse.",
+    "Executable comparisons are pointwise."],
+   "capability":
+   "Preserve runtime callable and array observations through indirect calls. Materialize callbacks for heap folds and distinguish absent indices from present undefined values. (WG-7320)"},
+  {"status": "partial",
+   "source": "WG-7322.json",
+   "modules":
+   ["Noema.Layer2.Blockers",
+    "TypeScriptPlugin.JsCensus",
+    "TypeScriptPlugin.JsTranslate"],
+   "limitations":
+   ["Only explicitly witnessed dependencies are followed. The endpoint is the first recorded stop and can itself need further analysis. A count includes its endpoint if present.",
+    "Executable comparisons are pointwise."],
+   "capability":
+   "Trace first failed prerequisites through program-local identities, rank endpoints by distinct affected constructs, and distinguish cycles, missing and ambiguous endpoints. Check native observations for complete agreement and preserve unary BigInt arithmetic and throws. (WG-7322)"},
+  {"status": "partial",
+   "source": "WG-7323.json",
+   "modules":
+   ["TypeScriptPlugin.JsHeap",
+    "TypeScriptPlugin.JsClasses",
+    "TypeScriptPlugin.JsTranslate",
+    "TypeScriptPlugin.JsCensus"],
+   "limitations":
+   ["Full function descriptors, key enumeration, some explicit super replacements and Error options remain unsupported.",
+    "Executable comparisons are pointwise."],
+   "capability":
+   "Preserve live method lookup, callable metadata isolation, constructor results, implicit argument forwarding and checked field definitions. (WG-7323)"}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 533,
+  "modules_audited": 534,
   "exported_theorems": 2598,
-  "constants_audited": 73367}}
+  "constants_audited": 73559}}

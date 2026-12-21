@@ -17,7 +17,9 @@ export function unaryBig() {
 }
 export function signedBig() {
   const x: any = 42n;
-  return -x === -42n && ~x === -43n && Number(x) === 42;
+  const negative: any = -x;
+  const complement: any = ~x;
+  return negative === -42n && complement === -43n && Number(x) === 42;
 }
 
 // Keep a reference to the callback and mutate the source during iteration.
@@ -63,4 +65,21 @@ export function mapDetached() {
   const receiver = new Example();
   const detached = receiver.inc;
   try { detached(); return false; } catch { return receiver.inc() === 2; }
+}
+
+export function sparseConversion() {
+  const cb = (x: number, i: number, a: number[]) => {
+    if (i === 0) a.pop();
+    return x * 2;
+  };
+  return [1, 2].map(cb).map(String).join(",");
+}
+
+async function asyncTarget() { return 1; }
+export function asyncParent() {
+  const p = Reflect.getPrototypeOf(f)!;
+  Reflect.set(p, "probeKey", 7);
+  const value = Reflect.get(asyncTarget, "probeKey");
+  Reflect.deleteProperty(p, "probeKey");
+  return value === 7;
 }

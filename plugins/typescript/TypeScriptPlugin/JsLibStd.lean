@@ -228,9 +228,15 @@ def bytesEqFrom : DefDecl :=
     iteB (ile (ulen a) i) bTrue
       (iteB (ieq (uget a i) (uget b i)) (call3 "js.lib.bytesEqFrom" a b (iadd i (il 1))) bFalse)
 
+/-- String keys have an even width. Internal slots and symbol keys have
+an odd width. Compare their final byte too, including one-byte keys. -/
 def bytesEq : DefDecl :=
   def2 .bytes .bytes .bool fun a b =>
-    iteB (ieq (ulen a) (ulen b)) (call3 "js.lib.bytesEqFrom" a b (il 0)) bFalse
+    let n := primB .bytesLen [a]
+    let last (s : B) := primB (.iToInt .u8) [primB (.bytesGet (.int .u8)) [s, isub n (il 1)]]
+    band (ieq n (primB .bytesLen [b]))
+      (band (iteB (ieq (imod n (il 2)) (il 0)) bTrue (ieq (last a) (last b)))
+        (call3 "js.lib.bytesEqFrom" a b (il 0)))
 
 /-- The fill repeated to at least `k` units, then cut to `k`. -/
 def repeatTo : DefDecl :=
