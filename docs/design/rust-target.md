@@ -116,6 +116,24 @@ exit 101 and no output. `noema-rust-target-test --run` compiles each in the rele
   dispatch declares its locals at its head as before.
 * **Unsigned comparisons with zero** (`x < 0`, `x >= 0` and their mirrors on an unsigned type) print their fixed
   answer after evaluating the operand, so the emitted code has no `unused_comparisons` warning.
+* **Machine indices** (`Kernel.machineIndex?`). A `str.byteAt` or `arrGet` whose `int` index is `iToInt w x` (`w` of
+  at most 64 bits) is checked in the machine word: `x as u64 >= len` holds exactly when `x` is negative or at or past
+  the length, the same check and failure as through `int`. The library's searches (`std.unicode.range_find`,
+  `lower_find`, `upper_find`, `fold_find`, `std.array.bsearch_go` behind `std.map` and `std.set`) count in `i64` for
+  this, with no unbounded integer at all.
+* **Texts only read are borrowed** (`Rust.withRefLits`). An operand of a text operation that only reads it (a length,
+  a byte, a slice, a comparison, the right side of an append) that is a variable or a field not moved there is
+  `x.as_str()`, not a clone of the `Arc` into a temporary (two atomic operations per read).
+* **One body per curried definition** (`Kernel.lowerInstance`). A definition of `n ≥ 2` leading functions is lowered
+  once, as its worker of `n` arguments (WG-6867); its curried form (used where the definition is a value or partly
+  applied) is `fn x0. .. fn x(n-1). d x0 .. x(n-1)`, whose innermost function calls the worker. Before, the body was
+  lowered twice (`_u` and `_l_N`), which doubled the code and the compile time of every such definition (Strata's
+  `Selector::from_request`). A worker that is itself the curried applications (its body names an inner function)
+  keeps the curried body.
+* **Straight-line functions are not split.** The outliner cuts at branches with one variable live after them; a long
+  computation with no branch (Strata's `Selector::from_request` repeats one UUID normalisation, `lower_ascii` of five
+  slices, dozens of times in one expression) stays one function. Splitting it needs either several results per
+  outlined piece or sharing the repeated subexpressions; neither is done.
 * **Failures** (`fail`, division by zero, checked overflow, out of range) are `st.fail` with the reference's message;
   the generated program prints the same `failed` outcome line and exits 10. `nm_entry` returns the outcome line of
   the root and the driver prints it.

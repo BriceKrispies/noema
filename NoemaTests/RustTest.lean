@@ -6,6 +6,7 @@ import NoemaTests.PinnedRustc
 import Codegen.Kernel
 import NoemaTests.RustOwnership
 import NoemaTests.RustShape
+import NoemaTests.RustSearch
 /-!
 # The Rust target (`noema-rust-test`, WG-6501)
 
@@ -23,6 +24,8 @@ no sandbox):
   of the tree hashes to the pin's key and holds the pinned files;
 * **shape** (`NoemaTests.RustShape`): a large function is cut into one function per arm, locals are declared in the
   narrowest block, an unsigned comparison with zero prints its answer;
+* **searches** (`NoemaTests.RustSearch`): the library's searches count in `i64` and read their tables in place, a
+  curried definition's body is emitted once, `std.json.object` is a loop;
 * **agreement hook**: the fields that differ are named.
 
 `--run` (a coordinator check, not part of the test run): stages the pinned tree if it is not staged, compiles
@@ -185,6 +188,16 @@ def checks : IO Nat := do
     bad := bad + (← report (Codegen.Rust.check m).isEmpty "Rust prints the ownership fixtures with no refusal")
     for (ok, what) in NoemaTests.RustOwnership.structural src do
       bad := bad + (← report ok s!"ownership fixtures: {what}")
+  -- searches in machine integers, one copy of a curried body, the JSON object loop
+  bad := bad + (← report (match Noema.Check.checkSnapshot NoemaTests.RustSearch.snapshot with | .ok _ => true | .error _ => false)
+    "the search fixtures type check over the standard library")
+  match NoemaTests.RustSearch.module with
+  | .error rs => bad := bad + (← report false "lower the search fixtures" (String.intercalate "; " ((rs.take 3).map Refusal.text)))
+  | .ok m =>
+    let src := render (Codegen.Rust.unit m)
+    bad := bad + (← report (Codegen.Rust.check m).isEmpty "Rust prints the search fixtures with no refusal")
+    for (ok, what) in NoemaTests.RustSearch.structural src do
+      bad := bad + (← report ok s!"search fixtures: {what}")
   -- the shape of large functions: outlined arms, scoped locals, fixed comparisons
   bad := bad + (← report (Codegen.Rust.check NoemaTests.RustShape.module).isEmpty "Rust prints the shape fixture with no refusal")
   for (ok, what) in NoemaTests.RustShape.structural do
@@ -367,6 +380,10 @@ def runMain : IO Nat := do
     | .ok m => bad := bad + (← runOne repo snap step "ownership" m "" { outcome := "ran", console := "ownership checks passed\n", exit := 0 }
         NoemaTests.RustOwnership.driver)
     | .error rs => do IO.println s!"FAIL  ownership fixtures: {rs.map Refusal.text}"; bad := bad + 1
+    match NoemaTests.RustSearch.module with
+    | .ok m => bad := bad + (← runOne repo snap step "search" m "" { outcome := "ran", console := "search checks passed\n", exit := 0 }
+        NoemaTests.RustSearch.driver)
+    | .error rs => do IO.println s!"FAIL  search fixtures: {rs.map Refusal.text}"; bad := bad + 1
     bad := bad + (← runOne repo snap step "shape" NoemaTests.RustShape.module ""
       { outcome := "ran", console := NoemaTests.RustShape.driverOutput, exit := 0 } NoemaTests.RustShape.driver)
   pure bad

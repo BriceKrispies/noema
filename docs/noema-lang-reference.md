@@ -204,7 +204,7 @@ Parameter values, written as atoms: IntWidth: `u8` `u16` `u32` `u64` `i32` `i64`
 The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 
 <!-- generated:std -->
-60 types and 328 definitions.
+60 types and 327 definitions.
 
 | type | constructors |
 | --- | --- |
@@ -298,7 +298,7 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.array.all` | `arrow(arrow(A, [], bool), [], arrow(array(A), [], bool))` |
 | `std.array.any` | `arrow(arrow(A, [], bool), [], arrow(array(A), [], bool))` |
 | `std.array.bsearch` | `arrow(arrow(B, [], arrow(B, [], ordering)), [], arrow(arrow(A, [], B), [], arrow(array(A), [], arrow(B, [], int))))` |
-| `std.array.bsearch_go` | `arrow(arrow(B, [], arrow(B, [], ordering)), [], arrow(arrow(A, [], B), [], arrow(array(A), [], arrow(B, [], arrow(int, [], arrow(int, [], int))))))` |
+| `std.array.bsearch_go` | `arrow(arrow(B, [], arrow(B, [], ordering)), [], arrow(arrow(A, [], B), [], arrow(array(A), [], arrow(B, [], arrow(i64, [], arrow(i64, [], i64))))))` |
 | `std.array.concat` | `arrow(array(A), [], arrow(array(A), [], array(A)))` |
 | `std.array.filter` | `arrow(arrow(A, [], bool), [], arrow(array(A), [], array(A)))` |
 | `std.array.insert_at` | `arrow(array(A), [], arrow(int, [], arrow(A, [], array(A))))` |
@@ -480,7 +480,6 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.json.is_u64` | `arrow(adt(std.json.Value, []), [], bool)` |
 | `std.json.line_start` | `arrow(str, [], arrow(int, [], int))` |
 | `std.json.long_int` | `arrow(str, [], arrow(int, [], arrow(bool, [], arrow(int, [], arrow(int, [], arrow(int, [], (adt(std.Result, [tuple(adt(std.json.Number, []), int), tuple(adt(std.json.ErrorCode, []), int)]))))))))` |
-| `std.json.member` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(map(str, adt(std.json.Value, [])), [], (adt(std.Result, [tuple(adt(std.json.Value, []), int), tuple(adt(std.json.ErrorCode, []), int)]))))))` |
 | `std.json.number` | `arrow(str, [], arrow(int, [], arrow(bool, [], arrow(int, [], arrow(int, [], (adt(std.Result, [tuple(adt(std.json.Number, []), int), tuple(adt(std.json.ErrorCode, []), int)])))))))` |
 | `std.json.number_as_f64` | `arrow(adt(std.json.Number, []), [], option(f64))` |
 | `std.json.number_as_i64` | `arrow(adt(std.json.Number, []), [], option(i64))` |
@@ -580,12 +579,12 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.unicode.decomp_at` | `arrow(bytes, [], arrow(int, [], array(int)))` |
 | `std.unicode.decompose` | `arrow(bytes, [], arrow(array(int), [], array(int)))` |
 | `std.unicode.encode` | `arrow(array(int), [], str)` |
-| `std.unicode.fold_find` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
+| `std.unicode.fold_find` | `arrow(str, [], arrow(i64, [], arrow(i64, [], arrow(i64, [], i64))))` |
 | `std.unicode.grapheme_break` | `arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], bool)))))` |
 | `std.unicode.grapheme_class` | `arrow(int, [], int)` |
 | `std.unicode.is_case_ignorable` | `arrow(char, [], bool)` |
 | `std.unicode.is_cased` | `arrow(char, [], bool)` |
-| `std.unicode.lower_find` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
+| `std.unicode.lower_find` | `arrow(str, [], arrow(i64, [], arrow(i64, [], arrow(i64, [], i64))))` |
 | `std.unicode.nf_data` | `bytes` |
 | `std.unicode.nf_rec` | `arrow(bytes, [], arrow(int, [], int))` |
 | `std.unicode.nfc_full` | `arrow(str, [], str)` |
@@ -593,10 +592,10 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.unicode.norm_go` | `arrow(bytes, [], arrow(bool, [], arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], arrow(bool, [], arrow(str, [], str))))))))` |
 | `std.unicode.pair_scan` | `arrow(bytes, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
 | `std.unicode.put_utf8` | `arrow(tuple(bytes, int), [], arrow(int, [], tuple(bytes, int)))` |
-| `std.unicode.range_find` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], arrow(int, [], int)))))` |
+| `std.unicode.range_find` | `arrow(str, [], arrow(i64, [], arrow(i64, [], arrow(i64, [], arrow(i64, [], i64)))))` |
 | `std.unicode.reorder` | `arrow(bytes, [], arrow(array(int), [], array(int)))` |
 | `std.unicode.reorder_step` | `arrow(bytes, [], arrow(tuple(array(int), array(int)), [], arrow(int, [], tuple(array(int), array(int)))))` |
-| `std.unicode.upper_find` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(int, [], int))))` |
+| `std.unicode.upper_find` | `arrow(str, [], arrow(i64, [], arrow(i64, [], arrow(i64, [], i64))))` |
 | `std.unicode.utf8_all` | `arrow(array(int), [], array(u8))` |
 | `std.utf8.width` | `arrow(str, [], arrow(int, [], int))` |
 <!-- end generated -->

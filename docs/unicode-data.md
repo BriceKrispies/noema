@@ -178,7 +178,9 @@ hard-codes (`Noema/Lib/Stdlib/Text.lean`); U+0020..U+007E must have grapheme cla
 | `upperData`, `upperText` | 1601 | full default uppercase mapping: UnicodeData's simple uppercase mapping, replaced by the unconditional SpecialCasing entries (`ß` gives `SS`, `ŉ` gives `ʼN`, `ﬁ` gives `FI`); 1601 mapped characters, 3 uppercase characters at most per mapping |
 | `foldData` | 1533 | simple case folding: CaseFolding.txt statuses C and S |
 
-Range tables hold maximal ranges and are searched by binary search (`std.unicode.range_find`).
+Range tables hold maximal ranges and are searched by binary search (`std.unicode.range_find`). The searches
+(`range_find`, `lower_find`, `upper_find`, `fold_find`) count in `i64`, so every target computes them in machine words
+(`Noema/Lib/Stdlib/Build.lean`, "Machine indices").
 
 ## Rules and choices
 

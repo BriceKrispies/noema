@@ -194,25 +194,26 @@ def allDef : DefDecl :=
     arrFoldB T .bool a trueB (lam2 .bool T .bool fun acc x => iteB acc (appB p x) falseB))
 
 /-- `std.array.bsearch[T, K] cmp key a k` over `a` sorted by `key`: the index of the element whose key is `k`, else
-`-(i + 1)` where `i` is the index at which `k` would be inserted. -/
+`-(i + 1)` where `i` is the index at which `k` would be inserted. `bsearch_go` counts in `i64` (machine integers on
+every target: `Build.lean`, "Machine indices"; an array has fewer than `2^62` elements). -/
 def bsearchGoDef : DefDecl :=
   let T := tv 0
   let K := tv 1
-  gdef 2 [cmpT K, .arrow T [] K, .array T, K, .int, .int] .int (fun xs => match xs with
+  gdef 2 [cmpT K, .arrow T [] K, .array T, K, .i64, .i64] .i64 (fun xs => match xs with
     | [c, key, a, k, lo, hi] =>
-      iteB (geB lo hi) (subB (negB lo) (intB 1))
-        (letB (divB (addB lo hi) (intB 2)) fun mid =>
-          caseB (appsB c [appB key (arrGetB T a mid), k])
-            [(0, fun _ => callT "std.array.bsearch_go" [T, K] [c, key, a, k, addB mid (intB 1), hi]),
+      iteB (leW hi lo) (subW (subW (i64B 0) lo) (i64B 1))
+        (letB (divW (addW lo hi) (i64B 2)) fun mid =>
+          caseB (appsB c [appB key (arrGetB T a (idxW mid)), k])
+            [(0, fun _ => callT "std.array.bsearch_go" [T, K] [c, key, a, k, addW mid (i64B 1), hi]),
              (0, fun _ => mid),
              (0, fun _ => callT "std.array.bsearch_go" [T, K] [c, key, a, k, lo, mid])])
-    | _ => failB .int "std.arity")
+    | _ => failB .i64 "std.arity")
 
 def bsearchDef : DefDecl :=
   let T := tv 0
   let K := tv 1
   gdef 2 [cmpT K, .arrow T [] K, .array T, K] .int (a4 fun c key a k =>
-    callT "std.array.bsearch_go" [T, K] [c, key, a, k, intB 0, arrLenB T a])
+    toIntB .i64 (callT "std.array.bsearch_go" [T, K] [c, key, a, k, i64B 0, ofIntB .i64 (arrLenB T a)]))
 
 /-- `std.array.merge[T] cmp a b` of two arrays sorted by `cmp`: one sorted array; on a tie the element of `a` comes
 first, so a merge sort built on it is stable. A fold over the output positions carries `(i, out)`: `i` elements of

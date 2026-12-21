@@ -380,19 +380,21 @@ def arrayDef : DefDecl :=
                 (iteB (eqc c2 ']') (failS valT "TrailingComma" (peekPos s k)) (elem k)))
             (failS valT "ExpectedListCommaOrEnd" (peekPos s j))))))
 
-/-- `member s q d m`: a member whose key's quote is at `q`, then the rest of the object. -/
-def memberDef : DefDecl :=
-  gdef 0 [.str, .int, .int, objT] (stT valT) (a4 fun s q d m =>
-    bindS .str valT (call "string" [s, addB q (intB 1), strB ""]) fun key k =>
+/-- A member whose key's quote is at `q`, then the rest of the object (serde_json's `MapAccess` step): the key, the
+colon, the value, then `object` again, a self tail call in the arm of the value's success, so the members of an object
+are a loop (a separate `member` definition made `object` and `member` call each other, one stack frame each per
+member on a target without mutual tail calls). -/
+def member (s q d m : B) : B :=
+  bindS .str valT (call "string" [s, addB q (intB 1), strB ""]) fun key k =>
     letB (call "skip_ws" [s, k]) fun k2 =>
     letB (peek s k2) fun c =>
     iteB (eqc c ':')
       (bindS valT valT (call "value" [s, addB k2 (intB 1), d]) fun v k3 =>
         call "object" [s, k3, d, falseB, callT "std.map.insert" [.str, valT] [refT "std.cmp.str" [], m, key, v]])
       (iteB (eqB c (intB (-1))) (failS valT "EofWhileParsingObject" (peekPos s k2))
-        (failS valT "ExpectedColon" (peekPos s k2))))
+        (failS valT "ExpectedColon" (peekPos s k2)))
 
-/-- `object s i d first m`: the rest of an object (serde_json's `MapAccess`, then `end_map`). -/
+/-- `object s i d first m`: the rest of an object (serde_json's `MapAccess`, then `end_map`). Tail-recursive. -/
 def objectDef : DefDecl :=
   gdef 0 [.str, .int, .int, .bool, objT] (stT valT) (a5 fun s i d first m =>
     letB (call "skip_ws" [s, i]) fun j =>
@@ -400,11 +402,11 @@ def objectDef : DefDecl :=
     iteB (eqB c (intB (-1))) (failS valT "EofWhileParsingObject" (peekPos s j))
       (iteB (eqc c '}') (okS valT (objV m) (addB j (intB 1)))
         (iteB first
-          (iteB (eqc c '"') (call "member" [s, j, d, m]) (failS valT "KeyMustBeAString" (peekPos s j)))
+          (iteB (eqc c '"') (member s j d m) (failS valT "KeyMustBeAString" (peekPos s j)))
           (iteB (eqc c ',')
             (letB (call "skip_ws" [s, addB j (intB 1)]) fun k =>
               letB (peek s k) fun c2 =>
-              iteB (eqc c2 '"') (call "member" [s, k, d, m])
+              iteB (eqc c2 '"') (member s k d m)
                 (iteB (eqc c2 '}') (failS valT "TrailingComma" (peekPos s k))
                   (iteB (eqB c2 (intB (-1))) (failS valT "EofWhileParsingValue" (peekPos s k))
                     (failS valT "KeyMustBeAString" (peekPos s k)))))
@@ -518,7 +520,7 @@ def jsonDefs : List (DefId × DefDecl) :=
     ("std.json.number", numberDef), ("std.json.int_digits", intDigitsDef), ("std.json.integer", integerDef),
     ("std.json.str_scan", strScanDef), ("std.json.hex_digit", hexDigitDef), ("std.json.hex4", hex4Def),
     ("std.json.unicode", unicodeDef), ("std.json.escape", escapeDef), ("std.json.string", stringDef),
-    ("std.json.value", valueDef), ("std.json.array", arrayDef), ("std.json.member", memberDef),
+    ("std.json.value", valueDef), ("std.json.array", arrayDef),
     ("std.json.object", objectDef), ("std.json.line_start", lineStartDef), ("std.json.count_nl", countNlDef),
     ("std.json.error_at", errorAtDef), ("std.json.parse", parseDef), ("std.json.error_message", errorMessageDef),
     ("std.json.error_text", errorTextDef) ] ++ accessorDefs
