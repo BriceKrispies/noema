@@ -584,15 +584,32 @@ def shorthandResolved (t : Tree) (m nm : NodeRec) : Bool :=
   nm.kind == "Identifier" && nm.sym != 0 && (m.sym == 0 || nm.sym == m.sym) &&
     (t.symbol? nm.sym).any (fun s => !(s.declFile == m.file && s.declPos == m.start))
 
-/-- The exact lexical targets in a flat object assignment pattern, as accepted by `destructAssign`. -/
-def shorthandTargets (t : Tree) (lhs : NodeRec) : List Nat :=
-  if lhs.kind != "ObjectLiteralExpression" then [] else
-  (t.children lhs.id).filterMap fun m =>
-    if m.kind == "ShorthandPropertyAssignment" && m.sym != 0 then
-      match t.children m.id with
-      | [nm] => if shorthandResolved t m nm then some nm.sym else none
-      | _ => none
-    else none
+/-- Lexical destinations of the flat patterns supported by destructAssign.
+Both closure boxing and branch joins need the same set. Keys, member
+receivers and default initializers are not lexical destinations. -/
+private def writeBindings (t : Tree) (target : NodeRec) : List Nat := Id.run do
+  let mut lhs := target
+  for _ in [:t.nodes.size] do
+    unless lhs.kind == "ParenthesizedExpression" || wrapperKinds.contains lhs.kind do break
+    let some x := (valueKids t lhs.id).head? | break
+    lhs := x
+  if lhs.kind == "Identifier" && lhs.sym != 0 then return [lhs.sym]
+  let array := lhs.kind == "ArrayLiteralExpression"
+  unless array || lhs.kind == "ObjectLiteralExpression" do return []
+  let binding (x : NodeRec) : Option Nat := do
+    let v ← if x.kind == "BinaryExpression" then do
+        let [v, op, _] := valueKids t x.id | none
+        guard (op.kind == "EqualsToken")
+        pure v
+      else pure x
+    guard (v.kind == "Identifier" && v.sym != 0)
+    return v.sym
+  return (t.children lhs.id).filterMap fun m =>
+    if array then binding m else
+    match m.kind, t.children m.id with
+    | "ShorthandPropertyAssignment", [nm] => if shorthandResolved t m nm then some nm.sym else none
+    | "PropertyAssignment", [_, x] => binding x
+    | _, _ => none
 
 /-- The symbols assigned (or mutated through a method) within a node. -/
 def assignedIn (t : Tree) (id : Nat) (includeVarInit : Bool := true) : List Nat :=
@@ -609,7 +626,7 @@ def assignedIn (t : Tree) (id : Nat) (includeVarInit : Bool := true) : List Nat 
         if assignOps.contains op.kind then
           match rootIdent t l with
           | some r => [r.sym]
-          | none => shorthandTargets t l
+          | none => writeBindings t l
         else []
       | _ => []
     | "PrefixUnaryExpression" =>
@@ -1159,8 +1176,7 @@ def reboundAt (t : Tree) (n : NodeRec) : List Nat :=
   | "BinaryExpression" =>
     match t.children n.id with
     | [l, op, _] =>
-      if assignOps.contains op.kind && l.kind == "Identifier" && l.sym != 0 then [l.sym]
-      else if op.kind == "EqualsToken" then shorthandTargets t l else []
+      if assignOps.contains op.kind then writeBindings t l else []
     | _ => []
   | "PostfixUnaryExpression" =>
     match t.children n.id with
@@ -5432,11 +5448,11 @@ def assignStmt (fuel : Nat) (c : Ctx) (env : Env) (e l : NodeRec) (opKind : Stri
           match opKind with
           | "PlusEqualsToken" => "PlusToken" | "MinusEqualsToken" => "MinusToken" | "AsteriskEqualsToken" => "AsteriskToken"
           | "SlashEqualsToken" => "SlashToken" | _ => "PercentToken"
-        if isLogical then logicalAssign fuel c env e l opKind r vs k
-        else if l.kind == "ParenthesizedExpression" || wrapperKinds.contains l.kind then
-          match t.children l.id with
+        if l.kind == "ParenthesizedExpression" || wrapperKinds.contains l.kind then
+          match valueKids t l.id with
           | x :: _ => assignStmt fuel c env e x opKind r vs k
           | [] => refuse "js.refused.empty-wrapper" l.id
+        else if isLogical then logicalAssign fuel c env e l opKind r vs k
         else if l.kind == "Identifier" then
           match lookupVar env l.sym with
           | none => refuse "js.refused.module-mutation" e.id
