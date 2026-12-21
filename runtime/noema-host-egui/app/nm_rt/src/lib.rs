@@ -210,13 +210,6 @@ macro_rules! __nm_lazy_n { ($name:ident; $($a:ident $x:ident $i:tt),*) => { pub 
 __nm_lazy_n!(__nm_lazy1; A a 0); __nm_lazy_n!(__nm_lazy2; A a 0, B b 1); __nm_lazy_n!(__nm_lazy3; A a 0, B b 1, C c 2);
 __nm_lazy_n!(__nm_lazy4; A a 0, B b 1, C c 2, D d 3); __nm_lazy_n!(__nm_lazy5; A a 0, B b 1, C c 2, D d 3, E e 4); __nm_lazy_n!(__nm_lazy6; A a 0, B b 1, C c 2, D d 3, E e 4, F f5 5);
 
-#[derive(Default)]
-pub struct __nm_KH(u64);
-impl std::hash::Hasher for __nm_KH { fn finish(&self) -> u64 { self.0 } fn write(&mut self, b: &[u8]) { for &x in b { self.0 = self.0.rotate_left(8) ^ x as u64 } } fn write_u64(&mut self, n: u64) { self.0 = n } }
-#[derive(PartialEq, Eq)]
-pub struct __nm_KK(u64, &'static str);
-impl std::hash::Hash for __nm_KK { fn hash<H: std::hash::Hasher>(&self, h: &mut H) { h.write_u64(self.0) } }
-thread_local! { static __NM_KONST: std::cell::RefCell<std::collections::HashMap<__nm_KK, Box<dyn std::any::Any>, std::hash::BuildHasherDefault<__nm_KH>>> = std::cell::RefCell::new(std::collections::HashMap::default()); }
 #[inline]
-pub fn __nm_konst<T: Clone + 'static>(k: u64, n: &'static str, init: fn() -> T) -> T { if let Some(v) = __NM_KONST.with(|m| m.borrow().get(&__nm_KK(k, n)).and_then(|b| b.downcast_ref::<T>()).cloned()) { return v } let v = init(); __NM_KONST.with(|m| m.borrow_mut().insert(__nm_KK(k, n), Box::new(v.clone()))); v }
+pub fn __nm_kget<T: Clone>(c: &std::cell::RefCell<Option<T>>, init: fn() -> T) -> T { if let Some(v) = &*c.borrow() { return v.clone() } let v = init(); *c.borrow_mut() = Some(v.clone()); v }
 

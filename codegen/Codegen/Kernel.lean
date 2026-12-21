@@ -6,6 +6,7 @@ import Codegen.Partition
 import Codegen.Code
 import Codegen.Target
 import Codegen.Totality
+import Codegen.Outline
 /-!
 # `Codegen.Kernel`: Noema definitions to the code model (WG-6697)
 
@@ -50,6 +51,7 @@ Written as ordinary total Lean (fuel for the recursion over terms), not in the i
 namespace Codegen.Kernel
 
 open Codegen
+open Codegen.Live (stsNodes)
 
 abbrev KTy := Noema.Ty
 abbrev KE := Noema.Expr
@@ -352,6 +354,8 @@ structure LS where
   consts : Std.HashMap String (String × KTy) := {}
   /-- a constant's own body is being lowered: nothing in it is hoisted again -/
   inConst : Bool := false
+  /-- how large a function may be before its branches are made functions of their own (`Codegen.Outline`) -/
+  outline : Codegen.Outline.Cfg := {}
 
 abbrev M := StateT LS (Except String)
 
@@ -380,6 +384,21 @@ def giveName (nm key : String) : M String := do
   | none =>
     modify fun s => { s with given := s.given.insert nm key }
     pure nm
+
+/-- Declare the function `f` where the function being lowered belongs, split along its large branches
+(`Codegen.Outline.split`): the functions cut from it go to the same place and are given their names here, so a
+collision stops the lowering. -/
+def pushFuncAt (p : Place) (f : Func) : M Unit := do
+  match Codegen.Outline.split (← get).outline f with
+  | [] => pure ()
+  | f' :: gs =>
+    pushDeclAt p (.func f')
+    for g in gs do
+      match g with
+      | .mk n _ _ _ _ _ _ _ => let _ ← giveName n ("outlined " ++ n)
+      pushDeclAt p (.func g)
+
+def pushFunc (f : Func) : M Unit := do pushFuncAt (← get).place f
 
 /-- Start lowering the function `name`, whose declarations go to `p`: its locals, labels and lambdas are numbered from
 0, so a function's text does not depend on what was lowered before it (WG-6776). -/
@@ -1002,25 +1021,6 @@ def jumpFor (ts : List Jump) (l : String) (g : String) (args : List Ex) : Option
       ++ [.cont l])
   | none => none
 
-mutual
-/-- The number of statements in `x`, itself and everything nested in it. -/
-def stNodes : St → Nat
-  | .ite _ t e => 1 + stsNodes t + stsNodes e
-  | .sw _ _ arms d => 1 + swNodes arms + stsNodes d
-  | .cases _ _ arms d => 1 + caseNodes arms + stsNodes d
-  | .loop _ b => 1 + stsNodes b
-  | _ => 1
-def stsNodes : List St → Nat
-  | [] => 0
-  | x :: xs => stNodes x + stsNodes xs
-def swNodes : List (Nat × List St) → Nat
-  | [] => 0
-  | arm :: rest => stsNodes arm.2 + swNodes rest
-def caseNodes : List (String × List String × List St) → Nat
-  | [] => 0
-  | arm :: rest => stsNodes arm.2.2 + caseNodes rest
-end
-
 /-- The tail calls of the functions `ts` in `xs`: a call whose result is the function's result, the last statement of
 a path that ends in `ret`, through `ite`, `sw` and `cases` arms and through the copies `set r (var r2)` that carry a
 branch's result out (WG-6867; several functions, WG-6874).  Each becomes its jump (`jumpFor`).  `tailEndF` takes a fuel of
@@ -1151,9 +1151,10 @@ def constAllocs (P : Noema.Program) : Nat → KE → Bool
     | .lit (.int v) => v < -9223372036854775808 || v > 9223372036854775807
     | .lit _ => false
     | .con t _ _ args =>
-      (match P.type? t with
+      -- a constructor without fields allocates nothing: the printer shares one value of it per thread
+      (!args.isEmpty && (match P.type? t with
        | some td => isSumTy td
-       | none => true) || args.any (constAllocs P f)
+       | none => true)) || args.any (constAllocs P f)
     | .prim p args =>
       let pid := primId p
       "prim.arr".isPrefixOf pid || "prim.str".isPrefixOf pid || "prim.bytes".isPrefixOf pid || args.any (constAllocs P f)
@@ -1162,9 +1163,10 @@ def constAllocs (P : Noema.Program) : Nat → KE → Bool
     | _ => false
 
 /-- Whether `e` is hoisted as a constant: a literal, constructor or primitive (the forms a table is written with) that
-is closed, data only and allocates. -/
+is closed, data only and allocates.  A text literal alone is not: the printer shares it itself (a Rust string literal
+where it is only read, else the thread's one copy), as it does a constructor without fields. -/
 def hoistable (P : Noema.Program) (e : KE) : Bool :=
-  (match e with | .lit _ => true | .con _ _ _ _ => true | .prim _ _ => true | _ => false)
+  (match e with | .lit (.str _) => false | .lit _ => true | .con _ _ _ _ => true | .prim _ _ => true | _ => false)
     && constBody P 100000 0 e && constAllocs P 100000 e
 
 /-! ## 10. Expressions -/
@@ -1311,7 +1313,7 @@ def lowerConst : Nat → KE → M (Ex × KTy)
     let ((re, rt), fs) ← withFn (lowerE f [] e)
     let cty ← ctyM rt
     let owner := if s0.def_ == "" then nm else s0.def_
-    pushDeclAt s0.place (.func (.mk nm (owner ++ "#" ++ nm) cty [] fs.locals.reverse [] "entry"
+    pushFuncAt s0.place ((.mk nm (owner ++ "#" ++ nm) cty [] fs.locals.reverse [] "entry"
       [Block.mk "entry" (fs.stmts.reverse ++ [.ret re])]))
     modify fun s => { s with next := s0.next, cur := s0.cur, inConst := s0.inConst, place := s0.place,
                              def_ := s0.def_, entryBound := s0.entryBound, consts := s.consts.insert key (nm, rt) }
@@ -1491,7 +1493,10 @@ def lowerCase : Nat → Env → Ex → String → List KTy → List KE → M (Ex
         let r ← newLocal "r" (← ctyM rt)
         let arms' := (arms.zip (armBodies.zip results)).map fun ((c, bs, _), (body, (re, _))) =>
           (c, bs, body ++ [St.set r re])
-        emit (.cases nm se arms' [.unreachable])
+        -- arms that are one computation (a `_ -> ..` of the source, one arm per constructor in the kernel) are
+        -- lowered once, as the default (`Codegen.Outline.shareArms`)
+        let (arms'', d) := Codegen.Outline.shareArms arms' [.unreachable]
+        emit (.cases nm se arms'' d)
         pure (vx r, rt)
     | _, _ => throw "case on a type of the wrong shape"
 
@@ -1527,7 +1532,7 @@ def liftFn : Nat → Env → KTy → List String → KTy → KE → Option Strin
     let (body, extra) := if name.isSome && caps.isEmpty then tailLoop fname [Var.mk "a0" cdom] fs.stmts.reverse
       else (fs.stmts.reverse, [])
     if name.isSome && caps.isEmpty then checkLooped fname [fname] body
-    pushDecl (.func (.mk fname link ccod (capParams ++ [Var.mk "a0" cdom]) (locals ++ extra) []
+    pushFunc ((.mk fname link ccod (capParams ++ [Var.mk "a0" cdom]) (locals ++ extra) []
       "entry" [Block.mk "entry" (selfInit ++ body)]))
     let capExs ← caps.mapM fun (j, _, _) => do pure (← lookupVar Γ j).1
     pure (fname, capExs, cloTy)
@@ -1590,7 +1595,7 @@ def lowerMerged (fuel : Nat) (d : DefId) (name : String) (n : Nat) (comp : List 
   let body := fs.stmts.reverse
   checkLooped name (ms.map (·.1)) body
   let link ← linkName name none
-  pushDecl (.func (.mk name link cres params fs.locals.reverse [] "entry" [Block.mk "entry" body]))
+  pushFunc ((.mk name link cres params fs.locals.reverse [] "entry" [Block.mk "entry" body]))
 
 /-- Lower one queued definition instance. -/
 def lowerInstance (fuel : Nat) (d : DefId) (targs : List KTy) (name : String) : M Unit := do
@@ -1618,7 +1623,7 @@ def lowerInstance (fuel : Nat) (d : DefId) (targs : List KTy) (name : String) : 
     let ((), fs) ← withFn (do
       let (re, _) ← lowerE fuel [] body
       emit (.ret re))
-    pushDecl (.func (.mk name (d ++ "#" ++ name) cty' [] fs.locals.reverse [] "entry" [Block.mk "entry" fs.stmts.reverse]))
+    pushFunc ((.mk name (d ++ "#" ++ name) cty' [] fs.locals.reverse [] "entry" [Block.mk "entry" fs.stmts.reverse]))
 
 /-- Lower the worker `name` of an instance of `d` whose body takes `n` arguments at once (`getWorker`, WG-6867): a
 function of the `n` arguments whose body is what lies under the `n` functions, so a call applies all of them without
@@ -1666,7 +1671,7 @@ def lowerWorker (fuel : Nat) (d : DefId) (targs : List KTy) (name _cname : Strin
     let st ← get
     if st.loops.contains d then throw s!"the tail-only recursion of {d} is not a loop in {name}: it names one of its own inner functions"
     let link ← linkName name bnd
-    pushDecl (.func (.mk name link cres params fb.locals.reverse [] "entry" [Block.mk "entry" fb.stmts.reverse]))
+    pushFunc ((.mk name link cres params fb.locals.reverse [] "entry" [Block.mk "entry" fb.stmts.reverse]))
   else
     let selfInit : List St ← if fs.selfUsed then do
         let (cname, _, _) ← getInstance d targs
@@ -1676,7 +1681,7 @@ def lowerWorker (fuel : Nat) (d : DefId) (targs : List KTy) (name _cname : Strin
     let (body, extra) := tailLoop name params fs.stmts.reverse
     checkLooped name [name] body
     let link ← linkName name bnd
-    pushDecl (.func (.mk name link cres params (locals ++ extra) [] "entry" [Block.mk "entry" (selfInit ++ body)]))
+    pushFunc ((.mk name link cres params (locals ++ extra) [] "entry" [Block.mk "entry" (selfInit ++ body)]))
 
 /-! ## 12. The outcome line: `show` functions -/
 
@@ -1765,7 +1770,7 @@ def lowerShow (t : KTy) (name : String) : M Unit := do
       | _ => throw "show of an algebraic type of the wrong shape"
     | _ => throw "the outcome of a function value is not part of the outcome protocol"
     )
-  pushDecl (.func (.mk name name .str [Var.mk "a0" ct] fs.locals.reverse [] "entry" [Block.mk "entry" fs.stmts.reverse]))
+  pushFunc ((.mk name name .str [Var.mk "a0" ct] fs.locals.reverse [] "entry" [Block.mk "entry" fs.stmts.reverse]))
 
 /-! ## 13. The driver of the lowering -/
 
@@ -1814,7 +1819,7 @@ def lowerRoot (root : DefId) : M Unit := do
       emit (.set r (.callClo (← ctyM ty) (.call name []) [k8 0]))
     | false, _ => emit (.set r (.call name []))
     emit (.ret (catAll [lit "{\"outcome\":\"value\",\"value\":", .call sn [vx r], lit "}"])))
-  pushDecl (.func (.mk entryName entryName .str [] fs.locals.reverse [] "entry" [Block.mk "entry" fs.stmts.reverse]))
+  pushFunc ((.mk entryName entryName .str [] fs.locals.reverse [] "entry" [Block.mk "entry" fs.stmts.reverse]))
   drain 100000
 
 /-- One exported definition: `nm_export_<name>`, a function of the definition's arguments (one per arrow of its
@@ -1833,7 +1838,7 @@ def lowerExport (d : DefId) (name : String) : M Unit := do
     let (re, _) ← lowerE 100000 Γ call
     emit (.ret re))
   let rt ← ctyM res
-  pushDecl (.func (.mk ("nm_export_" ++ name) ("nm_export_" ++ name) rt params fs.locals.reverse []
+  pushFunc ((.mk ("nm_export_" ++ name) ("nm_export_" ++ name) rt params fs.locals.reverse []
     "entry" [Block.mk "entry" fs.stmts.reverse]))
 
 /-- The algebraic type instances a lowering declared: each one's code name and its type as the program writes it
@@ -1867,17 +1872,18 @@ def lowerExports (P : Noema.Program) (exports : List (DefId × String)) : Except
 
 /-- Lower the definitions reachable from `root` (which is `main : unit -> τ` or a value) to a module whose
 `nm_entry` returns the outcome line.  Errors are lowering failures the scan does not find (ill-typed terms). -/
-def lower (P : Noema.Program) (root : DefId) : Except String Module := do
-  let ((), s) ← (lowerRoot root).run { prog := Codegen.Totality.liftLoops P [root] }
+def lower (P : Noema.Program) (root : DefId) (outline : Codegen.Outline.Cfg := {}) : Except String Module := do
+  let ((), s) ← (lowerRoot root).run { prog := Codegen.Totality.liftLoops P [root], outline }
   pure (.mk s.decls.reverse)
 
 /-- The module for `root` under a target: the scan's refusals first (by name, at the definition that uses the
 construct), then the lowering, then the target's own check of the module. -/
-def build (spec : Target.TargetSpec) (P : Noema.Program) (root : DefId) : Except (List Target.Refusal) Module :=
+def build (spec : Target.TargetSpec) (P : Noema.Program) (root : DefId) (outline : Codegen.Outline.Cfg := {}) :
+    Except (List Target.Refusal) Module :=
   match scan spec P [root] with
   | r :: rs => .error (r :: rs)
   | [] =>
-    match lower P root with
+    match lower P root outline with
     | .error e => .error [{ target := spec.id, construct := "lowering.error", site := "def " ++ root, reason := e }]
     | .ok m => .ok m
 

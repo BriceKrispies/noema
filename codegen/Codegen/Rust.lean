@@ -1,6 +1,7 @@
 import Codegen.Code
 import Codegen.Target
 import Codegen.Partition
+import Codegen.Live
 import Std.Data.HashSet
 /-!
 # `Codegen.Rust`: the Rust target printer (WG-6501, under WG-6291)
@@ -34,7 +35,7 @@ Names are printed as given; a Rust keyword is printed as a raw identifier (`r#fn
 -/
 namespace Codegen.Rust
 
-open Codegen Codegen.Text Codegen.Target
+open Codegen Codegen.Text Codegen.Target Codegen.Live
 
 def s (x : String) : Text := .str x
 
@@ -339,6 +340,52 @@ def argAt (ts : List Text) (i : Nat) : Text := ts.getD i Text.nil
 temporary that is dropped at the end of the statement, so the variable stops holding a reference to the text there. -/
 def strRef (t : Text) : Text := j [s "&*{", t, s "}"]
 
+/-! ### Values shared per thread: constants, fieldless constructors, text literals
+
+A value that is the same at every evaluation is built once per thread and then shared: a constant (a function of no
+parameters, `func`), a constructor without fields, a text literal.  Each has a slot, a `RefCell<Option<T>>` field of
+the unit's (or crate's) one thread-local table `__NM_KS: __nm_Ks` (`sharedTableText`), filled at its first use by
+`__nm_kget` (`konstPrelude`); a use is a clone of the slot's value (a reference count), with no lookup by key, no hash
+and no downcast.  The table's fields are named by the value (`sharedField`), so a declaration's text does not depend
+on the crate it lands in, and each crate builds the table of exactly the slots its declarations name (`declShared`).
+A text literal only read (an operand `strByRef` passes by reference) is not a slot at all: it is printed as a Rust
+string literal, a `&'static str`. -/
+
+/-- The first 16 hexadecimal digits of the SHA-256 of `x`: the name of a shared constructor or text. -/
+def hash16 (x : String) : String := String.ofList ((Noema.Hash.sha256HexBA x.toUTF8).toList.take 16)
+
+/-- The slot (and accessor) of the fieldless constructor `k` of sum `n`. -/
+def ctorSlot (n k : String) : String := String.append "__nm_c" (hash16 (String.append "c\x00" (String.append n (String.append "\x00" k))))
+
+/-- The slot (and accessor) of the text literal `x`. -/
+def textSlot (x : String) : String := String.append "__nm_t" (hash16 (String.append "t\x00" x))
+
+/-- Whether operand `i` of a text operation is only read (printed `&*{..}`, a `&str`): a literal there is printed as a
+Rust string literal and costs nothing. -/
+def strByRef (op : StrOp) (i : Nat) : Bool :=
+  match op with
+  | .cat => i == 1
+  | .eq => i ≤ 1
+  | .lt => i ≤ 1
+  | .len => i == 0
+  | .byteLen => i == 0
+  | .byteAt => i == 0
+  | .boundary => i == 0
+  | .slice => i == 0
+  | .quote => i == 0
+  | _ => false
+
+/-- A text literal read in place: a Rust string literal. -/
+def strLitRef (x : String) : Text := j [s "\"", s (rustStr x), s "\""]
+
+/-- The printed operands of a text operation: a literal operand that is only read is the Rust string literal (no slot). -/
+def withRefLits (op : StrOp) : Nat → List Ex → List Text → List Text
+  | i, e :: es, t :: ts =>
+    (match e with
+     | .strLit x => if strByRef op i then strLitRef x else t
+     | _ => t) :: withRefLits op (i + 1) es ts
+  | _, _, ts => ts
+
 def strOpText (op : StrOp) (ts : List Text) : Text :=
   match op with
   | .cat => j [s "__nm_cat(", argAt ts 0, s ", ", strRef (argAt ts 1), s ")"]
@@ -408,24 +455,6 @@ def mkCloText (t : Ty) (f : String) (caps : List Text) : Text :=
          capArgs 0 caps.length, cloArgs 0 ps.length, s ") }) as ", s (tyS t), s ") }"]
   | _ => s "ECG_REFUSED_MKCLO"
 
-/-- The token of field `f` of variable `x`. -/
-def fieldTok (x f : String) : String := x ++ "." ++ f
-
-/-- A variable-rooted chain of field reads `x.f.g...`: the variable and the fields, outermost last. -/
-def fieldPath : Ex → Option (String × List String)
-  | .var x => some (x, [])
-  | .field e f => (fieldPath e).map fun (x, fs) => (x, fs ++ [f])
-  | _ => none
-
-/-- The token a field chain reads: `x.f` for `x.f.g...`. -/
-def pathTok (x : String) (fs : List String) : String :=
-  match fs with
-  | [] => x
-  | f :: _ => fieldTok x f
-
-/-- The variable of a token (the part before its first `.`). -/
-def tokVar (t : String) : String := (t.splitOn ".").headD t
-
 /-- A variable or a field chain of one, read in place (borrowed, not cloned); `none` for anything else. -/
 def placeText (e : Ex) : Option Text :=
   (fieldPath e).map fun (x, fs) => j [id_ x, j (fs.map fun g => j [s ".", id_ g])]
@@ -437,13 +466,32 @@ def borrowPlace (c : Fc) (x : String) (fs : List String) : Text :=
   let p := j [id_ x, j (fs.map fun g => j [s ".", id_ g])]
   if c.mv.contains (pathTok x fs) && !(fs.isEmpty && copyVar c x) then j [s "{", p, s "}"] else p
 
+/-- A comparison of an unsigned value with zero whose answer does not depend on the value: the operand and the
+answer (`x < 0` and `0 > x` are 0, `x >= 0` and `0 <= x` are 1), with whether the operand is the left one. -/
+def unsignedZeroCmp (op : CmpOp) (ty : Ty) (a b : Ex) : Option (Bool × Nat) :=
+  match ty with
+  | .uint _ =>
+    match op, a, b with
+    | .lt, _, .int _ 0 => some (true, 0)
+    | .ge, _, .int _ 0 => some (true, 1)
+    | .gt, .int _ 0, _ => some (false, 0)
+    | .le, .int _ 0, _ => some (false, 1)
+    | _, _, _ => none
+  | _ => none
+
 mutual
 def ex (c : Fc) : Ex → Text
   | .var x => if copyVar c x || c.mv.contains x then id_ x else j [id_ x, s ".clone()"]
   | .int ty v => intLit ty v
   | .floatBits b v => j [s "f", sp b, s "::from_bits(", sp v, s "u", sp b, s ")"]
   | .bin op ty a b => binText op ty (ex c a) (ex c b)
-  | .cmp op _ a b => cmpText op (ex c a) (ex c b)
+  | .cmp op ty a b =>
+      -- an unsigned value against zero where the answer is fixed (`x < 0`, `x >= 0`, `0 > x`, `0 <= x`): the answer,
+      -- after the operand (Rust warns `unused_comparisons` on the comparison itself)
+      match unsignedZeroCmp op ty a b with
+      | some (true, v) => j [s "{ let _ = ", ex c a, s "; ", sp v, s "u8 }"]
+      | some (false, v) => j [s "{ let _ = ", ex c b, s "; ", sp v, s "u8 }"]
+      | none => cmpText op (ex c a) (ex c b)
   | .bnot _ a => j [s "(!", paren (ex c a), s ")"]
   | .conv to _ a => j [s "(", paren (ex c a), s " as ", s (tyS to), s ")"]
   | .bitcast to fr a => bitcastText to fr (ex c a)
@@ -472,8 +520,10 @@ def ex (c : Fc) : Ex → Text
   | .mkSum n k fs =>
       if k == "" then zeroOf c.env (.sum n)
       else
-        j [id_ n, s " { v: Arc::new(", s (enumName n), s "::", id_ k,
-           (match fs with | [] => Text.nil | _ :: _ => j [s "(", exList c fs, s ")"]), s ") }"]
+        match fs with
+        -- a constructor without fields is shared: the thread's one value of it (no allocation)
+        | [] => j [s (ctorSlot n k), s "()"]
+        | _ :: _ => j [id_ n, s " { v: Arc::new(", s (enumName n), s "::", id_ k, s "(", exList c fs, s ")) }"]
   | .mkArr t es =>
       (match es with
        | [] => j [s "Arc::new(Vec::<", s (tyS t), s ">::new())"]
@@ -492,8 +542,8 @@ def ex (c : Fc) : Ex → Text
       j [s "__nm_arr_slice(\"", s (rustStr c.def_), s "\", ", ex c a, s ", ", ex c o, s ", ", ex c n, s ")"]
   | .arrConcat _ a b =>
       j [s "__nm_arr_concat(\"", s (rustStr c.def_), s "\", ", ex c a, s ", ", ex c b, s ")"]
-  | .strLit x => if x.isEmpty then s "Arc::new(String::new())" else j [s "Arc::new(String::from(\"", s (rustStr x), s "\"))"]
-  | .strOp op args => strOpText op (exTexts c args)
+  | .strLit x => j [s (textSlot x), s "()"]
+  | .strOp op args => strOpText op (withRefLits op 0 args (exTexts c args))
   | .bigOp .lit [.strLit x] => bigLitText x
   | .bigOp op args => bigOpText op (exTexts c args)
   | .recUpd n b fs =>
@@ -615,149 +665,7 @@ variable) is live after.  Rust's own initialisation check is the same flow-sensi
 fields (a partially moved record may be reassigned, not read whole), so a wrong move cannot compile silently.
 Functions printed as a jump dispatch (`blockJumps`) clone as before. -/
 
-abbrev VS := Std.HashSet String
-
-/-- The records' fields, by record name (`Env.aggs`). -/
-abbrev AggT := List (String × List (String × Ty))
-
-mutual
-/-- Every token occurrence in `e`, with repeats. -/
-def exOcc (ag : AggT) : Ex → List String
-  | .var x => [x]
-  | .int _ _ => [] | .floatBits _ _ => [] | .addr _ => [] | .funcRef _ => [] | .strLit _ => []
-  | .bin _ _ a b => exOcc ag a ++ exOcc ag b
-  | .cmp _ _ a b => exOcc ag a ++ exOcc ag b
-  | .bnot _ a => exOcc ag a | .conv _ _ a => exOcc ag a | .bitcast _ _ a => exOcc ag a | .sat _ _ a => exOcc ag a
-  | .sqrt _ a => exOcc ag a | .load _ a => exOcc ag a
-  | .offset a b => exOcc ag a ++ exOcc ag b
-  | .call _ args => exsOcc ag args
-  | .select a b d => exOcc ag a ++ exOcc ag b ++ exOcc ag d
-  | .callInd _ f args => exOcc ag f ++ exsOcc ag args
-  | .mkAgg _ fs => exsOcc ag fs
-  | .field e f =>
-    match fieldPath (.field e f) with
-    | some (x, fs) => [pathTok x fs]
-    | none => exOcc ag e
-  | .mkSum _ _ fs => exsOcc ag fs
-  | .mkArr _ es => exsOcc ag es
-  | .arrLen a => exOcc ag a
-  | .arrGet _ a i => exOcc ag a ++ exOcc ag i
-  | .arrSet _ a i v => exOcc ag a ++ exOcc ag i ++ exOcc ag v
-  | .arrPush _ a v => exOcc ag a ++ exOcc ag v
-  | .arrMake _ n v => exOcc ag n ++ exOcc ag v
-  | .arrSlice _ a o n => exOcc ag a ++ exOcc ag o ++ exOcc ag n
-  | .arrConcat _ a b => exOcc ag a ++ exOcc ag b
-  | .strOp _ args => exsOcc ag args
-  | .bigOp _ args => exsOcc ag args
-  | .recUpd n b fs =>
-    (match b, ag.lookup n with
-     | .var x, some fl => (fl.filter fun p => !(fs.any (·.1 == p.1))).map fun p => fieldTok x p.1
-     | _, _ => exOcc ag b) ++ fieldsOcc ag fs
-  | .mkClo _ _ caps => exsOcc ag caps
-  | .callClo _ f args => exOcc ag f ++ exsOcc ag args
-def exsOcc (ag : AggT) : List Ex → List String
-  | [] => []
-  | e :: es => exOcc ag e ++ exsOcc ag es
-def fieldsOcc (ag : AggT) : List (String × Ex) → List String
-  | [] => []
-  | (_, e) :: fs => exOcc ag e ++ fieldsOcc ag fs
-end
-
-def addAll (v : VS) (xs : List String) : VS := xs.foldl (fun a x => a.insert x) v
-
-def unionVS (a b : VS) : VS := b.fold (fun acc x => acc.insert x) a
-
-/-- `v` without the variable `y` and its fields: what an assignment of `y` kills. -/
-def killVar (v : VS) (y : String) : VS :=
-  let v := v.erase y
-  let pre := y ++ "."
-  if v.fold (fun b t => b || pre.isPrefixOf t) false then v.fold (fun acc t => if pre.isPrefixOf t then acc.erase t else acc) v
-  else v
-
-/-- What a statement evaluates itself (not its nested statements). -/
-def headOcc (ag : AggT) : St → List String
-  | .set _ e => exOcc ag e
-  | .store _ a b => exOcc ag a ++ exOcc ag b
-  | .eval e => exOcc ag e
-  | .copyBytes a b _ => exOcc ag a ++ exOcc ag b
-  | .zeroBytes a _ => exOcc ag a
-  | .trap c e => exOcc ag c ++ exOcc ag e
-  | .branch c _ _ => exOcc ag c
-  | .switch _ e _ _ => exOcc ag e
-  | .ret e => exOcc ag e
-  | .ite c _ _ => exOcc ag c
-  | .sw _ e _ _ => exOcc ag e
-  | .cases _ e _ _ => exOcc ag e
-  | .fail e => exOcc ag e
-  | .goto _ => [] | .retVoid => [] | .unreachable => [] | .loop _ _ => [] | .brk _ => [] | .cont _ => []
-
-/-- Live sets at the exit and at the head of the enclosing loops, by label, and the records' fields. -/
-structure LCtx where
-  brk : List (String × VS) := []
-  cont : List (String × VS) := []
-  ag : AggT := []
-
-mutual
-/-- Every token occurrence in `x`, nested statements included, with repeats. -/
-def occSt (ag : AggT) : St → List String
-  | .ite c t e => exOcc ag c ++ occSts ag t ++ occSts ag e
-  | .sw _ e arms d => exOcc ag e ++ occSw ag arms ++ occSts ag d
-  | .cases _ e arms d => exOcc ag e ++ occCases ag arms ++ occSts ag d
-  | .loop _ body => occSts ag body
-  | other => headOcc ag other
-def occSts (ag : AggT) : List St → List String
-  | [] => []
-  | x :: xs => occSt ag x ++ occSts ag xs
-def occSw (ag : AggT) : List (Nat × List St) → List String
-  | [] => []
-  | arm :: rest => occSts ag arm.2 ++ occSw ag rest
-def occCases (ag : AggT) : List (String × List String × List St) → List String
-  | [] => []
-  | arm :: rest => occSts ag arm.2.2 ++ occCases ag rest
-end
-
-/-- Iterate `step` from `head` until the set stops growing, at most `fuel` times.  The sets only grow (`step` is
-extensive) and stay inside a finite universe, so the fuel is a bound on the growth, not a cut-off. -/
-def growFix (step : VS → VS) : Nat → VS → VS
-  | 0, head => head
-  | fuel + 1, head =>
-    let next := step head
-    if next.size == head.size then head else growFix step fuel next
-
-mutual
-/-- The tokens live before `x` given those live after it.  A loop is the fixpoint of its head's live set, which
-holds only tokens that occur in the body, in `after` or in the live sets of the enclosing loops; the fuel is the
-size of that universe plus one, so the iteration always reaches the fixpoint. -/
-def liveSt (k : LCtx) (after : VS) (x : St) : VS :=
-  match x with
-  | .set y e => addAll (killVar after y) (exOcc k.ag e)
-  | .ret e => addAll {} (exOcc k.ag e)
-  | .fail e => addAll {} (exOcc k.ag e)
-  | .retVoid => {}
-  | .unreachable => {}
-  | .ite c t e => addAll (unionVS (liveSts k after t) (liveSts k after e)) (exOcc k.ag c)
-  | .sw _ e arms d => addAll (liveSw k after arms (liveSts k after d)) (exOcc k.ag e)
-  | .cases _ e arms d => addAll (liveCases k after arms (liveSts k after d)) (exOcc k.ag e)
-  | .loop l body =>
-    let names := (occSts k.ag body).length + after.size + (k.brk.foldl (fun n p => n + p.2.size) 0)
-      + (k.cont.foldl (fun n p => n + p.2.size) 0) + 1
-    growFix (fun head =>
-      unionVS head (liveSts { k with brk := (l, after) :: k.brk, cont := (l, head) :: k.cont } head body)) names {}
-  | .brk l => match k.brk.lookup l with | some v => v | none => after
-  | .cont l => match k.cont.lookup l with | some v => v | none => after
-  | other => addAll after (headOcc k.ag other)
-def liveSts (k : LCtx) (after : VS) : List St → VS
-  | [] => after
-  | x :: xs => liveSt k (liveSts k after xs) x
-def liveSw (k : LCtx) (after : VS) : List (Nat × List St) → VS → VS
-  | [], acc => acc
-  | arm :: rest, acc => liveSw k after rest (unionVS acc (liveSts k after arm.2))
-def liveCases (k : LCtx) (after : VS) : List (String × List String × List St) → VS → VS
-  | [], acc => acc
-  | arm :: rest, acc =>
-    let inArm := arm.2.1.foldl (fun v b => killVar v b) (liveSts k after arm.2.2)
-    liveCases k after rest (unionVS acc inArm)
-end
+-- the tokens, the occurrences and the liveness are `Codegen.Live`'s (shared with `Codegen.Outline`)
 
 /-- The tokens statement `x` may move: those occurring once in what it evaluates itself, whose variable is not also
 read whole by it (for a field), none of whose fields it also reads (for a variable), and that are not live after that
@@ -789,8 +697,94 @@ def moveSet (moves : Bool) (k : LCtx) (after : VS) (x : St) : Std.HashSet String
 
 instance : Inhabited Text := ⟨.nil⟩
 
+/-! ### Locals in the narrowest block
+
+A local is declared at the head of the innermost block (a branch of `ite`, `sw` or `cases`, a default arm, a loop body,
+the function's body) that holds every statement naming it, provided it is dead at that block's head (`liveSts`: no path
+from the head reads it before assigning it), else in the block around it, and so on out.  A local declared in a block
+is declared without a value (`let mut x: T;`): it is dead at the head, so every read follows an assignment, and Rust's
+own initialisation check, the same flow analysis, accepts it.  Only a local live at the head of the function body (read
+before any assignment on some path) is declared with its zero, as every local was before.  So a function's frame holds
+the locals of the branch it runs, the compiler sees each local's scope, and no local costs a zero value it never reads
+(a record or sum zero is an allocation).  A local no statement names is not declared.  A function printed as a jump
+dispatch (`blockJumps`) declares its locals at its head, with their zeros. -/
+
+/-- The blocks nested directly in a statement, in the order `st` prints them, each with the binders its head assigns
+(a `cases` arm's). -/
+def childBlocks : St → List (List St × List String)
+  | .ite _ t e => [(t, []), (e, [])]
+  | .sw _ _ arms d => arms.map (fun a => (a.2, [])) ++ [(d, [])]
+  | .cases _ _ arms d => arms.map (fun a => (a.2.2, a.2.1.filter (· != ""))) ++ [(d, [])]
+  | .loop _ b => [(b, [])]
+  | _ => []
+
+/-- The variables a statement names outside its nested blocks. -/
+def ownVars (x : St) : List String :=
+  match x with
+  | .ite c _ _ => tokVars (exOcc [] c)
+  | .sw _ e _ _ => tokVars (exOcc [] e)
+  | .cases _ e _ _ => tokVars (exOcc [] e)
+  | .loop _ _ => []
+  | other => stVars other
+
+/-- The live set at the head of child `jx` of `x` (live set `after` after `x`). -/
+def childHead (k : LCtx) (after : VS) (x : St) (jx : Nat) : VS :=
+  match x with
+  | .loop _ _ => liveSt k after x
+  | _ =>
+    match (childBlocks x)[jx]? with
+    | some (b, bs) => bs.foldl killVar (liveSts k after b)
+    | none => after
+
+/-- Where the candidate locals `cands` of the block `xs` (live set `after` after it) are declared: those declared at
+its head, and for each statement and each of its nested blocks, the candidates passed down to that block. -/
+def placeLocals (k : LCtx) (after : VS) (cands : List Var) (xs : List St) (own : List String := []) :
+    List Var × List (List (List Var)) :=
+  if cands.isEmpty then ([], xs.map fun _ => []) else
+  let candS : Std.HashSet String := cands.foldl (fun a (v : Var) => match v with | .mk x _ => a.insert x) {}
+  -- each candidate: `none` when it must be declared here, else the one (statement, block) that names it
+  let step (m : Std.HashMap String (Option (Nat × Nat))) (v : String) (loc : Option (Nat × Nat)) :=
+    if !candS.contains v then m else
+    match m.get? v, loc with
+    | none, _ => m.insert v loc
+    | some (some l), some l' => if l == l' then m else m.insert v none
+    | some _, _ => m.insert v none
+  let (m, _) := xs.foldl (fun (acc : Std.HashMap String (Option (Nat × Nat)) × Nat) x =>
+    let (m, i) := acc
+    let m := (ownVars x).foldl (fun m v => step m v none) m
+    let (m, _) := (childBlocks x).foldl (fun (acc2 : Std.HashMap String (Option (Nat × Nat)) × Nat) (b, bs) =>
+      let (m, jx) := acc2
+      ((bs ++ stsVars b).foldl (fun m v => step m v (some (i, jx))) m, jx + 1)) (m, 0)
+    (m, i + 1)) (own.foldl (fun m v => step m v none) {}, 0)
+  let xa := xs.toArray
+  let afts := (afters k after xs).toArray
+  -- the live variables at the head of every block that receives a candidate
+  let heads : Std.HashMap (Nat × Nat) (Std.HashSet String) := m.fold (fun hs _ loc =>
+    match loc with
+    | some (i, jx) =>
+      if hs.contains (i, jx) then hs else
+      match xa[i]?, afts[i]? with
+      | some x, some lv => hs.insert (i, jx) (liveVars (childHead k lv x jx))
+      | _, _ => hs
+    | none => hs) {}
+  let down (v : String) : Option (Nat × Nat) :=
+    match m.get? v with
+    | some (some l) => if (heads.getD l {}).contains v then none else some l
+    | _ => none
+  let here := cands.filter fun (v : Var) => match v with
+    | .mk x _ => m.contains x && (down x).isNone
+  let kids := (xs.zip (List.range xs.length)).map fun (x, i) =>
+    (List.range (childBlocks x).length).map fun jx =>
+      cands.filter fun (v : Var) => match v with | .mk x _ => down x == some (i, jx)
+  (here, kids)
+
+/-- `let mut x: T;` for each local. -/
+def declsText : List Var → Text
+  | [] => Text.nil
+  | .mk x ty :: vs => .cat (j [s "let mut ", id_ x, s ": ", s (tyS ty), s ";\n"]) (declsText vs)
+
 mutual
-def st (c0 : Fc) (k : LCtx) (after : VS) (x : St) : Text :=
+def st (c0 : Fc) (k : LCtx) (after : VS) (kids : List (List Var)) (x : St) : Text :=
   let c : Fc := { c0 with mv := moveSet c0.moves k after x }
   match x with
   | .set x e => setText c x e
@@ -808,18 +802,24 @@ def st (c0 : Fc) (k : LCtx) (after : VS) (x : St) : Text :=
   | .ret e => j [s "return ", ex c e, s ";\n"]
   | .retVoid => s "return;\n"
   | .unreachable => s "__nm_trap();\n"
-  | .ite cnd t e => j [s "if ", condText c cnd, s " {\n", (stsL c0 k after t).1, s "} else {\n", (stsL c0 k after e).1, s "}\n"]
+  | .ite cnd t e =>
+      let (ht, kt) := placeLocals k after (kids.getD 0 []) t
+      let (he, ke) := placeLocals k after (kids.getD 1 []) e
+      j [s "if ", condText c cnd, s " {\n", declsText ht, (stsL c0 k after kt t).1, s "} else {\n", declsText he,
+         (stsL c0 k after ke e).1, s "}\n"]
   | .sw ty e arms d =>
-      j [s "match (", paren (ex c e), s " as ", s (bitsTy ty), s ") {\n", swArms c0 k after ty arms, s "_ => {\n", (stsL c0 k after d).1,
-         s "}\n}\n"]
+      let (hd, kd) := placeLocals k after (kids.getD arms.length []) d
+      j [s "match (", paren (ex c e), s " as ", s (bitsTy ty), s ") {\n", swArms c0 k after ty kids arms, s "_ => {\n",
+         declsText hd, (stsL c0 k after kd d).1, s "}\n}\n"]
   | .loop l body =>
       let head : VS := if c0.moves then liveSt k after (.loop l body) else {}
       let k' : LCtx := { k with brk := (l, after) :: k.brk, cont := (l, head) :: k.cont }
       let tick := if c.guarded then j [s "__nm_tick(\"", s (rustStr c.def_), s "\");\n"] else s ""
-      j [loopLabel l, s ": loop {\n", tick, (stsL c0 k' head body).1, s "}\n"]
+      let (hb, kb) := placeLocals k' head (kids.getD 0 []) body
+      j [loopLabel l, s ": loop {\n", tick, declsText hb, (stsL c0 k' head kb body).1, s "}\n"]
   | .brk l => j [s "break ", loopLabel l, s ";\n"]
   | .cont l => j [s "continue ", loopLabel l, s ";\n"]
-  | .fail e => j [s "__nm_fail(\"", s (rustStr c.def_), s "\", ", strRef (ex c e), s ");\n"]
+  | .fail e => j [s "__nm_fail(\"", s (rustStr c.def_), s "\", ", strRef (match e with | .strLit x => strLitRef x | _ => ex c e), s ");\n"]
   | .cases n e arms d =>
       -- a scrutinee the statement owns (moved, or a temporary) is matched by value: its fields are moved out when its
       -- node has one owner (`Arc::unwrap_or_clone`), so an array or text held in a constructor keeps one owner;
@@ -827,53 +827,44 @@ def st (c0 : Fc) (k : LCtx) (after : VS) (x : St) : Text :=
       let owned := match fieldPath e with
         | some (x, fs) => c.mv.contains (pathTok x fs)
         | none => true
+      let (hd, kd) := placeLocals k after (kids.getD arms.length []) d
+      let dflt := j [s "_ => {\n", declsText hd, (stsL c0 k after kd d).1, s "}\n}\n}\n"]
       if owned then
-        j [s "{ let __nm_s = ", ex c e, s ";\nmatch Arc::unwrap_or_clone(__nm_s.v) {\n", caseArms c0 k after n true arms, s "_ => {\n", (stsL c0 k after d).1, s "}\n}\n}\n"]
+        j [s "{ let __nm_s = ", ex c e, s ";\nmatch Arc::unwrap_or_clone(__nm_s.v) {\n", caseArms c0 k after n true kids arms, dflt]
       else
-        j [s "{ let __nm_s = ", ex c e, s ";\nmatch &*__nm_s.v {\n", caseArms c0 k after n false arms, s "_ => {\n", (stsL c0 k after d).1, s "}\n}\n}\n"]
+        j [s "{ let __nm_s = ", ex c e, s ";\nmatch &*__nm_s.v {\n", caseArms c0 k after n false kids arms, dflt]
 /-- The statements of a list and the variables live before them: each statement is printed with the variables live after
-it (`after` for the last), found from the right. -/
-def stsL (c : Fc) (k : LCtx) (after : VS) : List St → Text × VS
+it (`after` for the last), found from the right, and the locals to declare in its nested blocks (`kids`, in step with
+the statements; `placeLocals`). -/
+def stsL (c : Fc) (k : LCtx) (after : VS) (kids : List (List (List Var))) : List St → Text × VS
   | [] => (Text.nil, after)
   | x :: xs =>
-    let (t, lv) := stsL c k after xs
-    if c.moves then (.cat (st c k lv x) t, liveSt k lv x)
-    else (.cat (st c k {} x) t, {})
-def swArms (c : Fc) (k : LCtx) (after : VS) (ty : Ty) : List (Nat × List St) → Text
-  | [] => Text.nil
-  | arm :: rest => .cat (j [sp arm.1, s (bitsTy ty), s " => {\n", (stsL c k after arm.2).1, s "}\n"]) (swArms c k after ty rest)
-def caseArms (c : Fc) (k : LCtx) (after : VS) (n : String) (byVal : Bool) : List (String × List String × List St) → Text
+    let (t, lv) := stsL c k after kids.tail xs
+    if c.moves then (.cat (st c k lv (kids.headD []) x) t, liveSt k lv x)
+    else (.cat (st c k {} [] x) t, {})
+def swArms (c : Fc) (k : LCtx) (after : VS) (ty : Ty) (kids : List (List Var)) : List (Nat × List St) → Text
   | [] => Text.nil
   | arm :: rest =>
-    .cat (j [ctorPat n arm.1 (ctorArity c.env n arm.1), s " => {\n", binderAssign byVal 0 arm.2.1, (stsL c k after arm.2.2).1, s "}\n"])
-      (caseArms c k after n byVal rest)
+    let (h, kb) := placeLocals k after (kids.headD []) arm.2
+    .cat (j [sp arm.1, s (bitsTy ty), s " => {\n", declsText h, (stsL c k after kb arm.2).1, s "}\n"])
+      (swArms c k after ty kids.tail rest)
+def caseArms (c : Fc) (k : LCtx) (after : VS) (n : String) (byVal : Bool) (kids : List (List Var)) :
+    List (String × List String × List St) → Text
+  | [] => Text.nil
+  | arm :: rest =>
+    -- a field the arm never reads is not bound (no clone of it)
+    let bs := if c.moves then
+        let live := liveVars (liveSts k after arm.2.2)
+        arm.2.1.map fun b => if live.contains b then b else ""
+      else arm.2.1
+    let (h, kb) := placeLocals k after (kids.headD []) arm.2.2 (bs.filter (· != ""))
+    .cat (j [ctorPat n arm.1 (ctorArity c.env n arm.1), s " => {\n", declsText h, binderAssign byVal 0 bs,
+             (stsL c k after kb arm.2.2).1, s "}\n"])
+      (caseArms c k after n byVal kids.tail rest)
 end
 
-/-- The statements of a list, each printed with the variables live after it. -/
-def sts (c : Fc) (k : LCtx) (after : VS) (xs : List St) : Text := (stsL c k after xs).1
-
-mutual
-def jumpsSt : St → Bool
-  | .goto _ => true
-  | .branch _ _ _ => true
-  | .switch _ _ _ _ => true
-  | .ite _ t e => jumpsSts t || jumpsSts e
-  | .sw _ _ arms d => jumpsSw arms || jumpsSts d
-  | .loop _ body => jumpsSts body
-  | .cases _ _ arms d => jumpsCases arms || jumpsSts d
-  | .set _ _ => false | .store _ _ _ => false | .eval _ => false | .copyBytes _ _ _ => false
-  | .zeroBytes _ _ => false | .trap _ _ => false | .ret _ => false | .retVoid => false
-  | .unreachable => false | .brk _ => false | .cont _ => false | .fail _ => false
-def jumpsSts : List St → Bool
-  | [] => false
-  | x :: xs => jumpsSt x || jumpsSts xs
-def jumpsSw : List (Nat × List St) → Bool
-  | [] => false
-  | arm :: rest => jumpsSts arm.2 || jumpsSw rest
-def jumpsCases : List (String × List String × List St) → Bool
-  | [] => false
-  | arm :: rest => jumpsSts arm.2.2 || jumpsCases rest
-end
+/-- The statements of a list, each printed with the variables live after it, declaring no local. -/
+def sts (c : Fc) (k : LCtx) (after : VS) (xs : List St) : Text := (stsL c k after [] xs).1
 
 def blockLabels : List Block → List String
   | [] => []
@@ -938,35 +929,41 @@ def funcAs (env : Env) (vis nm : String) : Func → Text
       -- a definition deep in the call graph (link `DEF#NAME#s`): the stack is checked at entry
       | [_, _, "s"] => j [s "__nm_stack(\"", s (rustStr c.def_), s "\");\n"]
       | _ => Text.nil
-    let head := j [s vis, id_ nm, s "(", paramsText ps, s ")", retText ret, s " {\n", localsText env ls, guard]
+    let sig := j [s vis, id_ nm, s "(", paramsText ps, s ")", retText ret, s " {\n"]
+    let head := j [sig, localsText env ls, guard]
     match bs with
     | [.mk _ body] =>
         if jumpsSts body then
           j [head, s "let mut __nm_bb: u32 = 0;\n'__nm_d: loop {\nmatch __nm_bb {\n", dispatchArms c 0 bs,
              s "_ => { __nm_trap(); }\n}\n}\n}\n\n"]
-        else j [head, sts { c with moves := true } { ag := env.aggs } {} body, s "}\n\n"]
+        else
+          -- structured: each local in the narrowest block where it is dead at the head (`placeLocals`); one live at
+          -- the head of the body is declared there with its zero
+          let k : LCtx := { ag := env.aggs }
+          let named : Std.HashSet String := (stsVars body).foldl (fun a x => a.insert x) {}
+          let cands := ls.filter fun (v : Var) => match v with | .mk x _ => named.contains x
+          let (here, kids) := placeLocals k {} cands body
+          let entry := liveVars (liveSts k {} body)
+          let tops := j (here.map fun (v : Var) => match v with
+            | .mk x ty => if entry.contains x then localText env v else declsText [Var.mk x ty])
+          j [sig, tops, guard, (stsL { c with moves := true } k {} kids body).1, s "}\n\n"]
     | _ =>
         j [head, s "let mut __nm_bb: u32 = ", sp (entryIdx entry bs), s ";\n'__nm_d: loop {\nmatch __nm_bb {\n",
            dispatchArms c 0 bs, s "_ => { __nm_trap(); }\n}\n}\n}\n\n"]
 
-/-- The key of a constant in the table of `__nm_konst`: the first 64 bits of the SHA-256 of its name. -/
-def konstKey (name : String) : Nat :=
-  (String.ofList ((Noema.Hash.sha256HexBA name.toUTF8).toList.take 16)).foldl
-    (fun acc c => acc * 16 + (if c.isDigit then c.toNat - 48 else c.toNat - 87)) 0
-
 /-- A function with no parameters and a result is a constant (WG-6865, WG-7259): this target has no memory, no extern
-call and no clock, so its result is the same every time.  It is evaluated on first use and kept in the thread's table of
-constants (`__nm_konst`, keyed by its name: one table, not a thread-local per constant, which would make every constant
-cost the compiler a lazy cell); each call returns a clone.  A trap in its evaluation traps again at the next use, as a
-fresh evaluation would.  Any other function is printed as it is. -/
+call and no clock, so its result is the same every time.  It is evaluated on first use and kept in its slot of the
+thread's table of shared values (`sharedTableText`, the field named by the constant); each call returns a clone.  A trap
+in its evaluation leaves the slot empty, so the next use traps again, as a fresh evaluation would.  Any other function
+is printed as it is. -/
 def func (env : Env) : Func → Text
   | f@(.mk name _ ret [] _ _ _ _) =>
     match ret with
     | .void => funcAs env "pub fn " name f
     | _ =>
       j [funcAs env "fn " (String.append name "__nm_init") f,
-         s "pub fn ", id_ name, s "()", retText ret, s " { __nm_konst(", sp (konstKey name), s "u64, \"", s (rustStr name),
-         s "\", ", id_ (String.append name "__nm_init"), s ") }\n\n"]
+         s "pub fn ", id_ name, s "()", retText ret, s " { __NM_KS.with(|k| __nm_kget(&k.", id_ name, s ", ",
+         id_ (String.append name "__nm_init"), s ")) }\n\n"]
   | f@(.mk name _ _ _ _ _ _ _) => funcAs env "pub fn " name f
 
 def aggFieldsText : List (String × Ty) → Text
@@ -999,11 +996,25 @@ def sameSumImpl (n : String) (cs : List (String × List Ty)) : Text :=
      s "if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { ", arms,
      s "_ => false }; b.d += 1; r } }\n\n"]
 
+/-- The constructor a sum's zero is (`zeroOpt`'s choice, at the fuel `zeroImpl` gives it) when it has no fields. -/
+def sumZeroCtor (env : Env) (n : String) : Option String :=
+  match env.sums.lookup n with
+  | some cs =>
+    match cs.findSome? (fun (p : String × List Ty) => (p.2.mapM (zeroOpt env (zeroFuel - 1))).map (fun zs => (p.1, zs))) with
+    | some (k, []) => some k
+    | _ => none
+  | none => none
+
 /-- `impl T { fn __nm_zero() -> Self { .. } }`: the zero a local of the record or sum type `n` is declared with
 (`localZero`), the same text `zeroOpt` gives; nothing for a type with no zero. -/
 def zeroImpl (env : Env) (n : String) (ty : Ty) : Text :=
   match zeroOpt env zeroFuel ty with
-  | some z => j [s "impl ", id_ n, s " {\n#[inline(never)]\npub fn __nm_zero() -> Self { ", z, s " }\n}\n\n"]
+  | some z =>
+    -- a sum whose zero is a constructor without fields shares it (`ctorSlot`)
+    let z := match ty with
+      | .sum _ => (match sumZeroCtor env n with | some k => j [s (ctorSlot n k), s "()"] | none => z)
+      | _ => z
+    j [s "impl ", id_ n, s " {\n#[inline(never)]\npub fn __nm_zero() -> Self { ", z, s " }\n}\n\n"]
   | none => Text.nil
 
 def decl (env : Env) : Decl → Text
@@ -1023,6 +1034,152 @@ def decl (env : Env) : Decl → Text
 def decls (env : Env) : List Decl → Text
   | [] => Text.nil
   | d :: ds => .cat (decl env d) (decls env ds)
+
+/-! ### The table of shared values -/
+
+/-- A value with a slot in the thread's table (section "Values shared per thread"). -/
+inductive Shared where
+  /-- the constant `name` of type `ty`: its accessor is the constant's own function (`func`) -/
+  | konst (name : String) (ty : Ty)
+  /-- the constructor `k`, without fields, of sum `n` -/
+  | ctor (n k : String)
+  /-- a text literal used as a value -/
+  | text (x : String)
+
+/-- The slot's field in `__nm_Ks`. -/
+def Shared.field : Shared → String
+  | .konst n _ => ident n
+  | .ctor n k => ctorSlot n k
+  | .text x => textSlot x
+
+mutual
+/-- The shared values the print of an expression names: what `ex` prints as a slot. -/
+def exShared : Ex → List Shared
+  | .var _ => [] | .int _ _ => [] | .floatBits _ _ => [] | .addr _ => [] | .funcRef _ => []
+  | .bin _ _ a b => exShared a ++ exShared b
+  | .cmp _ _ a b => exShared a ++ exShared b
+  | .bnot _ a => exShared a
+  | .conv _ _ a => exShared a
+  | .bitcast _ _ a => exShared a
+  | .sat _ _ a => exShared a
+  | .sqrt _ a => exShared a
+  | .load _ a => exShared a
+  | .offset a b => exShared a ++ exShared b
+  | .call _ args => exsShared args
+  | .select c a b => exShared c ++ exShared a ++ exShared b
+  | .callInd _ f args => exShared f ++ exsShared args
+  | .mkAgg _ fs => exsShared fs
+  | .field e _ => exShared e
+  | .mkSum n k fs => if k != "" && fs.isEmpty then [.ctor n k] else exsShared fs
+  | .mkArr _ es => exsShared es
+  | .arrLen a => exShared a
+  | .arrGet _ a i => exShared a ++ exShared i
+  | .arrSet _ a i v => exShared a ++ exShared i ++ exShared v
+  | .arrPush _ a v => exShared a ++ exShared v
+  | .arrMake _ n v => exShared n ++ exShared v
+  | .arrSlice _ a o n => exShared a ++ exShared o ++ exShared n
+  | .arrConcat _ a b => exShared a ++ exShared b
+  | .strLit x => [.text x]
+  | .strOp op args => strArgsShared op 0 args
+  | .bigOp op args =>
+    match op, args with
+    | .lit, [.strLit _] => []
+    | _, _ => exsShared args
+  | .recUpd _ b fs => exShared b ++ fieldsShared fs
+  | .mkClo _ _ caps => exsShared caps
+  | .callClo _ f args => exShared f ++ exsShared args
+def exsShared : List Ex → List Shared
+  | [] => []
+  | e :: es => exShared e ++ exsShared es
+def strArgsShared (op : StrOp) : Nat → List Ex → List Shared
+  | _, [] => []
+  | i, e :: es =>
+    (match e with
+     | .strLit x => if strByRef op i then [] else [.text x]
+     | _ => exShared e) ++ strArgsShared op (i + 1) es
+def fieldsShared : List (String × Ex) → List Shared
+  | [] => []
+  | (_, e) :: fs => exShared e ++ fieldsShared fs
+end
+
+mutual
+def stShared : St → List Shared
+  | .set _ e => exShared e
+  | .store _ a b => exShared a ++ exShared b
+  | .eval e => exShared e
+  | .copyBytes a b _ => exShared a ++ exShared b
+  | .zeroBytes a _ => exShared a
+  | .trap c e => exShared c ++ exShared e
+  | .goto _ => []
+  | .branch c _ _ => exShared c
+  | .switch _ e _ _ => exShared e
+  | .ret e => exShared e
+  | .retVoid => []
+  | .unreachable => []
+  | .ite c a b => exShared c ++ stsShared a ++ stsShared b
+  | .sw _ e arms d => exShared e ++ swShared arms ++ stsShared d
+  | .loop _ b => stsShared b
+  | .brk _ => []
+  | .cont _ => []
+  | .cases _ e arms d => exShared e ++ caseShared arms ++ stsShared d
+  | .fail e => match e with
+    | .strLit _ => []
+    | _ => exShared e
+def stsShared : List St → List Shared
+  | [] => []
+  | x :: xs => stShared x ++ stsShared xs
+def swShared : List (Nat × List St) → List Shared
+  | [] => []
+  | (_, b) :: as => stsShared b ++ swShared as
+def caseShared : List (String × List String × List St) → List Shared
+  | [] => []
+  | (_, _, b) :: as => stsShared b ++ caseShared as
+end
+
+def blocksShared : List Block → List Shared
+  | [] => []
+  | .mk _ b :: bs => stsShared b ++ blocksShared bs
+
+/-- The slots a declaration's text names: a constant's own, and the constructors and texts of its body; a sum whose
+zero is a fieldless constructor (`zeroImpl`), that constructor. -/
+def declShared (env : Env) : Decl → List Shared
+  | .func (.mk name _ ret ps _ _ _ bs) =>
+    let own := match ps, ret with
+      | [], .void => []
+      | [], _ => [Shared.konst name ret]
+      | _ :: _, _ => []
+    own ++ blocksShared bs
+  | .sum n _ => match sumZeroCtor env n with
+    | some k => [.ctor n k]
+    | none => []
+  | _ => []
+
+/-- The table of the slots `ss` (each field once, in name order): the struct `__nm_Ks`, its thread-local `__NM_KS`
+(initialised as a constant: every slot empty) and the accessor of each constructor and text slot.  Private, so a
+crate's table never meets the glob-imported ones of the crates it uses.  Nothing when `ss` is empty. -/
+def sharedTableText (ss : List Shared) : Text := Id.run do
+  let mut seen : Std.HashSet String := {}
+  let mut uniq : Array Shared := #[]
+  for x in ss do
+    if !seen.contains x.field then
+      seen := seen.insert x.field
+      uniq := uniq.push x
+  let us := (uniq.qsort (fun a b => a.field < b.field)).toList
+  if us.isEmpty then return Text.nil
+  let tyOf : Shared → String
+    | .konst _ ty => tyS ty
+    | .ctor n _ => ident n
+    | .text _ => "Arc<String>"
+  let fields := j (us.map fun x => j [s x.field, s ": std::cell::RefCell<Option<", s (tyOf x), s ">>,\n"])
+  let empties := j (us.map fun x => j [s x.field, s ": std::cell::RefCell::new(None), "])
+  let accessor : Shared → Text
+    | .konst _ _ => Text.nil
+    | .ctor n k => j [s "#[inline]\nfn ", s (ctorSlot n k), s "() -> ", id_ n, s " { __NM_KS.with(|k| __nm_kget(&k.", s (ctorSlot n k),
+                      s ", || ", id_ n, s " { v: Arc::new(", s (enumName n), s "::", id_ k, s ") })) }\n"]
+    | .text x => j [s "#[inline]\nfn ", s (textSlot x), s "() -> Arc<String> { __NM_KS.with(|k| __nm_kget(&k.", s (textSlot x),
+                      s ", || Arc::new(String::from(", strLitRef x, s ")))) }\n"]
+  return j [s "struct __nm_Ks {\n", fields, s "}\nthread_local! { static __NM_KS: __nm_Ks = const { __nm_Ks { ", empties,
+            s "} }; }\n", j (us.map accessor), s "\n"]
 
 /-- The text every unit starts with (fixed). -/
 def prelude : String :=
@@ -1177,28 +1334,14 @@ __nm_lazy_n!(__nm_lazy4; A a 0, B b 1, C c 2, D d 3); __nm_lazy_n!(__nm_lazy5; A
 
 "#
 
-/-- The table of constants (`func`): per thread, a map from a constant's key and name to its value, filled at the
-constant's first evaluation.  The key's hash is the key itself (it is already a hash of the name), and two keys are
-the same only with the same name, so two constants never share an entry.  The map is only looked up, never iterated.
-A value is cloned out of the table; the table holds one reference, so a constant is never updated in place.  Printed
-into a unit that has a constant, and always into the runtime crate. -/
+/-- The slot reader of the table of shared values (`sharedTableText`): the slot's value, cloned, or, on the first use,
+`init()` stored and returned.  No borrow is held while `init` runs (it may read other slots); a trap in it leaves the slot
+empty.  Printed into a unit that has a shared value, and always into the runtime crate. -/
 def konstPrelude : String :=
-  r#"#[derive(Default)]
-struct __nm_KH(u64);
-impl std::hash::Hasher for __nm_KH { fn finish(&self) -> u64 { self.0 } fn write(&mut self, b: &[u8]) { for &x in b { self.0 = self.0.rotate_left(8) ^ x as u64 } } fn write_u64(&mut self, n: u64) { self.0 = n } }
-#[derive(PartialEq, Eq)]
-struct __nm_KK(u64, &'static str);
-impl std::hash::Hash for __nm_KK { fn hash<H: std::hash::Hasher>(&self, h: &mut H) { h.write_u64(self.0) } }
-thread_local! { static __NM_KONST: std::cell::RefCell<std::collections::HashMap<__nm_KK, Box<dyn std::any::Any>, std::hash::BuildHasherDefault<__nm_KH>>> = std::cell::RefCell::new(std::collections::HashMap::default()); }
-fn __nm_konst<T: Clone + 'static>(k: u64, n: &'static str, init: fn() -> T) -> T { if let Some(v) = __NM_KONST.with(|m| m.borrow().get(&__nm_KK(k, n)).and_then(|b| b.downcast_ref::<T>()).cloned()) { return v } let v = init(); __NM_KONST.with(|m| m.borrow_mut().insert(__nm_KK(k, n), Box::new(v.clone()))); v }
+  r#"#[inline]
+fn __nm_kget<T: Clone>(c: &std::cell::RefCell<Option<T>>, init: fn() -> T) -> T { if let Some(v) = &*c.borrow() { return v.clone() } let v = init(); *c.borrow_mut() = Some(v.clone()); v }
 
 "#
-
-/-- Whether a module has a constant (a function of no parameters with a result, `func`). -/
-def usesKonst (ds : List Decl) : Bool :=
-  ds.any fun d => match d with
-    | .func (.mk _ _ ret [] _ _ _ _) => match ret with | .void => false | _ => true
-    | _ => false
 
 def usesKernelIds (m : Module) : Bool :=
   (moduleUses m).any fun u => u.ids.any fun i =>
@@ -1208,8 +1351,10 @@ def usesKernelIds (m : Module) : Bool :=
 def unit : Module → Text
   | .mk ds =>
     .cat (s prelude) (.cat (s (if usesKernelIds (.mk ds) then kernelPrelude else ""))
-      (.cat (s (if usesLazy ds then lazyPrelude else "")) (.cat (s (if usesKonst ds then konstPrelude else ""))
-        (decls (envOf (.mk ds)) ds))))
+      (.cat (s (if usesLazy ds then lazyPrelude else ""))
+        (let env := envOf (.mk ds)
+         let shared := ds.flatMap (declShared env)
+         .cat (s (if shared.isEmpty then "" else konstPrelude)) (.cat (decls env ds) (sharedTableText shared)))))
 
 /-! ## 7. The target as data -/
 

@@ -669,10 +669,12 @@ read from an array (`arrGet`) is a clone of the element (cheap for an `Arc`); th
 
 **Constants.**  The kernel lowering hoists every closed subterm that is data only (literals, constructors, primitives,
 `if`, `let`, references to other constants; no functions, folds, effects or foreign calls) and that allocates (a text
-or bytes literal, a large integer, a sum value, an array, text or bytes primitive) into a parameterless function named
+or bytes literal inside a larger term, a large integer, a sum value with fields, an array, text or bytes primitive; a
+bare text literal and a constructor without fields are not hoisted, the printer shares them itself,
+docs/design/emitted-constants-and-small-ints.md section 2) into a parameterless function named
 `OWNER_kHASH`, shared by all uses with the same text in the same definition.  The Rust printer emits each
 parameterless function as a constant (docs/design/emitted-constants-and-small-ints.md): computed at first use on the
-thread and then shared.  Evaluation is deferred to first use, exactly as a fresh evaluation would be at that point, so
+thread and then shared, from its typed slot in the crate's table of shared values (no lookup by key).  Evaluation is deferred to first use, exactly as a fresh evaluation would be at that point, so
 a trap in a constant still occurs where it did; its allocations are charged to the call that first evaluates it.
 
 **Evidence.**  `noema-rust-target-test` (NoemaTests/RustOwnership.lean) emits definitions over the standard library
