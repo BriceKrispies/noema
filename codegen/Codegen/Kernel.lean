@@ -1,4 +1,5 @@
 import Noema.Core.Syntax
+import Noema.Core.Check
 import Noema.Api.Json
 import Noema.Graph.Hash
 import Std.Data.HashMap
@@ -298,6 +299,13 @@ inductive Slot where
   | cap : Nat → Slot
   /-- field `f` of the record held by the atom `e`, read where it is used (WG-6774) -/
   | fld : Ex → String → Slot
+  /-- a known function value: the closed term `t` (a reference to a definition whose body is a function, or a closed
+  `fn`), the argument a specialised instance was made for (`knownArg?`, `getSpecial`); applying it is a direct call
+  of the definition or the function's body, and reading it as a value lowers `t` -/
+  | known : KE → Slot
+  /-- the function `t` in the environment number `k` (`LS.lamEnvs`), as a value only: the own name of a function whose
+  application was lowered as its body (`lowerBeta`), lowered as the closure of `t` where it is read -/
+  | lam : Nat → KE → Slot
 
 abbrev Env := List (KTy × Slot)
 
@@ -358,6 +366,15 @@ structure LS where
   inConst : Bool := false
   /-- how large a function may be before its branches are made functions of their own (`Codegen.Outline`) -/
   outline : Codegen.Outline.Cfg := {}
+  /-- the instances specialised to known function arguments (`getSpecial`): key -> name, the ones still to lower
+  (definition, type arguments, name, n, the known arguments by position), and how many each definition has -/
+  specials : List (String × String) := []
+  squeue : List (DefId × List KTy × String × Nat × List (Nat × KE)) := []
+  specCount : Std.HashMap DefId Nat := {}
+  /-- the definition and key of the specialised instance being lowered -/
+  curSpec : Option (DefId × String) := none
+  /-- the environments of the functions applied as their bodies (`Slot.lam`) -/
+  lamEnvs : Array Env := #[]
 
 abbrev M := StateT LS (Except String)
 
@@ -405,7 +422,7 @@ def pushFunc (f : Func) : M Unit := do pushFuncAt (← get).place f
 /-- Start lowering the function `name`, whose declarations go to `p`: its locals, labels and lambdas are numbered from
 0, so a function's text does not depend on what was lowered before it (WG-6776). -/
 def startFn (name : String) (p : Place) : M Unit :=
-  modify fun s => { s with next := 0, cur := name, place := p, def_ := "" }
+  modify fun s => { s with next := 0, cur := name, place := p, def_ := "", curSpec := none }
 
 /-- Run `m` collecting the statements it emits instead of emitting them. -/
 def withBlock {α : Type} (m : M α) : M (α × List St) := do
@@ -553,7 +570,7 @@ def isAtom : Ex → Bool
   | _ => false
 
 /-- An `int` operand that is a machine integer of at most 64 bits converted (`iToInt w x`): its width and `x`.  An index
-of this form (`str.byteAt`, `arrGet`) is checked against the length in the machine word: `x as u64` is at least the
+of this form (`str.byteAt`, `arrGet`, `arrSet`) is checked against the length in the machine word: `x as u64` is at least the
 length exactly when `x` is negative (it wraps to at least `2^63`) or at or past the length, which is the check and the
 failure of the `int` index, without an unbounded integer (`Build.lean`, "Machine indices"). -/
 def machineIndex? : KE → Option (Noema.IntWidth × KE)
@@ -625,6 +642,8 @@ def lookupVar (Γ : Env) (i : Nat) : M (Ex × KTy) :=
     if n == "inl_slf" then modify fun s => { s with fn := { s.fn with inlSelf := true } }
     pure (.var n, t)
   | some (t, .fld e fl) => pure (.field e fl, t)
+  | some (_, .known _) => throw "a known function read outside lowerE"
+  | some (_, .lam _ _) => throw "a function value read outside lowerE"
   | some (t, .cap j) => do
     match (← get).fn.caps.find? (fun c => c.1 == j) with
     | some (_, n, _) => pure (.var n, t)
@@ -633,7 +652,12 @@ def lookupVar (Γ : Env) (i : Nat) : M (Ex × KTy) :=
       modify fun s => { s with fn := { s.fn with caps := (j, n, t) :: s.fn.caps } }
       pure (.var n, t)
 
-def capEnv (Γ : Env) : Env := ((Γ.zip (List.range Γ.length)).map fun ((t, _), j) => (t, Slot.cap j))
+/-- The environment of a lifted function: every entry is a captured value, except a known function (`Slot.known`),
+which is closed and needs no capture. -/
+def capEnv (Γ : Env) : Env := ((Γ.zip (List.range Γ.length)).map fun ((t, sl), j) =>
+  match sl with
+  | .known e => (t, Slot.known e)
+  | _ => (t, Slot.cap j))
 
 /-- The instance (name, takes the function's argument, kernel type) of definition `d` at `targs`; a new instance
 is queued for lowering. -/
@@ -673,6 +697,95 @@ def getWorker (d : DefId) (targs : List KTy) (n : Nat) : M String := do
     let w ← giveName ("k_" ++ sanLong d ++ "_" ++ h8 ikey ++ "_u") key
     modify fun s => { s with workers := (key, w) :: s.workers, wqueue := s.wqueue ++ [(d, targs, w, "", n)] }
     pure w
+
+/-! ### Known function arguments
+
+A definition that takes a function (a comparator, a key, a predicate) is called with a definition or a function
+written at the call site far more often than with a function computed at run time. Such an argument is *known*: a
+reference to a definition whose body is a function, or a `fn` whose free variables are all known (closed once they
+are replaced by their values, `closeE`). A call that passes known arguments calls an instance of the callee
+specialised to them (`getSpecial`): the known parameters are not passed, the callee's environment holds their closed
+terms (`Slot.known`), and applying one is a direct call of the definition (its worker) or the function's body
+(`lowerBeta`), where the general call applied a curried closure one argument at a time, allocating a closure per
+argument (`std.array.sort`'s comparator twice per comparison, `std.map.get`'s at every probe). Passing it on (the
+recursion of `sort`, `get` calling `search` calling `bsearch`) specialises the next callee the same way. Evaluating a
+known argument cannot fail or loop (it is a function value), so not evaluating it at the call is the same run. A
+definition has at most `maxSpecials` instances so; a specialised instance calls itself specialised only with its own
+arguments (a recursion that builds a new function at each level calls the general instance). -/
+
+def maxSpecials : Nat := 64
+
+/-- `e`, under binders of its own whose types are `inner` (newest first), with every variable bound outside it (in
+`Γ`) replaced by the closed term of its known slot; `none` when such a variable is not known. The binders of a `case`
+arm are the fields of its constructor, read from the scrutinee's type (`Noema.Check.infer`). -/
+def closeE (P : Noema.Program) (Γ : Env) : Nat → List KTy → List String → KE → Option KE
+  | 0, _, _, _ => none
+  | f + 1, inner, E, e =>
+    let tys := inner ++ Γ.map (·.1)
+    match e with
+    | .var i =>
+      if i < inner.length then some (.var i) else
+      match Γ[i - inner.length]? with
+      | some (_, .known t) => some t
+      | _ => none
+    | .lit _ => some e
+    | .ref _ _ => some e
+    | .fail _ _ => some e
+    | .fn dom L cod b => (closeE P Γ f (dom :: .arrow dom L cod :: inner) L b).map (.fn dom L cod ·)
+    | .app g a => do pure (.app (← closeE P Γ f inner E g) (← closeE P Γ f inner E a))
+    | .letE v b => do
+      let v' ← closeE P Γ f inner E v
+      let tv ← (Noema.Check.infer P tys E v).toOption
+      pure (.letE v' (← closeE P Γ f (tv :: inner) E b))
+    | .con t ts k args => do pure (.con t ts k (← args.mapM (closeE P Γ f inner E)))
+    | .prim p args => do pure (.prim p (← args.mapM (closeE P Γ f inner E)))
+    | .ite c t e' => do
+      pure (.ite (← closeE P Γ f inner E c) (← closeE P Γ f inner E t) (← closeE P Γ f inner E e'))
+    | .perform op a => do pure (.perform op (← closeE P Γ f inner E a))
+    | .case sc alts => do
+      let sc' ← closeE P Γ f inner E sc
+      let st ← (Noema.Check.infer P tys E sc).toOption
+      let (n, targs) ← match st with
+        | .adt n targs => some (n, targs)
+        | _ => none
+      let td ← P.type? n
+      let ctors := td.ctors.map (·.inst targs)
+      if ctors.length != alts.length then none else
+      let alts' ← (alts.zip ctors).mapM fun (a, fs) => closeE P Γ f (fs.reverse ++ inner) E a
+      pure (.case sc' alts')
+
+/-- The closed term of an argument `x` (in `Γ`) that is a known function value, else `none`. -/
+def knownArg? (Γ : Env) (x : KE) : M (Option KE) := do
+  match x with
+  | .ref d _ =>
+    match (← get).prog.def? d with
+    | some dd => pure (if fnArity dd.body ≥ 1 then some x else none)
+    | none => pure none
+  | .var i =>
+    match Γ[i]? with
+    | some (_, .known t) => pure (some t)
+    | _ => pure none
+  | .fn _ _ _ _ => pure (closeE (← get).prog Γ 4096 [] [] x)
+  | _ => pure none
+
+/-- The instance of the worker of `d` at `targs` (taking `n` arguments) specialised to the known arguments `known`
+(position, closed term), queued the first time it is asked for; `none` when `d` has too many such instances, or a
+specialised instance of `d` would call `d` with other known arguments. -/
+def getSpecial (d : DefId) (targs : List KTy) (n : Nat) (known : List (Nat × KE)) : M (Option String) := do
+  let ikey := d ++ "|" ++ Noema.Ty.fmtList targs
+  let key := "s|" ++ ikey ++ "|" ++ ";".intercalate (known.map fun (i, t) => toString i ++ "=" ++ t.fmt)
+  let s ← get
+  match s.specials.lookup key with
+  | some w => pure (some w)
+  | none =>
+    if let some (d', _) := s.curSpec then
+      if d' == d then return none
+    let c := s.specCount.getD d 0
+    if c ≥ maxSpecials then return none
+    let w ← giveName ("k_" ++ sanLong d ++ "_" ++ h8 key ++ "_s") key
+    modify fun s => { s with specials := (key, w) :: s.specials, specCount := s.specCount.insert d (c + 1),
+                             squeue := s.squeue ++ [(d, targs, w, n, known)] }
+    pure (some w)
 
 def showName (t : KTy) : M String := do
   let key := t.fmt
@@ -1190,7 +1303,11 @@ def lowerE : Nat → Env → KE → M (Ex × KTy)
   | f + 1, Γ, e => do
     if !(← get).inConst && hoistable (← get).prog e then return ← lowerConst f e
     match e with
-    | .var i => lookupVar Γ i
+    | .var i =>
+      match Γ[i]? with
+      | some (_, .known t) => lowerE f [] t
+      | some (_, .lam k t) => lowerE f ((← get).lamEnvs.getD k []) t
+      | _ => lookupVar Γ i
     | .lit l => litEx l
     | .fn dom eff cod body => do
       let (fname, caps, cloTy) ← liftFn f Γ dom eff cod body none
@@ -1200,7 +1317,20 @@ def lowerE : Nat → Env → KE → M (Ex × KTy)
       -- (WG-6867): no closure is built per argument, and no closure keeps a second reference to an argument.  The
       -- curried form evaluates `d a1` before `a2`, but that application only builds a closure, which cannot fail, so
       -- evaluating every argument first is the same run.
-      let (hd, args) := appSpine (.app g a)
+      let (hd0, args) := appSpine (.app g a)
+      -- a head that is a known function (`Slot.known`) is its closed term: a definition is called directly, a `fn` is
+      -- applied as its body
+      let (hd, Γf) := match hd0 with
+        | .var i => match Γ[i]? with
+          | some (_, .known t) => (t, some ([] : Env))
+          | _ => (hd0, none)
+        | .fn _ _ _ _ => (hd0, some Γ)
+        | _ => (hd0, none)
+      if let (.fn _ _ _ _, some Γfn) := (hd, Γf) then
+        return ← lowerBeta f Γ Γfn hd args
+      let g := match hd0, hd with
+        | .var _, .ref _ _ => (args.dropLast).foldl Noema.Expr.app hd
+        | _, _ => g
       -- `std.ui.lazy(f(P...), A)` (WG-6874, docs/design/app-runtime.md section 5): a call of `f`'s worker through the
       -- run-time cache, keyed by the arguments `P...` and `A`; any other form is the plain call it means
       let lazyR ← match hd, args with
@@ -1220,9 +1350,19 @@ def lowerE : Nat → Env → KE → M (Ex × KTy)
         let ty ← match (← get).prog.def? d with
           | some dd => pure (Noema.Ty.subst targs dd.ty)
           | none => throw ("missing callee " ++ d)
-        let w ← getWorker d targs n
+        -- known function arguments: a call of the instance specialised to them, which does not take them
+        let merged := targs.isEmpty && (← get).mloops.any (·.contains d)
+        let mut known : List (Nat × KE) := []
+        if !merged then
+          for (x, i) in (args.take n).zip (List.range n) do
+            if let some t ← knownArg? Γ x then known := known ++ [(i, t)]
+        let sp ← if known.isEmpty then pure none else getSpecial d targs n known
+        let w ← match sp with
+          | some w => pure w
+          | none => getWorker d targs n
         let mut xs : List Ex := []
-        for x in args.take n do
+        for (x, i) in (args.take n).zip (List.range n) do
+          if sp.isSome && known.any (·.1 == i) then continue
           let (xe, xt) ← lowerE f Γ x
           xs := xs ++ [← atom xt xe]
         let mut cur : Ex := .call w xs
@@ -1297,6 +1437,20 @@ def lowerE : Nat → Env → KE → M (Ex × KTy)
             | _ => do
               failIf (.cmp .le U64 (.strOp .byteLen [se]) ix) "str.byteAt: index out of range"
               pure (some (.strOp .byteAt [se, ix], .u8))
+          | none => pure none
+        | .arrSet t, [aE, iE, vE] =>
+          match machineIndex? iE with
+          | some (w, xE) => do
+            -- the same with the value evaluated after the index, then the check
+            let (ae, aty) ← lowerE f Γ aE
+            let ae ← atom aty ae
+            let (xe, xty) ← lowerE f Γ xE
+            let xe ← atom xty xe
+            let (ve, vty) ← lowerE f Γ vE
+            let ve ← atom vty ve
+            let ix : Ex := .conv U64 (wty w) xe
+            failIf (.cmp .le U64 (.arrLen ae) ix) "array: out of bounds"
+            pure (some (.arrSet (← ctyM t) ae ix ve, .array t))
           | none => pure none
         | _, _ => pure none
       match inl with
@@ -1561,8 +1715,51 @@ def liftFn : Nat → Env → KTy → List String → KTy → KE → Option Strin
     if name.isSome && caps.isEmpty then checkLooped fname [fname] body
     pushFunc ((.mk fname link ccod (capParams ++ [Var.mk "a0" cdom]) (locals ++ extra) []
       "entry" [Block.mk "entry" (selfInit ++ body)]))
-    let capExs ← caps.mapM fun (j, _, _) => do pure (← lookupVar Γ j).1
+    let mut capExs : List Ex := []
+    for (j, _, _) in caps do
+      capExs := capExs ++ [(← lowerE f Γ (.var j)).1]
     pure (fname, capExs, cloTy)
+
+/-- The application of the function `fnT` (in `Γfn`; `[]` when it is closed) to `args` (in `Γ`), lowered as its body
+(a beta reduction): each argument is bound to a local, in order (one that is a variable is read in place), and the body is lowered with the function's own
+name a value (`Slot.lam`, never applied as a body again, so a recursion is not unrolled). The machine evaluates the
+function (a value), then the argument, then the body; a body that is again a function is a value, so the next
+argument follows directly, as here. Arguments left once the body is not a function apply its value. -/
+def lowerBeta : Nat → Env → Env → KE → List KE → M (Ex × KTy)
+  | 0, _, _, _, _ => throw "lowering depth exhausted"
+  | f + 1, Γ, Γfn, fnT, args =>
+    match fnT, args with
+    | .fn dom eff cod body, a :: rest => do
+      let (ae, _) ← lowerE f Γ a
+      -- an argument that is a variable or a field of one (assigned once, before the body runs) is read where it is;
+      -- any other value is bound to a local
+      let sl ← match ae with
+        | .var y => pure (Slot.loc y)
+        | .field e fl => pure (Slot.fld e fl)
+        | _ => do
+          let x ← newLocal "x" (← ctyM dom)
+          emit (.set x ae)
+          pure (Slot.loc x)
+      let k := (← get).lamEnvs.size
+      modify fun st => { st with lamEnvs := st.lamEnvs.push Γfn }
+      let Γb : Env := (dom, sl) :: (.arrow dom eff cod, Slot.lam k fnT) :: Γfn
+      match body, rest with
+      | .fn _ _ _ _, _ :: _ => lowerBeta f Γ Γb body rest
+      | _, _ => do
+        let (be, bt) ← lowerE f Γb body
+        let mut cur := be
+        let mut ct := bt
+        for y in rest do
+          let ce ← atom ct cur
+          let (ye, yt) ← lowerE f Γ y
+          let ye ← atom yt ye
+          let cod' ← match ct with
+            | .arrow _ _ c => pure c
+            | _ => throw "application of a non-function"
+          cur := .callClo (← ctyM ct) ce [ye]
+          ct := cod'
+        pure (cur, ct)
+    | _, _ => lowerE f Γfn fnT
 end
 
 /-! ## 11. Definitions -/
@@ -1629,14 +1826,19 @@ function of the `n` arguments whose body is what lies under the `n` functions, s
 building the intermediate closures.  The first function's own name (its recursion) is the curried instance `cname`
 as a value; when the body names one of the inner functions itself, which only the curried form has, the worker is the
 curried applications instead. -/
-def lowerWorker (fuel : Nat) (d : DefId) (targs : List KTy) (name _cname : String) (n : Nat) : M Unit := do
-  startFn name { fixed := targs.isEmpty, home := nsOf d }
+def lowerWorker (fuel : Nat) (d : DefId) (targs : List KTy) (name _cname : String) (n : Nat)
+    (known : List (Nat × KE) := []) : M Unit := do
+  -- an instance specialised to known arguments is placed with what it uses, as an instance at type arguments is
+  startFn name { fixed := targs.isEmpty && known.isEmpty, home := nsOf d }
   modify fun s => { s with def_ := d }
+  if !known.isEmpty then
+    let key := (← get).specials.find? (·.2 == name) |>.map (·.1)
+    modify fun s => { s with curSpec := some (d, key.getD name) }
   let dd ← match (← get).prog.def? d with
     | some dd => pure dd
     | none => throw ("missing callee " ++ d)
   let mls := (← get).mloops
-  if targs.isEmpty then
+  if targs.isEmpty && known.isEmpty then
     if let some c := mls.find? (·.contains d) then
       lowerMerged fuel d name n c
       return
@@ -1645,16 +1847,33 @@ def lowerWorker (fuel : Nat) (d : DefId) (targs : List KTy) (name _cname : Strin
   let ty := Noema.Ty.subst targs dd.ty
   let (ps, b) := peelFns n (Noema.Expr.substTy targs dd.body)
   let (doms, res) := peelParams n ty
-  let params ← (doms.zip (List.range n)).mapM fun (t, i) => do pure (Var.mk ("a" ++ toString i) (← ctyM t))
+  let known? (i : Nat) : Option KE := (known.find? (·.1 == i)).map (·.2)
+  let params ← ((doms.zip (List.range n)).filter (fun (_, i) => (known? i).isNone)).mapM fun (t, i) => do
+    pure (Var.mk ("a" ++ toString i) (← ctyM t))
   let cres ← ctyM res
   let cloTy ← ctyM ty
   -- innermost first: each function binds its argument, then itself; the first function is the definition
   let Γ : Env := ((ps.zip (List.range n)).map fun ((dom, eff, cod), i) =>
-      [(dom, Slot.loc ("a" ++ toString i)), (Noema.Ty.arrow dom eff cod, Slot.loc (if i == 0 then "slf" else "inl_slf"))]).reverse.flatten
+      [(dom, match known? i with | some t => Slot.known t | none => Slot.loc ("a" ++ toString i)),
+       (Noema.Ty.arrow dom eff cod, Slot.loc (if i == 0 then "slf" else "inl_slf"))]).reverse.flatten
   let ((), fs) ← withFn (do
     let (re, _) ← lowerE fuel Γ b
     emit (.ret re))
-  if fs.inlSelf then
+  if fs.inlSelf && !known.isEmpty then
+    -- the body names an inner function itself: the specialised instance calls the general worker
+    let w ← getWorker d targs n
+    let ((), fb) ← withFn (do
+      let mut xs : List Ex := []
+      for i in List.range n do
+        match known? i with
+        | some t => do
+          let (te, tt) ← lowerE fuel [] t
+          xs := xs ++ [← atom tt te]
+        | none => xs := xs ++ [vx ("a" ++ toString i)]
+      emit (.ret (.call w xs)))
+    let link ← linkName name bnd
+    pushFunc ((.mk name link cres params fb.locals.reverse [] "entry" [Block.mk "entry" fb.stmts.reverse]))
+  else if fs.inlSelf then
     let (cname, _, _) ← getInstance d targs
     let ((), fb) ← withFn (do
       let mut cur : Ex := .call cname [vx "a0"]
@@ -1841,6 +2060,12 @@ def drain : Nat → M Unit
     | (d, targs, name, cname, n) :: rest =>
       set { s with wqueue := rest }
       lowerWorker 100000 d targs name cname n
+      drain f
+    | [] =>
+    match s.squeue with
+    | (d, targs, name, n, known) :: rest =>
+      set { s with squeue := rest }
+      lowerWorker 100000 d targs name "" n known
       drain f
     | [] =>
     match s.showQueue with

@@ -7,6 +7,7 @@ import Codegen.Kernel
 import NoemaTests.RustOwnership
 import NoemaTests.RustShape
 import NoemaTests.RustSearch
+import NoemaTests.RustSpeed
 /-!
 # The Rust target (`noema-rust-test`, WG-6501)
 
@@ -26,6 +27,9 @@ no sandbox):
   narrowest block, an unsigned comparison with zero prints its answer;
 * **searches** (`NoemaTests.RustSearch`): the library's searches count in `i64` and read their tables in place, a
   curried definition's body is emitted once, `std.json.object` is a loop;
+* **speed** (`NoemaTests.RustSpeed`): `std.array.sort` counts in `i64` over index ranges, a call with a known
+  comparator or key is specialised to it (called directly, no closure), a `case` moves its scrutinee into the arm that
+  takes it apart, `std.map.insert` shifts in place and `std.map.of_entries` and `std.json` objects sort once;
 * **agreement hook**: the fields that differ are named.
 
 `--run` (a coordinator check, not part of the test run): stages the pinned tree if it is not staged, compiles
@@ -198,6 +202,16 @@ def checks : IO Nat := do
     bad := bad + (← report (Codegen.Rust.check m).isEmpty "Rust prints the search fixtures with no refusal")
     for (ok, what) in NoemaTests.RustSearch.structural src do
       bad := bad + (← report ok s!"search fixtures: {what}")
+  -- sorting, known function arguments, moves into a case arm, map building
+  bad := bad + (← report (match Noema.Check.checkSnapshot NoemaTests.RustSpeed.snapshot with | .ok _ => true | .error _ => false)
+    "the speed fixtures type check over the standard library")
+  match NoemaTests.RustSpeed.module with
+  | .error rs => bad := bad + (← report false "lower the speed fixtures" (String.intercalate "; " ((rs.take 3).map Refusal.text)))
+  | .ok m =>
+    let src := render (Codegen.Rust.unit m)
+    bad := bad + (← report (Codegen.Rust.check m).isEmpty "Rust prints the speed fixtures with no refusal")
+    for (ok, what) in NoemaTests.RustSpeed.structural src do
+      bad := bad + (← report ok s!"speed fixtures: {what}")
   -- the shape of large functions: outlined arms, scoped locals, fixed comparisons
   bad := bad + (← report (Codegen.Rust.check NoemaTests.RustShape.module).isEmpty "Rust prints the shape fixture with no refusal")
   for (ok, what) in NoemaTests.RustShape.structural do
@@ -384,6 +398,10 @@ def runMain : IO Nat := do
     | .ok m => bad := bad + (← runOne repo snap step "search" m "" { outcome := "ran", console := "search checks passed\n", exit := 0 }
         NoemaTests.RustSearch.driver)
     | .error rs => do IO.println s!"FAIL  search fixtures: {rs.map Refusal.text}"; bad := bad + 1
+    match NoemaTests.RustSpeed.module with
+    | .ok m => bad := bad + (← runOne repo snap step "speed" m "" { outcome := "ran", console := "speed checks passed\n", exit := 0 }
+        NoemaTests.RustSpeed.driver)
+    | .error rs => do IO.println s!"FAIL  speed fixtures: {rs.map Refusal.text}"; bad := bad + 1
     bad := bad + (← runOne repo snap step "shape" NoemaTests.RustShape.module ""
       { outcome := "ran", console := NoemaTests.RustShape.driverOutput, exit := 0 } NoemaTests.RustShape.driver)
   pure bad

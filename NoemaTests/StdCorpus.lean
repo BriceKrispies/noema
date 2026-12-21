@@ -216,6 +216,62 @@ def voidBody : B :=
   joinI [iteB (appsB (refT "Box#eq" []) [conT "Box" [] 1 [], conT "Box" [] 1 []]) (intB 1) (intB 0),
     ordCode (appsB (refT "Box#cmp" []) [conT "Box" [] 1 [], conT "Box" [] 1 []])]
 
+def mII : List Ty := [.int, .int]
+def pII : Ty := tup2T .int .int
+def entry (k v : Int) : B := pairB .int .int (intB k) (intB v)
+def showMap (m : B) : B :=
+  arrFoldB pII .str (callT "std.map.entries" mII [m]) (strB "")
+    (lam2 .str pII .str fun acc e => unpair e fun k v => strCat [acc, showI k, strB "=", showI v, strB ";"])
+
+/-- Maps and sets built at once (sorted once) and one by one, and a JSON object with a repeated key: a later entry
+wins, the first element of a set stays; the map of a union and of inserts in decreasing order. -/
+def buildBody : B :=
+  let es := arrOfB pII [entry 5 0, entry 2 1, entry 5 2, entry (-1) 3, entry 2 4, entry 9 5, entry 5 6]
+  let m := callT "std.map.of_entries" mII [refT "std.cmp.int" [], es]
+  let down := arrFoldB .int (mapT .int .int) (ints [4, 3, 2, 1, 0, 2]) (refT "std.map.empty" mII)
+    (lam2 (mapT .int .int) .int (mapT .int .int) fun acc k => callT "std.map.insert" mII [refT "std.cmp.int" [], acc, k, mulB k k])
+  let u := callT "std.map.union" mII [refT "std.cmp.int" [], m, down]
+  let byAbs := lam2 .int .int ordT fun x y => appsB (refT "std.cmp.int" []) [iteB (ltB x (intB 0)) (negB x) x, iteB (ltB y (intB 0)) (negB y) y]
+  let st := callT "std.set.of_array" [.int] [byAbs, ints [3, -2, -3, 2, 1, 0, -1]]
+  let js := callT "std.json.parse" [] [strB "{\"b\":1,\"a\":2,\"b\":3,\"0\":4}"]
+  let jsKeys := caseB js [(1, fun fs => caseB (fs.headD unitB)
+      [(0, fun _ => strB "null"), (1, fun _ => strB "bool"), (1, fun _ => strB "num"), (1, fun _ => strB "str"),
+       (1, fun _ => strB "arr"),
+       (1, fun o => arrFoldB (tup2T .str Json.valT) .str (callT "std.map.entries" [.str, Json.valT] [o.headD unitB]) (strB "")
+          (lam2 .str (tup2T .str Json.valT) .str fun acc e => unpair e fun k v =>
+            strCat [acc, k, strB "=", caseB v [(0, fun _ => strB "?"), (1, fun _ => strB "?"),
+              (1, fun n => caseB (n.headD unitB) [(2, fun fs => showI (toIntB .u64 (fs.headD unitB))), (2, fun _ => strB "-"),
+                (2, fun _ => strB "f")]), (1, fun _ => strB "?"),
+              (1, fun _ => strB "?"), (1, fun _ => strB "?")], strB ";"]))]),
+    (1, fun _ => strB "error")]
+  strCat [showMap m, strB "|", showMap down, strB "|", showMap u, strB "|",
+    arrFoldB .int .str (callT "std.set.elements" [.int] [st]) (strB "") (lam2 .str .int .str fun acc x => strCat [acc, showI x, strB " "]),
+    strB "|", jsKeys]
+
+/-- A `case` one arm of which returns the matched value whole while the other takes it apart and appends to its
+field (the shape whose move into the arm `Codegen.Rust` makes), and functions passed to definitions: a closed
+comparator, a recursive predicate, a comparator over a captured comparator (`of_entries` of `std.cmp.str`). -/
+def knownBody : B :=
+  let OA := optT (.array .int)
+  let st := arrFoldB .int OA (ints [1, 2, 3, -4, 5]) (someB (.array .int) (arrEmptyB .int))
+    (lam2 OA .int OA fun s x => iteB (ltB x (intB 0)) (noneB (.array .int))
+      (caseB s [(0, fun _ => s), (1, fun fs => someB (.array .int) (arrPushB .int (fs.headD unitB) x))]))
+  let st2 := arrFoldB .int OA (ints [1, 2, 3]) (someB (.array .int) (arrEmptyB .int))
+    (lam2 OA .int OA fun s x => caseB s [(0, fun _ => s), (1, fun fs => someB (.array .int) (arrPushB .int (fs.headD unitB) x))])
+  let lenOf (o : B) : B := caseB o [(0, fun _ => intB (-1)), (1, fun fs => sumArr (fs.headD unitB))]
+  let even := recB .int .bool fun self x => iteB (leB x (intB 0)) (eqB x (intB 0)) (notB (appB self (subB x (intB 1))))
+  let evens := callT "std.array.filter" [.int] [even, ints [0, 1, 2, 3, 4, 7, 8]]
+  let desc := callT "std.array.sort" [.int] [lam2 .int .int ordT fun x y => appsB (refT "std.cmp.int" []) [y, x], ints [3, 1, 4, 1, 5, 9, 2, 6]]
+  let sm := callT "std.map.of_entries" [.str, .int] [refT "std.cmp.str" [],
+    arrOfB (tup2T .str .int) [pairB .str .int (strB "b") (intB 1), pairB .str .int (strB "a") (intB 2), pairB .str .int (strB "b") (intB 3)]]
+  strCat [joinI [lenOf st, lenOf st2, sumArr evens, arrLenB .int evens, arrGetB .int desc (intB 0), arrGetB .int desc (intB 7),
+      callT "std.map.get_or" [.str, .int] [refT "std.cmp.str" [], sm, strB "b", intB 0], callT "std.map.size" [.str, .int] [sm]]]
+
+/-- A comparator that fails on one comparison: the failure of the sort is the comparator's. -/
+def failingSort : B :=
+  sumArr (callT "std.array.sort" [.int] [lam2 .int .int ordT fun x y =>
+    iteB (eqB x (intB 7)) (failB ordT "comparator: seven") (appsB (refT "std.cmp.int" []) [x, y]), ints [3, 9, 7, 1]])
+
 def cases : List Case := [
   std "ordered map" .str mapBody,
   std "set" .str setBody,
@@ -224,6 +280,8 @@ def cases : List Case := [
   std "uninhabited type" .str voidBody voidObjs,
   std "array range and tabulate" .str arrayBody,
   std "array sort is stable" .str sortBody,
+  std "maps and sets built at once and one by one, a JSON object with a repeated key" .str buildBody,
+  std "a case returning its value whole, known function arguments" .str knownBody,
   std "int bitwise and division" .str intBody,
   std "prng and seed derivation" (.array .u64) randBody,
   std "blake3" .str blakeBody,
@@ -238,6 +296,9 @@ def cases : List Case := [
   std "nfc combining marks" .str (callT "std.str.nfc" [] [strB "e\u0301a\u0323\u0301o\u0308\u0304\u1100\u1161\u11a8x\u0327\u0301"]),
   std "failure: large trigonometric argument" .u64 (f1 "sin" 0x7E37E43C8800759C),
   std "failure: negative powi exponent" .u64 (fbits (callT "std.f64.powi" [] [fx 0x3FF8000000000000, intB (-1)])),
+  std "failure: insert out of range" .int (sumArr (callT "std.array.insert_at" [.int] [ints [1, 2, 3], intB 4, intB 9])),
+  std "failure: negative insert position" .int (sumArr (callT "std.array.insert_at" [.int] [ints [1, 2, 3], intB (-1), intB 9])),
+  std "failure: in a sort's comparator" .int failingSort,
   std "failure: negative tabulate" .int (sumArr (callT "std.array.tabulate" [.int] [intB (-1), fnB .int .int fun j => j]))]
 
 end NoemaTests.StdCorpus
