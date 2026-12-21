@@ -102,6 +102,26 @@ def toIntB (w : IntWidth) (x : B) : B := primB (.iToInt w) [x]
 def ofIntB (w : IntWidth) (x : B) : B := primB (.iOfInt w) [x]
 def iconv (s d : IntWidth) (x : B) : B := primB (.iConv s d) [x]
 
+/-! ### Machine indices (`i64`)
+
+Searches over tables and arrays count in `i64`, not `int`: their indices, offsets and keys are far below `2^62`, so
+`i64` arithmetic is exact there, and a target computes it in a machine word (an `int` costs an unbounded-integer
+operation each). An index reaches an `int` operand (`str.byteAt`, `arrGet`) as `iToInt .i64 i`, which the targets
+check against the length natively (`Codegen.Kernel.machineIndex?`). -/
+
+def i64B (n : Int) : B := wlit .i64 (IntWidth.wrap .i64 n)
+def addW (x y : B) : B := ibin .add .i64 x y
+def subW (x y : B) : B := ibin .sub .i64 x y
+def mulW (x y : B) : B := ibin .mul .i64 x y
+def divW (x y : B) : B := ibin .div .i64 x y
+def ltW (x y : B) : B := icmp .lt .i64 x y
+def leW (x y : B) : B := icmp .le .i64 x y
+def eqW (x y : B) : B := icmp .eq .i64 x y
+/-- An `i64` index as the `int` operand of a primitive. -/
+def idxW (x : B) : B := toIntB .i64 x
+/-- The code point of a character, as an `i64`. -/
+def codeW (c : B) : B := iconv .u32 .i64 (primB .charToU32 [c])
+
 /-! ### Floats (`f64`) -/
 
 def fB (bits : UInt64) : B := litB (.f64 bits)

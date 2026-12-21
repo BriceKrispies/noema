@@ -51,15 +51,26 @@ def hexB (t off : B) (k : Nat) : B :=
     let b := byteAtI t (addB off (intB (Int.ofNat j)))
     addB (mulB acc (intB 16)) (iteB (leB b (intB 0x39)) (subB b (intB 0x30)) (subB b (intB 0x37)))) (intB 0)
 
+/-- The value of `k` hexadecimal digits at the `i64` byte offset `off` of the string `t`, as an `i64` (`hexB` in
+machine integers: `k` is at most 6 here, so the value is below `2^24`). -/
+def hexW (t off : B) (k : Nat) : B :=
+  let rec go : Nat → B → B
+    | 0, acc => acc
+    | n + 1, acc =>
+      letB (iconv .u8 .i64 (primB .strByteAt [t, idxW (addW off (i64B (Int.ofNat (k - (n + 1)))))])) fun b =>
+        letB (addW (mulW acc (i64B 16)) (subW b (iteB (leW b (i64B 0x39)) (i64B 0x30) (i64B 0x37)))) fun v => go n v
+  go k (i64B 0)
+
 /-- Binary search of a table sorted by its key (the first `keyW` digits of each record of `recW` characters):
-the index of the record with key `key` in `[lo, hi)`, or `-1`. Tail-recursive; one definition per table layout. -/
+the index of the record with key `key` in `[lo, hi)`, or `-1`. Tail-recursive; one definition per table layout.
+Key, bounds and result are `i64` (machine integers on every target, `Build.lean`, "Machine indices"). -/
 def tblFindDef (name : DefId) (keyW recW : Nat) : DefDecl :=
-  gdef 0 [.str, .int, .int, .int] .int (a4 fun t key lo hi =>
-    iteB (geB lo hi) (intB (-1))
-      (letB (divB (addB lo hi) (intB 2)) fun mid =>
-        letB (hexB t (mulB mid (intB recW)) keyW) fun k =>
-          iteB (eqB k key) mid
-            (iteB (ltB k key) (callT name [] [t, key, addB mid (intB 1), hi]) (callT name [] [t, key, lo, mid]))))
+  gdef 0 [.str, .i64, .i64, .i64] .i64 (a4 fun t key lo hi =>
+    iteB (leW hi lo) (i64B (-1))
+      (letB (divW (addW lo hi) (i64B 2)) fun mid =>
+        letB (hexW t (mulW mid (i64B recW)) keyW) fun k =>
+          iteB (eqW k key) mid
+            (iteB (ltW k key) (callT name [] [t, key, addW mid (i64B 1), hi]) (callT name [] [t, key, lo, mid]))))
 
 /-! ## The normalization index -/
 

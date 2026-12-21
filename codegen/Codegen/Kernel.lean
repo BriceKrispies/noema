@@ -321,6 +321,8 @@ structure LS where
   worker name, and the workers still to lower (definition, type arguments, worker name, curried name, n) -/
   workers : List (String × String) := []
   wqueue : List (DefId × List KTy × String × String × Nat) := []
+  /-- the workers lowered as the curried applications (their body names an inner function itself) -/
+  curriedWorkers : List String := []
   /-- algebraic type instance key -> (code name, is a record) -/
   adts : List (String × (String × Bool)) := []
   shows : List (String × String) := []
@@ -549,6 +551,14 @@ def isAtom : Ex → Bool
   | .floatBits _ _ => true
   | .strLit _ => true
   | _ => false
+
+/-- An `int` operand that is a machine integer of at most 64 bits converted (`iToInt w x`): its width and `x`.  An index
+of this form (`str.byteAt`, `arrGet`) is checked against the length in the machine word: `x as u64` is at least the
+length exactly when `x` is negative (it wraps to at least `2^63`) or at or past the length, which is the check and the
+failure of the `int` index, without an unbounded integer (`Build.lean`, "Machine indices"). -/
+def machineIndex? : KE → Option (Noema.IntWidth × KE)
+  | .prim (.iToInt w) [x] => if w.bits ≤ 64 then some (w, x) else none
+  | _ => none
 
 /-- Bind a value to a local unless it is already an atom, so that the next operand is evaluated after it. -/
 def atom (t : KTy) (e : Ex) : M Ex :=
@@ -1271,6 +1281,23 @@ def lowerE : Nat → Env → KE → M (Ex × KTy)
       let inl ← match p, args with
         | .arrFold t s, [a, ini, lamE@(.fn _ _ _ (.fn _ _ _ _))] => lowerFold f Γ t s a ini lamE
         | .arrFold t s, [a, ini, fE] => lowerFoldCall f Γ t s a ini fE
+        | .strByteAt, [sE, iE] | .arrGet _, [sE, iE] =>
+          match machineIndex? iE with
+          | some (w, xE) => do
+            -- a machine index (`iToInt w x`): the same check and failure as through `int`, in the machine word
+            let (se, sty) ← lowerE f Γ sE
+            let se ← atom sty se
+            let (xe, xty) ← lowerE f Γ xE
+            let xe ← atom xty xe
+            let ix : Ex := .conv U64 (wty w) xe
+            match p with
+            | .arrGet t => do
+              failIf (.cmp .le U64 (.arrLen se) ix) "array: out of bounds"
+              pure (some (.arrGet (← ctyM t) se ix, t))
+            | _ => do
+              failIf (.cmp .le U64 (.strOp .byteLen [se]) ix) "str.byteAt: index out of range"
+              pure (some (.strOp .byteAt [se, ix], .u8))
+          | none => pure none
         | _, _ => pure none
       match inl with
       | some r => pure r
@@ -1597,34 +1624,6 @@ def lowerMerged (fuel : Nat) (d : DefId) (name : String) (n : Nat) (comp : List 
   let link ← linkName name none
   pushFunc ((.mk name link cres params fs.locals.reverse [] "entry" [Block.mk "entry" body]))
 
-/-- Lower one queued definition instance. -/
-def lowerInstance (fuel : Nat) (d : DefId) (targs : List KTy) (name : String) : M Unit := do
-  startFn name { fixed := targs.isEmpty, home := nsOf d }
-  modify fun s => { s with def_ := d }
-  let dd ← match (← get).prog.def? d with
-    | some dd => pure dd
-    | none => throw ("missing callee " ++ d)
-  let body := Noema.Expr.substTy targs dd.body
-  let ar := chainArity 64 body
-  let mls := (← get).mloops
-  let comp := if targs.isEmpty && ar == 1 then mls.find? (·.contains d) else none
-  let bs := (← get).bounded
-  modify fun s => { s with entryBound := if ar == 1 then (bs.find? (·.1 == d)).map (fun (_, k, n) => (k, n)) else none }
-  if let some c := comp then
-    lowerMerged fuel d name 1 c
-    return
-  match body with
-  | .fn dom eff cod b => do
-    let _ ← liftFn fuel [] dom eff cod b (some name)
-    pure ()
-  | _ => do
-    let ty := Noema.Ty.subst targs dd.ty
-    let cty' ← ctyM ty
-    let ((), fs) ← withFn (do
-      let (re, _) ← lowerE fuel [] body
-      emit (.ret re))
-    pushFunc ((.mk name (d ++ "#" ++ name) cty' [] fs.locals.reverse [] "entry" [Block.mk "entry" fs.stmts.reverse]))
-
 /-- Lower the worker `name` of an instance of `d` whose body takes `n` arguments at once (`getWorker`, WG-6867): a
 function of the `n` arguments whose body is what lies under the `n` functions, so a call applies all of them without
 building the intermediate closures.  The first function's own name (its recursion) is the curried instance `cname`
@@ -1670,6 +1669,7 @@ def lowerWorker (fuel : Nat) (d : DefId) (targs : List KTy) (name _cname : Strin
       emit (.ret cur))
     let st ← get
     if st.loops.contains d then throw s!"the tail-only recursion of {d} is not a loop in {name}: it names one of its own inner functions"
+    modify fun s => { s with curriedWorkers := name :: s.curriedWorkers }
     let link ← linkName name bnd
     pushFunc ((.mk name link cres params fb.locals.reverse [] "entry" [Block.mk "entry" fb.stmts.reverse]))
   else
@@ -1682,6 +1682,58 @@ def lowerWorker (fuel : Nat) (d : DefId) (targs : List KTy) (name _cname : Strin
     checkLooped name [name] body
     let link ← linkName name bnd
     pushFunc ((.mk name link cres params (locals ++ extra) [] "entry" [Block.mk "entry" (selfInit ++ body)]))
+
+/-- The curried form of a body of `n ≥ 2` leading functions `ps` as a call of its worker: `fn x0. .. fn x(n-1).
+d x0 .. x(n-1)` (each `fn` binds its argument, then itself, so `x i` is variable `2 (n - 1 - i)` under all of them),
+which `lowerE` lowers as the call of the worker (WG-6867). -/
+def etaWorkerCall (d : DefId) (targs : List KTy) (ps : List (KTy × List String × KTy)) : KE :=
+  let n := ps.length
+  let call := (List.range n).foldl (fun acc i => Noema.Expr.app acc (.var (2 * (n - 1 - i)))) (Noema.Expr.ref d targs)
+  ps.foldr (fun (dom, eff, cod) b => Noema.Expr.fn dom eff cod b) call
+
+/-- Lower one queued definition instance.  A body of `n ≥ 2` leading functions (not a merged loop) is lowered once,
+as its worker (`lowerWorker`, lowered here if it is not yet); the curried instance's innermost function calls the
+worker instead of holding a second copy of the body, unless the worker is itself the curried applications (its body
+names an inner function), where the curried form keeps the body. -/
+def lowerInstance (fuel : Nat) (d : DefId) (targs : List KTy) (name : String) : M Unit := do
+  let ddw ← match (← get).prog.def? d with
+    | some dd => pure dd
+    | none => throw ("missing callee " ++ d)
+  let nw := fnArity ddw.body
+  let viaWorker ← if nw ≥ 2 && !(targs.isEmpty && ((← get).mloops.any (·.contains d))) then do
+      let w ← getWorker d targs nw
+      let s ← get
+      if let some (_, _, _, cn, _) := s.wqueue.find? (·.2.2.1 == w) then
+        set { s with wqueue := s.wqueue.filter (·.2.2.1 != w) }
+        lowerWorker fuel d targs w cn nw
+      pure !((← get).curriedWorkers.contains w)
+    else pure false
+  startFn name { fixed := targs.isEmpty, home := nsOf d }
+  modify fun s => { s with def_ := d }
+  let dd ← match (← get).prog.def? d with
+    | some dd => pure dd
+    | none => throw ("missing callee " ++ d)
+  let body := Noema.Expr.substTy targs dd.body
+  let body := if viaWorker then etaWorkerCall d targs (peelFns nw body).1 else body
+  let ar := chainArity 64 body
+  let mls := (← get).mloops
+  let comp := if targs.isEmpty && ar == 1 then mls.find? (·.contains d) else none
+  let bs := (← get).bounded
+  modify fun s => { s with entryBound := if ar == 1 then (bs.find? (·.1 == d)).map (fun (_, k, n) => (k, n)) else none }
+  if let some c := comp then
+    lowerMerged fuel d name 1 c
+    return
+  match body with
+  | .fn dom eff cod b => do
+    let _ ← liftFn fuel [] dom eff cod b (some name)
+    pure ()
+  | _ => do
+    let ty := Noema.Ty.subst targs dd.ty
+    let cty' ← ctyM ty
+    let ((), fs) ← withFn (do
+      let (re, _) ← lowerE fuel [] body
+      emit (.ret re))
+    pushFunc ((.mk name (d ++ "#" ++ name) cty' [] fs.locals.reverse [] "entry" [Block.mk "entry" fs.stmts.reverse]))
 
 /-! ## 12. The outcome line: `show` functions -/
 

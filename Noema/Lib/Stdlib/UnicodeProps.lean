@@ -30,7 +30,7 @@ sources and digests in `docs/unicode-data.md`):
   number. The empty string has no cluster.
 
 Every lookup is one binary search of a sorted table (`std.unicode.range_find`, `lower_find`, `upper_find`, `fold_find`,
-all tail calls), with an ASCII fast path where the generator checks it is exact. The scans (`graphemes_go`, `to_lowercase_from`,
+all tail calls, counting in `i64`: machine words on every target), with an ASCII fast path where the generator checks it is exact. The scans (`graphemes_go`, `to_lowercase_from`,
 `to_uppercase_from`, `cased_before`, `cased_after`) are tail-recursive over UTF-8 byte offsets and slice the input instead of re-encoding
 it. Conformance: `Noema.Stdlib.UnicodePropTest` (generated) runs every line of GraphemeBreakTest.txt and every table
 boundary at build time.
@@ -60,44 +60,51 @@ def upperTextStr : String := decodeCps UnicodePropTables.upperText
 def rangeFind : DefId := "std.unicode.range_find"
 
 /-- `range_find t w cp lo hi`: the index of the last record of `[lo, hi)` (records of `w` characters, the first 6 the
-start of a range) whose start is at most `cp`, or `lo - 1`. Tail-recursive. -/
+start of a range) whose start is at most `cp`, or `lo - 1`. Tail-recursive. Every argument and the result are `i64`
+(machine integers on every target: `Build.lean`, "Machine indices"). -/
 def rangeFindDef : DefDecl :=
-  gdef 0 [.str, .int, .int, .int, .int] .int (fun xs => match xs with
+  gdef 0 [.str, .i64, .i64, .i64, .i64] .i64 (fun xs => match xs with
     | [t, w, cp, lo, hi] =>
-      iteB (geB lo hi) (subB lo (intB 1))
-        (letB (divB (addB lo hi) (intB 2)) fun mid =>
-          iteB (leB (hexB t (mulB mid w) 6) cp)
-            (callT rangeFind [] [t, w, cp, addB mid (intB 1), hi])
+      iteB (leW hi lo) (subW lo (i64B 1))
+        (letB (divW (addW lo hi) (i64B 2)) fun mid =>
+          iteB (leW (hexW t (mulW mid w) 6) cp)
+            (callT rangeFind [] [t, w, cp, addW mid (i64B 1), hi])
             (callT rangeFind [] [t, w, cp, lo, mid]))
-    | _ => failB .int "std.arity")
+    | _ => failB .i64 "std.arity")
 
-/-- `cp` lies in a range of the table `t` (`n` records of `w` characters). -/
+/-- The `i64` code point `cp` lies in a range of the table `t` (`n` records of `w` characters). -/
 def inRanges (t : String) (w n : Nat) (cp : B) : B :=
-  letB (callT rangeFind [] [strB t, intB w, cp, intB 0, intB n]) fun i =>
-    andB (leB (intB 0) i) (leB cp (hexB (strB t) (addB (mulB i (intB w)) (intB 6)) 6))
+  letB (callT rangeFind [] [strB t, i64B w, cp, i64B 0, i64B n]) fun i =>
+    andB (leW (i64B 0) i) (leW cp (hexW (strB t) (addW (mulW i (i64B w)) (i64B 6)) 6))
 
-def rangePred (t : String) (n : Nat) : DefDecl := charPred fun c => inRanges t 12 n c
+/-- A property of a character, of its code point as an `i64`. -/
+def charPredW (body : B → B) : DefDecl := gdef 0 [.char] .bool (a1 fun c => letB (codeW c) body)
+def inRangeW (x : B) (lo hi : Int) : B := andB (leW (i64B lo) x) (leW x (i64B hi))
+
+def rangePred (t : String) (n : Nat) : DefDecl := charPredW fun c => inRanges t 12 n c
 
 open UnicodePropTables
 
-def asciiAlpha (c : B) : B := orB (inRange c 0x41 0x5A) (inRange c 0x61 0x7A)
+def asciiAlpha (c : B) : B := orB (inRangeW c 0x41 0x5A) (inRangeW c 0x61 0x7A)
 
-def isAlphabeticDef : DefDecl := charPred fun c =>
-  iteB (ltB c (intB 0x80)) (asciiAlpha c) (inRanges alphabeticRanges 12 alphabeticCount c)
-def isNumericDef : DefDecl := charPred fun c =>
-  iteB (ltB c (intB 0x80)) (inRange c 0x30 0x39) (inRanges numericRanges 12 numericCount c)
+def isAlphabeticDef : DefDecl := charPredW fun c =>
+  iteB (ltW c (i64B 0x80)) (asciiAlpha c) (inRanges alphabeticRanges 12 alphabeticCount c)
+def isNumericDef : DefDecl := charPredW fun c =>
+  iteB (ltW c (i64B 0x80)) (inRangeW c 0x30 0x39) (inRanges numericRanges 12 numericCount c)
 def isAlphanumericDef : DefDecl := gdef 0 [.char] .bool (a1 fun c =>
   orB (callT "std.char.is_alphabetic" [] [c]) (callT "std.char.is_numeric" [] [c]))
 
 /-! ## Grapheme clusters (UAX #29) -/
 
-/-- The grapheme class of a code point: `gcb + 16 incb + 64 extpict` (codes in the tables' header). -/
+/-- The grapheme class of a code point: `gcb + 16 incb + 64 extpict` (codes in the tables' header); 0 outside
+`0 ..= 0x10FFFF` (no range holds such a value), so the search runs on the `i64` code point. -/
 def graphemeClassDef : DefDecl :=
   gdef 0 [.int] .int (a1 fun cp =>
-    iteB (inRange cp 0x20 0x7E) (intB 0)
-      (letB (callT rangeFind [] [strB graphemeRanges, intB 14, cp, intB 0, intB graphemeCount]) fun i =>
-        iteB (andB (leB (intB 0) i) (leB cp (hexB (strB graphemeRanges) (addB (mulB i (intB 14)) (intB 6)) 6)))
-          (hexB (strB graphemeRanges) (addB (mulB i (intB 14)) (intB 12)) 2) (intB 0)))
+    iteB (orB (inRange cp 0x20 0x7E) (orB (ltB cp (intB 0)) (ltB (intB 0x10FFFF) cp))) (intB 0)
+      (letB (ofIntB .i64 cp) fun c =>
+       letB (callT rangeFind [] [strB graphemeRanges, i64B 14, c, i64B 0, i64B graphemeCount]) fun i =>
+        iteB (andB (leW (i64B 0) i) (leW c (hexW (strB graphemeRanges) (addW (mulW i (i64B 14)) (i64B 6)) 6)))
+          (toIntB .i64 (hexW (strB graphemeRanges) (addW (mulW i (i64B 14)) (i64B 12)) 2)) (intB 0)))
 
 def gcbOf (c : B) : B := modB c (intB 16)
 def incbOf (c : B) : B := modB (divB c (intB 16)) (intB 4)
@@ -165,7 +172,8 @@ def foldFind : DefId := "std.unicode.fold_find"
 def upperFind : DefId := "std.unicode.upper_find"
 
 /-- The full lowercase mapping of the code point `cp` (not U+03A3's context), or `none` (`-1`) as the record index. -/
-def lowerIndex (cp : B) : B := callT lowerFind [] [strB lowerData, cp, intB 0, intB lowerCount]
+def lowerIndex (cp : B) : B :=
+  toIntB .i64 (callT lowerFind [] [strB lowerData, ofIntB .i64 cp, i64B 0, i64B lowerCount])
 def lowerSlice (i : B) : B :=
   sliceB (strB lowerTextStr) (hexB (strB lowerData) (addB (mulB i (intB 12)) (intB 6)) 5)
     (hexB (strB lowerData) (addB (mulB i (intB 12)) (intB 11)) 1)
@@ -185,7 +193,8 @@ def charToLowercaseCharsDef : DefDecl :=
       iteB (ltB i (intB 0)) (arrOfB .char [ch]) (callT "std.str.chars" [] [lowerSlice i]))
 
 /-- The full uppercase mapping of the code point `cp` (no context, no locale), or `none` (`-1`) as the record index. -/
-def upperIndex (cp : B) : B := callT upperFind [] [strB upperData, cp, intB 0, intB upperCount]
+def upperIndex (cp : B) : B :=
+  toIntB .i64 (callT upperFind [] [strB upperData, ofIntB .i64 cp, i64B 0, i64B upperCount])
 def upperSlice (i : B) : B :=
   sliceB (strB upperTextStr) (hexB (strB upperData) (addB (mulB i (intB 12)) (intB 6)) 5)
     (hexB (strB upperData) (addB (mulB i (intB 12)) (intB 11)) 1)
@@ -258,7 +267,7 @@ def toLowercaseDef : DefDecl :=
 
 def simpleFoldDef : DefDecl :=
   gdef 0 [.char] .char (a1 fun ch =>
-    letB (callT foldFind [] [strB foldData, codeB ch, intB 0, intB foldCount]) fun i =>
+    letB (toIntB .i64 (callT foldFind [] [strB foldData, codeW ch, i64B 0, i64B foldCount])) fun i =>
       iteB (ltB i (intB 0)) ch (primB .charOfU32 [ofIntB .u32 (hexB (strB foldData) (addB (mulB i (intB 12)) (intB 6)) 6)]))
 
 end UnicodeProps

@@ -379,11 +379,18 @@ def strByRef (op : StrOp) (i : Nat) : Bool :=
 def strLitRef (x : String) : Text := j [s "\"", s (rustStr x), s "\""]
 
 /-- The printed operands of a text operation: a literal operand that is only read is the Rust string literal (no slot). -/
-def withRefLits (op : StrOp) : Nat → List Ex → List Text → List Text
+def withRefLits (c : Fc) (op : StrOp) : Nat → List Ex → List Text → List Text
   | i, e :: es, t :: ts =>
     (match e with
      | .strLit x => if strByRef op i then strLitRef x else t
-     | _ => t) :: withRefLits op (i + 1) es ts
+     | _ =>
+       -- a variable or field only read, and not moved here: borrowed in place (`x.as_str()`), not cloned into a
+       -- temporary (one reference count up and down per read, the cost of every byte read of a table)
+       match strByRef op i, fieldPath e with
+       | true, some (x, fs) =>
+         if c.mv.contains (pathTok x fs) then t
+         else j [id_ x, j (fs.map fun g => j [s ".", id_ g]), s ".as_str()"]
+       | _, _ => t) :: withRefLits c op (i + 1) es ts
   | _, _, ts => ts
 
 def strOpText (op : StrOp) (ts : List Text) : Text :=
@@ -543,7 +550,7 @@ def ex (c : Fc) : Ex → Text
   | .arrConcat _ a b =>
       j [s "__nm_arr_concat(\"", s (rustStr c.def_), s "\", ", ex c a, s ", ", ex c b, s ")"]
   | .strLit x => j [s (textSlot x), s "()"]
-  | .strOp op args => strOpText op (withRefLits op 0 args (exTexts c args))
+  | .strOp op args => strOpText op (withRefLits c op 0 args (exTexts c args))
   | .bigOp .lit [.strLit x] => bigLitText x
   | .bigOp op args => bigOpText op (exTexts c args)
   | .recUpd n b fs =>
