@@ -477,12 +477,26 @@ def createDataPropertyDef : DefDecl :=
   defN [.int, .bytes, vTy, heapTy] resTy (args4 fun id key v h =>
     callN "js.heap.defineOwn" [id, key, dataPd v bTrue bTrue bTrue, h])
 
+/-- Dense array construction places index i in slot i+1 after length.
+Treat that position only as a hint. Check the live full property key,
+and fall back to the ordinary search for holes, deletions, reordering
+or non-index keys. Both Get and HasProperty still see the descriptor. -/
+private def findOwnSlot (obj key : B) : B :=
+  letB (slotsOf obj) fun slots =>
+    let scan := call3 "js.heap.find" slots key (il 0)
+    iteB (band (ieq (classOf obj) (il 1)) (ilt (il 1) (arrLenB slotTy slots)))
+      (letB (iadd (call1 "js.heap.indexOf" key) (il 1)) fun hint =>
+        iteB (band (ilt (il 0) hint) (ilt hint (arrLenB slotTy slots)))
+          (caseB (arrGetB slotTy slots hint)
+            [(2, fun fs => iteB (call2 "js.lib.bytesEq" (fld fs 0) key) hint scan)])
+          scan) scan
+
 /-- `[[HasProperty]]`. -/
 def hasPropertyDef : DefDecl :=
   defN [.int, .bytes, heapTy] .bool (args3 fun id key h =>
     checkPrototype id .bool <|
     letB (objAt id h) fun o =>
-      iteB (ile (il 0) (call3 "js.heap.find" (slotsOf o) key (il 0))) bTrue
+      iteB (ile (il 0) (findOwnSlot o key)) bTrue
         (missingFunctionMember o key .bool
           (refCase (call2 "js.heap.getPrototypeOfOrd" id h) (fun p => callN "js.heap.hasProperty" [p, key, h]) bFalse)))
 
@@ -492,7 +506,7 @@ def getDef : DefDecl :=
     checkPrototype id resTy <|
     letB (objAt id h) fun o =>
       letB (slotsOf o) fun slots =>
-        letB (call3 "js.heap.find" slots key (il 0)) fun idx =>
+        letB (findOwnSlot o key) fun idx =>
           iteB (ilt idx (il 0))
             (missingFunctionMember o key resTy
               (refCase (call2 "js.heap.getPrototypeOfOrd" id h) (fun p => callN "js.heap.get" [p, key, rcv, call, h]) (resB undefB h)))
@@ -591,6 +605,12 @@ def freezeDef : DefDecl :=
 def deleteDef : DefDecl :=
   defN [.int, .bytes, heapTy] resTy (args3 fun id key h =>
     checkPrototype id resTy <|
+    -- Intrinsic methods are implicit. Deleting one via a prototype alias
+    -- cannot leave its later dispatch enabled merely because no slot exists.
+    iteB (band (ieq id (il arrayProtoIndex))
+      (band (bor (bnot (ieq (imod (primB .bytesLen [key]) (il 2)) (il 0))) (ilt (call1 "js.heap.indexOf" key) (il 0)))
+        (bnot (call2 "js.lib.bytesEq" key lengthKey))))
+      (failB resTy "js.refused.array-prototype-property") <|
     letB (objAt id h) fun o =>
       letB (call3 "js.heap.find" (slotsOf o) key (il 0)) fun idx =>
         -- Ordinary functions have a nonconfigurable own prototype even
@@ -860,13 +880,43 @@ private def appendGoDef : DefDecl :=
         iteB (call1 "js.lib.isThrown" result) (resB result h')
           (callN "js.heap.appendGo" [id, items, iadd i (il 1), iadd len (il 1), h'])))
 
+/-- ArraySetLength maintains the invariant that every own array index is
+below length. Fresh indices can be defined together iff the live
+length is writable, the array is extensible, the result fits, and neither
+prototype can intercept any indexed write. Otherwise use the stepwise
+descriptor operations (including their partial writes and exceptions). -/
+private def appendArray (id items h : B) : B :=
+  letB (call2 "js.heap.arrLength" id h) fun len =>
+  letB (iadd len (arrLenB vTy items)) fun finish =>
+  letB (objAt id h) fun obj =>
+  letB (slotsOf obj) fun slots =>
+  letB (objAt (il arrayProtoIndex) h) fun ap =>
+  letB (objAt (il objectProtoIndex) h) fun op =>
+  let inherits (o : B) (idx : Int) := refCase (protoOf o) (fun p => ieq p (il idx)) bFalse
+  let plain := [ieq (classOf obj) (il 1), extOf obj, ile finish (il 4294967295),
+    inherits obj arrayProtoIndex, inherits ap objectProtoIndex,
+    valueCase (protoOf op) [(1, 0, fun _ => bTrue)] bFalse,
+    ieq (arrLenB slotTy (slotsOf op)) (il 0),
+    ieq (arrLenB slotTy (slotsOf ap)) (il 1),
+    ieq (call3 "js.heap.find" (slotsOf ap) lengthKey (il 0)) (il 0),
+    ieq (call3 "js.heap.find" slots lengthKey (il 0)) (il 0),
+    pdField (slotPd slots (il 0)) 3].foldr band bTrue
+  iteB plain
+    (letB (primB (.arrSet slotTy) [slots, il 0, lengthSlot (fofIntB finish)]) fun start =>
+     letB (arrFoldB vTy (.array slotTy) items start
+       (lam2 (.array slotTy) vTy (.array slotTy) fun acc v =>
+         let i := iadd len (isub (arrLenB slotTy acc) (arrLenB slotTy slots))
+         arrPushB slotTy acc (slotB (call1 "js.lib.numToStr" (fofIntB i)) (dataPd v bTrue bTrue bTrue)))) fun out =>
+       resB (numVB (fofIntB finish)) (setObjAt id (withSlots obj out) h))
+    (callN "js.heap.appendGo" [id, items, il 0, len, h])
+
 /-- An array method is resolved before argument evaluation. Use its
 original receiver and current length, never a rebound local or a copy. -/
 private def appendArgsDef : DefDecl :=
   defN [vTy, vTy, heapTy] resTy (args3 fun src items h =>
     refCase src (fun id =>
       valueCase items [(5, 1, fun fs =>
-        callN "js.heap.appendGo" [id, fst fs, il 0, call2 "js.heap.arrLength" id h, h])]
+        appendArray id (fst fs) h)]
         (failB resTy "js.refused.internal-arity"))
       (failB resTy "js.refused.alias-mutation"))
 

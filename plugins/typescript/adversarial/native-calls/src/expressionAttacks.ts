@@ -98,3 +98,57 @@ export function capturedPairs() {
   for (const [a, b] of [[1, 2], [3, 4]]) values.push(() => a * 10 + b);
   return values[0]() * 100 + values[1](); // 1234
 }
+
+export function stackVisible() { return typeof Error('x').stack === 'string'; }
+
+function make(seed: number) {
+  const saved = read;
+  var seed = 9;
+  function read() { return seed; }
+  return saved();
+}
+export function captureRedeclaredParam() { return make(1); }
+export function captureClosureVar() {
+  const run = () => {
+    const saved = read;
+    if (saved() !== undefined) return -1;
+    var slot = 1;
+    function read() { return slot; }
+    var slot = 9;
+    return saved();
+  };
+  return run();
+}
+
+export function appendAfterResize() {
+  const xs = [5, 6, 7];
+  const alias = xs;
+  const n = xs.push((alias.length = 1), 8);
+  return n === 3 && xs[0] === 5 && xs[1] === 1 && xs[2] === 8;
+}
+export function appendWithHoles() {
+  const xs = [0];
+  xs.length = 4;
+  const n = xs.push(7, 8);
+  return n === 6 && !(2 in xs) && xs[4] === 7 && xs[5] === 8;
+}
+export function appendFrozenArgument() {
+  const xs = [0];
+  const stop = () => { Object.freeze(xs); return 3; };
+  return xs.push(stop());
+}
+
+export function deletedPush() {
+  const a: number[] = [];
+  const p = Reflect.getPrototypeOf(a)!;
+  Reflect.deleteProperty(p, "push");
+  try { return a.push(7); } catch { return 9; }
+}
+
+export function decimalBoundaries() {
+  return String(-0) === "0" && String(1000) === "1000" &&
+    String(9007199254740991) === "9007199254740991" &&
+    String(-9007199254740991) === "-9007199254740991" &&
+    String(9007199254740992) === "9007199254740992" &&
+    String(0.125) === "0.125" && String(1e21) === "1e+21";
+}

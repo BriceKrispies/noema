@@ -5004,24 +5004,30 @@
    "Resolve TypeScript callable values through checked declarations, live imports, re-exports, local closures and factory results (WG-7316). Distinguish module initializers from callable bodies, preserve declaration identity and bind the callee before evaluating arguments. Use compiler erasure evidence for static ESM requests."},
   {"status": "partial",
    "source": "WG-7319.json",
-   "modules": ["TypeScriptPlugin.JsCensus", "TypeScriptPlugin.JsTranslate"],
+   "modules":
+   ["TypeScriptPlugin.JsCensus",
+    "TypeScriptPlugin.JsClasses",
+    "TypeScriptPlugin.JsTranslate"],
    "limitations":
-   ["Unsupported namespace evaluation and unlinked runtime effects refuse. Multiple possible blocking effects remain unresolved.",
+   ["Unsupported namespace evaluation and unlinked runtime effects refuse. Potential blockers do not identify a unique mutator. Unblocked entries may still encounter dynamic refusals, including object message conversion and error options.",
     "Executable comparisons are pointwise."],
    "capability":
-   "Keep lexical initialization checks at cyclic module boundaries. Preserve emitted side-effect requests and cite a failed initializer when a module-state blocker is unique. (WG-7319)"},
+   "Preserve live module cells, lexical initialization and static effects. Distinguish immutable primitive results from aliasable state and isolate direct lexical writes. Report potential blocking effects and entries with unconditional module refusal. Call native Error constructors through the same checked path with or without new. (WG-7319)"},
   {"status": "partial",
    "source": "WG-7320.json",
    "modules":
    ["TypeScriptPlugin.JsArrays",
     "TypeScriptPlugin.JsClasses",
     "TypeScriptPlugin.JsHeap",
-    "TypeScriptPlugin.JsTranslate"],
+    "TypeScriptPlugin.JsTranslate",
+    "TypeScriptPlugin.JsTree",
+    "TypeScriptPlugin.JsCensus"],
    "limitations":
    ["The pure array representation is dense. Heap iteration supports ordinary arrays. Replaced methods and unsupported receivers, accessors and callback effects can refuse.",
+    "Unsupported captures and unmodeled function properties can refuse. Identity and typeof alone do not establish that a function can execute.",
     "Executable comparisons are pointwise."],
    "capability":
-   "Preserve runtime callable and array observations through indirect calls. Materialize callbacks for heap folds and distinguish absent indices from present undefined values. (WG-7320)"},
+   "Preserve runtime callable and array observations through indirect calls. Materialize callbacks for heap folds and distinguish absent indices from present undefined values. Preserve local function identity per activation and hoist supported declarations over shared parameter and variable locations. (WG-7320)"},
   {"status": "partial",
    "source": "WG-7322.json",
    "modules":
@@ -5037,16 +5043,32 @@
    "source": "WG-7323.json",
    "modules":
    ["TypeScriptPlugin.JsHeap",
+    "TypeScriptPlugin.JsCollections",
     "TypeScriptPlugin.JsClasses",
     "TypeScriptPlugin.JsTranslate",
     "TypeScriptPlugin.JsCensus"],
    "limitations":
    ["Full function descriptors, key enumeration, some explicit super replacements and Error options remain unsupported.",
+    "Unproven namespace identity, cyclic qualified class targets and unrepresented collection prototype descriptors can refuse.",
     "Executable comparisons are pointwise."],
    "capability":
-   "Preserve live method lookup, callable metadata isolation, constructor results, implicit argument forwarding and checked field definitions. (WG-7323)"}],
+   "Preserve live method lookup, callable metadata isolation, constructor results, implicit argument forwarding and checked field definitions. Resolve qualified class operands through module exports and follow live Set and Map prototype ancestry. (WG-7323)"},
+  {"status": "partial",
+   "source": "WG-7324.json",
+   "modules":
+   ["TypeScriptPlugin.JsTranslate",
+    "TypeScriptPlugin.JsHeap",
+    "TypeScriptPlugin.JsIter",
+    "TypeScriptPlugin.JsLibStd",
+    "TypeScriptPlugin.JsNumStr",
+    "TypeScriptPlugin.JsHeapVectors"],
+   "limitations":
+   ["Unsupported iterators, overrides, complex binding patterns and writes to restricted array properties can refuse.",
+    "Error properties outside the represented name and message can refuse. Executable comparisons are pointwise."],
+   "capability":
+   "Sequence discarded conditional effects and array appends. Track writes through wrappers and destructuring, and bind flat lexical patterns during iteration. (WG-7324)"}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 534,
+  "modules_audited": 535,
   "exported_theorems": 2598,
-  "constants_audited": 73559}}
+  "constants_audited": 73711}}

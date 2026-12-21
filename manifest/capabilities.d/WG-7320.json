@@ -1,15 +1,18 @@
 [
  {
-  "capability": "Preserve runtime callable and array observations through indirect calls. Materialize callbacks for heap folds and distinguish absent indices from present undefined values. (WG-7320)",
+  "capability": "Preserve runtime callable and array observations through indirect calls. Materialize callbacks for heap folds and distinguish absent indices from present undefined values. Preserve local function identity per activation and hoist supported declarations over shared parameter and variable locations. (WG-7320)",
   "status": "partial",
   "modules": [
    "TypeScriptPlugin.JsArrays",
    "TypeScriptPlugin.JsClasses",
    "TypeScriptPlugin.JsHeap",
-   "TypeScriptPlugin.JsTranslate"
+   "TypeScriptPlugin.JsTranslate",
+   "TypeScriptPlugin.JsTree",
+   "TypeScriptPlugin.JsCensus"
   ],
   "limitations": [
    "The pure array representation is dense. Heap iteration supports ordinary arrays. Replaced methods and unsupported receivers, accessors and callback effects can refuse.",
+   "Unsupported captures and unmodeled function properties can refuse. Identity and typeof alone do not establish that a function can execute.",
    "Executable comparisons are pointwise."
   ]
  }

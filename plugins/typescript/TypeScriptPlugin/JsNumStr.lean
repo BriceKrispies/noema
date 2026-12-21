@@ -130,8 +130,16 @@ def numToStrDef : DefDecl :=
   defN [.f64] .bytes fun xs => match xs with
     | [x] =>
       let pos (y : B) : B :=
-        letB (callL "num.shortestDigits" [y]) fun d =>
-          callL "js.num.fmt" [callL "js.lib.intDigits" [d], callL "num.shortestExp" [y]]
+        -- A positive safe integer has exact decimal digits, with at most
+        -- 16 places. No other integer rounds to it and ECMAScript uses
+        -- fixed notation throughout this range. Keep the shortest-roundtrip
+        -- path for fractions and larger magnitudes.
+        let integer := primB (.fToInt .f64) [y]
+        iteB (band (fcmpB .le y (fLitB 0x433FFFFFFFFFFFFF))
+            (fcmpB .eq y (primB (.fOfInt .f64) [integer])))
+          (call1 "js.lib.intDigits" integer)
+          (letB (callL "num.shortestDigits" [y]) fun d =>
+            callL "js.num.fmt" [callL "js.lib.intDigits" [d], callL "num.shortestExp" [y]])
       iteB (fnanB x) (strLit "NaN")
         (iteB (fcmpB .eq x fInfB) (strLit "Infinity")
           (iteB (fcmpB .eq x (fnegB fInfB)) (strLit "-Infinity")

@@ -1,0 +1,18 @@
+[
+ {
+  "capability": "Sequence discarded conditional effects and array appends. Track writes through wrappers and destructuring, and bind flat lexical patterns during iteration. (WG-7324)",
+  "status": "partial",
+  "modules": [
+   "TypeScriptPlugin.JsTranslate",
+   "TypeScriptPlugin.JsHeap",
+   "TypeScriptPlugin.JsIter",
+   "TypeScriptPlugin.JsLibStd",
+   "TypeScriptPlugin.JsNumStr",
+   "TypeScriptPlugin.JsHeapVectors"
+  ],
+  "limitations": [
+   "Unsupported iterators, overrides, complex binding patterns and writes to restricted array properties can refuse.",
+   "Error properties outside the represented name and message can refuse. Executable comparisons are pointwise."
+  ]
+ }
+]

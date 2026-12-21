@@ -3120,7 +3120,11 @@ private def hoistFunctions (c : Ctx) (block : NodeRec) (env : Env) (k : Cont) : 
         refuse "js.refused.function-declaration" d.id
       for s in capsOf t d do
         if (t.symbol? s).any (fun decl => insideNode block (decl.declFile, decl.declPos)) then
-          refuse "js.refused.closure-capture" d.id
+          -- A var location is already initialized to undefined at entry.
+          -- Lexical bindings are still in their temporal dead zone.
+          unless (t.symbol? s).any (fun decl => decl.flags &&& 1 != 0) &&
+              (lookupVar e s).any (fun p => p.2 == .cell) do
+            refuse "js.refused.closure-capture" d.id
       closureEff c e d sym fun e' => go e' rest
   go env (t.children block.id)
 

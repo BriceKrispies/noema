@@ -232,11 +232,22 @@ def bytesEqFrom : DefDecl :=
 an odd width. Compare their final byte too, including one-byte keys. -/
 def bytesEq : DefDecl :=
   def2 .bytes .bytes .bool fun a b =>
-    let n := primB .bytesLen [a]
-    let last (s : B) := primB (.iToInt .u8) [primB (.bytesGet (.int .u8)) [s, isub n (il 1)]]
-    band (ieq n (primB .bytesLen [b]))
-      (band (iteB (ieq (imod n (il 2)) (il 0)) bTrue (ieq (last a) (last b)))
-        (call3 "js.lib.bytesEqFrom" a b (il 0)))
+    letB (primB .bytesLen [a]) fun n =>
+    -- The first and last words cover all bytes for widths w through 2w,
+    -- including odd lengths. Equality is independent of byte order.
+    let eqAt (w : IntWidth) (pos : B) :=
+      let word (s : B) := primB (.iToInt w) [primB (.bytesGet (.int w)) [s, pos]]
+      ieq (word a) (word b)
+    let fits (w : IntWidth) (width : B) :=
+      band (eqAt w (il 0)) (bor (ieq n width) (eqAt w (isub n width)))
+    band (ieq n (primB .bytesLen [b])) <|
+      iteB (ile (il 8) n)
+        (iteB (ile n (il 16)) (fits .u64 (il 8))
+          (band (iteB (ieq (imod n (il 2)) (il 0)) bTrue (eqAt .u8 (isub n (il 1))))
+            (call3 "js.lib.bytesEqFrom" a b (il 0))))
+        (iteB (ile (il 4) n) (fits .u32 (il 4))
+          (iteB (ile (il 2) n) (fits .u16 (il 2))
+            (bor (ieq n (il 0)) (eqAt .u8 (il 0)))))
 
 /-- The fill repeated to at least `k` units, then cut to `k`. -/
 def repeatTo : DefDecl :=
@@ -428,7 +439,8 @@ def seq : DefDecl :=
 def svz : DefDecl :=
   def2 vTy vTy .bool fun a b =>
     valueCase a
-      [ (3, 1, fun f => valueCase b [(3, 1, fun g => bor (fcmpB .eq (fst f) (fst g)) (band (fnanB (fst f)) (fnanB (fst g))))] bFalse) ]
+      [ (3, 1, fun f => valueCase b [(3, 1, fun g => bor (fcmpB .eq (fst f) (fst g)) (band (fnanB (fst f)) (fnanB (fst g))))] bFalse),
+        (4, 1, fun f => valueCase b [(4, 1, fun g => call2 "js.lib.bytesEq" (fst f) (fst g))] bFalse) ]
       (call2 "js.lib.seq" a b)
 
 /-- Loose equality `==` (ECMA-262 7.2.15, IsLooselyEqual). Equal kinds compare strictly (`js.lib.seq`); `undefined` and
@@ -582,7 +594,8 @@ def getProp : DefDecl :=
         (7, 1, fun fs => iteB (call2 "js.lib.bytesEq" key (strLit "size")) (numVB (fofIntB (arrLenB vTy (fst fs))))
           (failB vTy "js.refused.set-property")),
         (8, 2, fun fs => iteB (call2 "js.lib.bytesEq" key (strLit "name")) (strVB (fst fs))
-          (iteB (call2 "js.lib.bytesEq" key (strLit "message")) (strVB ((snd fs))) undefB)),
+          (iteB (call2 "js.lib.bytesEq" key (strLit "message")) (strVB (snd fs))
+             (failB vTy "js.refused.error-property"))),
         (13, 1, fun _ => failB vTy "js.refused.object-property-without-heap") ]
       (iteB (ile (call1 "js.lib.tag" v) (il 1)) (nullishThrow v key) (failB vTy "js.refused.property-of-host-value"))
 

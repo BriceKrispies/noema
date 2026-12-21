@@ -315,6 +315,17 @@ def literals : B :=
   boolVB (call2 "js.lib.bytesEq" codeKey (strLit "")),
   boolVB (call2 "js.lib.bytesEq" envKey envKey)]) == "[false,false,true]"
 
+-- Test every byte of property keys, including odd lengths and private
+-- names. A differing byte cannot alias.
+#guard (List.range 19).all fun n =>
+  let bytes := Array.replicate n (255 : UInt8)
+  let key := litB (.bytes (ByteArray.mk bytes))
+  let slots := arrPushB slotTy emptySlots (slotB key pdNone)
+  let matchesKey (other : Array UInt8) := run (boolVB (ieq
+    (call3 "js.heap.find" slots (litB (.bytes (ByteArray.mk other))) (il 0)) (il 0)))
+  matchesKey bytes == "true" && matchesKey (bytes.push 255) == "false" &&
+    (List.range n).all fun i => matchesKey (bytes.set! i 127) == "false"
+
 -- The five intrinsic prototypes precede both fresh, distinct allocations.
 #guard run literals == "[#5,#6,9,2,6,8,7,true,false,[0,1,length]]"
 

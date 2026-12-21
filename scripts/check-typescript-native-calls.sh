@@ -62,9 +62,42 @@ reasons = ({'replacement': 'decorator-result', 'override': 'reflect-decorate',
             'namespaceTag': 'namespace-receiver', 'missingPrototype': 'function-property',
             'missingBind': 'function-property', 'hasPrototype': 'function-property',
             'unlinkedSide': 'module-evaluation-refused', 'nsMethod': 'module-evaluation-refused',
-            'sparseConversion': 'sparse-array-conversion', 'asyncParent': 'function-property'})
+            'sparseConversion': 'sparse-array-conversion', 'asyncParent': 'function-property',
+            'deletedPush': 'array-prototype-property', 'appendFrozenArgument': 'assignment-failure',
+            'stackVisible': 'error-property', 'pushOverride': 'array-method-receiver', 'pushReadOnlyLength': 'assignment-failure',
+            'ownRowIterator': 'pattern-iterator', 'ownOuterIterator': 'pattern-iterator',
+            'skipElidedGetter': 'pattern-iterator', 'skipDoneGetter': 'pattern-iterator',
+            'capturedNextMethod': 'pattern-iterator', 'getterConstructor': 'new-expression',
+            'collectionPrototypeMember': 'collection-prototype-property',
+            'collectionBrandSize': 'collection-dispatch', 'collectionBrandCall': 'collection-dispatch',
+            'collectionPrototypeSize': 'reflect-set-prototype-of', 'collectionPrototypeCall': 'reflect-set-prototype-of',
+            'readEarlyClass': 'module-evaluation-refused', 'collectionPrototypeSwap': 'reflect-set-prototype-of',
+            'refusedFunctionEscape': 'callee-refused', 'refusedFunctionInvoke': 'callee-refused',
+            'earlyLexicalCapture': 'closure-capture', 'refusedLocalEscape': 'callee-refused',
+            'errorOptions': 'error-options', 'errorCoercion': 'error-message-coercion',
+            'blockedAlias': 'module-evaluation-refused', 'blockedEntry': 'module-evaluation-refused'})
 if not legacy:
     trace = [s.split(' ', 7) for s in lines(out/'js-census.txt') if s.startswith('CAUSE ')]
+    report = lines(out/'js-census.txt')
+    blocked = {s.split(' ', 2)[2] for s in report if s.startswith('ENTRY-BLOCKED ')}
+    if 'src/moduleEffectsBlocked.ts' not in blocked or 'src/moduleEffects.ts' in blocked:
+        raise SystemExit(f'Incorrect module evaluation gate: {blocked}')
+    # Entry evaluation fails before invocation. Independently require the
+    # body's own refusal, even when the entry failure masks it at runtime.
+    for key, reason in (('src/moduleEffectsBlocked.ts:blockedAlias', 'module-state-unknown'),
+                        ('src/objectDispatchEarly.ts:readEarlyClass', 'new-expression')):
+        [body] = [r for r in trace if r[7] == key]
+        if body[5] != 'js.refused.' + reason:
+            raise SystemExit(f'Incorrect body refusal: {body}')
+    if 'TRANSLATED src/moduleEffectsBlocked.ts:blockedEntry' not in report:
+        raise SystemExit('Independent primitive lost its body translation')
+    [alias] = [r[1] for r in trace if r[7] == 'src/moduleEffectsBlocked.ts:blockedAlias']
+    [state] = [s.split() for s in report if s.startswith(f'STATE {alias} ')]
+    [effects] = [s.split() for s in report if s.startswith(f'EFFECTS {state[4]} ')]
+    nodes = {r[1] for r in trace if r[7].startswith('src/moduleEffectsBlocked.ts:#stmt')
+             and r[5] == 'js.refused.namespace-initializer'}
+    if len(nodes) != 2 or effects[2] != '2' or set(effects[3].split(',')) != nodes:
+        raise SystemExit(f'Incomplete state witness: {state}, {effects}, {nodes}')
     keys = {r[7].split(':')[-1]: r for r in trace if r[7].startswith('src/blocked-chain.ts:')}
     if set(keys) != {'firstCaller', 'secondCaller', 'via', 'leaf'}:
         raise SystemExit(f'Incomplete named dependency chain: {keys}')
