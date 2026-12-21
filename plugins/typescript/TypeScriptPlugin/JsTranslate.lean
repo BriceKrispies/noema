@@ -784,6 +784,40 @@ def qualifiedEnum? (c : Ctx) (env : Env) (o : NodeRec) : Option NodeRec := do
   guard (d.kind == "EnumDeclaration" && !JsClasses.isAmbient c.t d && !c.cls.reaches d.file o.file)
   return d
 
+/-- A source position is available for module evaluation pieces only.
+Never transfer that position to a function invoked during initialization. -/
+private def cannotPrecede (c : Ctx) (it : JsClasses.InitInfo) : Bool := Id.run do
+  let some (file, pos) := c.pieceKey | return false
+  -- Within one file, a later or currently executing piece cannot
+  -- have changed the heap before this piece started. The entry evaluator
+  -- still requires every piece in order, including this one. Never transfer
+  -- this proof to a function body, which can run at a different position.
+  if it.file != file then return false
+  let some site := c.t.node? it.node | return false
+  if site.kind == "Decorator" then
+    let some cls := JsClasses.enclosing c.t c.cls site.id | return false
+    return (if c.t.legacyDecorators == some true then cls.node.stop - 1 else cls.node.start) ≥ pos
+  return site.start ≥ pos
+
+/-- The same predicate determines whether a cell can be used and which
+failed initializer can account for a refusal. A reverse importer cannot
+invalidate the entry's state. A later piece still runs at entry evaluation. -/
+private def blocksCell (c : Ctx) (reader : Nat) (ci : JsClasses.CellInfo) (it : JsClasses.InitInfo) : Bool :=
+  it.effectful && !c.callees.contains it.node && c.cls.reaches reader it.file &&
+    c.cls.reaches it.file ci.file && !cannotPrecede c it
+
+/-- A missing initializer for the binding itself is a direct dependency.
+For a state refusal identify the unique failing prerequisite, if there is
+one. Multiple candidates (including cycles) do not prove a unique cause. -/
+private def refuseCell {α : Type} (c : Ctx) (n : NodeRec) (ci : JsClasses.CellInfo) : TM α := do
+  if ci.hasInit && (← calleeR c ci.decl).isNone then
+    refuseFrom "js.refused.module-initialiser-refused" n.id ci.decl
+  if c.cls.reaches n.file ci.file then
+    let blockers := c.cls.inits.filter (blocksCell c n.file ci)
+    if let [failed] := blockers.toList then
+      refuseFrom "js.refused.module-state-unknown" n.id failed.node
+  refuse "js.refused.module-state-unknown" n.id
+
 /-- Resolve a call target by its runtime binding, never by the signature of
 its initializer. A missing live cell is a dependency error in every calling
 convention (including calls with effectful operands). -/
@@ -792,9 +826,7 @@ def requireBinding (c : Ctx) (env : Env) (callee : NodeRec) : TM Unit := do
   if let some why := unresolvedImport c callee then refuse why callee.id
   if let some d := declOf c callee then
     if let some ci := c.cls.cellOf? d.id then
-      if ci.hasInit && (← calleeR c ci.decl).isNone then
-        refuse "js.refused.module-initialiser-refused" callee.id
-      refuse "js.refused.module-state-unknown" callee.id
+      refuseCell c callee ci
     if d.kind == "FunctionDeclaration" && !(c.cls.reaches callee.file d.file) && d.file != callee.file then
       refuse "js.refused.unresolved-import" callee.id
 
@@ -2741,28 +2773,9 @@ def cellRefs (c : Ctx) (env : Env) (id : Nat) : List (NodeRec × JsClasses.CellI
       else none).foldl (fun (acc : List (NodeRec × JsClasses.CellInfo)) p =>
         if acc.any (·.1.sym == p.1.sym) then acc else acc ++ [p]) []
 
-/-- Evaluate the same import closure as the reader's entry, including its entire cyclic component.
-A refused effectful piece in that closure can change any cell its module reaches. A reverse importer
-does not run when this file is the entry. When called *by* that importer, the caller's own evaluation
-chain still checks all of its pieces before any entry call and passes its current heap to the callee.
-An unlinked cell or a missing required initialiser is never assumed to have a value. -/
-private def cannotPrecede (c : Ctx) (it : JsClasses.InitInfo) : Bool := Id.run do
-  let some (file, pos) := c.pieceKey | return false
-  -- Within one file, a later or currently executing piece cannot
-  -- have changed the heap before this piece started. The entry evaluator
-  -- still requires every piece in order, including this one. Never transfer
-  -- this proof to a function body, which can run at a different position.
-  if it.file != file then return false
-  let some site := c.t.node? it.node | return false
-  if site.kind == "Decorator" then
-    let some cls := JsClasses.enclosing c.t c.cls site.id | return false
-    return (if c.t.legacyDecorators == some true then cls.node.stop - 1 else cls.node.start) ≥ pos
-  return site.start ≥ pos
-
 def cellUsable (c : Ctx) (reader : Nat) (ci : JsClasses.CellInfo) : Bool :=
-  c.cls.reaches reader ci.file && (!ci.hasInit || (c.callees.get? ci.decl).isSome) &&
-  c.cls.inits.all fun it =>
-    !it.effectful || (c.callees.get? it.node).isSome || !c.cls.reaches reader it.file || !c.cls.reaches it.file ci.file || cannotPrecede c it
+  c.cls.reaches reader ci.file && (!ci.hasInit || c.callees.contains ci.decl) &&
+    !c.cls.inits.any (blocksCell c reader ci)
 
 /-- Whether a node names a module cell whose value is known. -/
 def namesCell (c : Ctx) (id : Nat) : Bool := (cellRefs c [] id).any fun r => cellUsable c r.1.file r.2
@@ -2842,8 +2855,7 @@ def identExpr (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) := do
           | some ci =>
             -- a module cell whose value is unknown: its initialiser is refused, or a refused piece of module evaluation may
             -- have changed it
-            if ci.hasInit && (← calleeR c d.id).isNone then refuse "js.refused.module-initialiser-refused" n.id
-            else refuse "js.refused.module-state-unknown" n.id
+            refuseCell c n ci
           | none => refuse "js.refused.module-binding" n.id
     | none =>
       if let some nm := unresolvedImport c n then refuse nm n.id
