@@ -18,7 +18,9 @@ emitter before WG-7259):
   agreement case `std: nfc combining marks`), each within the allocation limit;
 * `std.array.sort` of `10^5` integers is sorted and keeps the sum, within the allocation limit;
 * a table written as a literal (pushes of literals) inside a function is built at the first call only: a second
-  call allocates nothing.
+  call allocates nothing;
+* a constructor without fields (`std.cmp.int`'s `Lt`) and a text literal used as a value are one value per thread:
+  two calls return the same `Arc` (no allocation at a use); a literal only read is printed as a Rust string literal.
 
 The structural checks (`structural`) read the printed text and run without a compiler.
 -/
@@ -61,9 +63,23 @@ def tableAt : DefDecl :=
   gdef 0 [.int] .str (a1 fun i =>
     primB (.arrGet .str) [arrOfB .str ((List.range tableSize).map fun k => strB s!"entry-{k}"), i])
 
+/-- A text literal used as a value in a function with a parameter (not a constant): the literal unless `i` is 0. -/
+def wordText : String := "a text literal of the function, shared and never copied"
+
+def word : DefDecl :=
+  gdef 0 [.int] .str (a1 fun i => iteB (eqB i (intB 0)) (strB "") (strB wordText))
+
+/-- A text compared with a literal: the literal is only read. -/
+def isWord : DefDecl :=
+  gdef 0 [.str] .bool (a1 fun x => primB .strEq [x, strB "a literal only read"])
+
+/-- `std.cmp.int a b`: a constructor without fields (`Lt`, `Eq`, `Gt`) at each call. -/
+def ordOf : DefDecl :=
+  gdef 0 [.int, .int] ordT (a2 fun a b => callT "std.cmp.int" [] [a, b])
+
 def defsHere : List (DefId × DefDecl) :=
   [("own.push_state", pushState), ("own.append_state", appendState), ("own.append_all", appendAll),
-   ("own.sort", sortInts), ("own.table_at", tableAt),
+   ("own.sort", sortInts), ("own.table_at", tableAt), ("own.word", word), ("own.is_word", isWord), ("own.ord", ordOf),
    ("own.nfc", gdef 0 [.str] .str (a1 fun s => callT "std.str.nfc" [] [s]))]
 
 def snapshot : Snapshot := Snapshot.ofList (Noema.Stdlib.objects ++ defs defsHere)
@@ -84,8 +100,17 @@ def structural (src : String) : List (Bool × String) :=
     (has src "fn __nm_cat(mut a: Arc<String>, b: &str)", "__nm_cat takes its left operand by value and grows it in place when unshared"),
     (!has src "Arc<str>", "text is Arc<String>, never Arc<str>"),
     (has src "Arc::unwrap_or_clone(", "a sum matched at its last use is matched by value"),
-    (has src "__nm_konst(", "the literal table is a constant of the table of constants"),
+    (has src "__NM_KS.with(|k| __nm_kget(&k.", "the literal table is a constant: a slot of the table of shared values"),
+    (!has src "HashMap<__nm_KK" && !has src "downcast_ref::<T>" && !has src "__nm_konst(",
+      "a constant use is its slot: no map lookup, no hash, no downcast"),
     (!has src "thread_local! { static __NM_C", "no thread-local per constant"),
+    ((src.splitOn "thread_local! { static __NM_KS").length == 2, "one table of shared values in the unit"),
+    (!has src "Arc::new(__nm_Tstd_Ordering::C0) }" || (src.splitOn "Arc::new(__nm_Tstd_Ordering::C0)").length == 2,
+      "a constructor without fields is built in its slot only"),
+    (!has src ("String::from(\"" ++ wordText ++ "\")") || (src.splitOn ("String::from(\"" ++ wordText ++ "\")")).length == 2,
+      "a text literal used as a value is copied in its slot only"),
+    (has src "&*{\"a literal only read\"}" && !has src "String::from(\"a literal only read\")",
+      "a text literal only read is a Rust string literal"),
     (!has src ".f_0.clone()" || has src ".f_0;", "a fold state's field is moved at its last read") ]
 
 /-- The driver's checks (`--run`): each fails on the emitter before WG-7259. -/
@@ -136,6 +161,18 @@ def checksText : String :=
     __nm_guard_begin(u64::MAX);
     assert_eq!(&**nm_export_table_at(Big::S(5)), "entry-5");
     assert_eq!(alloc(), 0, "the second call rebuilt the table");
+    // (e) shared values: a constructor without fields and a text literal are one value per thread (the same `Arc`,
+    // so no allocation at a use), and a literal only read is compared in place
+    let (a, b) = (nm_export_ord(Big::S(1), Big::S(2)), nm_export_ord(Big::S(-5), Big::S(7)));
+    assert!(matches!(*a.v, __nm_Tstd_Ordering::C0) && Arc::ptr_eq(&a.v, &b.v), "Lt was allocated again");
+    assert!(matches!(*nm_export_ord(Big::S(3), Big::S(3)).v, __nm_Tstd_Ordering::C1));
+    assert!(matches!(*nm_export_ord(Big::S(4), Big::S(3)).v, __nm_Tstd_Ordering::C2));
+    let (x, y) = (nm_export_word(Big::S(1)), nm_export_word(Big::S(2)));
+    assert_eq!(&**x, "a text literal of the function, shared and never copied");
+    assert!(Arc::ptr_eq(&x, &y), "the literal was copied again");
+    assert_eq!(&**nm_export_word(Big::S(0)), "");
+    assert_eq!(nm_export_is_word(Arc::new(String::from("a literal only read"))), 1);
+    assert_eq!(nm_export_is_word(x), 0);
     println!("ownership checks passed");
 "#
 

@@ -13,7 +13,8 @@ each, as crates cut along the program's structure (`Codegen.Partition`):
   and `Big` a `pub` type, so the other crates can name them;
 * one crate per unit of the partition: the crate attributes of the single file, `use P_rt::*;` and `use P_d::*;` for
   every crate it depends on (directly or not: a declaration's text can name a type of a crate below the crates it
-  calls, e.g. in a zero value), then its declarations in name order;
+  calls, e.g. in a zero value), then its declarations in name order, then its own private table of the values its
+  declarations share per thread (`Rust.sharedTableText`: constants, fieldless constructors, text literals);
 * `P_app`: the root's declarations (a program's exports), `pub use` of every other crate, so a host names any type
   of the program through the root, and the text the caller adds (`rootExtra`).
 
@@ -85,7 +86,13 @@ def crates (pfx : String) (bound : Nat) (m : Module) (places : List (String × P
     { name := n, place := placeOf.getD n { root := true }, weight := t.length, refs := declRefs d }
   let r := partition items bound ["rt", "app"]
   let textOf : Std.HashMap String String := named.foldl (fun h (n, _, t) => h.insert n t) {}
-  let body (ms : List String) : String := String.join (ms.map fun n => textOf.getD n "")
+  let declOf : Std.HashMap String Decl := named.foldl (fun h (n, d, _) => h.insert n d) {}
+  -- each crate's own table of shared values: the slots its declarations name (`Rust.declShared`)
+  let table (ms : List String) : String :=
+    Codegen.Text.render (Codegen.Rust.sharedTableText (ms.flatMap fun n => match declOf.get? n with
+      | some d => Codegen.Rust.declShared env d
+      | none => []))
+  let body (ms : List String) : String := String.join (ms.map fun n => textOf.getD n "") ++ table ms
   let rt := pfx ++ "_rt"
   let crateName (u : String) : String := pfx ++ "_" ++ u
   let mut files : List (String × String) := []
