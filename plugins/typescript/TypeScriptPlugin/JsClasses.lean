@@ -107,6 +107,9 @@ structure CellInfo where
   /-- A `let` or `const` that code may read before its declaration runs (the temporal dead zone, ECMA-262 9.1.1.1.1): the
   cell starts without its slot, and a read or write of it before the declaration is a ReferenceError. -/
   tdz : Bool := false
+  /-- The declaration is immutable and its initializer always produces a primitive
+  on normal completion. Never infer this from an annotation or a readonly object. -/
+  fixedPrimitive : Bool := false
   /-- Where the declaration runs in module evaluation: the rank of its module in the evaluation order and its offset. -/
   rank : Nat := 0
   start : Nat := 0
@@ -119,6 +122,9 @@ structure InitInfo where
   /-- The piece can change state beyond its own binding (it calls, assigns or constructs): refused, it leaves the bindings of
   the modules it can reach unknown. -/
   effectful : Bool := true
+  /-- When present, the only storage that this piece can update is this lexical
+  binding. This never describes a property write through a possibly aliased object. -/
+  onlyWrite : Option Nat := none
   deriving Inhabited
 
 /-- Indexes over a finished table (WG-6734): the lookups the translation makes per expression, which a scan of the table

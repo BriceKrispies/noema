@@ -1,13 +1,14 @@
 [
  {
-  "capability": "Keep lexical initialization checks at cyclic module boundaries. Preserve emitted side-effect requests and cite a failed initializer when a module-state blocker is unique. (WG-7319)",
+  "capability": "Preserve live module cells, lexical initialization and static effects. Distinguish immutable primitive results from aliasable state and isolate direct lexical writes. Report potential blocking effects and entries with unconditional module refusal. Call native Error constructors through the same checked path with or without new. (WG-7319)",
   "status": "partial",
   "modules": [
    "TypeScriptPlugin.JsCensus",
+   "TypeScriptPlugin.JsClasses",
    "TypeScriptPlugin.JsTranslate"
   ],
   "limitations": [
-   "Unsupported namespace evaluation and unlinked runtime effects refuse. Multiple possible blocking effects remain unresolved.",
+   "Unsupported namespace evaluation and unlinked runtime effects refuse. Potential blockers do not identify a unique mutator. Unblocked entries may still encounter dynamic refusals, including object message conversion and error options.",
    "Executable comparisons are pointwise."
   ]
  }

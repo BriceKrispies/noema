@@ -101,6 +101,10 @@ structure Refusal where
   node : Nat
   /-- The specific declaration whose unavailable translation stopped this operation. -/
   via : Option Nat := none
+  /-- For unavailable live state, preserve the declaration and all potential
+  interfering evaluation pieces. The order below is inventory order, not a
+  claim about which side effect would run first for a particular entry. -/
+  stateBlockers : Option (Nat × Array Nat) := none
   deriving Repr, Inhabited, BEq
 
 /-- What a function's translation used: a `throw` (or a call of a function that may throw, or an `await`), the host. -/
@@ -136,10 +140,10 @@ def TM.runR {α : Type} (m : TM α) (s : Flags := {}) : Except Refusal (α × Fl
 /-- The outcome of a translation alone. -/
 def TM.runE {α : Type} (m : TM α) (s : Flags := {}) : Except Refusal (α × Flags) := (TM.runR m s).1
 
-def refuse {α : Type} (name : String) (node : Nat) : TM α := throw ⟨name, node, none⟩
+def refuse {α : Type} (name : String) (node : Nat) : TM α := throw { name, node }
 
 def refuseFrom {α : Type} (name : String) (node prerequisite : Nat) : TM α :=
-  throw ⟨name, node, some prerequisite⟩
+  throw { name, node, via := some prerequisite }
 
 def markThrows : TM Unit := modify fun f => { f with throws := true }
 def markHost : TM Unit := modify fun f => { f with host := true }
@@ -834,7 +838,8 @@ private def cannotPrecede (c : Ctx) (it : JsClasses.InitInfo) : Bool := Id.run d
 failed initializer can account for a refusal. A reverse importer cannot
 invalidate the entry's state. A later piece still runs at entry evaluation. -/
 private def blocksCell (c : Ctx) (reader : Nat) (ci : JsClasses.CellInfo) (it : JsClasses.InitInfo) : Bool :=
-  it.effectful && !c.callees.contains it.node && c.cls.reaches reader it.file &&
+  !ci.fixedPrimitive && it.effectful && !c.callees.contains it.node &&
+    !(it.onlyWrite.any (· != ci.decl)) && c.cls.reaches reader it.file &&
     c.cls.reaches it.file ci.file && !cannotPrecede c it
 
 /-- A missing initializer for the binding itself is a direct dependency.
@@ -843,11 +848,12 @@ one. Multiple candidates (including cycles) do not prove a unique cause. -/
 private def refuseCell {α : Type} (c : Ctx) (n : NodeRec) (ci : JsClasses.CellInfo) : TM α := do
   if ci.hasInit && (← calleeR c ci.decl).isNone then
     refuseFrom "js.refused.module-initialiser-refused" n.id ci.decl
-  if c.cls.reaches n.file ci.file then
-    let blockers := c.cls.inits.filter (blocksCell c n.file ci)
-    if let [failed] := blockers.toList then
-      refuseFrom "js.refused.module-state-unknown" n.id failed.node
-  refuse "js.refused.module-state-unknown" n.id
+  let blockers := if c.cls.reaches n.file ci.file then
+      (c.cls.inits.filter (blocksCell c n.file ci)).map (·.node)
+    else #[]
+  throw { name := "js.refused.module-state-unknown", node := n.id,
+          via := if blockers.size == 1 then blockers[0]? else none,
+          stateBlockers := some (ci.decl, blockers) }
 
 /-- Resolve a call target by its runtime binding, never by the signature of
 its initializer. A missing live cell is a dependency error in every calling
@@ -2857,8 +2863,11 @@ def cellRefs (c : Ctx) (env : Env) (id : Nat) : List (NodeRec × JsClasses.CellI
         if acc.any (·.1.sym == p.1.sym) then acc else acc ++ [p]) []
 
 def cellUsable (c : Ctx) (reader : Nat) (ci : JsClasses.CellInfo) : Bool :=
+  -- A primitive stored in an immutable lexical binding has neither a write
+  -- path nor reachable mutable state. Its initialization must still translate,
+  -- the heap read still observes the TDZ, and entry still runs every effect.
   c.cls.reaches reader ci.file && (!ci.hasInit || c.callees.contains ci.decl) &&
-    !c.cls.inits.any (blocksCell c reader ci)
+    (ci.fixedPrimitive || !c.cls.inits.any (blocksCell c reader ci))
 
 /-- Whether a node names a module cell whose value is known. -/
 def namesCell (c : Ctx) (id : Nat) : Bool := (cellRefs c [] id).any fun r => cellUsable c r.1.file r.2
@@ -3847,7 +3856,13 @@ def newExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) :
                 let msg : Expr :=
                   match ash with
                   | .str => ae
-                  | _ => .letE (toVal ae ash) (.ite (libApp2 "js.lib.seq" (.var 0) undefV) (strLitE #[]) (libApp1 "js.lib.toStr" (.var 0)))
+                  | _ =>
+                    -- Objects can override ToPrimitive or throw. Do not
+                    -- print a structural approximation of their message.
+                    let tag := libApp1 "js.lib.tag" (.var 0)
+                    let primitive := boolOr (.prim .intLt [tag, intLit 5]) (.prim .intEq [tag, intLit 14])
+                    .letE (toVal ae ash) (.ite (libApp2 "js.lib.seq" (.var 0) undefV) (strLitE #[])
+                      (.ite primitive (libApp1 "js.lib.toStr" (.var 0)) (.fail .bytes "js.refused.error-message-coercion")))
                 return (errV (strLitE (asciiUnits name)) msg, .val)
               | _ => refuse "js.refused.error-options" n.id
             | "Date", _ => dateNewE fuel c env n args
@@ -4068,6 +4083,12 @@ def globalCall (fuel : Nat) (c : Ctx) (env : Env) (n callee : NodeRec) (args : L
   | fuel + 1 => do
         let t := c.t
         if !isAmbient t callee then unavailableCall c callee n.id
+        else if isErrCtor c env callee then
+          -- Calling a native Error constructor without new has the same
+          -- CreateFromConstructor / message / options behavior. Sequence
+          -- operands in the ordinary call path and share the constructor.
+          let (e, sh) ← newExpr fuel c env n
+          return { e, sh, needsCheck := false }
         else
           let name := t.symName callee.sym
           let one (k : Expr → Sh → TM (Expr × Sh)) : TM CallRes := do
@@ -8819,7 +8840,7 @@ def translateConst (c : Ctx) (d : NodeRec) : Except Refusal (DefDecl × Sh × Fl
         pure ({ params := 0, ty := sh.ty, body := e }, sh)
     | _ => refuse "js.refused.uninitialized" d.id
   match TM.runE m with
-  | .ok ((df, sh), fl) => if fl.throws || fl.host || fl.heap then .error ⟨"js.refused.module-effect", d.id, none⟩ else .ok (df, sh, fl)
+  | .ok ((df, sh), fl) => if fl.throws || fl.host || fl.heap then .error { name := "js.refused.module-effect", node := d.id } else .ok (df, sh, fl)
   | .error e => .error e
 
 /-- The number of kernel parameters of a function declaration. -/

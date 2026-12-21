@@ -256,24 +256,24 @@ def translateConstructR (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × 
       -- A local class's application is called by its declaration statement with
       -- its fresh constructor. Only module-level applications run at module start.
       if cls.usable then (translateClassDec c cls).runR
-      else if let some (reason, loc) := cls.unsupported then (.error ⟨reason, loc, none⟩, #[])
-      else (.error ⟨(unusableClassName c cls), cls.node.id, none⟩, #[])
-    | none => (.error ⟨"js.refused.decorator", cn.node.id, none⟩, #[])
+      else if let some (reason, loc) := cls.unsupported then (.error ⟨reason, loc, none, none⟩, #[])
+      else (.error ⟨(unusableClassName c cls), cls.node.id, none, none⟩, #[])
+    | none => (.error ⟨"js.refused.decorator", cn.node.id, none, none⟩, #[])
   | "ClassDeclaration" =>
     if !((c.cls.byNode? cn.node.id).any (·.hostBase.isSome)) &&
         (t.children cn.node.id).any (fun k => k.kind == "HeritageClause" && t.startUnit? k == some (UInt16.ofNat 101) && (t.children k.id).any (fun e => (t.children e.id).any (fun i => hostish c [] i))) then
       -- a class that extends a host class (WG-6643): its instances are made by the host's constructor. Only the `extends`
       -- clause makes a base class: an `implements` clause names a type only and is erased (WG-6752)
-      (.error ⟨"js.refused.host-subclass", cn.node.id, none⟩, #[])
+      (.error ⟨"js.refused.host-subclass", cn.node.id, none, none⟩, #[])
     else
       match c.cls.byNode? cn.node.id with
       | some cls =>
         match cls.unsupported with
-        | some (nm, node) => (.error ⟨nm, node, none⟩, #[])
+        | some (nm, node) => (.error ⟨nm, node, none, none⟩, #[])
         | none =>
           if cls.usable then (translateClassCtor c cls).runR
-          else (.error ⟨(unusableClassName c cls), cn.node.id, none⟩, #[])
-      | none => (.error ⟨"js.refused.class-declaration", cn.node.id, none⟩, #[])
+          else (.error ⟨(unusableClassName c cls), cn.node.id, none, none⟩, #[])
+      | none => (.error ⟨"js.refused.class-declaration", cn.node.id, none, none⟩, #[])
   | "VariableDeclaration" | "ExportAssignment" => translateCellInitR { c with pieceKey := pieceKeyOf t cn.node } cn.node
   | k =>
     if isObjMember t cn.node then
@@ -286,13 +286,19 @@ def translateConstructR (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × 
     -- a member of a class of the table
     match JsClasses.enclosing t c.cls cn.node.id with
     | some cls =>
-      if !cls.usable then (.error ⟨(cls.unsupported.map (·.1)).getD (unusableClassName c cls), cn.node.id, none⟩, #[])
+      if !cls.usable then (.error ⟨(cls.unsupported.map (·.1)).getD (unusableClassName c cls), cn.node.id, none, none⟩, #[])
       else
         let isCtor := cls.ctor.any (·.id == cn.node.id)
         let isStatic := (cls.members.find? (·.node.id == cn.node.id)).any (·.isStatic)
-        if cn.node.kind == "PropertyDeclaration" then (translateStaticField { c with heap := true } cls cn.node).runR
-        else (translateFnBody { c with heap := true } cn.node (some (!isStatic)) (if isCtor then some cls else none)).runR
-    | none => (.error ⟨"js.refused.class-declaration", cn.node.id, none⟩, #[])
+        -- Only module-owned static pieces run at this source position.
+        -- Local classes execute at their declaration on each invocation.
+        let piece := if !cls.isLocal && isStatic &&
+            (cn.node.kind == "PropertyDeclaration" || cn.node.kind == "ClassStaticBlockDeclaration")
+          then pieceKeyOf t cn.node else none
+        let memberCtx := { c with heap := true, pieceKey := piece }
+        if cn.node.kind == "PropertyDeclaration" then (translateStaticField memberCtx cls cn.node).runR
+        else (translateFnBody memberCtx cn.node (some (!isStatic)) (if isCtor then some cls else none)).runR
+    | none => (.error ⟨"js.refused.class-declaration", cn.node.id, none, none⟩, #[])
 
 /-- The translation of a construct, without what it looked up. -/
 def translateConstruct (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × Flags) := (translateConstructR c cn).1
@@ -480,13 +486,70 @@ def initConstructs (t : Tree) (cells : List (NodeRec × String)) (needInit : Nod
   (cells.filter fun p => needInit p.1).map (fun p => ({ key := p.2, node := p.1 } : Construct)) ++
     (a.statements.read fresh).map fun n => ({ key := t.fileName n.file ++ ":#stmt" ++ toString n.start, node := n } : Construct)
 
-/-- Whether a node can change state other than its own binding: it calls, constructs, assigns, increments, awaits or tags a
-template. -/
+/-- Distinguish primitive *results* from effect-free evaluation. A call, an
+object asserted to be a string, or a typed identifier is never evidence. Even
+a comparison can invoke user code, but on success its result has no aliases. -/
+private def primitiveResult (t : Tree) : Nat → NodeRec → Bool
+  | 0, _ => false
+  | fuel + 1, n =>
+    match n.kind with
+    | "NumericLiteral" | "BigIntLiteral" | "StringLiteral" | "NoSubstitutionTemplateLiteral"
+    | "NullKeyword" | "TrueKeyword" | "FalseKeyword" | "TemplateExpression"
+    | "TypeOfExpression" | "VoidExpression" | "DeleteExpression"
+    | "PrefixUnaryExpression" | "PostfixUnaryExpression" => true
+    | "BinaryExpression" =>
+      match t.children n.id with
+      | [_, op, _] =>
+        ["PlusToken", "MinusToken", "AsteriskToken", "AsteriskAsteriskToken", "SlashToken",
+         "PercentToken", "AmpersandToken", "BarToken", "CaretToken", "LessThanLessThanToken",
+         "GreaterThanGreaterThanToken", "GreaterThanGreaterThanGreaterThanToken",
+         "LessThanToken", "GreaterThanToken", "LessThanEqualsToken", "GreaterThanEqualsToken",
+         "EqualsEqualsToken", "EqualsEqualsEqualsToken", "ExclamationEqualsToken",
+         "ExclamationEqualsEqualsToken", "InKeyword", "InstanceOfKeyword"].contains op.kind
+      | _ => false
+    | "ConditionalExpression" =>
+      match t.children n.id with
+      | [_, _, x, _, y] => primitiveResult t fuel x && primitiveResult t fuel y
+      | _ => false
+    | k =>
+      if k == "ParenthesizedExpression" || wrapperKinds.contains k then
+        match valueKids t n.id with
+        | [inner] => primitiveResult t fuel inner
+        | _ => false
+      else false
+
+private def fixedPrimitiveCell (t : Tree) (d : NodeRec) : Bool :=
+  match d.kind, valueKids t d.id with
+  | "VariableDeclaration", [name, init] =>
+    name.kind == "Identifier" && (t.node? d.parent).any (·.flags % 4 == 2) && primitiveResult t 64 init
+  | "ExportAssignment", [init] => primitiveResult t 64 init
+  | _, _ => false
+
+/-- A direct assignment to a local lexical slot with a literal RHS cannot
+invoke a getter, proxy or conversion, nor mutate the previous referent. A
+property write, compound operation, imported binding or shadow fails closed. -/
+private def isolatedWrite (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat)
+    (cells : Std.HashSet Nat) (n : NodeRec) : Option Nat := do
+  guard (n.kind == "ExpressionStatement")
+  let [e] := t.children n.id | none
+  guard (e.kind == "BinaryExpression")
+  let [lhs, op, rhs] := t.children e.id | none
+  guard (lhs.kind == "Identifier" && op.kind == "EqualsToken" &&
+    ["NumericLiteral", "BigIntLiteral", "StringLiteral", "NoSubstitutionTemplateLiteral",
+     "NullKeyword", "TrueKeyword", "FalseKeyword"].contains rhs.kind)
+  let d ← declOf { t, decls } lhs
+  guard (cells.contains d.id && d.file == n.file && t.nameSym? d.id == some lhs.sym &&
+    d.stop ≤ n.start && (t.node? d.parent).any (·.flags % 4 == 1))
+  return d.id
+
+/-- Whether a node can change state other than its own binding. Property
+reads and spreads can execute getters or iterator code. -/
 def effectfulNode (t : Tree) (id : Nat) : Bool :=
   (descendants t id).any fun n =>
     match n.kind with
     | "CallExpression" | "NewExpression" | "PrefixUnaryExpression" | "PostfixUnaryExpression" | "TaggedTemplateExpression"
-    | "AwaitExpression" | "DeleteExpression" | "YieldExpression" => true
+    | "AwaitExpression" | "DeleteExpression" | "YieldExpression"
+    | "PropertyAccessExpression" | "ElementAccessExpression" | "SpreadElement" | "SpreadAssignment" => true
     | "BinaryExpression" =>
       match t.children n.id with
       | [_, op, _] => assignOps.contains op.kind
@@ -902,10 +965,10 @@ def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List 
   -- a construct still changing at the round limit has no settled translation: it is refused by name (WG-6745)
   let _ ← P.span "js.fixpoint.unsettled" (fun _ => [("constructs", .n unsettled.size)]) fun _ => ()
   pure <| rs.map fun (p : Construct × Except Refusal (DefDecl × Flags)) =>
-    (p.1, if unsettled.contains p.1.node.id then .error ⟨"js.refused.fixpoint-limit", p.1.node.id, none⟩ else match p.2 with
+    (p.1, if unsettled.contains p.1.node.id then .error ⟨"js.refused.fixpoint-limit", p.1.node.id, none, none⟩ else match p.2 with
       | .ok (d, fl) =>
         if fl.heap && !((usedInfo.get? p.1.node.id).map (·.2.heap) |>.getD false)
-        then .error ⟨"js.refused.heap-unsettled", p.1.node.id, none⟩ else .ok d
+        then .error ⟨"js.refused.heap-unsettled", p.1.node.id, none, none⟩ else .ok d
       | .error e => .error e)
 
 /-- The `l2.up` value of a construct. -/
@@ -1109,9 +1172,9 @@ def settleRowsM {m : Type → Type} [Monad m] (P : Probe m)
       let (p, refs) := row
       match p.2 with
       | .ok d =>
-        if refs.any dangling.contains then (p.1, .error ⟨"js.refused.dangling-definition", p.1.node.id, none⟩)
+        if refs.any dangling.contains then (p.1, .error ⟨"js.refused.dangling-definition", p.1.node.id, none, none⟩)
         else if typeChecks P' d then p
-        else (p.1, .error ⟨"js.refused.ill-typed-translation", p.1.node.id, none⟩)
+        else (p.1, .error ⟨"js.refused.ill-typed-translation", p.1.node.id, none, none⟩)
       | .error _ => p
     let checkedRows := rows.read P.fullRounds
     let rs' ← if k == 0 then checkedRows.mapM fun p => P.span "js.settle.row" (fun _ => constructAttrs t p.1.1) fun _ => check p
@@ -1260,8 +1323,15 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
       cells := (cellDs.zipIdx.map fun (p, i) =>
         ({ decl := p.1.id, idx := tb0.top + i, file := p.1.file, hasInit := hasInitializer p.1 || tdzIds.contains p.1.id,
            name := if p.1.kind == "ExportAssignment" then "default" else ((t.nameSym? p.1.id).map (t.symName ·)).getD "",
+           fixedPrimitive := fixedPrimitiveCell t p.1,
            tdz := tdzIds.contains p.1.id, rank := rank p.1.file, start := p.1.start } : JsClasses.CellInfo)).toArray,
-      inits := (inits.map fun cn => ({ node := cn.node.id, file := cn.node.file, effectful := effectfulNode t cn.node.id } : JsClasses.InitInfo)).toArray ++
+      inits := (inits.map fun cn => ({ node := cn.node.id, file := cn.node.file, effectful := effectfulNode t cn.node.id,
+           onlyWrite := isolatedWrite t decls0 cellDeclIds cn.node } : JsClasses.InitInfo)).toArray ++
+        (tb0.classes.toList.flatMap fun cls => if cls.isLocal then [] else cls.members.filterMap fun m =>
+          if m.isStatic && (m.kind == .field || m.kind == .block) then
+            some ({ node := m.node.id, file := m.node.file,
+                    effectful := !t.defineFields || effectfulNode t m.node.id } : JsClasses.InitInfo)
+          else none).toArray ++
         (tb0.classes.toList.filterMap fun cls => if cls.isLocal then none else (cls.decNode).map fun dn =>
           ({ node := dn.id, file := dn.file,
              effectful := (t.legacyDecorators == some true || (cls.allDecorators t).any (fun d => effectfulNode t d.id)) } : JsClasses.InitInfo)).toArray,
@@ -1449,10 +1519,10 @@ def sameRun (a b : Run) : Bool :=
 
 #guard (let c : Construct := ⟨"a", ⟨1,2,0,"f",0,3,1,0,0,0,0⟩⟩
         let row := fun n => (c, Except.ok (({ params := 0, ty := .int, body := .var n } : DefDecl), ({} : Flags)))
-        let err := fun n => (c, Except.error (⟨"refused", n, none⟩ : Refusal))
+        let err := fun n => (c, Except.error (⟨"refused", n, none, none⟩ : Refusal))
         sameRound [row 0] [row 0] && !sameRound [row 0] [row 1] &&
         !sameRound [err 0] [err 1] &&
-        !sameRound [err 0] [(c, .error ⟨"different",0, none⟩)] &&
+        !sameRound [err 0] [(c, .error ⟨"different",0, none, none⟩)] &&
         !sameRound [row 0] [({ c with node := { c.node with sym := 3 } }, (row 0).2)] &&
         !sameRound [row 0] [(c, .ok (⟨0,.int,.var 0⟩,{host := true}))] && !sameRound [row 0, err 0] [err 0, row 0])
 
@@ -1755,11 +1825,32 @@ def blockerReport (rows : List (Construct × Except Refusal DefDecl)) : List Str
   let mut lines := #[]
   for (ep, count) in ranked do
     lines := lines.push s!"IMPACT {count} {tag ep.kind} {ep.id}"
+  -- Preserve *all* potential effects for an ambiguous read. Share equal
+  -- sets in this report only, since many readers can use the same cell.
+  let mut sets : Std.HashMap (Array Nat) Nat := {}
   for (cn, e) in failures do
+    if let some (decl, sites) := e.stateBlockers then
+      let setId := sets.getD sites sets.size
+      unless sets.contains sites do
+        sets := sets.insert sites setId
+        let ids := String.intercalate "," (sites.toList.map toString)
+        lines := lines.push s!"EFFECTS {setId} {sites.size} {ids}"
+      lines := lines.push s!"STATE {cn.node.id} {e.node} {decl} {setId}"
     let ep := graph.ends.getD cn.node.id ⟨.missing, cn.node.id⟩
     let target := e.via.map toString |>.getD "-"
     lines := lines.push s!"CAUSE {cn.node.id} {target} {tag ep.kind} {ep.id} {e.name} {e.node} {cn.key}"
   return lines.toList
+
+/-- Match the generated unconditional rejection of module evaluation on the
+actual linked program. One lookup per entry. Lack of this rejection does
+not imply the body can run, since a deferred call can still fail or throw. -/
+def entryBlockers (t : Tree) (P : Program) : List String :=
+  let rejected := JsClasses.evalChain [none]
+  (List.range t.files.size).filterMap fun i => do
+    let path := t.fileName (i + 1)
+    let d ← P.def? ("js.mod.eval:" ++ path)
+    guard (decide (d = rejected))
+    return s!"ENTRY-BLOCKED {i + 1} {path}"
 
 /-- The census report: refused node names (from the verdicts), then one line per construct, and the coverage. -/
 def report (path : String) (t : Tree) (rows : List (Construct × Except Refusal DefDecl)) (vmap : Std.HashMap Nat Verdict) : List String :=
