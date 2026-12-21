@@ -228,7 +228,10 @@ exactly and ingests the submodule it points to, with no flag and no refusal.
 - **Census entry.** The census of the parent lists the gitlink at its path. Its source is a *gitlink record*
   (`ingest.gitlink:<repo>:160000:<commit>:<path>:<child root>`, type `ingest.Gitlink`): path, mode `160000`, the pinned
   commit, and the root of the submodule's ingest (empty for a gap). `noema census` shows these three as the entry's
-  `gitlink` object. `.gitmodules` stays an ordinary ingested file (name, url).
+  `gitlink` object. `.gitmodules` stays an ordinary ingested file, read by the data plugin's `gitconfig` format (also `.gitconfig`): a
+  line-preserving source model (indentation, spacing around `=`, quotes, comments, line endings) with an independent
+  reference decoder, so checkout writes it back exactly. Syntax it cannot reproduce (continuations, unknown escapes, a
+  BOM, a bare CR) is refused by name.
 - **Available submodule (owner decision D2).** A submodule whose pinned commit is readable on the machine is ingested
   automatically and recursively: `ingest(T_child, K_child)` where `T_child` is the submodule's tree at the pinned
   commit, named after its directory, with its own ignore policy (its own root `.noemaignore`), census, steps and root.

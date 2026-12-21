@@ -3,6 +3,7 @@ import DataFormats.Assignments
 import DataFormats.RegistryManifest
 import DataFormats.Checksum
 import DataFormats.GitRules
+import DataFormats.GitConfig
 import DataFormats.TomlSource
 import DataFormats.TsvStore
 import DataFormats.Oracle
@@ -19,16 +20,17 @@ open Noema.Json (J)
 
 inductive Format where
   | json | jsonl | tsv | text | yaml | toml | sha256 | gitignore | gitattributes | assignments | manifest
+  | gitconfig
   deriving BEq
 
 def Format.name : Format → String
   | .json => "json" | .jsonl => "jsonl" | .tsv => "tsv" | .text => "text" | .yaml => "yaml"
   | .toml => "toml"
   | .sha256 => "sha256" | .gitignore => "gitignore" | .gitattributes => "gitattributes"
-  | .assignments => "assignments" | .manifest => "manifest"
+  | .assignments => "assignments" | .manifest => "manifest" | .gitconfig => "gitconfig"
 
 def Format.all : List Format :=
-  [.json,.jsonl,.tsv,.text,.yaml,.toml,.sha256,.gitignore,.gitattributes,.assignments,.manifest]
+  [.json,.jsonl,.tsv,.text,.yaml,.toml,.sha256,.gitignore,.gitattributes,.assignments,.manifest,.gitconfig]
 
 def Format.ofPath (path : String) : Option Format := do
   -- Cargo specifies TOML for its lockfile. Other lock formats have no
@@ -37,6 +39,8 @@ def Format.ofPath (path : String) : Option Format := do
   if name == "Cargo.lock" then return .toml
   if name == ".gitignore" then return .gitignore
   if name == ".gitattributes" then return .gitattributes
+  -- git configuration syntax, wherever it appears under these names (WG-7309)
+  if name == ".gitmodules" || name == ".gitconfig" then return .gitconfig
   match ← extensionOf path with
   | "json" => some .json
   | "jsonl" | "ndjson" => some .jsonl
@@ -72,6 +76,7 @@ def types (f : Format) := Oracle.valueTypes ++
   | .assignments => Assignments.types
   | .manifest => RegistryManifest.types
   | .gitignore | .gitattributes => GitRules.types
+  | .gitconfig => GitConfig.types
   | .text => endTypes
   | .yaml => yamlTypes
 
@@ -87,6 +92,7 @@ def sourceKey (f : Format) (sha : String) :=
   | .assignments => "data.assignments.source:" ++ sha
   | .manifest => "data.registry.source:" ++ sha
   | .gitignore | .gitattributes => "data.git.source:" ++ f.name ++ ":" ++ sha
+  | .gitconfig => "data.gitconfig.source:" ++ sha
   | .text => "data.text.endings:" ++ sha
   | .yaml => "data.yaml.layout:" ++ sha
 
@@ -274,6 +280,7 @@ private def read : Format → ByteArray → Except String (ValueDecl × Value)
   | .manifest => RegistryManifest.readDocument
   | .gitignore => GitRules.readDocument false
   | .gitattributes => GitRules.readDocument true
+  | .gitconfig => GitConfig.readDocument
   | .text => readText
   | .yaml => readYaml
 
@@ -355,6 +362,7 @@ private def reference (f : Format) (b : ByteArray) : Except String Value := do
   | .assignments => Assignments.reference b
   | .manifest => RegistryManifest.reference b
   | .gitignore | .gitattributes => GitRules.reference b
+  | .gitconfig => GitConfig.reference b
   | .toml =>
     let some s := String.fromUTF8? b | throw "invalid TOML encoding"
     Toml.decodeDocument s
@@ -399,6 +407,7 @@ def replay (f : Format) (snap : Snapshot) (sha : String) : Except String (ByteAr
     | .assignments => Assignments.write source
     | .manifest => RegistryManifest.write source
     | .gitignore | .gitattributes => GitRules.write source
+    | .gitconfig => GitConfig.write source
     | .yaml => writeYaml source value
     | .text => writeText source value) | throw "invalid data layout"
   unless Hash.sha256HexBA b == sha do throw "data writer output differs from the Git blob"
