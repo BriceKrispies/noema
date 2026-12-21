@@ -5,6 +5,7 @@ import NoemaTests.RustCorpus
 import NoemaTests.PinnedRustc
 import Codegen.Kernel
 import NoemaTests.RustOwnership
+import NoemaTests.RustShape
 /-!
 # The Rust target (`noema-rust-test`, WG-6501)
 
@@ -20,6 +21,8 @@ no sandbox):
   small fixtures print as recorded, a keyword is printed raw;
 * **flags and toolchain**: the build steps carry the required flags and none forbidden; the committed manifest
   of the tree hashes to the pin's key and holds the pinned files;
+* **shape** (`NoemaTests.RustShape`): a large function is cut into one function per arm, locals are declared in the
+  narrowest block, an unsigned comparison with zero prints its answer;
 * **agreement hook**: the fields that differ are named.
 
 `--run` (a coordinator check, not part of the test run): stages the pinned tree if it is not staged, compiles
@@ -181,6 +184,10 @@ def checks : IO Nat := do
     bad := bad + (← report (Codegen.Rust.check m).isEmpty "Rust prints the ownership fixtures with no refusal")
     for (ok, what) in NoemaTests.RustOwnership.structural src do
       bad := bad + (← report ok s!"ownership fixtures: {what}")
+  -- the shape of large functions: outlined arms, scoped locals, fixed comparisons
+  bad := bad + (← report (Codegen.Rust.check NoemaTests.RustShape.module).isEmpty "Rust prints the shape fixture with no refusal")
+  for (ok, what) in NoemaTests.RustShape.structural do
+    bad := bad + (← report ok s!"shape fixture: {what}")
   for name in ["Big", "Lg"] do
     bad := bad + (← report ((names (Codegen.Rust.check (.mk [.aggregate name []]))).contains "name.reserved")
       s!"the prelude type {name} cannot be shadowed")
@@ -359,6 +366,8 @@ def runMain : IO Nat := do
     | .ok m => bad := bad + (← runOne repo snap step "ownership" m "" { outcome := "ran", console := "ownership checks passed\n", exit := 0 }
         NoemaTests.RustOwnership.driver)
     | .error rs => do IO.println s!"FAIL  ownership fixtures: {rs.map Refusal.text}"; bad := bad + 1
+    bad := bad + (← runOne repo snap step "shape" NoemaTests.RustShape.module ""
+      { outcome := "ran", console := NoemaTests.RustShape.driverOutput, exit := 0 } NoemaTests.RustShape.driver)
   pure bad
 
 end NoemaTests.RustTest

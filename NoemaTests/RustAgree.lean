@@ -20,6 +20,9 @@ For every case of `NoemaTests.AgreementCorpus.cases` and of the standard library
   in the sandbox and run in the sandbox under the hook's limits; its outcome line, exit code and console are
   compared with the reference's (`NoemaTests.Agreement.compare`).
 
+`--outline N` lowers with every function of more than `N` statements cut into its arms (`Codegen.Outline`), so the
+run checks the outlining on every case.
+
 Without `--run` (the routine check, milliseconds) the lowering and the print of every case are checked and the
 counts reported; `--run` (a coordinator check) compiles and runs.  `--debug` compiles the debug step too.
 Output under `out/wg6697-rust/`.
@@ -49,8 +52,8 @@ inductive Lowered where
   | failed (why : String)
   | ok (src : String)
 
-def lowerCase (r : Reference) (root : String) : Lowered :=
-  match Codegen.Kernel.build Codegen.Rust.spec r.snap.toProgram root with
+def lowerCase (r : Reference) (root : String) (outline : Codegen.Outline.Cfg := {}) : Lowered :=
+  match Codegen.Kernel.build Codegen.Rust.spec r.snap.toProgram root outline with
   | .error rs => if rs.any (·.construct == "lowering.error") then .failed (rs.map (·.reason) |> String.intercalate "; ")
                  else .refused (rs.map (·.construct))
   | .ok m =>
@@ -90,7 +93,7 @@ def agreementArgs (args : List String) : Except String (List (String × String))
       throw s!"duplicate option {flag}"
     if ["--run", "--debug", "--diagnostic", "--strict"].contains flag then
       opts := (flag, "") :: opts
-    else if ["--repo", "--store", "--cases", "--only", "--expect"].contains flag then
+    else if ["--repo", "--store", "--cases", "--only", "--expect", "--outline"].contains flag then
       let v :: more := rest | throw s!"missing value for {flag}"
       if v.isEmpty || v.startsWith "--" then throw s!"missing value for {flag}"
       if flag == "--expect" && opts.contains (flag, v) then throw s!"duplicate case {v}"
@@ -120,6 +123,11 @@ def runMain (args : List String) : IO UInt32 := do
   let store := (opts.lookup "--store").getD ""
   let pre := (opts.lookup "--cases").getD "case."
   let strict := args.contains "--strict" || (!store.isEmpty && !args.contains "--diagnostic")
+  -- `--outline N`: every function of more than N statements is cut down to arms of one statement or more, so the run
+  -- checks the outlining (`Codegen.Outline`) on every case, not only on the large functions
+  let outline : Codegen.Outline.Cfg := match (opts.lookup "--outline").bind String.toNat? with
+    | some n => { maxNodes := n, minNodes := 2, smallNodes := 1 }
+    | none => {}
   let expected := opts.filterMap fun (k, v) => if k == "--expect" then some v else none
   let mut total := 0
   let mut work : List (String × Except String Reference) := []
@@ -153,7 +161,7 @@ def runMain (args : List String) : IO UInt32 := do
       | .ok r => pure r
       | .error e => do IO.println s!"FAIL  {name}: reference: {e}"; t := { t with bad := t.bad + 1 }; continue
     let bufferCase := store.isEmpty && name.startsWith "buffer:"
-    match lowerCase r (if store.isEmpty then "main" else name) with
+    match lowerCase r (if store.isEmpty then "main" else name) outline with
     | .refused ids =>
       t := { t with refused := t.refused + 1 }
       if strict || bufferCase then t := { t with bad := t.bad + 1 }
