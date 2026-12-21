@@ -348,7 +348,7 @@ def roundM {m : Type → Type} [Monad m] (P : Probe m) (each : Bool) (t : Tree) 
   let one (cn : Construct) : (Construct × Except Refusal (DefDecl × Flags)) × Reads :=
     let fl := (info.get? cn.node.id).map (·.2) |>.getD {}
     let c : Ctx := { t := t, eff := effOf fl, callees := callees, consts := consts, decls := decls, heap := fl.heap, cls := tb, boxed := boxed,
-                     hostB := hb, reach := reach }
+                     hostB := hb, reach := reach, closureBody := info.contains }
     let (r, reads) := translateConstructR c cn
     ((cn, r), reads)
   if each then cs.mapM fun cn => P.span "js.translate.construct" (fun _ => constructAttrs t cn) fun _ => one cn
@@ -737,7 +737,7 @@ def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List 
         if t.closureFns.contains k then m else m.insert k v.1) {}
       let fl := (acc.get? cn.node.id).map (·.2) |>.getD {}
       let c : Ctx := { t := t, eff := effOf fl, callees := callees, consts := consts, decls := decls, heap := fl.heap, cls := tb, boxed := boxed,
-                       hostB := hb, reach := reachOf acc }
+                       hostB := hb, reach := reachOf acc, closureBody := acc.contains }
       match (translateConstructR c cn).1 with
       | .ok (_, fl') => acc.insert cn.node.id (calleeOf t cn.key cn.node fl', fl')
       | .error _ => acc.erase cn.node.id) info)
@@ -766,7 +766,7 @@ def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List 
         continue
       let fl := prior.map (·.2) |>.getD {}
       let c : Ctx := { t := t, eff := effOf fl, callees := callees, consts := consts, decls := decls,
-                       heap := fl.heap, cls := tb, boxed := boxed, hostB := hb, reach := reach }
+                       heap := fl.heap, cls := tb, boxed := boxed, hostB := hb, reach := reach, closureBody := acc.contains }
       let result := (translateConstructR c cn).1
       match result with
       | .ok (_, fl') =>
