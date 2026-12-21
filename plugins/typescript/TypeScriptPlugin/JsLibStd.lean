@@ -552,7 +552,10 @@ def nullishThrow (v key : B) : B :=
   let err (what : String) : B :=
     conB valueId 9 [conB valueId 8 [strLit "TypeError",
       bcat (strLit ("Cannot read properties of " ++ what ++ " (reading '")) (bcat key (strLit "')"))]]
-  iteB (ieq (call1 "js.lib.tag" v) (il 0)) (err "undefined") (err "null")
+  -- Symbol keys use an odd-length internal encoding, never a UTF-16 display name.
+  iteB (ieq (imod (primB .bytesLen [key]) (il 2)) (il 0))
+    (iteB (ieq (call1 "js.lib.tag" v) (il 0)) (err "undefined") (err "null"))
+    (failB vTy "js.refused.symbol-diagnostic")
 
 /-- `js.lib.checkNullish v key`: `v` itself, or the TypeError of a read of `key` when `v` is `undefined` or `null`. The
 check of the receiver of a method call, before the method is read. -/

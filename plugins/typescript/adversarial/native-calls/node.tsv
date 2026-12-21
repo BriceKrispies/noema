@@ -49,3 +49,8 @@ projected	bool:1
 detachedThrow	num:4008000000000000
 localIdentity	bool:1
 inlinedValue	num:4044800000000000
+updateReceiver	bool:1
+updateKey	bool:1
+updateNumericKind	bool:1
+updateThrow	bool:1
+unaryRead	bool:1

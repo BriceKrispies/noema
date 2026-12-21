@@ -49,3 +49,8 @@ projected	src/factories.ts:projected
 detachedThrow	src/factories.ts:detachedThrow
 localIdentity	src/factories.ts:localIdentity
 inlinedValue	src/erased-requests.ts:inlinedValue
+updateReceiver	src/factories.ts:updateReceiver
+updateKey	src/factories.ts:updateKey
+updateNumericKind	src/factories.ts:updateNumericKind
+updateThrow	src/factories.ts:updateThrow
+unaryRead	src/factories.ts:unaryRead

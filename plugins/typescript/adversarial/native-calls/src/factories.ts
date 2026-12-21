@@ -112,3 +112,54 @@ export function localIdentity(): boolean {
   const b = localFactory();
   return a() === a() && a() !== b() && a()() === 5;
 }
+
+function increment(this: any, rhs: () => number) {
+  return this.value += rhs();
+}
+
+export function updateReceiver(): boolean {
+  let log = "";
+  const rhs = () => { log += "R"; return 2; };
+  const detached = increment;
+  try { detached(rhs); } catch { log += "C"; }
+  const obj = {value: 4, step: increment};
+  return obj.step(rhs) === 6 && log === "CR" && obj.value === 6;
+}
+
+export function updateKey(): boolean {
+  let log = "";
+  const key = () => { log += "K"; return "x"; };
+  const rhs = () => { log += "R"; return 1; };
+  const target: any = null;
+  try { target[key()] ??= rhs(); } catch { log += "C"; }
+  return log === "KC";
+}
+
+export function updateNumericKind(): boolean {
+  const obj = {value: 4n};
+  let n = 2n;
+  const old = obj.value++;
+  n++;
+  return old === 4n && --obj.value === 4n && n === 3n;
+}
+
+export function updateThrow(): boolean {
+  let log = "";
+  const box = {
+    get x() { log += "G"; return 4n; },
+    set x(v: bigint) { log += "S"; }
+  };
+  try { box.x /= 0n; } catch { log += "C"; }
+  return log === "GC";
+}
+
+export function unaryRead(): boolean {
+  let log = "";
+  const box = {
+    get x() { log += "G"; return 3; },
+    set x(v: number) { log += "S"; }
+  };
+  +box.x;
+  -box.x;
+  return log === "GG";
+}

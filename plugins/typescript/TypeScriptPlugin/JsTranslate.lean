@@ -2560,6 +2560,27 @@ def checkThenRes (c : Ctx) (env : Env) (raw : Expr) (node : Nat) (cont : Env →
   return .case raw [.letE (.var 1) (.ite (libApp1 "js.lib.isThrown" (.var 0)) thrown rest)]
 
 
+/-- GetValue for an update. The base and optional computed key have
+already been evaluated once. A getter can change the heap or throw, and
+a detached receiver can be undefined. Handle both before the RHS runs. -/
+def withUpdateRead (c : Ctx) (env : Env) (o : NodeRec) (key : Option NodeRec)
+    (name : String) (node : Nat) (k : Env → Expr → TM Expr) : TM Expr := do
+  let base ← slotE env (preSlot o.id) node
+  let hv ← heapVar env
+  let prop ← match key with
+    | none => pure (strLitE (asciiUnits name))
+    | some m => do pure (libApp2 "js.heap.toKeyH" (← slotE env (preSlot m.id) node) hv)
+  markHeap
+  markThrows
+  checkThenRes c env (libApp3 "js.heap.getVH" base prop hv) node fun e => k e (.var 0)
+
+private def updateNumeric (v : Expr) : Expr :=
+  .ite (libApp1 "js.lib.isBig" v) v (numV (libApp1 "js.lib.toNumber" v))
+
+private def stepNumeric (inc : Bool) (n : Expr) : Expr :=
+  let one := Expr.ite (libApp1 "js.lib.isBig" n) (bigV (intLit 1)) (numV fOne)
+  libApp3 "js.lib.arithV" (intLit (if inc then 0 else 1)) n one
+
 /-- Run the class's evaluation pieces in order. Each takes the defining
 constructor and heap. A failed piece prevents all subsequent effects. -/
 def localClassPieces (c : Ctx) (cls : JsClasses.ClassInfo) (k : Env → TM Expr)
@@ -4781,34 +4802,19 @@ def heapWrite (fuel : Nat) (c : Ctx) (env : Env) (e l : NodeRec) (opKind : Strin
             let bop := match opKind with
               | "PlusEqualsToken" => "PlusToken" | "MinusEqualsToken" => "MinusToken" | "AsteriskEqualsToken" => "AsteriskToken"
               | "SlashEqualsToken" => "SlashToken" | "PlusPlus" => "PlusToken" | "MinusMinus" => "MinusToken" | _ => "PercentToken"
-            -- the read of the compound target on a receiver that may be nullish is refused (its TypeError is a completion not modelled here)
-            if receiverNullableF (c.t.nodes.size + 1) c.t o then refuse "js.refused.compound-on-nullable" e.id
-            let (oe, osh) ← expr fuel c envK o.id
-            let hv ← heapVar envK
-            let curE : Expr ←
-              match kOpt with
-              | none => pure (libApp3 "js.heap.getV" (toVal oe osh) (strLitE (asciiUnits name)) hv)
-              | some kk => do
-                let (ke, ksh) ← expr fuel c envK kk.id
-                pure (libApp3 "js.heap.getElem" (toVal oe osh) (toVal ke ksh) hv)
-            if opKind == "PlusPlus" || opKind == "MinusMinus" then
-              -- `o.k++` / `o.k--`: ToNumber of the read, then plus or minus one
-              let (ne, nsh) ← binary bop (← toNum curE .val e.id) .num fOne .num e.id
-              finishWrite envK (toVal ne nsh)
-            else do
-              -- the old value is bound before the right operand runs
-              let sc := 9660000 + e.id
-              let envC : Env := (sc, Sh.val) :: envK
-              let after (envR : Env) (re : Expr) (rsh : Sh) : TM Expr := do
-                let cur ← slotE envR sc e.id
-                let (ne, nsh) ← binary bop cur .val re rsh e.id
-                finishWrite envR (toVal ne nsh)
-              let inner ←
-                if needsEff c envC r.id then effVal fuel c envC r.id fun envR re => after envR re .val
-                else do
-                  let (re, rsh) ← expr fuel c envC r.id
-                  after envC re rsh
-              return .letE curE inner
+            withUpdateRead c envK o kOpt name e.id fun envG curE => do
+              if opKind == "PlusPlus" || opKind == "MinusMinus" then
+                finishWrite envG (stepNumeric (opKind == "PlusPlus") (updateNumeric curE))
+              else do
+                let sc := 9660000 + e.id
+                let envC : Env := (sc, Sh.val) :: envG
+                let after (envR : Env) (re : Expr) (rsh : Sh) : TM Expr := do
+                  let cur ← slotE envR sc e.id
+                  let (ne, nsh) ← binary bop cur .val re rsh e.id
+                  -- A failed arithmetic operation must never invoke a setter.
+                  checkThen c envR (toVal ne nsh) e.id fun envV => finishWrite envV (.var 0)
+                let inner ← effVal fuel c envC r.id fun envR re => after envR re .val
+                return .letE curE inner
         -- the object, then the key, then the rest
         effExpr fuel c env o.id (preSlot o.id) fun envO =>
           match kOpt with
@@ -5258,21 +5264,10 @@ def exprStmtPlain (fuel : Nat) (c : Ctx) (env : Env) (e : NodeRec) (k : Cont) : 
         | "PostfixUnaryExpression" | "PrefixUnaryExpression" =>
           match valueKids t e.id with
           | [x] =>
-            let opUnit : Option UInt16 :=
-              if e.kind == "PostfixUnaryExpression" then t.srcs[e.file - 1]?.bind fun src => src[e.stop - 1]? else unitAt t e 0
-            let isInc := opUnit == some (UInt16.ofNat 43)
-            let isDec := opUnit == some (UInt16.ofNat 45)
-            if (isInc || isDec) && x.kind == "Identifier" then
-              match lookupVar env x.sym with
-              | some (_, .cell) =>
-                incEff c env e.id x isInc false (8400000 + e.id) k
-              | some (i, sh) =>
-                let cur ← toNum (.var i) sh e.id
-                let ne := fBin (if isInc then .add else .sub) cur fOne
-                let ce ← coerce ne .num sh e.id
-                return .letE ce (← k ((x.sym, sh) :: env))
-              | none => refuse "js.refused.module-mutation" e.id
-            else if c.heap && (isInc || isDec) && (x.kind == "PropertyAccessExpression" || x.kind == "ElementAccessExpression") then
+            let some isInc := incKind t e | effectStmt fuel c env e k
+            if x.kind == "Identifier" then
+              incEff c env e.id x isInc false (8400000 + e.id) k
+            else if c.heap && (x.kind == "PropertyAccessExpression" || x.kind == "ElementAccessExpression") then
               -- a property of a heap object: the write of its value plus or minus one (`js.refused.increment` for the rest)
               heapWrite fuel c env x x (if isInc then "PlusPlus" else "MinusMinus") x none k
             else refuse "js.refused.increment" e.id
@@ -5441,10 +5436,9 @@ def logicalAssign (fuel : Nat) (c : Ctx) (env : Env) (e l : NodeRec) (opKind : S
                 let nm ← keyOfName c m
                 if protoNames.contains nm || hostish c env l then refuse "js.refused.logical-assignment-target" e.id
                 else
-                  effExpr fuel c env o.id (preSlot o.id) fun envO => do
-                    let (oe, osh) ← expr fuel c envO o.id
-                    let cur := libApp3 "js.heap.getV" (toVal oe osh) (strLitE (asciiUnits nm)) (← heapVar envO)
-                    return .letE cur (← go ((sc, Sh.val) :: envO))
+                  effExpr fuel c env o.id (preSlot o.id) fun envO =>
+                    withUpdateRead c envO o none nm e.id fun envG cur => do
+                      return .letE cur (← go ((sc, Sh.val) :: envG))
               | _ => refuse "js.refused.logical-assignment-target" e.id
             else
               match valueKids t l.id with
@@ -5452,11 +5446,9 @@ def logicalAssign (fuel : Nat) (c : Ctx) (env : Env) (e l : NodeRec) (opKind : S
                 if hostish c env l then refuse "js.refused.logical-assignment-target" e.id
                 else
                   effExpr fuel c env o.id (preSlot o.id) fun envO =>
-                    effExpr fuel c envO kk.id (preSlot kk.id) fun envK => do
-                      let (oe, osh) ← expr fuel c envK o.id
-                      let (ke, ksh) ← expr fuel c envK kk.id
-                      let cur := libApp3 "js.heap.getElem" (toVal oe osh) (toVal ke ksh) (← heapVar envK)
-                      return .letE cur (← go ((sc, Sh.val) :: envK))
+                    effExpr fuel c envO kk.id (preSlot kk.id) fun envK =>
+                      withUpdateRead c envK o (some kk) "" e.id fun envG cur => do
+                        return .letE cur (← go ((sc, Sh.val) :: envG))
               | _ => refuse "js.refused.logical-assignment-target" e.id
           else refuse "js.refused.logical-assignment-target" e.id
         readTarget fun envT => do
@@ -6135,14 +6127,18 @@ def incEff (c : Ctx) (env : Env) (id : Nat) (x : NodeRec) (isInc isPre : Bool) (
       withCellRead c env x fun envR le => do
         let curSym := 8400000 + id
         let envC : Env := (curSym, Sh.val) :: envR
-        let cur := Expr.ite (libApp1 "js.lib.isBig" le) le (numV (libApp1 "js.lib.toNumber" le))
-        let one := Expr.ite (libApp1 "js.lib.isBig" (.var 0)) (bigV (intLit 1)) (numV fOne)
-        let updated := libApp3 "js.lib.arithV" (intLit (if isInc then 0 else 1)) (.var 0) one
+        let cur := updateNumeric le
+        let updated := stepNumeric isInc (.var 0)
         let body ← cellWrite c envC x.sym updated id fun envW => do
           let resE ← if isPre then cellRead envW x.sym id else slotE envW curSym id
           let body ← k ((dest, Sh.val) :: envW)
           return .letE resE body
         return .letE cur body
+    | some (i, .val) => do
+      let envN : Env := (x.sym, Sh.val) :: (0, Sh.val) :: env
+      let body ← k ((dest, Sh.val) :: envN)
+      return .letE (updateNumeric (.var i)) (.letE (stepNumeric isInc (.var 0))
+        (.letE (.var (if isPre then 0 else 1)) body))
     | some (i, sh) => do
       let op : FloatOp := if isInc then .add else .sub
       let cur ← toNum (.var i) sh id
@@ -6177,26 +6173,14 @@ def incProp (fuel : Nat) (c : Ctx) (env : Env) (a : NodeRec) (isInc post : Bool)
             | [o, kk] => pure (o, some kk, "")
             | _ => refuse "js.refused.property-write" a.id
         let afterKey (envK : Env) : TM Expr := do
-          if receiverNullableF (c.t.nodes.size + 1) c.t o then refuse "js.refused.compound-on-nullable" a.id
-          let (oe, osh) ← expr fuel c envK o.id
-          let hv ← heapVar envK
-          let curE : Expr ←
-            match kOpt with
-            | none => pure (libApp3 "js.heap.getV" (toVal oe osh) (strLitE (asciiUnits name)) hv)
-            | some kk => do
-              let (ke, ksh) ← expr fuel c envK kk.id
-              pure (libApp3 "js.heap.getElem" (toVal oe osh) (toVal ke ksh) hv)
-          let oldN ← toNum curE .val a.id
-          let sold := 9650000 + a.id
-          let envO : Env := (sold, Sh.num) :: envK
-          -- inside `envO` the old number is index 0
-          let (ne, nsh) ← binary (if isInc then "PlusToken" else "MinusToken") (.var 0) .num fOne .num a.id
-          -- the new value is the right operand of a plain write to the same reference
-          let envN : Env := (preSlot a.id, Sh.val) :: envO
-          let body ← heapWrite fuel c envN a a "EqualsToken" a none fun envW => do
-            let v ← if post then do pure (toVal (← slotE envW sold a.id) .num) else slotE envW (preSlot a.id) a.id
-            return .letE v (← k ((dest, Sh.val) :: envW))
-          return .letE oldN (.letE (toVal ne nsh) body)
+          withUpdateRead c envK o kOpt name a.id fun envG curE => do
+            let sold := 9650000 + a.id
+            let envO : Env := (sold, Sh.val) :: envG
+            let envN : Env := (preSlot a.id, Sh.val) :: envO
+            let body ← heapWrite fuel c envN a a "EqualsToken" a none fun envW => do
+              let v ← slotE envW (if post then sold else preSlot a.id) a.id
+              return .letE v (← k ((dest, Sh.val) :: envW))
+            return .letE (updateNumeric curE) (.letE (stepNumeric isInc (.var 0)) body)
         effExpr fuel c env o.id (preSlot o.id) fun envO =>
           match kOpt with
           | none => afterKey envO
