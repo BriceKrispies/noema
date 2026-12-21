@@ -1416,7 +1416,7 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
         let contracts := deps.map fun (file, name) => ((t.files[file - 1]?).map (·.path) |>.getD #[], name)
         if ps.isEmpty && contracts.isEmpty then none
         else some ("js.mod.eval:" ++ t.fileName f, JsClasses.evalChain (ps.toList.map (·.2.2.2)) contracts)
-      [("js.heap.start0", JsClasses.startWith tb (functionLength t)), ("js.heap.start", JsClasses.startChain inits),
+      [("js.heap.start0", JsClasses.startWith t tb (functionLength t)), ("js.heap.start", JsClasses.startChain inits),
        ("js.heap.invoke", JsClasses.invokeWith tb outcomeOf cl false isHostDef),
        ("js.heap.invokeH", JsClasses.invokeWith tb outcomeOf cl true isHostDef),
        ("js.heap.constructH", JsClasses.constructWith t tb (fun k => (outcomeOf k).toBool))] ++ modEvals ++ unbound

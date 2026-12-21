@@ -375,7 +375,7 @@ def membersOf (t : Tree) (cls : NodeRec) (key : String) : List Member × Option 
     | _ => (ms, ct, un)) ([], none, none)
 
 /-- The table of the classes of a list of `(construct key, class node)`. Prototype and function-object indices follow the
-declaration order: object 0 and 1 are the intrinsics, then for each class its prototype and the function object of each
+declaration order: the shared intrinsics, then for each class its prototype and the function object of each
 instance method and accessor. -/
 def buildRaw (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (cs : List (String × NodeRec)) (hostSyms : Std.HashSet Nat := {}) : Table :=
   let ids := cs.map (·.2.id)
@@ -460,7 +460,9 @@ def findMember (tb : Table) (fuel : Nat) (c : ClassInfo) (kind : MKind) (isStati
       | some s => findMember tb fuel s kind isStatic key
       | none => none
 
-/-- The number of parameters of a class's constructor chain: its own constructor's, or the nearest ancestor's. -/
+/-- The number of argument slots needed by the first explicit constructor.
+An implicit Error subclass needs both message and options so that unsupported
+options cannot disappear during forwarding. -/
 def ctorArity (t : Tree) (tb : Table) : Nat → ClassInfo → Nat
   | 0, _ => 0
   | fuel + 1, c =>
@@ -469,7 +471,7 @@ def ctorArity (t : Tree) (tb : Table) : Nat → ClassInfo → Nat
     | none =>
       match c.super?.bind tb.get? with
       | some s => ctorArity t tb fuel s
-      | none => 0
+      | none => if c.extendsError then 2 else 0
 
 /-- Whether a class is, or inherits from, a class that extends something outside the table. -/
 def extendsOtherDeep (tb : Table) : Nat → ClassInfo → Bool
@@ -501,9 +503,9 @@ def badDeep (t : Tree) (tb : Table) : Nat → ClassInfo → Bool
 def build (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (cs : List (String × NodeRec)) (hostSyms : Std.HashSet Nat := {}) : Table :=
   let raw := buildRaw t decls cs hostSyms
   let marked := raw.classes.map fun c => { c with usable := !badDeep t raw 64 c }
-  -- a class that extends `Error` needs the `Error.prototype` object: it takes heap index 2, before the classes
+  -- Error.prototype follows the shared Object, Array and Function prototypes.
   let hasErr := marked.any fun c => c.usable && c.extendsError
-  -- heap layout of the usable classes: object 0 and 1 are the intrinsics, then each class's prototype and the function
+  -- After the intrinsics come each class's prototype and the function
   -- object of each of its instance methods and accessors
   let (laid, top) := marked.foldl (fun (acc : Array ClassInfo × Nat) (c : ClassInfo) =>
     if !c.usable || c.isLocal then (acc.1.push c, acc.2)
@@ -513,8 +515,8 @@ def build (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (cs : List (String �
         if m.kind == .block || m.kind == .field then (a.1.push m, a.2)
         else (a.1.push { m with fnIdx := a.2 }, a.2 + 1)) (#[], cursor + 1)
       (acc.1.push { c with protoIdx := cursor, members := ms.toList, classObjIdx := next },
-        next + 1)) (#[], if hasErr then 3 else 2)
-  let tb : Table := { classes := laid, top := top, errProto := if hasErr then 2 else 0 }
+        next + 1)) (#[], if hasErr then 4 else 3)
+  let tb : Table := { classes := laid, top := top, errProto := if hasErr then 3 else 0 }
   { tb with keys := (tb.classes.toList.filter (·.usable)).flatMap fun c => (c.members.map (·.key)).filter (· != "") }
 
 /-- Whether the program has a class that the translation carries. -/
@@ -542,11 +544,18 @@ def Member.functionName (m : Member) : String :=
 private def functionNameB (s : String) : B :=
   strVB (litB (.bytes (JsNum.unitsLE (utf16Units s))))
 
-/-- The starting heap of a program with classes: the two intrinsics, then each class's prototype and function objects. -/
-def startWith (tb : Table) (lengthOf : NodeRec → Nat) : DefDecl :=
+/-- Async functions and generators have their own intrinsic parents. The
+ordinary callable layout cannot establish their reflective behavior. -/
+def ordinaryCallable (t : Tree) (n : NodeRec) : Bool :=
+  !(t.children n.id).any fun k => k.kind == "AsyncKeyword" || k.kind == "AsteriskToken"
+
+/-- The starting heap of a program with classes, sharing the intrinsic
+indices of JsHeap.startDef. -/
+def startWith (t : Tree) (tb : Table) (lengthOf : NodeRec → Nat) : DefDecl :=
   let intr : List B :=
     [ emptyObject nullB,
-      objB (il 1) (refVB (il objectProtoIndex)) bTrue (arrPushB slotTy emptySlots (lengthSlot fZeroB)) ]
+      objB (il 1) (refVB (il objectProtoIndex)) bTrue (arrPushB slotTy emptySlots (lengthSlot fZeroB)),
+      functionPrototype ]
   let intr : List B := if tb.errProto == 0 then intr else intr ++
     [ objB (il 0) (refVB (il objectProtoIndex)) bTrue
         (arrPushB slotTy (arrPushB slotTy emptySlots (slotB (strLit "name") (dataPd (strVB (strLit "Error")) bTrue bFalse bTrue)))
@@ -571,11 +580,13 @@ def startWith (tb : Table) (lengthOf : NodeRec → Nat) : DefDecl :=
     let slots := slotsOfSide false
     let slots := arrPushB slotTy slots (slotB (strLit "constructor") (dataPd (refVB (il c.classObjIdx)) bTrue bFalse bTrue))
     let protoObj := objB (il 0) parent bTrue slots
-    let fnObjs := funcs.map fun m => objB (il 2) (refVB (il objectProtoIndex)) bTrue
+    let fnObjs := funcs.map fun m => objB (il 2)
+      (refVB (il (if ordinaryCallable t m.node then functionProtoIndex else objectProtoIndex))) bTrue
       (functionSlots emptySlots (functionNameB m.functionName) (fl (f64Of (lengthOf m.node))))
     -- A derived constructor inherits from its base constructor. Fields and
     -- accessors must stay visible through that same object and its aliases.
-    let base := (c.super?.bind tb.get?).map (·.classObjIdx) |>.getD objectProtoIndex
+    let base := (c.super?.bind tb.get?).map (fun s => (s.classObjIdx : Int)) |>.getD
+      (if c.extendsError || c.hostBase.isSome then objectProtoIndex else functionProtoIndex)
     let cs := slotsOfSide true
     let cs := if funcs.any (fun m => m.isStatic && m.key == "length") then cs else
       arrPushB slotTy cs (slotB (strLit "length")
@@ -595,7 +606,9 @@ def startWith (tb : Table) (lengthOf : NodeRec → Nat) : DefDecl :=
     let code := numVB (fl (f64Of decl.id))
     let slots := arrPushB slotTy emptySlots (slotB codeKey (dataPd code bFalse bFalse bFalse))
     let slots := arrPushB slotTy slots (slotB envKey (dataPd (arrVB (arrEmptyB vTy)) bFalse bFalse bFalse))
-    objB (il 2) (refVB (il objectProtoIndex)) bTrue
+    let ordinary := ordinaryCallable t decl
+    let slots := if ordinary then arrPushB slotTy slots (slotB ordinaryFnKey (dataPd tV bFalse bFalse bFalse)) else slots
+    objB (il 2) (refVB (il (if ordinary then functionProtoIndex else objectProtoIndex))) bTrue
       (functionSlots slots (functionNameB name) (fl (f64Of (lengthOf decl))))
   let objs := objs ++ cellObjs ++ declarations
   { params := 0, ty := heapTy
@@ -716,9 +729,39 @@ def putVIDef : DefDecl :=
     refCase v (fun id => callN "js.heap.put" [id, key, x, refB "js.heap.invoke", h])
       (failB resTy "js.refused.alias-mutation"))
 
-/-- Define an own data property of an object, as a class field does (`CreateDataPropertyOrThrow`): the new heap. -/
+/-- Class fields use CreateDataPropertyOrThrow even when a base constructor
+has frozen the receiver. A rejected definition stops all later initializers. -/
 def defineFieldDef : DefDecl :=
-  defN [vTy, .bytes, vTy, heapTy] heapTy (args4 fun r key v h => callN "js.heap.initProp" [r, key, v, h])
+  defN [vTy, .bytes, vTy, heapTy] resTy (args4 fun r key v h =>
+    refCase r (fun id =>
+      resCase (callN "js.heap.createDataProperty" [id, key, v, h]) fun result h1 =>
+        iteB (isTrueV result) (resB undefB h1)
+          (iteB (call1 "js.lib.isThrown" result) (resB result h1)
+            (letB (objAt id h1) fun o =>
+              let missing := ilt (call3 "js.heap.find" (slotsOf o) key (il 0)) (il 0)
+              let message := iteB (band missing (bnot (extOf o)))
+                (bcat (strLit "Cannot define property ") (bcat key (strLit ", object is not extensible")))
+                (bcat (strLit "Cannot redefine property: ") key)
+              iteB (bor (ieq (classOf o) (il 0)) (ieq (classOf o) (il 2)))
+                (resB (throwVB (errVB (strLit "TypeError") message)) h1)
+                (failB resTy "js.refused.class-field-definition"))))
+      (failB resTy "js.refused.class-field-receiver"))
+
+/-- Select the value of [[Construct]] after the initializer succeeded.
+An explicit super call cannot yet propagate a replacement through every
+derived-this binding and nested closure, so refuse that case at the boundary. -/
+private def constructorResultDef : DefDecl :=
+  defN [vTy, vTy, .bool, .bool, heapTy] vTy (args5 fun result self derived replace h =>
+    let primitive := iteB derived
+      (throwVB (errVB (strLit "TypeError") (strLit "Derived constructors may only return object or undefined"))) self
+    let unsupported := failB vTy "js.refused.constructor-result"
+    valueCase result
+      [(0, 0, fun _ => self), (1, 0, fun _ => primitive), (2, 1, fun _ => primitive),
+       (3, 1, fun _ => primitive), (4, 1, fun _ => primitive), (14, 1, fun _ => primitive),
+       (13, 1, fun fs =>
+         iteB (ieq (classOf (objAt (fst fs) h)) (il 5)) primitive
+           (iteB (bor replace (call2 "js.heap.sameValue" result self)) result unsupported))]
+      unsupported)
 
 /-- `xs.push(v)`: for a reference, set the element at the current length and answer the same reference; for an array held
 as a value, answer the array with the element appended (the caller rebinds it). -/
@@ -813,7 +856,9 @@ private def intrinsicCallBaseDef : DefDecl :=
     refCase v (fun id =>
       letB (objAt id h) fun o =>
         let unshadowed := ilt (call3 "js.heap.find" (slotsOf o) (strLit "call") (il 0)) (il 0)
-        let standard := refCase (protoOf o) (fun p => ieq p (il objectProtoIndex)) bFalse
+        let standard := refCase (protoOf o) (fun p =>
+          band (ieq p (il functionProtoIndex))
+            (ilt (call3 "js.heap.find" (slotsOf (objAt p h)) (strLit "call") (il 0)) (il 0))) bFalse
         iteB (band (ieq (classOf o) (il 2)) (band unshadowed standard)) v no) no)
 
 /-- Only generated class references reach this projection. -/
@@ -821,21 +866,26 @@ def localIndexDef : DefDecl :=
   defN [vTy] .int fun xs => refCase (fld xs 0) id (failB .int "js.refused.class-reference")
 
 /-- A closure allocated as a visible function value has the same observable
-function properties as a method in the starting heap. -/
+function properties as in the starting heap. Kind 0 has an unknown intrinsic
+parent, 1 has Function.prototype, 2 also has a nonconfigurable prototype. -/
 private def allocFunctionDef : DefDecl :=
-  defN [.f64, vTy, vTy, .f64, heapTy] resTy (args5 fun code caps name len h =>
+  defN [.f64, vTy, vTy, .f64, .int, heapTy] resTy (args6 fun code caps name len kind h =>
     resCase (call3 "js.heap.allocClosure" code caps h) fun fn h1 =>
       refCase fn (fun id =>
         letB (objAt id h1) fun obj =>
-          resB fn (setObjAt id (withSlots obj (functionSlots (slotsOf obj) name len)) h1))
+          let ss := slotsOf obj
+          let ss := iteB (ieq kind (il 2))
+            (arrPushB slotTy ss (slotB ordinaryFnKey (dataPd tV bFalse bFalse bFalse))) ss
+          let base := iteB (ieq kind (il 0)) (protoOf obj) (refVB (il functionProtoIndex))
+          resB fn (setObjAt id (withSlots (withProto obj base) (functionSlots ss name len)) h1))
         (failB resTy "js.refused.internal-function"))
 
 /-- Install a method closure or one side of an accessor. The closure's environment
 is the lexically declaring constructor, independent of the eventual receiver. -/
 def localMemberDef : DefDecl :=
-  defN [vTy, .int, .bytes, .int, .f64, vTy, .f64, heapTy] heapTy fun
-  | [ctor, target, key, kind, code, name, len, h] =>
-    resCase (callN "js.classes.allocFunction" [code, ctor, name, len, h]) fun fn h1 =>
+  defN [vTy, .int, .bytes, .int, .f64, vTy, .f64, .int, heapTy] heapTy fun
+  | [ctor, target, key, kind, code, name, len, parentKind, h] =>
+    resCase (callN "js.classes.allocFunction" [code, ctor, name, len, parentKind, h]) fun fn h1 =>
       letB (callN "js.heap.getOwn" [target, key, h1]) fun pd =>
         let desc := iteB (ieq kind (il 0)) (dataPd fn bTrue bFalse bTrue)
           (accPd (iteB (ieq kind (il 1)) fn (pdField pd 5)) (iteB (ieq kind (il 2)) fn (pdField pd 7)) bFalse bTrue)
@@ -927,7 +977,7 @@ for the entire member group. Unsupported calls refuse in function dispatch. -/
 private def decoratorAccessDef : DefDecl :=
   defN [.bool, .bool, heapTy] resTy (args3 fun gets sets h =>
     let fresh (name : String) (len : Nat) (heap : B) :=
-      callN "js.classes.allocFunction" [fofIntB (il (-4)), undefB, strVB (strLit name), fl (f64Of len), heap]
+      callN "js.classes.allocFunction" [fofIntB (il (-4)), undefB, strVB (strLit name), fl (f64Of len), il 1, heap]
     let put (v : B) (key : String) (f : B) := call3 "js.lib.setProp" v (strLit key) f
     resCase (fresh "has" 1 h) fun has h1 =>
       resCase (fresh "get" 1 h1) fun get h2 =>
@@ -938,7 +988,7 @@ private def decoratorAccessDef : DefDecl :=
 
 private def decoratorContextDef : DefDecl :=
   defN [vTy, vTy, heapTy] resTy (args3 fun base access h =>
-    resCase (callN "js.classes.allocFunction" [fofIntB (il (-4)), undefB, strVB (strLit ""), fl (f64Of 1), h]) fun init h1 =>
+    resCase (callN "js.classes.allocFunction" [fofIntB (il (-4)), undefB, strVB (strLit ""), fl (f64Of 1), il 1, h]) fun init h1 =>
       let ctx := iteB (call2 "js.lib.seq" access undefB) base (call3 "js.lib.setProp" base (strLit "access") access)
       call2 "js.heap.promoteDeep" (call3 "js.lib.setProp" ctx (strLit "addInitializer") init) h1)
 
@@ -951,7 +1001,8 @@ def libDefs : List (DefId × DefDecl) :=
     ("js.classes.localPair", localPairDef), ("js.classes.index", localIndexDef),
     ("js.classes.localMember", localMemberDef), ("js.classes.localFunction", localFunctionDef),
     ("js.heap.instanceOf", instanceOfDef), ("js.heap.getVH", getVHDef), ("js.heap.putVI", putVIDef),
-    ("js.heap.defineField", defineFieldDef), ("js.heap.pushAny", pushAnyDef), ("js.lib.errIs", errIsDef),
+    ("js.heap.defineField", defineFieldDef), ("js.classes.constructorResult", constructorResultDef),
+    ("js.heap.pushAny", pushAnyDef), ("js.lib.errIs", errIsDef),
     ("js.heap.instanceOfErr", instanceOfErrDef), ("js.heap.errorInit", errorInitDef),
     ("js.heap.promiseResolve", promiseResolveDef), ("js.classes.accessorFn", accessorFnDef) ]
 
