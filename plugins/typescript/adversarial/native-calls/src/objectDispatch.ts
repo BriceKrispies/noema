@@ -9,7 +9,7 @@ class Extended extends shapes.Shape {
 // A class with the same structure has a distinct prototype.
 export function qualifiedConstruction() {
   const x = new shapes.Shape(7);
-  return x instanceof DirectShape && !(x instanceof shapes.Twin) && x.read() === 7;
+  return x.read() === 7 && x instanceof DirectShape && !(x instanceof shapes.Twin);
 }
 export function qualifiedInheritance() {
   const x = new Extended(4);
@@ -18,8 +18,8 @@ export function qualifiedInheritance() {
 export function qualifiedStatic() { return shapes.Shape.code() === 8; }
 export function assertedConstructor() {
   const x = new (DirectShape as typeof shapes.Twin)(2);
-  return x instanceof (shapes.Shape as typeof shapes.Twin) && !(x instanceof shapes.Twin)
-    && x.read() === 2;
+  return x.read() === 2 && x instanceof (shapes.Shape as typeof shapes.Twin)
+    && !(x instanceof shapes.Twin);
 }
 export function qualifiedThrow() {
   const log: number[] = [];
@@ -33,17 +33,43 @@ export function getterConstructor() {
   return new holder.Shape(4).read();
 }
 
-// A genuine Map can lose its prototype. A Set can gain Map.prototype
-// without gaining Map's internal slots. Neither check may use the static type.
+// Distinct intrinsic prototypes share one parent, even under a false type assertion.
 export function collectionPrototypes() {
   const map = new Map();
   const set = new Set();
-  const proto = Reflect.getPrototypeOf(map);
-  if (!(map instanceof Map) || !(set instanceof Set) || set instanceof Map) return false;
-  Reflect.setPrototypeOf(set, proto);
-  Reflect.setPrototypeOf(map, null);
-  return set instanceof Map && !(set instanceof Set) && !(map instanceof Map);
+  const mp = Reflect.getPrototypeOf(map)!;
+  const sp = Reflect.getPrototypeOf(set)!;
+  const disguised = set as unknown as Map<number, number>;
+  return map instanceof Map && set instanceof Set && !(disguised instanceof Map)
+    && mp !== sp && sp === Reflect.getPrototypeOf(new Set())
+    && Reflect.getPrototypeOf(mp) === Reflect.getPrototypeOf(sp);
 }
 export function collectionPrototypeMember() {
   return typeof Reflect.get(Reflect.getPrototypeOf(new Set())!, "add");
+}
+export function collectionBrandSize() {
+  const fake = {size: 41} as unknown as Map<number, number>;
+  Reflect.getPrototypeOf(fake);
+  return fake.size;
+}
+export function collectionBrandCall() {
+  const fake = new Set<number>() as unknown as Map<number, number>;
+  try { return fake.get(1); } catch { return 9; }
+}
+export function collectionPrototypeSize() {
+  const s = new Set<number>();
+  Reflect.setPrototypeOf(s, null);
+  return typeof s.size === "undefined" && !(s instanceof Set);
+}
+export function collectionPrototypeSwap() {
+  const map = new Map();
+  const set = new Set();
+  Reflect.setPrototypeOf(set, Reflect.getPrototypeOf(map));
+  Reflect.setPrototypeOf(map, null);
+  return set instanceof Map && !(set instanceof Set) && !(map instanceof Map);
+}
+export function collectionPrototypeCall() {
+  const s = new Set<number>();
+  Reflect.setPrototypeOf(s, null);
+  try { return s.has(1) ? 1 : 2; } catch { return 9; }
 }

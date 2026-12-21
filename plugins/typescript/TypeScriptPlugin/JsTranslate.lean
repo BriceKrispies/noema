@@ -1049,6 +1049,8 @@ def classOfIdent (c : Ctx) (env : Env) (n : NodeRec) : Option JsClasses.ClassInf
   guard (d.kind == "ClassDeclaration")
   let cls ← c.cls.byNode? d.id
   guard cls.usable
+  if e.id != n.id || e.kind != "Identifier" then
+    guard (!c.cls.earlyClasses.contains d.id)
   if e.kind == "Identifier" then
     guard (cls.isLocal || (lookupVar env e.sym).isNone)
     if e.id != n.id then
@@ -1358,6 +1360,13 @@ def collKindOf (t : Tree) (o : NodeRec) : Option Nat :=
     else none
 
 def collKind (c : Ctx) (o : NodeRec) : Option Nat := collKindOf c.t o
+
+/-- The checker selects a candidate operation. Runtime evidence must
+agree before using its internal slots, even under a type assertion. -/
+def collectionReceiver (c : Ctx) (o : NodeRec) (v h : Expr) : Expr :=
+  match collKind c o with
+  | some cls => libApp3 "js.heap.collReceiver" v (intLit cls) h
+  | none => v
 
 /-! ### The iteration protocol (WG-6638) -/
 
@@ -2880,6 +2889,11 @@ def identExpr (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) := do
     match declOf c n with
     | some d =>
       if d.kind == "SourceFile" then refuse "js.refused.namespace-object" n.id
+      else if d.kind == "ClassDeclaration" && c.cls.earlyClasses.contains d.id &&
+          (t.node? n.parent).any (fun p => wrapperKinds.contains p.kind || p.kind == "ParenthesizedExpression" ||
+            (p.kind == "PropertyAccessExpression" && (t.children p.id).getLast?.any (·.id == n.id))) then
+        -- A refused class projection must not re-enter via generic property dispatch.
+        refuse "js.refused.class-tdz" n.id
       else match c.consts.get? d.id with
       | some ci => return (.ref ci.defId [], ci.sh)
       | none =>
@@ -3527,7 +3541,8 @@ def propExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) 
                 let inner ← propGet c ((0, Sh.val) :: env) (.var 0) (strLitE (asciiUnits name))
                 return (.letE (toVal oe osh) (.ite (libApp1 "js.lib.isNullish" (.var 0)) undefV inner), .val)
               else if name == "size" && c.heap && (collKind c o).isSome then
-                return (libApp2 "js.heap.collSizeV" (toVal oe osh) (← heapVar env), .val)
+                let h ← heapVar env
+                return (libApp2 "js.heap.collSizeV" (collectionReceiver c o (toVal oe osh) h) h, .val)
               else return (← propGet c env (toVal oe osh) (strLitE (asciiUnits name)), .val)
   termination_by structural fuel
 
@@ -4697,6 +4712,7 @@ def fillLit (fuel : Nat) (c : Ctx) (env : Env) (tmp : Nat) (isArr : Bool) (ms : 
                 let (srcN, mode) : NodeRec × Int := (collView c x).getD (x, -1)
                 nodeValue srcN fun envV srcE => do
                   let hv ← heapVar envV
+                  let srcE := collectionReceiver c srcN srcE hv
                   let some (ri, _) := lookupVar envV tmp | refuse "js.refused.internal-literal" m.id
                   let envN : Env := (heapSym, Sh.heap) :: envV
                   let bodyN ← fillLit fuel c envN tmp isArr rest dynIdx k
@@ -5842,7 +5858,7 @@ def forOfStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) (forIn
                     let m : Int := if md < 0 then (if collKind c recv == some 4 then 2 else 0) else md
                     effExpr fuel c env recv.id rsym fun envR => do
                       let re ← slotE envR rsym s.id
-                      go envR re .val (some m)
+                      go envR (collectionReceiver c recv re (← heapVar envR)) .val (some m)
                   | none =>
                     if !forIn && c.heap && protoIterable t iter then forOfProto fuel c env s nm iter body k
                     else
@@ -7148,9 +7164,13 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                         let mode : Int := match key with | "next" => 0 | "throw" => 1 | _ => 2
                         finishCall envA (libAppN "js.heap.iterCall" [oE, intLit mode, es.headD undefV, hv])
                   else if (collKind c o).isSome && collMethods.contains key then
+                    if (collKind c o == some 3 && ["get", "set"].contains key) ||
+                        (collKind c o == some 4 && key == "add") then
+                      refuse "js.refused.collection-dispatch" n.id
                     let osym := 8300000 + o.id
-                    effExpr fuel c env o.id osym fun envO =>
-                      effList fuel c envO pairs fun envA => do
+                    effVal fuel c env o.id fun envO v => do
+                      let checked := collectionReceiver c o v (← heapVar envO)
+                      let body ← effList fuel c ((osym, Sh.val) :: envO) pairs fun envA => do
                         let es ← syms.mapM fun s => slotE envA s n.id
                         let oE ← slotE envA osym n.id
                         let hv ← heapVar envA
@@ -7164,6 +7184,7 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                         | "forEach", [f] => finishCall envA (libApp3 (← hofName c args "js.heap.collEachF") oE f hv)
                         | "keys", _ | "values", _ | "entries", _ => refuse "js.refused.collection-iterator" n.id
                         | _, _ => refuse ("js.refused.method-" ++ kebab key) n.id
+                      return .letE checked body
                   else if ["pop", "shift", "unshift"].contains key && recvIsArray c o then
                     let osym := 8300000 + o.id
                     effExpr fuel c env o.id osym fun envO =>

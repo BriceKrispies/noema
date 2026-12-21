@@ -40,6 +40,19 @@ def entryOf (s : B) (k : List B → B) : B := caseB s [(2, fun fs => withPd (fld
 
 def slotsAt (id h : B) : B := slotsOf (objAt id h)
 
+/-- The intrinsic is available only on its actual receiver. Own properties
+are excluded by defineOwn and the shared prototypes reject descriptor writes.
+Check at member lookup, before evaluating any method arguments. -/
+def collReceiverDef : DefDecl :=
+  defN [vTy, .int, heapTy] vTy (args3 fun r cls h =>
+    let reject := failB vTy "js.refused.collection-dispatch"
+    refCase r (fun id =>
+      letB (objAt id h) fun obj =>
+      let proto := iteB (ieq cls (il setClass)) (il setProtoIndex) (il mapProtoIndex)
+      iteB (band (ieq cls (classOf obj))
+        (refCase (protoOf obj) (fun p => ieq p proto) bFalse)) r reject)
+      (valueCase r [(7, 1, fun _ => iteB (ieq cls (il setClass)) r reject)] reject))
+
 /-- The position of the present entry whose key is `SameValueZero` to `key`, from `i` on, or -1. -/
 def collFindDef : DefDecl :=
   defN [.array slotTy, vTy, .int] .int (args3 fun slots key i =>
@@ -308,7 +321,7 @@ def collNewFromFDef : DefDecl :=
 
 /-- The definitions of the collection library, by identifier. -/
 def defs : List (DefId × DefDecl) :=
-  [ ("js.heap.collectionInstance", collectionInstanceDef),
+  [ ("js.heap.collectionInstance", collectionInstanceDef), ("js.heap.collReceiver", collReceiverDef),
     ("js.heap.collFind", collFindDef), ("js.heap.collSkip", collSkipDef), ("js.heap.collCount", collCountDef),
     ("js.heap.collSizeV", collSizeVDef), ("js.heap.collNew", collNewDef), ("js.heap.collPut", collPutDef),
     ("js.heap.collAddF", collAddFDef), ("js.heap.collSetF", collSetFDef), ("js.heap.collGetF", collGetFDef),

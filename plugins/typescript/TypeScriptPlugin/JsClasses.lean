@@ -143,6 +143,9 @@ structure Table where
   /-- The first heap index after the objects of the classes: the cells of the module bindings follow. -/
   top : Nat := intrinsicPrototypes.length
   cells : Array CellInfo := #[]
+  /-- Module classes that may be observed before their declarations run.
+  A statically allocated constructor does not prove the binding is initialized. -/
+  earlyClasses : Std.HashSet Nat := {}
   /-- Function declarations instantiated once per module. The objects follow
   the cells so they cannot shift an existing class or cell index. -/
   functions : Array (NodeRec × String) := #[]

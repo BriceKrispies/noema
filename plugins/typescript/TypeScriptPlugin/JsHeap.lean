@@ -465,7 +465,11 @@ def arrDefineDef : DefDecl :=
 def defineOwnDef : DefDecl :=
   defN [.int, .bytes, pdTy, heapTy] resTy (args4 fun id key pd h =>
     checkPrototype id resTy <|
-    iteB (ieq (classOf (objAt id h)) (il 1)) (callN "js.heap.arrDefine" [id, key, pd, h])
+    letB (classOf (objAt id h)) fun cls =>
+    -- The collection's slots are exclusively private entries. Reject own
+    -- property definitions through any alias, including a Reflect receiver.
+    iteB (bor (ieq cls (il 3)) (ieq cls (il 4))) (failB resTy "js.refused.collection-own-property") <|
+    iteB (ieq cls (il 1)) (callN "js.heap.arrDefine" [id, key, pd, h])
       (callN "js.heap.ordDefine" [id, key, pd, h]))
 
 /-- `CreateDataProperty`. -/
@@ -576,7 +580,11 @@ data ones non-writable); any other value is itself. Answers the value and the he
 def freezeDef : DefDecl :=
   defN [vTy, heapTy] resTy (args2 fun v h =>
     refCase v (fun id =>
-      resB v (callN "js.heap.freezeGo" [id, il 0, callN "js.heap.preventExtensions" [id, h]]))
+      letB (classOf (objAt id h)) fun cls =>
+      letB (callN "js.heap.preventExtensions" [id, h]) fun h1 =>
+      -- Object.freeze never freezes a collection's internal entry list.
+      resB v (iteB (bor (ieq cls (il 3)) (ieq cls (il 4))) h1
+        (callN "js.heap.freezeGo" [id, il 0, h1])))
       (resB v h))
 
 /-- `[[Delete]]` (ordinary). -/
