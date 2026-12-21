@@ -1267,7 +1267,7 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
           if cellDs.any (·.1.id == p.1.id) || JsClasses.isAmbient t p.1 then none
           else some (rank p.1.file, p.1.start, p.1.file, none)
         | .ok _ => none)
-    if !tb.anyUsable && cl.isEmpty && tb.cells.isEmpty && allPieces.isEmpty then []
+    if !tb.anyUsable && cl.isEmpty && tb.cells.isEmpty && allPieces.isEmpty && t.intrinsics.isEmpty then []
     else
       -- the static initialisers that were translated, in the order the classes are defined and in source order within one
       -- (WG-6636: and the initialisers of the module cells and the top-level statements, all in module evaluation order).
@@ -1310,8 +1310,11 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
             (fun file => closure.contains file, fun file => entryOrd.findIdx (· == file))
         let ps := (allPieces.filter fun q => inClosure q.2.2.1).toArray.qsort
           (fun a b => eRank a.2.2.1 < eRank b.2.2.1 || (eRank a.2.2.1 == eRank b.2.2.1 && a.2.1 < b.2.1))
-        if ps.isEmpty then none
-        else some ("js.mod.eval:" ++ t.fileName f, JsClasses.evalChain (ps.toList.map (·.2.2.2)))
+        let deps := (t.intrinsics.filter (fun p => inClosure p.1)).mergeSort
+          (fun a b => eRank a.1 ≤ eRank b.1)
+        let contracts := deps.map fun (file, name) => ((t.files[file - 1]?).map (·.path) |>.getD #[], name)
+        if ps.isEmpty && contracts.isEmpty then none
+        else some ("js.mod.eval:" ++ t.fileName f, JsClasses.evalChain (ps.toList.map (·.2.2.2)) contracts)
       [("js.heap.start0", JsClasses.startWith tb (functionLength t)), ("js.heap.start", JsClasses.startChain inits),
        ("js.heap.invoke", JsClasses.invokeWith tb outcomeOf cl false isHostDef),
        ("js.heap.invokeH", JsClasses.invokeWith tb outcomeOf cl true isHostDef),

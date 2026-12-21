@@ -33,3 +33,4 @@ methodContext	src/context.ts:methodContext
 fieldContext	src/context.ts:fieldContext
 setterContext	src/context.ts:setterContext
 sharedOperations	src/context.ts:sharedOperations
+flagReads	src/flags.ts:flagReads

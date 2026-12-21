@@ -23,6 +23,19 @@ module.exports = ({crypto, path, fs, tel, T}) => function writeExport({u16, ts, 
       ts.getEmitScriptTarget(options) >= ts.ScriptTarget.ES2022]);
   lines.push(`OPTIONS ${u16(JSON.stringify(meaning))}`);
 
+  // The compiler's numeric TypeFlags are not a stable ABI. Preserve TYPE
+  // records exactly and describe the compiler's layout by semantic name.
+  const flagNames = ["Any", "Unknown", "String", "Number", "Boolean", "Enum", "BigInt",
+    "StringLiteral", "NumberLiteral", "BooleanLiteral", "EnumLiteral", "BigIntLiteral",
+    "ESSymbol", "UniqueESSymbol", "Void", "Undefined", "Null", "Never", "TypeParameter",
+    "Object", "Union", "Intersection", "Index", "IndexedAccess", "Conditional",
+    "Substitution", "NonPrimitive", "TemplateLiteral", "StringMapping"];
+  const masks = flagNames.map(name => ts.TypeFlags[name]);
+  if (new Set(masks).size !== masks.length ||
+      masks.some(m => !Number.isSafeInteger(m) || m <= 0 || m > 0x40000000 || (m & (m - 1))))
+    throw new Error("Unsupported compiler TypeFlags layout");
+  lines.push("TYPEFLAGS " + masks.join(","));
+
   for (const sf of files) {
     const bytes = bytesOf(sf);
     const sha = crypto.createHash("sha256").update(bytes).digest("hex");
@@ -123,7 +136,7 @@ module.exports = ({crypto, path, fs, tel, T}) => function writeExport({u16, ts, 
   // another entry per expression in the program.
   const metadataEnabled = options.experimentalDecorators && options.emitDecoratorMetadata;
   const metadataOwners = new Map(), decoratedFiles = new Set();
-  const helperGuards = [], helperMode = new Map();
+  const helperGuards = [], helperMode = new Map(), intrinsics = [];
   function guardLegacyHelper(sf, cls, id) {
     // Ask the compiler which applications actually exist. In particular,
     // a parameter decorator alone on a setter emits no accessor helper.
@@ -137,8 +150,16 @@ module.exports = ({crypto, path, fs, tel, T}) => function writeExport({u16, ts, 
         return sym && ((sym.flags & ts.SymbolFlags.Alias) || !sym.valueDeclaration ||
           !program.isSourceFileDefaultLibrary(sym.valueDeclaration.getSourceFile()));
       }
-      const foreign = options.noEmitHelpers || (options.importHelpers && ts.isEffectiveExternalModule(sf, options));
-      helperMode.set(sf, {foreign, reflect:shadowed("Reflect"), object:shadowed("Object")});
+      const external = options.importHelpers && ts.isEffectiveExternalModule(sf, options);
+      // Imported helpers close over their provider's globals. ESM linkage
+      // must be witnessed by the execution host, even if the decorated
+      // declaration is in a function that the entry never invokes.
+      const esm = [ts.ModuleKind.ES2015, ts.ModuleKind.ES2020, ts.ModuleKind.ES2022, ts.ModuleKind.ESNext]
+        .includes(ts.getEmitModuleKind(options));
+      const imported = external && esm && !options.noEmitHelpers;
+      if (imported) intrinsics.push(`INTRINSIC ${fileIndex.get(sf)} tslib.legacy.v1`);
+      helperMode.set(sf, {foreign:options.noEmitHelpers || (external && !imported),
+        reflect:!imported && shadowed("Reflect"), object:!imported && shadowed("Object")});
     }
     // Only member groups use Object.getOwnPropertyDescriptor or
     // Object.defineProperty. A class-only application reads only Reflect.
@@ -288,7 +309,7 @@ module.exports = ({crypto, path, fs, tel, T}) => function writeExport({u16, ts, 
   // ---- diagnostics the checker still reports as warnings or suggestions ----------------------------------
   const diagLines = diagnostics(fileIndex);
   if (compact) flushNodes();
-  for (const part of [typeLines, symLines, compact ? nodeBlocks : nodeLines, helperGuards, metadataLines, importLines, diagLines]) for (const l of part) lines.push(l);
+  for (const part of [typeLines, symLines, compact ? nodeBlocks : nodeLines, intrinsics, helperGuards, metadataLines, importLines, diagLines]) for (const l of part) lines.push(l);
   lines.push("END");
   // a large program's export exceeds V8's maximum string length: write it in chunks
   const text = T("ts.export.write", () => {

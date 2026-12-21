@@ -33,3 +33,4 @@ methodContext	bool:1
 fieldContext	bool:1
 setterContext	bool:1
 sharedOperations	bool:1
+flagReads	num:4055c00000000000

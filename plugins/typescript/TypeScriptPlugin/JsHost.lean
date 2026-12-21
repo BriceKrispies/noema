@@ -34,6 +34,7 @@ handle, the same value exactly when it has the same name (`js.lib.seq`). Its ope
 | `[new, constructor, args...]` | a construction |
 | `[clock]` | a read of the host clock (`new Date()` with no argument, `Date.now()` with no argument, WG-6978): answered by a number of milliseconds, turned into a Date where the read is |
 | `[iter, handle]` | the recorded elements of a host collection, answered as an array value (`for (const x of h)`) |
+| `[intrinsic, importer, contract]` | entry preflight. Only the exact contract string witnesses a stable, side-effect-free standard provider for that importer. Other answers refuse. |
 | `[loadModule, specifier]` | a dynamic import `import(specifier)`: the host loads the recorded module source and answers the namespace promise |
 | `[ret, value]`, `[thrown, value]` | the program's answer to a call the host made back into it (below) |
 

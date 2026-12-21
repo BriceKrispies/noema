@@ -588,7 +588,7 @@ evaluation order, each `none` when it was refused. A refused piece makes the run
 `js.refused.module-evaluation-refused`; a piece that throws makes the run that throw; otherwise the answer is `undefined`
 and the heap after the pieces. The chain is a function of the starting heap that may make host requests (WG-6643): a piece
 at module level that crosses the host boundary is evaluated in order with the others, as the module's evaluation does. -/
-def evalChain (pieces : List (Option DefId)) : DefDecl :=
+def evalChain (pieces : List (Option DefId)) (contracts : List (JsStr × String) := []) : DefDecl :=
   let ty : Ty := .arrow heapTy ["js.host"] resTy
   if pieces.any Option.isNone then
     { params := 0, ty := ty, body := (fnB heapTy ["js.host"] resTy fun _ _ => failB resTy "js.refused.module-evaluation-refused").run }
@@ -597,7 +597,16 @@ def evalChain (pieces : List (Option DefId)) : DefDecl :=
       body := (fnB heapTy ["js.host"] resTy fun h0 _ => (pieces.filterMap id).foldl (fun (acc : B) (d : DefId) =>
         resCase acc fun v h => iteB (call1 "js.lib.isThrown" v) (resB v h)
           (resCase (callN d [h]) fun r h2 => iteB (call1 "js.lib.isThrown" r) (resB r h2) (resB undefB h2)))
-        (resB undefB h0)).run }
+        -- Imported intrinsics are an explicit condition on the execution
+        -- environment. Check the entire entry closure before running user
+        -- code, including imports used only inside dormant functions.
+        (contracts.foldr (fun (file, contract) body =>
+          let name := strVB (strLit contract)
+          let path := strVB (litB (.bytes (JsNum.unitsLE file)))
+          let request := JsHost.reqB "intrinsic" [path, name]
+          letB (call1 "js.host.reqV" request) fun reply =>
+            iteB (call2 "js.lib.seq" reply name) body (failB resTy "js.refused.intrinsic-provider"))
+          (resB undefB h0))).run }
 
 /-- The invoker of function values: dispatch on the heap index of the function object to the definition of the member.
 `ok` says, for a member construct key, the definition id, parameter count and whether the last parameter is a rest

@@ -1646,6 +1646,11 @@ whether a node has such a part; `effExpr` sequences it; a node without one stays
   has an undefined key. The wrapper discards the result. Member decorators share a mutable descriptor
   snapshot until the final property definition. A field starts with an undefined descriptor.
 
+  A `TYPEFLAGS` header lists the compiler's one-bit masks in the original TSX1 semantic order.
+  Native interpretation maps each bit independently, including combined enum and literal types.
+  The stored `TYPE` rows retain the compiler's original masks. Unknown bits force conservative
+  handling. Historical TypeScript 6 exports use their recorded compiler version to choose the layout.
+
   The checked export carries `METADATA <node> <key> <values>` in compiler order. Values are comma-separated
   runtime constructors, `class:<node>`, `undefined` or `?` for an unrepresented reference. A dash encodes an
   empty parameter array. The exporter reads TypeScript's own metadata transform. `DECGUARD <class> <reason>`
@@ -1653,6 +1658,15 @@ whether a node has such a part; `effExpr` sequences it; a node without one stays
   `Reflect.decorate`. An installed metadata method is read again and invoked with its real receiver.
   A delegated decoration, a changed constructor or a descriptor operation the heap cannot reproduce refuses.
   A case tagged `reflect` records and checks these observations against the emitted helpers under Node.
+
+  When the compiler imports legacy helpers from an ES module, `INTRINSIC <file> tslib.legacy.v1`
+  records a condition on that importer's runtime. Before executing any entry code, Noema requests
+  `[intrinsic, importer, contract]` for each such dependency in the entry's module closure. This
+  includes imports used only by functions that might never run. The host can answer with the exact
+  contract string only if it establishes a side-effect-free provider with stable standard
+  `__decorate`, `__param` and `__metadata` implementations for the whole activation. A package name,
+  declaration file or version alone cannot establish that. Without a witness the run needs a host
+  or refuses with `js.refused.intrinsic-provider`. An unrelated entry has no such precondition.
   Run `TSLIB=<typescript-lib> bash scripts/check-typescript-native-calls.sh <new-output-directory>`
   to compare both emit modes with fresh Node observations and check named refusals.
   A separate restriction applies to a decorated class *expression* in an initialiser position (`const C = class { @d m() {} }`): its piece

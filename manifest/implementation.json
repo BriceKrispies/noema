@@ -4977,10 +4977,11 @@
     "TypeScriptPlugin.JsAgree",
     "TypeScriptPlugin.JsCensus",
     "TypeScriptPlugin.JsClasses",
+    "TypeScriptPlugin.JsHost",
     "TypeScriptPlugin.JsTranslate",
     "TypeScriptPlugin.JsTree"],
    "limitations":
-   ["Legacy metadata requires a supported runtime identity and a host transcript. Imported or conditional metadata references, foreign helper implementations, shadowed helper globals and delegation to Reflect.decorate can refuse.",
+   ["Legacy metadata requires a supported runtime identity and a host transcript. Imported legacy ESM helpers require a host witness for the whole entry closure. Imported or conditional metadata references, shadowed helper globals and delegation to Reflect.decorate can refuse.",
     "Class substitution, unsupported descriptor changes and effectful descriptor reads refuse. Function name inference covers ordinary declarations and common expression contexts.",
     "Standard access and addInitializer functions have observable presence and identity. Invocation and initializer registration remain unsupported. The model does not supply a Symbol.metadata implementation."],
    "capability":
@@ -4989,4 +4990,4 @@
  {"violation_count": 0,
   "modules_audited": 533,
   "exported_theorems": 2598,
-  "constants_audited": 73286}}
+  "constants_audited": 73302}}

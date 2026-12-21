@@ -13,12 +13,14 @@ program of one tsconfig as text, one record per line, in a fixed section order:
 | `HOST node <u16>` | | the node version that ran the exporter |
 | `PROGRAM <u16 tsconfig> <rank> <ranks>` | | only in an export of a plan (WG-6725, WG-6733, `plugins/typescript/TOOLCHAIN.md`): the configuration, relative to the project's directory, that checked and accepted every file of the export, and its place in its tie group |
 | `OPTIONS <u16>` | | the options that decide the meaning (no paths), as JSON |
+| `TYPEFLAGS <masks>` | | single-bit masks in stable semantic order, preserving the compiler's raw TYPE rows |
 | `FILE <i> <u16 path> <sha256> <bytes>` | | one line per source file, sorted by path, with the bytes' digest |
 | `TYPE <i> <u16 text> <flags>` | | a checker type, interned in first-occurrence order (a claim: TypeScript's types are unsound and erased) |
 | `SYM <i> <u16 name> <flags> <declFile> <declPos>` | | a checker symbol, interned in first-occurrence order |
 | `ORIGIN <sym> <u16 origin>` | | right after the `SYM` of a symbol declared outside the project's files (`declFile` 0): its declaration file, `lib/<name>` (a default library file), `pkg/<path under node_modules>` or `file/<name>` (WG-6643) |
 | `NODE <file> <id> <parent> <kind> <start> <end> <line> <col> <flags> <sym> <type>` | | a node of the checked AST, pre-order, ids from 1, parent 0 at the root |
 | `TEXT <id> <u16 value> <u16 raw>` | | the value and source text of a literal node (string, numeric, no-substitution template, and the head, middle and tail of a template) |
+| `INTRINSIC <file> <contract>` | | runtime implementation the host must witness before entry evaluation |
 | `DECGUARD <class id> <refusal>` | | a legacy decorator helper whose implementation or global bindings are outside the inline helper model |
 | `METADATA <id> <key> <values>` | | a compiler-injected decorator helper on a class or member, in node and evaluation order. Values are comma-separated builtin constructors, `class:<declaration id>`, `undefined`, or `?` for an unsupported emitted expression. `-` is the empty parameter array. |
 | `IMPORT <file> <id> <u16 spec> <target>` | | a module reference: `F<file>` (a project file), `X<u16 name>` (an external package), `E<u16 base name>` (a library file), `U<u16 spec>` (unresolved) or `-` |
@@ -62,13 +64,14 @@ def schema : String → Option (List K)
   | "HOST" => some [.w, .h]
   | "PROGRAM" => some [.h, .n, .n]
   | "OPTIONS" => some [.h]
+  | "TYPEFLAGS" => some [.w]
   | "FILE" => some [.n, .h, .w, .n]
   | "TYPE" => some [.n, .h, .n]
   | "SYM" => some [.n, .h, .n, .n, .n]
   | "ORIGIN" => some [.n, .h]
   | "NODE" => some [.n, .n, .n, .w, .n, .n, .n, .n, .n, .n, .n]
   | "TEXT" => some [.n, .h, .h]
-  | "DECGUARD" => some [.n, .w]
+  | "INTRINSIC" | "DECGUARD" => some [.n, .w]
   | "METADATA" => some [.n, .w, .w]
   | "IMPORT" => some [.n, .n, .h, .w]
   | "DIAG" => some [.n, .n, .n, .n, .h]
@@ -76,12 +79,12 @@ def schema : String → Option (List K)
 
 /-- The section a tag belongs to; the sections must come in this order. -/
 def phase : String → Option Nat
-  | "TOOL" | "TOOLCHAIN" | "HOST" | "PROGRAM" | "OPTIONS" => some 0
+  | "TOOL" | "TOOLCHAIN" | "HOST" | "PROGRAM" | "OPTIONS" | "TYPEFLAGS" => some 0
   | "FILE" => some 1
   | "TYPE" => some 2
   | "SYM" | "ORIGIN" => some 3
   | "NODE" | "TEXT" => some 4
-  | "DECGUARD" => some 5
+  | "INTRINSIC" | "DECGUARD" => some 5
   | "METADATA" => some 6
   | "IMPORT" => some 7
   | "DIAG" => some 8
@@ -193,10 +196,24 @@ def metadataOf? : Line → Option (Nat × MetadataRec)
     return (id, ⟨key, values⟩)
   | _ => none
 
+def intrinsicOf? : Line → Option (Nat × String)
+  | ⟨"INTRINSIC", [.n file, .w contract]⟩ => do
+    guard (file != 0 && contract == "tslib.legacy.v1")
+    return (file, contract)
+  | _ => none
+
 def decoratorGuardOf? : Line → Option (Nat × String)
   | ⟨"DECGUARD", [.n id, .w reason]⟩ => do
     guard (id > 0 && ["js.refused.decorator-helper-options", "js.refused.decorator-helper-shadowed"].contains reason)
     return (id, reason)
+  | _ => none
+
+def typeMasks? : Line → Option (List Nat)
+  | ⟨"TYPEFLAGS", [.w raw]⟩ => do
+    let masks ← (raw.splitOn ",").mapM parseNat
+    guard (masks.length == 29 && masks.eraseDups.length == 29)
+    guard (masks.all fun m => m > 0 && m ≤ 1073741824 && m &&& (m - 1) == 0)
+    return masks
   | _ => none
 
 def parseLine (s : String) : Option Line :=
@@ -205,6 +222,8 @@ def parseLine (s : String) : Option Line :=
     let ks ← schema tag
     let fs ← parseFields ks rest
     let row : Line := ⟨tag, fs⟩
+    if tag == "TYPEFLAGS" then guard (typeMasks? row).isSome
+    if tag == "INTRINSIC" then guard (intrinsicOf? row).isSome
     if tag == "DECGUARD" then guard (decoratorGuardOf? row).isSome
     if tag == "METADATA" then guard (metadataOf? row).isSome
     pure row
@@ -247,6 +266,8 @@ def decode (text : String) : Except String Doc := do
             go p (l :: acc) rest
     let lines ← go 0 [] body
     let d : Doc := ⟨lines⟩
+    let headerRows := lines.takeWhile fun l => phase l.tag == some 0
+    if (headerRows.filter (·.tag == "TYPEFLAGS")).length > 1 then throw "duplicate TYPEFLAGS"
     -- the canonical text must print back to the input: nothing else in the text is allowed
     if d.encode != text then throw "not canonical: printing does not reproduce the text"
     pure d
@@ -347,6 +368,8 @@ def Doc.origins (d : Doc) : List (Nat × JsStr) := d.lines.filterMap originOf?
 def Doc.diags (d : Doc) : List DiagRec := d.lines.filterMap diagOf?
 def Doc.texts (d : Doc) : List (Nat × JsStr × JsStr) := d.lines.filterMap textOf?
 def Doc.metadata (d : Doc) : List (Nat × MetadataRec) := d.lines.filterMap metadataOf?
+def Doc.intrinsics (d : Doc) : List (Nat × String) := d.lines.filterMap intrinsicOf?
+
 def Doc.decoratorGuards (d : Doc) : List (Nat × String) := d.lines.filterMap decoratorGuardOf?
 
 /-! ## Checks -/
@@ -417,6 +440,10 @@ def Doc.check (d : Doc) : List String := Id.run do
     if n.sym > ss.length then errs := errs ++ [s!"NODE {n.id}: symbol {n.sym} unknown"]
     if n.ty > ts.length then errs := errs ++ [s!"NODE {n.id}: type {n.ty} unknown"]
     if n.start > n.stop then errs := errs ++ [s!"NODE {n.id}: start after end"]
+  let mut prevFile := 0
+  for (file, _) in d.intrinsics do
+    if file ≤ prevFile || file > nFiles then errs := errs ++ [s!"INTRINSIC invalid file order or reference {file}"]
+    prevFile := file
   for (i, _) in d.origins do
     match ss[i - 1]? with
     | some s => if i == 0 || s.declFile != 0 then errs := errs ++ [s!"ORIGIN for symbol {i} declared in the project"]
@@ -455,5 +482,18 @@ private def checkMetadataEncoding : Bool := Id.run do
   return true
 
 #guard checkMetadataEncoding
+
+private def checkTypeMasks : Bool := Id.run do
+  let tailMasks := (List.range 28).map fun i => toString ((1 : Nat) <<< (i + 1))
+  let line := fun s => "TYPEFLAGS " ++ String.intercalate "," (s :: tailMasks) ++ "\n"
+  let good := line "1"
+  let text := "TSX1\n" ++ good ++ "END\n"
+  let .ok d := decode text | return false
+  unless d.encode == text do return false
+  for bad in [line "0", line "2", line "3", line "01", line "2147483648", good ++ good, "TYPEFLAGS 1,2\n"] do
+    if let .ok _ := decode ("TSX1\n" ++ bad ++ "END\n") then return false
+  return true
+
+#guard checkTypeMasks
 
 end TypeScriptPlugin.Export

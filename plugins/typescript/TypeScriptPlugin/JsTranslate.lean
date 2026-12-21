@@ -1939,7 +1939,12 @@ def arithOpKinds : List String :=
 used only to skip the completion check of an arithmetic operator (`mayThrowArith`). -/
 def cannotBeBigInt (t : Tree) (n : NodeRec) : Bool :=
   match t.typeOf? n with
-  | some ty => ty.flags != 0 && ty.flags &&& (1 ||| 2 ||| 64 ||| 2048 ||| 262144 ||| 524288 ||| 1048576 ||| 2097152 ||| 67108864 ||| 4194304) == 0
+  | some ty =>
+    -- An indexed, conditional or substituted type can also instantiate to
+    -- BigInt. Only a wholly known primitive mask licenses the shortcut.
+    let known := 4 ||| 8 ||| 16 ||| 32 ||| 128 ||| 256 ||| 512 ||| 1024 ||| 16384 ||| 32768 ||| 65536 |||
+      131072 ||| 134217728 ||| 268435456
+    ty.flags != 0 && ty.flags &&& known == ty.flags
   | none => false
 
 /-- A binary arithmetic expression outside a callback that may have a BigInt operand: a BigInt operation may throw (a

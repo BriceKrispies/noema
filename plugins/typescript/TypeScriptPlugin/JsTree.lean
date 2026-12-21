@@ -37,6 +37,7 @@ structure TreeSource where
   metadata : Std.HashMap Nat (List MetadataRec) := {}
   /-- A legacy application whose helper is not the modeled inline helper. -/
   decoratorHelperRefusals : Std.HashMap Nat String := {}
+  intrinsics : List (Nat × String) := []
   defineFields : Bool := true
   fieldModeKnown : Bool := true
   nativeFields : Bool := true
@@ -266,6 +267,39 @@ private def classOptions (d : Doc) : List (String × Bool) := Id.run do
         | _ => none
   return []
 
+/-- Canonical semantic order is the original TSX1 TypeFlags ABI.
+The document retains the compiler's raw bitsets, including any bits the
+native interpreter cannot classify. Historical TS6 documents predate the
+layout header and used the following different order. -/
+private def historicalSix : List Nat :=
+  [0, 1, 5, 6, 8, 16, 7, 10, 11, 13, 15, 12, 9, 14, 4, 2, 3, 18, 19, 20, 27, 28,
+    21, 25, 26, 24, 17, 22, 23].map (fun i => 1 <<< i)
+
+private def semanticFlags (layout : List Nat) : Nat → Nat :=
+  let pairs := layout.zipIdx.map fun (raw, i) => (raw, 1 <<< i)
+  let known := layout.foldl (· ||| ·) 0
+  fun raw =>
+    if raw &&& known != raw then 1 -- unknown bits cannot establish a precise type
+    else pairs.foldl (fun f p => if raw &&& p.1 != 0 then f ||| p.2 else f) 0
+
+private def semanticTypes (d : Doc) : Array TypeRec := Id.run do
+  let hdr := d.lines.takeWhile fun l => phase l.tag == some 0
+  let version := hdr.findSome? fun l => match l with
+    | ⟨"TOOL", [.w "typescript", .h v]⟩ => some (unitsStr v)
+    | _ => none
+  let layout := (hdr.findSome? typeMasks?).getD
+    (if version.any (·.startsWith "6.") then historicalSix
+     else if version.any (fun v => !v.startsWith "5." && !v.startsWith "4.") then []
+     else (List.range 29).map (fun i => 1 <<< i))
+  let normalize := semanticFlags layout
+  return d.types.toArray.map fun ty => { ty with flags := normalize ty.flags }
+
+#guard semanticFlags historicalSix 1048576 == 524288
+#guard semanticFlags historicalSix (32768 ||| 2048) == 1280
+#guard semanticFlags historicalSix 134217728 == 1048576
+#guard semanticFlags historicalSix 4096 == 2048
+#guard semanticFlags historicalSix 1073741824 == 1
+
 private def TreeSource.ofDoc (d : Doc) (srcs : Array (Array UInt16)) : TreeSource :=
   let texts := d.texts.foldl (fun (m : Std.HashMap Nat JsStr) (t : Nat × JsStr × JsStr) => m.insert t.1 t.2.1) {}
   let targetOf := d.imports.foldl (fun (m : Std.HashMap Nat Nat) (im : ImportRec) =>
@@ -285,9 +319,9 @@ private def TreeSource.ofDoc (d : Doc) (srcs : Array (Array UInt16)) : TreeSourc
     if decoratorMetadata && opts.lookup "experimentalDecorators" == some true then
       d.metadata.foldl (fun m p => m.insert p.1 (m.getD p.1 [] ++ [p.2])) {}
     else {}
-  { records := d.nodes.toArray, texts, syms := d.syms.toArray, types := d.types.toArray,
+  { records := d.nodes.toArray, texts, syms := d.syms.toArray, types := semanticTypes d,
     legacyDecorators := opts.lookup "experimentalDecorators"
-    decoratorMetadata, metadata
+    decoratorMetadata, metadata, intrinsics := d.intrinsics
     decoratorHelperRefusals := d.decoratorGuards.foldl (fun m p => m.insert p.1 p.2) {}
     defineFields := (opts.lookup "useDefineForClassFields").getD true
     fieldModeKnown := (opts.lookup "useDefineForClassFields").isSome && (opts.lookup "nativeClassFields").isSome
@@ -414,7 +448,7 @@ def Tree.mayBeObject (t : Tree) (n : NodeRec) : Bool :=
   | some ty =>
     if ty.flags &&& (32 ||| 1024) != 0 then false   -- an enum or an enum member
     else if ty.flags &&& 3 != 0 then true          -- any or unknown: may be an object
-    else if ty.flags &&& (524288 ||| 2097152 ||| 262144 ||| 67108864) != 0 then true
+    else if ty.flags &&& (524288 ||| 2097152 ||| 262144 ||| 67108864 ||| 8388608 ||| 16777216 ||| 33554432) != 0 then true
     else if ty.flags &&& 1048576 != 0 then
       let prims := ["number", "string", "boolean", "true", "false", "null", "undefined", "bigint", "void"]
       let isPrim (m : String) : Bool :=

@@ -89,3 +89,4 @@ PY
 }
 check_mode standard
 check_mode legacy
+bash scripts/check-typescript-helpers.sh "$root/imported"
