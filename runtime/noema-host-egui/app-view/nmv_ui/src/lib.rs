@@ -200,23 +200,23 @@ let mut t_7: Big;
 let mut t_8: u64;
 let mut t_9: Arc<String>;
 t_0 = Big::S(0i64);
-t_1 = __nm_bofu(((__nm_sblen(&*{a0.clone()})) as u128));
+t_1 = __nm_bofu(((__nm_sblen(&*{a0.as_str()})) as u128));
 if (((__nm_blt(t_0.clone(), Big::S(0i64))) | (__nm_ble(t_1, t_0.clone())))) != 0 {
 __nm_fail("ui.demo.label.mk", &*{"str.byteAt: index out of range"});
 } else {
 }
-t_2 = __nm_sbat(&*{a0.clone()}, ((__nm_btos(t_0)) as u64));
+t_2 = __nm_sbat(&*{a0.as_str()}, ((__nm_btos(t_0)) as u64));
 t_3 = Big::S(1i64);
-t_4 = __nm_bofu(((__nm_sblen(&*{a0.clone()})) as u128));
+t_4 = __nm_bofu(((__nm_sblen(&*{a0.as_str()})) as u128));
 t_5 = Big::S(1i64);
 t_6 = __nm_bsub(t_4, t_5);
-t_7 = __nm_bofu(((__nm_sblen(&*{a0.clone()})) as u128));
+t_7 = __nm_bofu(((__nm_sblen(&*{a0.as_str()})) as u128));
 if (((__nm_blt(t_3.clone(), Big::S(0i64))) | (((__nm_blt(t_6.clone(), Big::S(0i64))) | (((__nm_blt(t_7.clone(), t_3.clone())) | (__nm_blt(__nm_bsub(t_7.clone(), t_3.clone()), t_6.clone())))))))) != 0 {
 __nm_fail("ui.demo.label.mk", &*{"str.slice: range out of bounds"});
 } else {
 }
 t_8 = (((__nm_btos(t_3.clone())) as u64)).wrapping_add(((__nm_btos(t_6.clone())) as u64));
-if ((((((__nm_sbound(&*{a0.clone()}, ((__nm_btos(t_3.clone())) as u64))) == (0u8)) as u8)) | ((((__nm_sbound(&*{a0.clone()}, t_8)) == (0u8)) as u8)))) != 0 {
+if ((((((__nm_sbound(&*{a0.as_str()}, ((__nm_btos(t_3.clone())) as u64))) == (0u8)) as u8)) | ((((__nm_sbound(&*{a0.as_str()}, t_8)) == (0u8)) as u8)))) != 0 {
 __nm_fail("ui.demo.label.mk", &*{"str.slice: not on character boundaries"});
 } else {
 }
@@ -576,424 +576,12 @@ pub fn k_ui_demo_view_e51d142d(mut a0: Tui_demo_State) -> Arc<dyn Fn(i32) -> Arc
 return { let __c0 = a0; (Arc::new(move |_a0: i32| -> Arc<dyn Fn(i32) -> Tstd_ui_Frame> { k_ui_demo_view_e51d142d_l_0(__c0.clone(), _a0) }) as Arc<dyn Fn(i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Frame>>) };
 }
 
-fn k_ui_demo_view_e51d142d_k39ff6b39__nm_init() -> Arc<Vec<Tstd_ui_Node>> {
-return Arc::new(Vec::<Tstd_ui_Node>::new());
+pub fn k_ui_demo_view_e51d142d_l_0(mut cp_4: Tui_demo_State, mut a0: i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Frame> {
+return { let __c0 = cp_4; let __c1 = a0; (Arc::new(move |_a0: i32| -> Tstd_ui_Frame { k_ui_demo_view_e51d142d_l_1(__c0.clone(), __c1.clone(), _a0) }) as Arc<dyn Fn(i32) -> Tstd_ui_Frame>) };
 }
 
-pub fn k_ui_demo_view_e51d142d_k39ff6b39() -> Arc<Vec<Tstd_ui_Node>> { __NM_KS.with(|k| __nm_kget(&k.k_ui_demo_view_e51d142d_k39ff6b39, k_ui_demo_view_e51d142d_k39ff6b39__nm_init)) }
-
-fn k_ui_demo_view_e51d142d_k6ad4f435__nm_init() -> Arc<Vec<u32>> {
-return Arc::new(Vec::<u32>::new());
-}
-
-pub fn k_ui_demo_view_e51d142d_k6ad4f435() -> Arc<Vec<u32>> { __NM_KS.with(|k| __nm_kget(&k.k_ui_demo_view_e51d142d_k6ad4f435, k_ui_demo_view_e51d142d_k6ad4f435__nm_init)) }
-
-fn k_ui_demo_view_e51d142d_ked45a962__nm_init() -> Arc<Vec<Tstd_app_Binding>> {
-return Arc::new(Vec::<Tstd_app_Binding>::new());
-}
-
-pub fn k_ui_demo_view_e51d142d_ked45a962() -> Arc<Vec<Tstd_app_Binding>> { __NM_KS.with(|k| __nm_kget(&k.k_ui_demo_view_e51d142d_ked45a962, k_ui_demo_view_e51d142d_ked45a962__nm_init)) }
-
-pub fn k_ui_demo_view_e51d142d_l_0(mut cp_202: Tui_demo_State, mut a0: i32) -> Arc<dyn Fn(i32) -> Tstd_ui_Frame> {
-return { let __c0 = cp_202; let __c1 = a0; (Arc::new(move |_a0: i32| -> Tstd_ui_Frame { k_ui_demo_view_e51d142d_l_1(__c0.clone(), __c1.clone(), _a0) }) as Arc<dyn Fn(i32) -> Tstd_ui_Frame>) };
-}
-
-pub fn k_ui_demo_view_e51d142d_l_1(mut cp_2: Tui_demo_State, mut cp_4: i32, mut a0: i32) -> Tstd_ui_Frame {
-let mut t_3: Arc<Vec<Tstd_ui_Node>>;
-let mut t_5: Tstd_ui_Rect;
-let mut t_6: Tstd_ui_Color;
-let mut t_7: Tstd_ui_Node;
-let mut t_8: Arc<Vec<Tstd_ui_Node>>;
-let mut t_9: Tstd_ui_Rect;
-let mut t_10: Arc<Vec<Tstd_ui_Menu>>;
-let mut t_11: Tstd_ui_Node;
-let mut t_12: Arc<Vec<Tstd_ui_Node>>;
-let mut t_13: Tstd_ui_Rect;
-let mut t_14: Tstd_ui_Font;
-let mut t_15: Tstd_ui_Color;
-let mut t_16: Tstd_ui_Text;
-let mut t_17: Tstd_ui_Align;
-let mut t_18: Tstd_ui_Align;
-let mut t_19: Tstd_ui_Node;
-let mut t_20: Arc<Vec<Tstd_ui_Node>>;
-let mut t_21: Tstd_ui_Rect;
-let mut t_22: Arc<String>;
-let mut t_23: Arc<String>;
-let mut t_24: Arc<String>;
-let mut t_25: Arc<String>;
-let mut t_26: Big;
-let mut t_27: Arc<String>;
-let mut t_28: Big;
-let mut t_29: Arc<String>;
-let mut t_30: Arc<String>;
-let mut t_31: Arc<String>;
-let mut t_32: Arc<String>;
-let mut t_33: Arc<String>;
-let mut t_34: Arc<String>;
-let mut t_35: Tstd_ui_Font;
-let mut t_36: Tstd_ui_Color;
-let mut t_37: Tstd_ui_Text;
-let mut t_38: Tstd_ui_Align;
-let mut t_39: Tstd_ui_Align;
-let mut t_40: Tstd_ui_Node;
-let mut t_41: Arc<Vec<Tstd_ui_Node>>;
-let mut t_42: Tstd_ui_Name;
-let mut t_43: Tstd_ui_At;
-let mut t_44: Tstd_ui_Rect;
-let mut t_45: Tstd_ui_Label;
-let mut t_46: Tstd_ui_Font;
-let mut t_47: Tstd_ui_Color;
-let mut t_48: Tstd_ui_Text;
-let mut t_49: Big;
-let mut t_50: u8;
-let mut t_51: Tstd_ui_Node;
-let mut t_52: Arc<Vec<Tstd_ui_Node>>;
-let mut t_53: Tstd_ui_Name;
-let mut t_54: Tstd_ui_At;
-let mut t_55: Tstd_ui_Rect;
-let mut t_56: Tstd_ui_Label;
-let mut t_57: Tstd_ui_Font;
-let mut t_58: Tstd_ui_Color;
-let mut t_59: Tstd_ui_Text;
-let mut t_60: Tstd_ui_Node;
-let mut t_61: Arc<Vec<Tstd_ui_Node>>;
-let mut t_62: Tstd_ui_Name;
-let mut t_63: Tstd_ui_At;
-let mut t_64: Tstd_ui_Rect;
-let mut t_65: Tstd_ui_Label;
-let mut t_66: Tstd_ui_Node;
-let mut t_67: Arc<Vec<Tstd_ui_Node>>;
-let mut t_68: Tstd_ui_Name;
-let mut t_69: Tstd_ui_At;
-let mut t_70: Tstd_ui_Rect;
-let mut t_71: Tstd_ui_Label;
-let mut t_72: Tstd_ui_Node;
-let mut t_73: Arc<Vec<Tstd_ui_Node>>;
-let mut t_74: Tstd_ui_Name;
-let mut t_75: Tstd_ui_At;
-let mut t_76: Tstd_ui_Rect;
-let mut t_77: Tstd_ui_Label;
-let mut t_78: Arc<Vec<u32>>;
-let mut t_79: u32;
-let mut t_80: Arc<Vec<u32>>;
-let mut t_81: u32;
-let mut t_82: Arc<Vec<u32>>;
-let mut t_83: u32;
-let mut t_84: Arc<Vec<u32>>;
-let mut t_85: u32;
-let mut t_86: Arc<Vec<u32>>;
-let mut t_87: u32;
-let mut t_88: Arc<Vec<u32>>;
-let mut t_89: u32;
-let mut t_90: Arc<Vec<u32>>;
-let mut t_91: u32;
-let mut t_92: Arc<Vec<u32>>;
-let mut t_93: u32;
-let mut t_94: Arc<Vec<u32>>;
-let mut t_95: u32;
-let mut t_96: Arc<Vec<u32>>;
-let mut t_97: u32;
-let mut t_98: Arc<Vec<u32>>;
-let mut t_99: u32;
-let mut t_100: Arc<Vec<u32>>;
-let mut t_101: u32;
-let mut t_102: Arc<Vec<u32>>;
-let mut t_103: u32;
-let mut t_104: Arc<Vec<u32>>;
-let mut t_105: u32;
-let mut t_106: Arc<Vec<u32>>;
-let mut t_107: u32;
-let mut t_108: Arc<Vec<u32>>;
-let mut t_109: u32;
-let mut t_110: Arc<Vec<u32>>;
-let mut t_111: Tstd_ui_Rect;
-let mut t_112: Tstd_ui_Node;
-let mut t_113: Arc<Vec<Tstd_ui_Node>>;
-let mut t_114: Tstd_ui_Rect;
-let mut t_115: Tstd_ui_Color;
-let mut t_116: Tstd_ui_Node;
-let mut t_117: Arc<Vec<Tstd_ui_Node>>;
-let mut t_118: Tstd_ui_Color;
-let mut t_119: Tstd_ui_Node;
-let mut t_120: Arc<Vec<Tstd_ui_Node>>;
-let mut t_121: Tstd_ui_Rect;
-let mut t_122: Arc<Vec<Tstd_ui_Node>>;
-let mut t_123: Tstd_ui_Rect;
-let mut t_124: Tstd_ui_Color;
-let mut t_125: Tstd_ui_Node;
-let mut t_126: Arc<Vec<Tstd_ui_Node>>;
-let mut t_127: Tstd_ui_Rect;
-let mut t_128: Tstd_ui_Font;
-let mut t_129: Tstd_ui_Color;
-let mut t_130: Tstd_ui_Text;
-let mut t_131: Tstd_ui_Align;
-let mut t_132: Tstd_ui_Align;
-let mut t_133: Tstd_ui_Node;
-let mut t_134: Arc<Vec<Tstd_ui_Node>>;
-let mut t_135: Tstd_ui_Node;
-let mut t_136: Arc<Vec<Tstd_ui_Node>>;
-let mut t_137: Tstd_ui_Rect;
-let mut t_138: Tstd_ui_Color;
-let mut t_139: Tstd_ui_Node;
-let mut t_140: Arc<Vec<Tstd_ui_Node>>;
-let mut t_141: Tstd_ui_Rect;
-let mut t_142: Tstd_ui_Font;
-let mut t_143: Tstd_ui_Color;
-let mut t_144: Tstd_ui_Text;
-let mut t_145: Tstd_ui_Align;
-let mut t_146: Tstd_ui_Align;
-let mut t_147: Tstd_ui_Node;
-let mut t_148: Arc<Vec<Tstd_ui_Node>>;
-let mut t_149: Tstd_ui_Rect;
-let mut t_150: Tstd_ui_Font;
-let mut t_151: Tstd_ui_Color;
-let mut t_152: Tstd_ui_Text;
-let mut t_153: Tstd_ui_Align;
-let mut t_154: Tstd_ui_Align;
-let mut t_155: Tstd_ui_Node;
-let mut t_156: Arc<Vec<Tstd_ui_Node>>;
-let mut t_157: i32;
-let mut t_158: Tstd_ui_Rect;
-let mut t_159: Tstd_ui_Color;
-let mut t_160: Tstd_ui_Node;
-let mut t_161: Arc<Vec<Tstd_ui_Node>>;
-let mut t_162: i32;
-let mut t_163: Tstd_ui_Rect;
-let mut t_164: Arc<String>;
-let mut t_165: Tstd_ui_Font;
-let mut t_166: Tstd_ui_Color;
-let mut t_167: Tstd_ui_Text;
-let mut t_168: Tstd_ui_Align;
-let mut t_169: Tstd_ui_Align;
-let mut t_170: Tstd_ui_Node;
-let mut t_171: Arc<Vec<Tstd_ui_Node>>;
-let mut t_172: Tstd_ui_Rect;
-let mut t_173: Tstd_ui_Mask;
-let mut t_174: Tstd_ui_Color;
-let mut t_175: Tstd_ui_Node;
-let mut t_176: Arc<Vec<Tstd_ui_Node>>;
-let mut t_177: Tstd_ui_Name;
-let mut t_178: Tstd_ui_At;
-let mut t_179: Tstd_ui_Rect;
-let mut t_180: Tstd_ui_Label;
-let mut t_181: Tstd_ui_Mask;
-let mut t_182: Big;
-let mut t_183: u8;
-let mut t_184: Tstd_ui_Node;
-let mut x_185: Arc<Vec<Tstd_ui_Node>>;
-let mut t_186: Tstd_ui_Name;
-let mut t_187: Tstd_ui_At;
-let mut t_189: Tstd_ui_Node;
-let mut t_190: Arc<Vec<Tstd_ui_Node>>;
-let mut t_191: Tstd_ui_Name;
-let mut t_192: Tstd_ui_At;
-let mut t_193: Tstd_ui_Node;
-let mut t_194: Arc<Vec<Tstd_ui_Node>>;
-let mut t_195: Tstd_ui_Name;
-let mut t_196: Tstd_ui_At;
-let mut t_197: Tstd_ui_Node;
-let mut x_198: Arc<Vec<Tstd_ui_Node>>;
-let mut t_199: Tstd_ui_Style;
-let mut t_200: Tstd_ui_Color;
-let mut t_201: Arc<Vec<Tstd_app_Binding>>;
-t_3 = k_ui_demo_view_e51d142d_k39ff6b39();
-t_5 = k_ui_demo_rc_e68d1485_u((0u32 as i32), (0u32 as i32), cp_4, (34u32 as i32));
-t_6 = k_ui_demo_col_f526d72f_u(38u8, 43u8, 54u8, 255u8);
-t_7 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C0(t_5, t_6)) };
-t_8 = { let mut __t = t_3; let __v = t_7; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_9 = k_ui_demo_rc_e68d1485_u((0u32 as i32), (0u32 as i32), cp_4, (34u32 as i32));
-t_10 = k_ui_demo_menus_b183e2f6();
-t_11 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C9(t_9, t_10)) };
-t_12 = { let mut __t = t_8; let __v = t_11; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_13 = k_ui_demo_rc_e68d1485_u((16u32 as i32), (44u32 as i32), (420u32 as i32), (36u32 as i32));
-t_14 = __nm_cc75374be2a7eced7();
-t_15 = k_ui_demo_col_f526d72f_u(240u8, 244u8, 250u8, 255u8);
-t_16 = Tstd_ui_Text { f_0: __nm_t60c54875dcad78f2(), f_1: f64::from_bits(4627448617123184640u64), f_2: t_14, f_3: t_15 };
-t_17 = __nm_cae1395b87290576d();
-t_18 = __nm_c91b2d2278884ebad();
-t_19 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C3(t_13, t_16, t_17, t_18)) };
-t_20 = { let mut __t = t_12; let __v = t_19; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_21 = k_ui_demo_rc_e68d1485_u((16u32 as i32), (84u32 as i32), (640u32 as i32), (24u32 as i32));
-t_22 = k_ui_demo_num_text_a6c99f3d(cp_2.f_0.clone());
-t_23 = k_ui_demo_cat_67cf33ca_u(__nm_t54ed64774ac9301b(), t_22);
-t_24 = k_ui_demo_cat_67cf33ca_u(t_23, __nm_t490aa62b7cfe0b08());
-t_25 = k_ui_demo_num_text_a6c99f3d(cp_2.f_3);
-t_26 = __nm_bofs(((cp_4) as i128));
-t_27 = k_ui_demo_num_text_a6c99f3d(t_26);
-t_28 = __nm_bofs(((a0) as i128));
-t_29 = k_ui_demo_num_text_a6c99f3d(t_28);
-t_30 = k_ui_demo_cat_67cf33ca_u(__nm_tde27ae48fd8704af(), t_29);
-t_31 = k_ui_demo_cat_67cf33ca_u(t_27, t_30);
-t_32 = k_ui_demo_cat_67cf33ca_u(__nm_tb46c4e122a26c65e(), t_31);
-t_33 = k_ui_demo_cat_67cf33ca_u(t_25, t_32);
-t_34 = k_ui_demo_cat_67cf33ca_u(t_24, t_33);
-t_35 = __nm_c604963935a60f193();
-t_36 = k_ui_demo_col_f526d72f_u(170u8, 180u8, 196u8, 255u8);
-t_37 = Tstd_ui_Text { f_0: t_34, f_1: f64::from_bits(4624070917402656768u64), f_2: t_35, f_3: t_36 };
-t_38 = __nm_cae1395b87290576d();
-t_39 = __nm_c91b2d2278884ebad();
-t_40 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C3(t_21, t_37, t_38, t_39)) };
-t_41 = { let mut __t = t_20; let __v = t_40; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_42 = k_std_ui_name_4afe3c10(__nm_t991a18b1bd070677());
-t_43 = k_ui_demo_at_54894e62_u(t_42, 1u32);
-t_44 = k_ui_demo_rc_e68d1485_u((16u32 as i32), (120u32 as i32), (150u32 as i32), (34u32 as i32));
-t_45 = k_ui_demo_label_mk_47dd91ec(__nm_t821034be16665bfd());
-t_46 = __nm_cc75374be2a7eced7();
-t_47 = k_ui_demo_col_f526d72f_u(240u8, 244u8, 250u8, 255u8);
-t_48 = Tstd_ui_Text { f_0: __nm_te13c2d70770db892(), f_1: f64::from_bits(4624633867356078080u64), f_2: t_46, f_3: t_47 };
-t_49 = Big::S(0i64);
-t_50 = __nm_blt(t_49, cp_2.f_0.clone());
-t_51 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C4(t_43, t_44, t_45, t_48, 1u8, t_50, __nm_t3776096e9733584b(), __nm_t3776096e9733584b())) };
-t_52 = { let mut __t = t_41; let __v = t_51; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_53 = k_std_ui_name_4afe3c10(__nm_t7b0690bc76490886());
-t_54 = k_ui_demo_at_54894e62_u(t_53, 2u32);
-t_55 = k_ui_demo_rc_e68d1485_u((176u32 as i32), (120u32 as i32), (150u32 as i32), (34u32 as i32));
-t_56 = k_ui_demo_label_mk_47dd91ec(__nm_t206e5d4ad0da121e());
-t_57 = __nm_cc75374be2a7eced7();
-t_58 = k_ui_demo_col_f526d72f_u(240u8, 244u8, 250u8, 255u8);
-t_59 = Tstd_ui_Text { f_0: __nm_t211e364326bfd74b(), f_1: f64::from_bits(4624633867356078080u64), f_2: t_57, f_3: t_58 };
-t_60 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C4(t_54, t_55, t_56, t_59, 0u8, 0u8, __nm_t3776096e9733584b(), __nm_t3776096e9733584b())) };
-t_61 = { let mut __t = t_52; let __v = t_60; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_62 = k_std_ui_name_4afe3c10(__nm_tb3567205c278791d());
-t_63 = k_ui_demo_at_54894e62_u(t_62, 3u32);
-t_64 = k_ui_demo_rc_e68d1485_u((16u32 as i32), (170u32 as i32), (310u32 as i32), (30u32 as i32));
-t_65 = k_ui_demo_label_mk_47dd91ec(__nm_t113fb5b69288801e());
-t_66 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C5(t_63, t_64, t_65, cp_2.f_2.clone(), __nm_t3776096e9733584b(), __nm_t3776096e9733584b())) };
-t_67 = { let mut __t = t_61; let __v = t_66; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_68 = k_std_ui_name_4afe3c10(__nm_tbc88312ff8400cb2());
-t_69 = k_ui_demo_at_54894e62_u(t_68, 4u32);
-t_70 = k_ui_demo_rc_e68d1485_u((16u32 as i32), (210u32 as i32), (150u32 as i32), (30u32 as i32));
-t_71 = k_ui_demo_label_mk_47dd91ec(__nm_t98c45f609dabb341());
-t_72 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C6(t_69, t_70, t_71, cp_2.f_1, (0u64 as i64), (100u64 as i64), __nm_t3776096e9733584b(), __nm_t3776096e9733584b())) };
-t_73 = { let mut __t = t_67; let __v = t_72; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_74 = k_std_ui_name_4afe3c10(__nm_t6fa830bc8bd3c8b3());
-t_75 = k_ui_demo_at_54894e62_u(t_74, 5u32);
-t_76 = k_ui_demo_rc_e68d1485_u((360u32 as i32), (120u32 as i32), (128u32 as i32), (128u32 as i32));
-t_77 = k_ui_demo_label_mk_47dd91ec(__nm_t9967af701c41e48b());
-t_78 = k_ui_demo_view_e51d142d_k6ad4f435();
-t_79 = k_ui_demo_pixel_3ddec324_u(cp_2.f_4.clone(), 4280827080u32);
-t_80 = { let mut __t = t_78; let __v = t_79; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_81 = k_ui_demo_pixel_3ddec324_u(cp_2.f_4.clone(), 4280837290u32);
-t_82 = { let mut __t = t_80; let __v = t_81; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_83 = k_ui_demo_pixel_3ddec324_u(cp_2.f_4.clone(), 4280847500u32);
-t_84 = { let mut __t = t_82; let __v = t_83; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_85 = k_ui_demo_pixel_3ddec324_u(cp_2.f_4.clone(), 4280857710u32);
-t_86 = { let mut __t = t_84; let __v = t_85; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_87 = k_ui_demo_pixel_3ddec324_u(cp_2.f_4.clone(), 4284103880u32);
-t_88 = { let mut __t = t_86; let __v = t_87; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_89 = k_ui_demo_pixel_3ddec324_u(cp_2.f_4.clone(), 4284114090u32);
-t_90 = { let mut __t = t_88; let __v = t_89; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_91 = k_ui_demo_pixel_3ddec324_u(cp_2.f_4.clone(), 4284124300u32);
-t_92 = { let mut __t = t_90; let __v = t_91; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_93 = k_ui_demo_pixel_3ddec324_u(cp_2.f_4.clone(), 4284134510u32);
-t_94 = { let mut __t = t_92; let __v = t_93; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_95 = k_ui_demo_pixel_3ddec324_u(cp_2.f_4.clone(), 4287380680u32);
-t_96 = { let mut __t = t_94; let __v = t_95; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_97 = k_ui_demo_pixel_3ddec324_u(cp_2.f_4.clone(), 4287390890u32);
-t_98 = { let mut __t = t_96; let __v = t_97; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_99 = k_ui_demo_pixel_3ddec324_u(cp_2.f_4.clone(), 4287401100u32);
-t_100 = { let mut __t = t_98; let __v = t_99; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_101 = k_ui_demo_pixel_3ddec324_u(cp_2.f_4.clone(), 4287411310u32);
-t_102 = { let mut __t = t_100; let __v = t_101; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_103 = k_ui_demo_pixel_3ddec324_u(cp_2.f_4.clone(), 4290657480u32);
-t_104 = { let mut __t = t_102; let __v = t_103; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_105 = k_ui_demo_pixel_3ddec324_u(cp_2.f_4.clone(), 4290667690u32);
-t_106 = { let mut __t = t_104; let __v = t_105; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_107 = k_ui_demo_pixel_3ddec324_u(cp_2.f_4.clone(), 4290677900u32);
-t_108 = { let mut __t = t_106; let __v = t_107; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_109 = k_ui_demo_pixel_3ddec324_u(cp_2.f_4, 4290688110u32);
-t_110 = { let mut __t = t_108; let __v = t_109; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_111 = k_ui_demo_rc_e68d1485_u((0u32 as i32), (0u32 as i32), (4u32 as i32), (4u32 as i32));
-t_112 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C7(t_75, t_76, t_77, 4u32, 4u32, t_110, 0u64, t_111, __nm_t3776096e9733584b(), __nm_t3776096e9733584b())) };
-t_113 = { let mut __t = t_73; let __v = t_112; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_114 = k_ui_demo_rc_e68d1485_u((356u32 as i32), (116u32 as i32), (136u32 as i32), (136u32 as i32));
-t_115 = k_ui_demo_col_f526d72f_u(110u8, 170u8, 255u8, 255u8);
-t_116 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C1(t_114, f64::from_bits(4611686018427387904u64), t_115)) };
-t_117 = { let mut __t = t_113; let __v = t_116; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_118 = k_ui_demo_col_f526d72f_u(70u8, 78u8, 92u8, 255u8);
-t_119 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C2((16u32 as i32), (270u32 as i32), (492u32 as i32), (270u32 as i32), f64::from_bits(4611686018427387904u64), t_118)) };
-t_120 = { let mut __t = t_117; let __v = t_119; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_121 = k_ui_demo_rc_e68d1485_u((16u32 as i32), (284u32 as i32), (200u32 as i32), (44u32 as i32));
-t_122 = k_ui_demo_view_e51d142d_k39ff6b39();
-t_123 = k_ui_demo_rc_e68d1485_u((16u32 as i32), (284u32 as i32), (200u32 as i32), (44u32 as i32));
-t_124 = k_ui_demo_col_f526d72f_u(48u8, 56u8, 70u8, 255u8);
-t_125 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C0(t_123, t_124)) };
-t_126 = { let mut __t = t_122; let __v = t_125; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_127 = k_ui_demo_rc_e68d1485_u((24u32 as i32), (284u32 as i32), (600u32 as i32), (44u32 as i32));
-t_128 = __nm_cc75374be2a7eced7();
-t_129 = k_ui_demo_col_f526d72f_u(255u8, 220u8, 140u8, 255u8);
-t_130 = Tstd_ui_Text { f_0: __nm_t1103aeb035fbf55d(), f_1: f64::from_bits(4624633867356078080u64), f_2: t_128, f_3: t_129 };
-t_131 = __nm_cae1395b87290576d();
-t_132 = __nm_c91b2d2278884ebad();
-t_133 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C3(t_127, t_130, t_131, t_132)) };
-t_134 = { let mut __t = t_126; let __v = t_133; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_135 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C8(t_121, t_134)) };
-t_136 = { let mut __t = t_120; let __v = t_135; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_137 = k_ui_demo_rc_e68d1485_u((240u32 as i32), (284u32 as i32), (252u32 as i32), (44u32 as i32));
-t_138 = k_ui_demo_col_f526d72f_u(140u8, 148u8, 162u8, 255u8);
-t_139 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C1(t_137, f64::from_bits(4607182418800017408u64), t_138)) };
-t_140 = { let mut __t = t_136; let __v = t_139; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_141 = k_ui_demo_rc_e68d1485_u((240u32 as i32), (284u32 as i32), (252u32 as i32), (44u32 as i32));
-t_142 = __nm_cc75374be2a7eced7();
-t_143 = k_ui_demo_col_f526d72f_u(200u8, 255u8, 200u8, 255u8);
-t_144 = Tstd_ui_Text { f_0: __nm_tc6357f8985e81e9a(), f_1: f64::from_bits(4624633867356078080u64), f_2: t_142, f_3: t_143 };
-t_145 = __nm_c91b2d2278884ebad();
-t_146 = __nm_c91b2d2278884ebad();
-t_147 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C3(t_141, t_144, t_145, t_146)) };
-t_148 = { let mut __t = t_140; let __v = t_147; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_149 = k_ui_demo_rc_e68d1485_u((16u32 as i32), (340u32 as i32), (476u32 as i32), (24u32 as i32));
-t_150 = __nm_cc75374be2a7eced7();
-t_151 = k_ui_demo_col_f526d72f_u(140u8, 148u8, 162u8, 255u8);
-t_152 = Tstd_ui_Text { f_0: __nm_t9ece4a6d885bd7c7(), f_1: f64::from_bits(4622945017495814144u64), f_2: t_150, f_3: t_151 };
-t_153 = __nm_c6f4dceb9c323dc6b();
-t_154 = __nm_cae1395b87290576d();
-t_155 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C3(t_149, t_152, t_153, t_154)) };
-t_156 = { let mut __t = t_148; let __v = t_155; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_157 = (a0).wrapping_sub((26u32 as i32));
-t_158 = k_ui_demo_rc_e68d1485_u((0u32 as i32), t_157, cp_4, (26u32 as i32));
-t_159 = k_ui_demo_col_f526d72f_u(38u8, 43u8, 54u8, 255u8);
-t_160 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C0(t_158, t_159)) };
-t_161 = { let mut __t = t_156; let __v = t_160; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_162 = (a0).wrapping_sub((26u32 as i32));
-t_163 = k_ui_demo_rc_e68d1485_u((10u32 as i32), t_162, cp_4, (26u32 as i32));
-t_164 = k_ui_demo_cat_67cf33ca_u(__nm_t0ab3c5f175c5c77a(), cp_2.f_2);
-t_165 = __nm_cc75374be2a7eced7();
-t_166 = k_ui_demo_col_f526d72f_u(170u8, 180u8, 196u8, 255u8);
-t_167 = Tstd_ui_Text { f_0: t_164, f_1: f64::from_bits(4622945017495814144u64), f_2: t_165, f_3: t_166 };
-t_168 = __nm_cae1395b87290576d();
-t_169 = __nm_c91b2d2278884ebad();
-t_170 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C3(t_163, t_167, t_168, t_169)) };
-t_171 = { let mut __t = t_161; let __v = t_170; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_172 = k_ui_demo_rc_e68d1485_u((500u32 as i32), (120u32 as i32), (16u32 as i32), (16u32 as i32));
-t_173 = k_ui_demo_mask_88ac862e();
-t_174 = k_ui_demo_col_f526d72f_u(255u8, 200u8, 90u8, 255u8);
-t_175 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C10(t_172, t_173, t_174)) };
-t_176 = { let mut __t = t_171; let __v = t_175; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_177 = k_std_ui_name_4afe3c10(__nm_tf58361de42a313ac());
-t_178 = k_ui_demo_at_54894e62_u(t_177, 9u32);
-t_179 = k_ui_demo_rc_e68d1485_u((500u32 as i32), (150u32 as i32), (24u32 as i32), (24u32 as i32));
-t_180 = k_ui_demo_label_mk_47dd91ec(__nm_te8b18cd0778a634e());
-t_181 = k_ui_demo_mask_88ac862e();
-t_182 = Big::S(1i64);
-t_183 = __nm_blt(t_182, cp_2.f_0);
-t_184 = Tstd_ui_Node { v: Arc::new(__nm_Tstd_ui_Node::C11(t_178, t_179, t_180, t_181, 1u8, t_183, __nm_t3776096e9733584b(), __nm_t3776096e9733584b())) };
-x_185 = { let mut __t = t_176; let __v = t_184; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_186 = k_std_ui_name_4afe3c10(__nm_t6a2d24b8ab41fe12());
-t_187 = k_ui_demo_at_54894e62_u(t_186, 6u32);
-t_189 = __nm_lazy3(511910230567982596u64, t_187, (16u32 as i32), __nm_tfcfdc6384384ad31(), { (Arc::new(move |_a0: Tstd_ui_At, _a1: i32, _a2: Arc<String>| -> Tstd_ui_Node { k_ui_demo_btn_f9d8f3ec_u(_a0, _a1, _a2) }) as Arc<dyn Fn(Tstd_ui_At, i32, Arc<String>) -> Tstd_ui_Node>) });
-t_190 = { let mut __t = x_185; let __v = t_189; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_191 = k_std_ui_name_4afe3c10(__nm_td553a9aeef666876());
-t_192 = k_ui_demo_at_54894e62_u(t_191, 7u32);
-t_193 = k_ui_demo_btn_f9d8f3ec_u(t_192, (176u32 as i32), __nm_t993104a0f1c10fff());
-t_194 = { let mut __t = t_190; let __v = t_193; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_195 = k_std_ui_name_4afe3c10(__nm_t34082ca11cd3d24e());
-t_196 = k_ui_demo_at_54894e62_u(t_195, 8u32);
-t_197 = k_ui_demo_btn_f9d8f3ec_u(t_196, (336u32 as i32), __nm_ta91a4f5bc35b723f());
-x_198 = { let mut __t = t_194; let __v = t_197; __nm_push("ui.demo.view", &mut __t, __v); __t };
-t_199 = k_ui_demo_style_daaa816d();
-t_200 = k_ui_demo_col_f526d72f_u(26u8, 29u8, 36u8, 255u8);
-t_201 = k_ui_demo_view_e51d142d_ked45a962();
-return Tstd_ui_Frame { f_0: t_199, f_1: t_200, f_2: x_198, f_3: __nm_t60c54875dcad78f2(), f_4: t_201 };
+pub fn k_ui_demo_view_e51d142d_l_1(mut cp_2: Tui_demo_State, mut cp_3: i32, mut a0: i32) -> Tstd_ui_Frame {
+return k_ui_demo_view_e51d142d_u(cp_2, cp_3, a0);
 }
 
 pub fn k_ui_demo_view_e51d142d_u(mut a0: Tui_demo_State, mut a1: i32, mut a2: i32) -> Tstd_ui_Frame {
@@ -1494,14 +1082,11 @@ k_ui_demo_style_daaa816d: std::cell::RefCell<Option<Tstd_ui_Style>>,
 k_ui_demo_style_daaa816d_k9552a8e1: std::cell::RefCell<Option<Arc<Vec<Tstd_ui_WidgetVisuals>>>>,
 k_ui_demo_style_daaa816d_kab9d8764: std::cell::RefCell<Option<Arc<Vec<Tstd_ui_TextStyle>>>>,
 k_ui_demo_style_daaa816d_ke348c863: std::cell::RefCell<Option<Tstd_ui_Tooltips>>,
-k_ui_demo_view_e51d142d_k39ff6b39: std::cell::RefCell<Option<Arc<Vec<Tstd_ui_Node>>>>,
-k_ui_demo_view_e51d142d_k6ad4f435: std::cell::RefCell<Option<Arc<Vec<u32>>>>,
-k_ui_demo_view_e51d142d_ked45a962: std::cell::RefCell<Option<Arc<Vec<Tstd_app_Binding>>>>,
 k_ui_demo_view_e51d142d_u_k1ade38fa: std::cell::RefCell<Option<Arc<Vec<u32>>>>,
 k_ui_demo_view_e51d142d_u_k29006735: std::cell::RefCell<Option<Arc<Vec<Tstd_ui_Node>>>>,
 k_ui_demo_view_e51d142d_u_k2eb5acf4: std::cell::RefCell<Option<Arc<Vec<Tstd_app_Binding>>>>,
 }
-thread_local! { static __NM_KS: __nm_Ks = const { __nm_Ks { __nm_c2b99c9a6c24fc188: std::cell::RefCell::new(None), __nm_c604963935a60f193: std::cell::RefCell::new(None), __nm_c6f4dceb9c323dc6b: std::cell::RefCell::new(None), __nm_c91b2d2278884ebad: std::cell::RefCell::new(None), __nm_ca26d64c4ba35ab51: std::cell::RefCell::new(None), __nm_cae1395b87290576d: std::cell::RefCell::new(None), __nm_cc75374be2a7eced7: std::cell::RefCell::new(None), __nm_cd9d9d1905ee815bb: std::cell::RefCell::new(None), __nm_t001af81b3a657f43: std::cell::RefCell::new(None), __nm_t0ab3c5f175c5c77a: std::cell::RefCell::new(None), __nm_t1103aeb035fbf55d: std::cell::RefCell::new(None), __nm_t113fb5b69288801e: std::cell::RefCell::new(None), __nm_t1dc429e902aee824: std::cell::RefCell::new(None), __nm_t206e5d4ad0da121e: std::cell::RefCell::new(None), __nm_t211e364326bfd74b: std::cell::RefCell::new(None), __nm_t231b167c89f6c82d: std::cell::RefCell::new(None), __nm_t2c02a2c4ef4261ad: std::cell::RefCell::new(None), __nm_t303d8b1d77262703: std::cell::RefCell::new(None), __nm_t34082ca11cd3d24e: std::cell::RefCell::new(None), __nm_t3776096e9733584b: std::cell::RefCell::new(None), __nm_t3799a3ed7d8e2161: std::cell::RefCell::new(None), __nm_t3ad262e83c12540b: std::cell::RefCell::new(None), __nm_t3e07fb17d6b700f9: std::cell::RefCell::new(None), __nm_t46b672a0dd12ea08: std::cell::RefCell::new(None), __nm_t490aa62b7cfe0b08: std::cell::RefCell::new(None), __nm_t4a498fcf92ec0520: std::cell::RefCell::new(None), __nm_t4ba5035e4332d127: std::cell::RefCell::new(None), __nm_t516cc3f623f2a3a2: std::cell::RefCell::new(None), __nm_t54ed64774ac9301b: std::cell::RefCell::new(None), __nm_t605df4f4b4cdcbc1: std::cell::RefCell::new(None), __nm_t60c54875dcad78f2: std::cell::RefCell::new(None), __nm_t6a2d24b8ab41fe12: std::cell::RefCell::new(None), __nm_t6fa830bc8bd3c8b3: std::cell::RefCell::new(None), __nm_t70c74e941181a734: std::cell::RefCell::new(None), __nm_t7b0690bc76490886: std::cell::RefCell::new(None), __nm_t821034be16665bfd: std::cell::RefCell::new(None), __nm_t84357ff24e337898: std::cell::RefCell::new(None), __nm_t95151d61bd33b1e6: std::cell::RefCell::new(None), __nm_t95b33727b0504518: std::cell::RefCell::new(None), __nm_t98c45f609dabb341: std::cell::RefCell::new(None), __nm_t991a18b1bd070677: std::cell::RefCell::new(None), __nm_t993104a0f1c10fff: std::cell::RefCell::new(None), __nm_t9967af701c41e48b: std::cell::RefCell::new(None), __nm_t9ece4a6d885bd7c7: std::cell::RefCell::new(None), __nm_t9ff51a0561b8dc0e: std::cell::RefCell::new(None), __nm_ta60b4412add220dd: std::cell::RefCell::new(None), __nm_ta91a4f5bc35b723f: std::cell::RefCell::new(None), __nm_tb3567205c278791d: std::cell::RefCell::new(None), __nm_tb46c4e122a26c65e: std::cell::RefCell::new(None), __nm_tb53111bab9468bfa: std::cell::RefCell::new(None), __nm_tbc88312ff8400cb2: std::cell::RefCell::new(None), __nm_tc6357f8985e81e9a: std::cell::RefCell::new(None), __nm_td553a9aeef666876: std::cell::RefCell::new(None), __nm_tdbf8ec1d6cd223f1: std::cell::RefCell::new(None), __nm_tdc538d65bce0ada3: std::cell::RefCell::new(None), __nm_tde27ae48fd8704af: std::cell::RefCell::new(None), __nm_tdeba40c1ea83b112: std::cell::RefCell::new(None), __nm_te13c2d70770db892: std::cell::RefCell::new(None), __nm_te8b18cd0778a634e: std::cell::RefCell::new(None), __nm_tee1c853fcc48d412: std::cell::RefCell::new(None), __nm_teeb600cab8924170: std::cell::RefCell::new(None), __nm_tf08a4150a5920381: std::cell::RefCell::new(None), __nm_tf58361de42a313ac: std::cell::RefCell::new(None), __nm_tf7c48809faf6ef3e: std::cell::RefCell::new(None), __nm_tfa50e56aef1edacc: std::cell::RefCell::new(None), __nm_tfcfdc6384384ad31: std::cell::RefCell::new(None), __nm_tff1e598e17955ab1: std::cell::RefCell::new(None), k_ui_demo_controls_9217cce0: std::cell::RefCell::new(None), k_ui_demo_icons_3046e272: std::cell::RefCell::new(None), k_ui_demo_icons_3046e272_ka0deddeb: std::cell::RefCell::new(None), k_ui_demo_init_fb104201: std::cell::RefCell::new(None), k_ui_demo_init_fb104201_k1239eb18: std::cell::RefCell::new(None), k_ui_demo_mask_88ac862e: std::cell::RefCell::new(None), k_ui_demo_mask_88ac862e_kb6fedae5: std::cell::RefCell::new(None), k_ui_demo_menus_b183e2f6: std::cell::RefCell::new(None), k_ui_demo_menus_b183e2f6_k45dd86f4: std::cell::RefCell::new(None), k_ui_demo_menus_b183e2f6_ke93c61c3: std::cell::RefCell::new(None), k_ui_demo_style_daaa816d: std::cell::RefCell::new(None), k_ui_demo_style_daaa816d_k9552a8e1: std::cell::RefCell::new(None), k_ui_demo_style_daaa816d_kab9d8764: std::cell::RefCell::new(None), k_ui_demo_style_daaa816d_ke348c863: std::cell::RefCell::new(None), k_ui_demo_view_e51d142d_k39ff6b39: std::cell::RefCell::new(None), k_ui_demo_view_e51d142d_k6ad4f435: std::cell::RefCell::new(None), k_ui_demo_view_e51d142d_ked45a962: std::cell::RefCell::new(None), k_ui_demo_view_e51d142d_u_k1ade38fa: std::cell::RefCell::new(None), k_ui_demo_view_e51d142d_u_k29006735: std::cell::RefCell::new(None), k_ui_demo_view_e51d142d_u_k2eb5acf4: std::cell::RefCell::new(None), } }; }
+thread_local! { static __NM_KS: __nm_Ks = const { __nm_Ks { __nm_c2b99c9a6c24fc188: std::cell::RefCell::new(None), __nm_c604963935a60f193: std::cell::RefCell::new(None), __nm_c6f4dceb9c323dc6b: std::cell::RefCell::new(None), __nm_c91b2d2278884ebad: std::cell::RefCell::new(None), __nm_ca26d64c4ba35ab51: std::cell::RefCell::new(None), __nm_cae1395b87290576d: std::cell::RefCell::new(None), __nm_cc75374be2a7eced7: std::cell::RefCell::new(None), __nm_cd9d9d1905ee815bb: std::cell::RefCell::new(None), __nm_t001af81b3a657f43: std::cell::RefCell::new(None), __nm_t0ab3c5f175c5c77a: std::cell::RefCell::new(None), __nm_t1103aeb035fbf55d: std::cell::RefCell::new(None), __nm_t113fb5b69288801e: std::cell::RefCell::new(None), __nm_t1dc429e902aee824: std::cell::RefCell::new(None), __nm_t206e5d4ad0da121e: std::cell::RefCell::new(None), __nm_t211e364326bfd74b: std::cell::RefCell::new(None), __nm_t231b167c89f6c82d: std::cell::RefCell::new(None), __nm_t2c02a2c4ef4261ad: std::cell::RefCell::new(None), __nm_t303d8b1d77262703: std::cell::RefCell::new(None), __nm_t34082ca11cd3d24e: std::cell::RefCell::new(None), __nm_t3776096e9733584b: std::cell::RefCell::new(None), __nm_t3799a3ed7d8e2161: std::cell::RefCell::new(None), __nm_t3ad262e83c12540b: std::cell::RefCell::new(None), __nm_t3e07fb17d6b700f9: std::cell::RefCell::new(None), __nm_t46b672a0dd12ea08: std::cell::RefCell::new(None), __nm_t490aa62b7cfe0b08: std::cell::RefCell::new(None), __nm_t4a498fcf92ec0520: std::cell::RefCell::new(None), __nm_t4ba5035e4332d127: std::cell::RefCell::new(None), __nm_t516cc3f623f2a3a2: std::cell::RefCell::new(None), __nm_t54ed64774ac9301b: std::cell::RefCell::new(None), __nm_t605df4f4b4cdcbc1: std::cell::RefCell::new(None), __nm_t60c54875dcad78f2: std::cell::RefCell::new(None), __nm_t6a2d24b8ab41fe12: std::cell::RefCell::new(None), __nm_t6fa830bc8bd3c8b3: std::cell::RefCell::new(None), __nm_t70c74e941181a734: std::cell::RefCell::new(None), __nm_t7b0690bc76490886: std::cell::RefCell::new(None), __nm_t821034be16665bfd: std::cell::RefCell::new(None), __nm_t84357ff24e337898: std::cell::RefCell::new(None), __nm_t95151d61bd33b1e6: std::cell::RefCell::new(None), __nm_t95b33727b0504518: std::cell::RefCell::new(None), __nm_t98c45f609dabb341: std::cell::RefCell::new(None), __nm_t991a18b1bd070677: std::cell::RefCell::new(None), __nm_t993104a0f1c10fff: std::cell::RefCell::new(None), __nm_t9967af701c41e48b: std::cell::RefCell::new(None), __nm_t9ece4a6d885bd7c7: std::cell::RefCell::new(None), __nm_t9ff51a0561b8dc0e: std::cell::RefCell::new(None), __nm_ta60b4412add220dd: std::cell::RefCell::new(None), __nm_ta91a4f5bc35b723f: std::cell::RefCell::new(None), __nm_tb3567205c278791d: std::cell::RefCell::new(None), __nm_tb46c4e122a26c65e: std::cell::RefCell::new(None), __nm_tb53111bab9468bfa: std::cell::RefCell::new(None), __nm_tbc88312ff8400cb2: std::cell::RefCell::new(None), __nm_tc6357f8985e81e9a: std::cell::RefCell::new(None), __nm_td553a9aeef666876: std::cell::RefCell::new(None), __nm_tdbf8ec1d6cd223f1: std::cell::RefCell::new(None), __nm_tdc538d65bce0ada3: std::cell::RefCell::new(None), __nm_tde27ae48fd8704af: std::cell::RefCell::new(None), __nm_tdeba40c1ea83b112: std::cell::RefCell::new(None), __nm_te13c2d70770db892: std::cell::RefCell::new(None), __nm_te8b18cd0778a634e: std::cell::RefCell::new(None), __nm_tee1c853fcc48d412: std::cell::RefCell::new(None), __nm_teeb600cab8924170: std::cell::RefCell::new(None), __nm_tf08a4150a5920381: std::cell::RefCell::new(None), __nm_tf58361de42a313ac: std::cell::RefCell::new(None), __nm_tf7c48809faf6ef3e: std::cell::RefCell::new(None), __nm_tfa50e56aef1edacc: std::cell::RefCell::new(None), __nm_tfcfdc6384384ad31: std::cell::RefCell::new(None), __nm_tff1e598e17955ab1: std::cell::RefCell::new(None), k_ui_demo_controls_9217cce0: std::cell::RefCell::new(None), k_ui_demo_icons_3046e272: std::cell::RefCell::new(None), k_ui_demo_icons_3046e272_ka0deddeb: std::cell::RefCell::new(None), k_ui_demo_init_fb104201: std::cell::RefCell::new(None), k_ui_demo_init_fb104201_k1239eb18: std::cell::RefCell::new(None), k_ui_demo_mask_88ac862e: std::cell::RefCell::new(None), k_ui_demo_mask_88ac862e_kb6fedae5: std::cell::RefCell::new(None), k_ui_demo_menus_b183e2f6: std::cell::RefCell::new(None), k_ui_demo_menus_b183e2f6_k45dd86f4: std::cell::RefCell::new(None), k_ui_demo_menus_b183e2f6_ke93c61c3: std::cell::RefCell::new(None), k_ui_demo_style_daaa816d: std::cell::RefCell::new(None), k_ui_demo_style_daaa816d_k9552a8e1: std::cell::RefCell::new(None), k_ui_demo_style_daaa816d_kab9d8764: std::cell::RefCell::new(None), k_ui_demo_style_daaa816d_ke348c863: std::cell::RefCell::new(None), k_ui_demo_view_e51d142d_u_k1ade38fa: std::cell::RefCell::new(None), k_ui_demo_view_e51d142d_u_k29006735: std::cell::RefCell::new(None), k_ui_demo_view_e51d142d_u_k2eb5acf4: std::cell::RefCell::new(None), } }; }
 #[inline]
 fn __nm_c2b99c9a6c24fc188() -> Tstd_ui_Role { __NM_KS.with(|k| __nm_kget(&k.__nm_c2b99c9a6c24fc188, || Tstd_ui_Role { v: Arc::new(__nm_Tstd_ui_Role::C0) })) }
 #[inline]
