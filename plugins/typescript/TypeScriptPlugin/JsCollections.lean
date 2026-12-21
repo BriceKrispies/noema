@@ -4,7 +4,7 @@ import TypeScriptPlugin.JsHeap
 
 A `Set` is a heap object of class 3 and a `Map` one of class 4 (class 0 is an ordinary object, 1 an array, 2 a function
 object). Its own property array is the *entry list* of ECMA-262 24.1 and 24.2, in insertion order: one slot per entry ever
-added, each named `%e`, a key no program can write. The descriptor of an entry slot holds the entry in three of its
+added, each with an odd-width internal key no program can write. The descriptor of an entry slot holds the entry in three of its
 fields: the `get` field is the key, the `value` field is the value of a `Map` entry (a `Set` entry repeats its key), and
 the `writable` flag says whether the entry is still present. Deleting an entry (or `clear`) clears the flag and keeps the
 slot, so the list keeps its holes exactly as the specification's list keeps `empty` markers:
@@ -24,7 +24,7 @@ open Noema TypeScriptPlugin.JsLib TypeScriptPlugin.JsBuild TypeScriptPlugin.JsLi
 def setClass : Int := 3
 def mapClass : Int := 4
 
-def entryKey : B := strLit "%e"
+def entryKey : B := collectionEntryKey
 
 /-- The descriptor of an entry: key (in `get`), value, and whether it is present (`writable`). -/
 def entryPd (key val alive : B) : B :=
@@ -70,7 +70,18 @@ def collSizeVDef : DefDecl :=
 /-- A fresh empty collection of the class: its reference and the heap. -/
 def collNewDef : DefDecl :=
   defN [.int, heapTy] resTy (args2 fun cls h =>
-    callN "js.heap.alloc" [objB cls (refVB (il objectProtoIndex)) bTrue emptySlots, h])
+    let proto := iteB (ieq cls (il setClass)) (il setProtoIndex) (il mapProtoIndex)
+    callN "js.heap.alloc" [objB cls (refVB proto) bTrue emptySlots, h])
+
+/-- OrdinaryHasInstance follows the live prototype chain, not the internal
+collection brand. A value-model set has not been exposed to prototype writes. -/
+def collectionInstanceDef : DefDecl :=
+  defN [vTy, .int, heapTy] .bool (args3 fun v proto h =>
+    refCase v (fun id => call3 "js.heap.protoHas" proto id h)
+      (valueCase v
+        [(7, 1, fun _ => ieq proto (il setProtoIndex)),
+         (10, 1, fun _ => failB .bool "js.refused.host-prototype")]
+        bFalse))
 
 /-- Store an entry: the key (`-0` as `+0`) keeps its place when present, else the entry is appended. -/
 def collPutDef : DefDecl :=
@@ -297,7 +308,8 @@ def collNewFromFDef : DefDecl :=
 
 /-- The definitions of the collection library, by identifier. -/
 def defs : List (DefId × DefDecl) :=
-  [ ("js.heap.collFind", collFindDef), ("js.heap.collSkip", collSkipDef), ("js.heap.collCount", collCountDef),
+  [ ("js.heap.collectionInstance", collectionInstanceDef),
+    ("js.heap.collFind", collFindDef), ("js.heap.collSkip", collSkipDef), ("js.heap.collCount", collCountDef),
     ("js.heap.collSizeV", collSizeVDef), ("js.heap.collNew", collNewDef), ("js.heap.collPut", collPutDef),
     ("js.heap.collAddF", collAddFDef), ("js.heap.collSetF", collSetFDef), ("js.heap.collGetF", collGetFDef),
     ("js.heap.collHasF", collHasFDef), ("js.heap.collDelF", collDelFDef), ("js.heap.collClearF", collClearFDef),

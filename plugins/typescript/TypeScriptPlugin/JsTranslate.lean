@@ -1039,15 +1039,23 @@ def thisSymV : Nat := 9100000
 /-- The definition id of a construct key. -/
 def defId (key : String) : DefId := "js.def:" ++ key
 
-/-- The usable class an identifier names (when no local shadows it). -/
-def classOfIdent (c : Ctx) (env : Env) (n : NodeRec) : Option JsClasses.ClassInfo :=
-  if n.kind != "Identifier" then none
-  else do
-    let d ← declOf c n
-    guard (d.kind == "ClassDeclaration")
-    let cls ← c.cls.byNode? d.id
-    guard (cls.usable && (cls.isLocal || (lookupVar env n.sym).isNone))
-    return cls
+/-- Class identity follows the runtime operand, never its asserted type.
+Constructor calls, prototype tests and static method dispatch share the same
+binding proof. A qualified name is resolved only for a real module namespace. -/
+def classOfIdent (c : Ctx) (env : Env) (n : NodeRec) : Option JsClasses.ClassInfo := do
+  let e := JsClasses.classOperand 64 c.t n
+  let d ← if e.kind == "Identifier" then declOf c e
+    else JsClasses.qualifiedClass? c.t c.decls c.cls.reaches e (fun s => (lookupVar env s).isSome)
+  guard (d.kind == "ClassDeclaration")
+  let cls ← c.cls.byNode? d.id
+  guard cls.usable
+  if e.kind == "Identifier" then
+    guard (cls.isLocal || (lookupVar env e.sym).isNone)
+    if e.id != n.id then
+      guard (cls.decorators.isEmpty && (if d.file == e.file then d.start < e.start
+        else c.cls.reaches e.file d.file && !c.cls.reaches d.file e.file))
+  else guard (!cls.isLocal)
+  return cls
 
 /-- A super reference inherits the static or instance side of its home
 element, even under a nested arrow function. -/
@@ -2507,6 +2515,9 @@ def instanceOfE (c : Ctx) (env : Env) (le : Expr) (r : NodeRec) : TM (Expr × Sh
     else return (libApp2 "js.lib.errIs" le nm, .bool)
   else if fromOtherProgram c r then refuse "js.refused.class-in-other-program" r.id
   else if !c.heap then refuse "js.refused.instance-of" r.id
+  else if ambientNamed c.t r ["Set", "Map"] && (lookupVar env r.sym).isNone then do
+    let proto := if c.t.symName r.sym == "Set" then JsHeap.setProtoIndex else JsHeap.mapProtoIndex
+    return (libApp3 "js.heap.collectionInstance" le (intLit proto) (← heapVar env), .bool)
   else if ambientNamed c.t r ["ArrayBuffer"] then do
     return (libApp2 "js.typed.isBuffer" le (← heapVar env), .bool)
   else
@@ -8595,7 +8606,7 @@ def needsHeapSyntax (t : Tree) (id : Nat) : Bool :=
     | "BinaryExpression" =>
       match t.children n.id with
       | [l, op, r] =>
-        op.kind == "InKeyword" || (op.kind == "InstanceOfKeyword" && ambientNamed t r ["Array"]) ||
+        op.kind == "InKeyword" || (op.kind == "InstanceOfKeyword" && ambientNamed t r ["Array", "Set", "Map"]) ||
         assignOps.contains op.kind &&
           -- an assignment to a property that is used as a value is sequenced with the heap
           ((l.kind == "PropertyAccessExpression" && (t.node? n.parent).any (·.kind != "ExpressionStatement")) ||

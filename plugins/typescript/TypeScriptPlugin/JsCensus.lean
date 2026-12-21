@@ -1185,7 +1185,7 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
   let classCs := declarations.filter (·.node.kind == "ClassDeclaration")
   let boundary ← P.span "js.run.hostBoundary" (fun _ => []) fun _ => a.boundary.read P.fullRounds
   let tb0 ← P.span "js.run.classes" (fun _ => [("classes", .n classCs.length)]) fun _ =>
-    JsClasses.build t (a.declarations.read P.fullRounds) (classCs.map fun cn => (cn.key, cn.node)) boundary.syms
+    JsClasses.build t (a.declarations.read P.fullRounds) (classCs.map fun cn => (cn.key, cn.node)) boundary.syms reachMap
   -- the temporal dead zone (ECMA-262 9.1.1.1.1): a `let` or `const` cell can be read before its declaration runs when a piece
   -- of module evaluation that can run code (it calls, constructs, assigns, ...) precedes the declaration, or is the
   -- declaration, in some entry module's evaluation order (WG-6979 S2), in a module that reaches the cell's module

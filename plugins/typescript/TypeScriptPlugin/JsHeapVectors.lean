@@ -315,8 +315,8 @@ def literals : B :=
   boolVB (call2 "js.lib.bytesEq" codeKey (strLit "")),
   boolVB (call2 "js.lib.bytesEq" envKey envKey)]) == "[false,false,true]"
 
--- The three intrinsic prototypes precede both fresh, distinct allocations.
-#guard run literals == "[#3,#4,9,2,6,8,7,true,false,[0,1,length]]"
+-- The five intrinsic prototypes precede both fresh, distinct allocations.
+#guard run literals == "[#5,#6,9,2,6,8,7,true,false,[0,1,length]]"
 
 def writeThroughValue : B :=
   resCase (callN "js.heap.putV" [numI 1, strLit "a", numI 9, startH]) fun r _ => r
