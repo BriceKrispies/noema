@@ -1,0 +1,14 @@
+[
+ {
+  "capability": "Keep lexical initialization checks at cyclic module boundaries. Preserve emitted side-effect requests and cite a failed initializer when a module-state blocker is unique. (WG-7319)",
+  "status": "partial",
+  "modules": [
+   "TypeScriptPlugin.JsCensus",
+   "TypeScriptPlugin.JsTranslate"
+  ],
+  "limitations": [
+   "Unsupported namespace evaluation and unlinked runtime effects refuse. Multiple possible blocking effects remain unresolved.",
+   "Executable comparisons are pointwise."
+  ]
+ }
+]

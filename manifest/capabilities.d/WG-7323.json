@@ -1,0 +1,16 @@
+[
+ {
+  "capability": "Preserve live method lookup, callable metadata isolation, constructor results, implicit argument forwarding and checked field definitions. (WG-7323)",
+  "status": "partial",
+  "modules": [
+   "TypeScriptPlugin.JsHeap",
+   "TypeScriptPlugin.JsClasses",
+   "TypeScriptPlugin.JsTranslate",
+   "TypeScriptPlugin.JsCensus"
+  ],
+  "limitations": [
+   "Full function descriptors, key enumeration, some explicit super replacements and Error options remain unsupported.",
+   "Executable comparisons are pointwise."
+  ]
+ }
+]

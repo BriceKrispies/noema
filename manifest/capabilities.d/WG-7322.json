@@ -1,0 +1,15 @@
+[
+ {
+  "capability": "Trace first failed prerequisites through program-local identities, rank endpoints by distinct affected constructs, and distinguish cycles, missing and ambiguous endpoints. Check native observations for complete agreement and preserve unary BigInt arithmetic and throws. (WG-7322)",
+  "status": "partial",
+  "modules": [
+   "Noema.Layer2.Blockers",
+   "TypeScriptPlugin.JsCensus",
+   "TypeScriptPlugin.JsTranslate"
+  ],
+  "limitations": [
+   "Only explicitly witnessed dependencies are followed. The endpoint is the first recorded stop and can itself need further analysis. A count includes its endpoint if present.",
+   "Executable comparisons are pointwise."
+  ]
+ }
+]
