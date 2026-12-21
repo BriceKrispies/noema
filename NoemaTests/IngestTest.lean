@@ -570,10 +570,36 @@ private def packTransition (failures : IO.Ref (Array String)) (repo linked : Sys
     | .error e => e.contains victim && e.contains "content hashes to"
     | _ => false)
 
+open Noema Noema.Ingest in
+/-- Reads through submodules (WG-7309): the trace of a step that reads a file below a gitlink holds the pinned commit
+and then the file, each pin of nested gitlinks outermost first, and stops holding when a pin moves; a read below an
+absent submodule fails naming the gitlink path and its commit. These are the functions the ingest's step host calls. -/
+private def gitlinkChecks (failures : IO.Ref (Array String)) : IO Unit := do
+  let gitlinks := [("sub/nest", "bbbb"), ("sub/nest/deepmod", "cccc"), ("sub/init", "aaaa")]
+  check failures "a read under nested gitlinks records every pin, outermost first"
+    (pinReads gitlinks "sub/nest/deepmod/l.tsv" == [.blob "sub/nest" "160000" "bbbb", .blob "sub/nest/deepmod" "160000" "cccc"])
+  check failures "a read outside every gitlink, or of a gitlink itself, records no pin"
+    (pinReads gitlinks "sub/nested.txt" == [] && pinReads gitlinks "s.tsv" == [] && pinReads gitlinks "sub/nest" == [])
+  let trace := pinReads gitlinks "sub/init/a.tsv" ++ [Read.blob "sub/init/a.tsv" "100644" "b1"]
+  let at_ := fun (pin : String) (p : String) =>
+    if p == "sub/init" then ("160000", pin) else if p == "sub/init/a.tsv" then ("100644", "b1") else ("", "")
+  check failures "the (child commit, path, blob) trace holds while the pin and the blob are unchanged"
+    (trace.all (Read.holds (at_ "aaaa") fun _ _ => ""))
+  check failures "the trace stops holding when the pin moves, even if the file's blob is the same"
+    (!(trace.all (Read.holds (at_ "eeee") fun _ _ => "")))
+  let absent := [("sub/ghost", "dddd")]
+  check failures "a read below an absent submodule fails naming the gitlink path and its commit"
+    (match absentRead absent "sub/ghost/g.tsv" with
+      | some why => (why.splitOn "'sub/ghost'").length == 2 && (why.splitOn "dddd").length == 2
+      | none => false)
+  check failures "a read beside an absent submodule is possible"
+    ((absentRead absent "sub/ghostly/x").isNone && (absentRead absent "sub/init/a.tsv").isNone)
+
 def main : IO UInt32 := do
   let tmp ← IO.FS.createTempDir
   let failures ← IO.mkRef #[]
   try
+    gitlinkChecks failures
     writerChecks failures
     let repo := tmp / "fixture"
     IO.FS.createDirAll repo

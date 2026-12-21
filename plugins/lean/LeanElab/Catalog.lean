@@ -183,6 +183,8 @@ private def inspect (snap : Snapshot) (p : J) (mode : Inspection) :
       throw "stale ingest census"
     for e in c.entries do
       let file := if r.path.isEmpty then e.path else r.path ++ "/" ++ e.path
+      -- a submodule (WG-7309) is not a Lean input of this tree: its own root holds its files
+      if ((snap.get? e.source).bind GitlinkRec.ofObject).isSome then continue
       let some (.source src) := snap.get? e.source | throw s!"missing census input {file}"
       unless src.repo == r.repo && src.path == e.path && e.source == sourceId r.repo src.mode src.gitBlob e.path do
         throw s!"stale census input {file}"
