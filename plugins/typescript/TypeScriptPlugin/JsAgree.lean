@@ -511,9 +511,11 @@ def importList : Nat → Array Value → List Value → List Value × Array Valu
     (x' :: rest', o2)
 end
 
-/-- The objects of the heap a run starts with (`js.heap.start`). -/
+/-- Allocation alone for the library and error rendering. Starting an
+entry must never evaluate unrelated modules via the global start chain. -/
 def startObjs (P : Program) : Array Value :=
-  match (Noema.run P 2000000 (.eval (.ref "js.heap.start" []) [] [])).1 with
+  let bootstrap := if (P.def? "js.heap.start0").isSome then "js.heap.start0" else "js.heap.start"
+  match (Noema.run P 2000000 (.eval (.ref bootstrap []) [] [])).1 with
   | .value (.con _ 0 [.arr os]) => os
   | _ => #[]
 
@@ -604,15 +606,23 @@ def runCallDetails (P : Program) (key0 : String) (args : List Value) (answers : 
   -- a run first requires the import closure of its module to have evaluated (ECMA-262 16.2.1.5.3, WG-6642): a refused piece
   -- is the refusal `js.refused.module-evaluation-refused`, a piece that throws is that throw. The evaluation makes its host
   -- requests first, answered from the case's answers in order (WG-6643), as the module's evaluation does under Node.
-  let modId := "js.mod.eval:" ++ ((key.splitOn ":").headD "")
+  -- A member key can contain more separators after the filename. Never
+  -- guess between two matching module names or run an unrelated entry.
+  let parts := (key.splitOn ":").dropLast
+  let candidates := (List.range parts.length).filterMap fun i =>
+    let id := "js.mod.eval:" ++ String.intercalate ":" (parts.take (i + 1))
+    if (P.def? id).isSome then some id else none
+  let modId := match candidates with | [id] => id | _ => "js.mod.eval:"
   let modExpr : Expr := .app (.ref modId []) (.ref "js.heap.start0" [])
   let (modR, ans1, log1, fns1, t1) :=
     if (P.def? modId).isSome then driveObserved P (.eval modExpr [] []) answers [] [] observe
+    else if (P.def? "js.heap.start0").isSome && !key.startsWith "lib:" then
+      (.error "fail:js.refused.module-evaluation-refused", answers, [], [], observe)
     else (.ok (Value.con JsHeap.resId 0 [mkV 0 [], Value.con JsHeap.heapId 0 [.arr (startObjs P)]]), answers, [], [], observe)
   match modR with
   | .ok (.con _ 0 [_, .con _ 0 [.arr start]]) =>
     if (match modR with | .ok (.con _ 0 [.con _ 9 _, _]) => true | _ => false) then
-      (outputOf (errIndexOf (startObjs P)) modR, log1, t1)
+      (outputOf (errIndexOf start) modR, log1, t1)
     else
     let (args1, objs) := if threads then importAll P args start else (args, #[])
     let argsH := if threads then args1 ++ [Value.con JsHeap.heapId 0 [.arr objs]] else args1

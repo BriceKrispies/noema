@@ -41,3 +41,8 @@ readEarlyClass	src/objectDispatchEarly.ts:readEarlyClass
 collectionPrototypeSwap	src/objectDispatch.ts:collectionPrototypeSwap
 appendFrozenArgument	src/expressionAttacks.ts:appendFrozenArgument
 deletedPush	src/expressionAttacks.ts:deletedPush
+brokenLink	src/stateLink.ts:brokenLink
+patternEntry	src/statePattern.ts:patternEntry
+guardedCall	src/stateBlocked.ts:guardedCall
+guardedType	src/stateBlocked.ts:guardedType
+mixedUse	src/stateBlocked.ts:mixedUse

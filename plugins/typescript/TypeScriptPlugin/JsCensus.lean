@@ -142,6 +142,12 @@ def nsPathF : Nat → Tree → Nat → Option String
         | _, _ => none
       else none
 
+/-- Destructuring can call getters or iterators even when no bound name
+is ever read. A pattern cannot be silently omitted or mistaken for its RHS. -/
+private def patternDeclaration (t : Tree) (d : NodeRec) : Bool :=
+  d.kind == "VariableDeclaration" && (t.children d.id).head?.any fun n =>
+    n.kind == "ObjectBindingPattern" || n.kind == "ArrayBindingPattern"
+
 /-- The module constants: variable declarations of a top-level `const` statement with an initializer, or of one directly in
 a namespace (its key is qualified by the namespaces around it). -/
 def moduleConsts (t : Tree) : List (NodeRec × String) :=
@@ -153,7 +159,7 @@ def moduleConsts (t : Tree) : List (NodeRec × String) :=
         | some st =>
           match nsPathF t.nodes.size t st.parent with
           | some ns =>
-            if dl.kind == "VariableDeclarationList" && st.kind == "VariableStatement" && dl.flags % 4 == 2 then
+            if dl.kind == "VariableDeclarationList" && st.kind == "VariableStatement" && dl.flags % 4 == 2 && !patternDeclaration t n then
               match t.nameSym? n.id with
               | some sym => some (n, t.fileName n.file ++ ":" ++ ns ++ t.symName sym)
               | none => none
@@ -274,7 +280,10 @@ def translateConstructR (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × 
           if cls.usable then (translateClassCtor c cls).runR
           else (.error ⟨(unusableClassName c cls), cn.node.id, none, none⟩, #[])
       | none => (.error ⟨"js.refused.class-declaration", cn.node.id, none, none⟩, #[])
-  | "VariableDeclaration" | "ExportAssignment" => translateCellInitR { c with pieceKey := pieceKeyOf t cn.node } cn.node
+  | "VariableDeclaration" | "ExportAssignment" =>
+    if patternDeclaration t cn.node then
+      (.error { name := "js.refused.module-binding-pattern", node := cn.node.id }, #[])
+    else translateCellInitR { c with pieceKey := pieceKeyOf t cn.node } cn.node
   | k =>
     if isObjMember t cn.node then
       -- a method or an accessor of an object literal: a closure of the literal
@@ -363,7 +372,11 @@ def roundM {m : Type → Type} [Monad m] (P : Probe m) (each : Bool) (t : Tree) 
 /-- Top-level statements that run when a module is evaluated, in files that are not declaration files. -/
 def moduleStmts (t : Tree) : List NodeRec :=
   t.nodes.toList.filter fun n =>
-    (moduleStmtKinds.contains n.kind || n.kind == "ModuleDeclaration") &&
+    if patternDeclaration t n then
+      (t.node? n.parent).any fun dl => dl.kind == "VariableDeclarationList" &&
+        (t.node? dl.parent).any fun st => st.kind == "VariableStatement" &&
+          (t.node? st.parent).any (·.kind == "SourceFile") && !JsClasses.isAmbient t n
+    else (moduleStmtKinds.contains n.kind || n.kind == "ModuleDeclaration") &&
     (t.node? n.parent).any (·.kind == "SourceFile") &&
     (if n.kind == "ModuleDeclaration" then (namespaceIssue? t n).isSome else !JsClasses.isAmbient t n)
 
@@ -438,7 +451,7 @@ def moduleCellDecls (t : Tree) (excl : List Nat) (cr : List (NodeRec × String �
       | some st =>
         dl.kind == "VariableDeclarationList" && st.kind == "VariableStatement" &&
           (t.node? st.parent).any (·.kind == "SourceFile") && !JsClasses.isAmbient t n &&
-          (t.children n.id).any (·.kind == "Identifier") && (t.nameSym? n.id).isSome &&
+          !patternDeclaration t n && (t.children n.id).any (·.kind == "Identifier") && (t.nameSym? n.id).isSome &&
           (if dl.flags % 4 == 2 then
             exclS.contains n.id || (crRefused.getD n.id false)
            else true)
@@ -560,23 +573,6 @@ def effectfulNode (t : Tree) (id : Nat) : Bool :=
 def isInitNode (n : NodeRec) : Bool :=
   n.kind == "VariableDeclaration" || n.kind == "ExportAssignment" || n.kind == "ModuleDeclaration" ||
     moduleStmtKinds.contains n.kind
-
-/-- Whether a node sits inside a class expression (walking up to a `class` expression before any declaration). -/
-def inClassExprF : Nat → Tree → Nat → Bool
-  | 0, _, _ => false
-  | fuel + 1, t, id =>
-    match t.node? id with
-    | none => false
-    | some n =>
-      if n.kind == "ClassExpression" then true
-      else if n.kind == "ClassDeclaration" || n.parent == 0 then false
-      else inClassExprF fuel t n.parent
-
-/-- Whether a subtree holds a decorated class expression: its application runs when the expression evaluates, which
-the model does not carry, so its piece refuses by name at its construct and is excluded from module evaluation
-instead of poisoning it (the Fix-4 containment, extended to class expressions). -/
-def hasDecoratedClassExpr (t : Tree) (id : Nat) : Bool :=
-  (descendants t id).any fun n => n.kind == "Decorator" && inClassExprF (t.nodes.size + 1) t n.parent
 
 /-- The functions and pieces whose translation changed between two rounds: a different outcome (translated or refused)
 or different flags. -/
@@ -1013,6 +1009,9 @@ structure Run where
   constRows : List (NodeRec × Except Refusal Unit)
   /-- the heap start and invoker of a program with classes -/
   extra : List (DefId × DefDecl) := []
+  /-- Entry, phase, file, source offset and number of runnable predecessors.
+  Produced from the same plan that generates the executable chain. -/
+  barriers : List (Nat × String × Nat × Nat × Nat) := []
 
 /-- The definitions an expression names, with repeats (`fuel` bounds the depth of the expression). -/
 def refDefsOf : Nat → Expr → List DefId
@@ -1275,7 +1274,7 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
       n.kind == "Identifier" && n.id != excludeId && n.sym != 0 &&
       (declOf { t := t, decls := decls0 } n).any (fun d => cellDeclIds.contains d.id)
   let judgePieces : List (Nat × Nat) ← P.span "js.run.pieces" (fun _ => []) fun _ =>
-    ((a.statements.read P.fullRounds).filter (fun n => effectfulNode t n.id || refsCell 0 n.id)).map (fun n => (n.file, n.start)) ++
+    ((a.statements.read P.fullRounds).filter (fun n => patternDeclaration t n || effectfulNode t n.id || refsCell 0 n.id)).map (fun n => (n.file, n.start)) ++
     (cellDs.filter (fun p => effectfulNode t p.1.id ||
       refsCell (if p.1.kind == "ExportAssignment" then 0 else
         (t.children p.1.id).find? (·.kind == "Identifier") |>.map (·.id) |>.getD 0) p.1.id)).map
@@ -1332,7 +1331,7 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
            fixedPrimitive := fixedPrimitiveCell t p.1,
            tdz := tdzIds.contains p.1.id, rank := rank p.1.file, start := p.1.start } : JsClasses.CellInfo)).toArray,
       inits := (inits.map fun cn =>
-        ({ node := cn.node.id, file := cn.node.file, effectful := effectfulNode t cn.node.id,
+        ({ node := cn.node.id, file := cn.node.file, effectful := patternDeclaration t cn.node || effectfulNode t cn.node.id,
            onlyWrite := isolatedWrite t decls0 cellDeclIds cn.node } : JsClasses.InitInfo)).toArray ++
         (tb0.classes.toList.flatMap fun cls => if cls.isLocal then [] else cls.members.filterMap fun m =>
           if m.isStatic && (m.kind == .field || m.kind == .block) then
@@ -1351,11 +1350,12 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
   -- An emitted request must not turn a declaration-only module, an
   -- unlinked project, or an unmodelled side effect into an empty module.
   -- Named external bindings still use the explicit host request protocol.
-  let unlinked := t.runtimeRequests.fold (fun (s : Std.HashSet Nat) id kept => Id.run do
+  let unlinked := t.runtimeRequests.fold (fun (s : Std.HashMap Nat Nat) id kept => Id.run do
     unless kept do return s
     let some n := t.node? id | return s
-    return if unlinkedRequest t n then s.insert n.file else s) {}
-  let extraOf (rs : List (Construct × Except Refusal DefDecl)) : List (DefId × DefDecl) :=
+    return if unlinkedRequest t n then s.insert n.file (min n.start (s.getD n.file n.start)) else s) {}
+  let extraOf (rs : List (Construct × Except Refusal DefDecl)) :
+      List (DefId × DefDecl) × List (Nat × String × Nat × Nat × Nat) :=
     let hostDefs : Std.HashSet DefId := rs.foldl (fun (s : Std.HashSet DefId) (p : Construct × Except Refusal DefDecl) =>
       match p.2 with | .ok d => if JsHost.performsHost d.ty then s.insert (defId p.1.key) else s | .error _ => s) {}
     let isHostDef (d : DefId) : Bool := hostDefs.contains d
@@ -1413,7 +1413,7 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
       if t.legacyDecorators == some true then cls.node.stop - 1 else cls.node.start
     -- every piece of module evaluation, with its definition when it was translated (WG-6642)
     let allPieces : List (Nat × Nat × Nat × Option DefId) :=
-      (unlinked.toList.mergeSort (· ≤ ·) |>.map fun f => (rank f, 0, f, none)) ++
+
       (tb.classes.toList.flatMap fun cls =>
         cls.members.filterMap fun m =>
           -- Every local static piece runs once per class evaluation at the statement.
@@ -1433,8 +1433,7 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
           | _ => some (rank cls.node.file, decorationSite cls, cls.node.file, none)) ++
       (rs.filterMap fun (p : Construct × Except Refusal DefDecl) =>
         if isInitNode p.1.node then
-          if hasDecoratedClassExpr t p.1.node.id then none
-          else match p.2 with
+          match p.2 with
           | .ok _ => some (rank p.1.node.file, p.1.node.start, p.1.node.file, some (defId p.1.key))
           | .error _ => some (rank p.1.node.file, p.1.node.start, p.1.node.file, none)
         else none) ++
@@ -1445,7 +1444,7 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
           if cellDs.any (·.1.id == p.1.id) || JsClasses.isAmbient t p.1 then none
           else some (rank p.1.file, p.1.start, p.1.file, none)
         | .ok _ => none)
-    if !tb.anyUsable && cl.isEmpty && tb.cells.isEmpty && tb.functions.isEmpty && allPieces.isEmpty && t.intrinsics.isEmpty then []
+    if !tb.anyUsable && cl.isEmpty && tb.cells.isEmpty && tb.functions.isEmpty && allPieces.isEmpty && t.intrinsics.isEmpty && unlinked.isEmpty then ([], [])
     else
       -- the static initialisers that were translated, in the order the classes are defined and in source order within one
       -- (WG-6636: and the initialisers of the module cells and the top-level statements, all in module evaluation order).
@@ -1475,39 +1474,55 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
       let inits : List DefId := sorted.map (·.2.2)
       -- a run of a function of module `f` first evaluates the import closure of `f` (WG-6642): `js.mod.eval:<file>`,
       -- in the evaluation order of `f` as entry (ECMA-262 16.2.1.6.4, WG-6979), not the global file order
-      let modEvals : List (DefId × DefDecl) := (List.range t.files.size).filterMap fun i =>
-        let f := i + 1
-        -- Use the same closure and per-entry order as the temporal checks.
-        -- Keep the original sort and its tie behaviour for equal offsets.
-        let (inClosure, eRank) : (Nat → Bool) × (Nat → Nat) :=
-          match evaluation.bind (fun ix => ix.orders[i]?) with
-          | some ord => (tb.reaches f, ord.rank)
+      let unresolved := unlinked.toList.mergeSort (fun a b => a.1 ≤ b.1)
+      let entries : List ((DefId × DefDecl) × Option (Nat × String × Nat × Nat × Nat)) :=
+        (List.range t.files.size).map fun i =>
+          let f := i + 1
+          -- Use the same closure and per-entry order as the temporal checks.
+          -- Keep the original sort and its tie behaviour for equal offsets.
+          let (inClosure, eRank) : (Nat → Bool) × (Nat → Nat) :=
+            match evaluation.bind (fun ix => ix.orders[i]?) with
+            | some ord => (tb.reaches f, ord.rank)
+            | none =>
+              let closure := reachFiles t f
+              let entryOrd := JsModules.evalOrderFrom t f
+              (fun file => closure.contains file, fun file => entryOrd.findIdx (· == file))
+          let key := "js.mod.eval:" ++ t.fileName f
+          -- A missing module is a link failure. No body, even that of an
+          -- earlier sibling, is entitled to run before linking succeeds.
+          match unresolved.find? (fun p => inClosure p.1) with
+          | some (file, offset) => ((key, JsClasses.evalChain [none]), some (f, "link", file, offset, 0))
           | none =>
-            let closure := reachFiles t f
-            let entryOrd := JsModules.evalOrderFrom t f
-            (fun file => closure.contains file, fun file => entryOrd.findIdx (· == file))
-        let ps := (allPieces.filter fun q => inClosure q.2.2.1).toArray.qsort
-          (fun a b => eRank a.2.2.1 < eRank b.2.2.1 || (eRank a.2.2.1 == eRank b.2.2.1 && a.2.1 < b.2.1))
-        let deps := (t.intrinsics.filter (fun p => inClosure p.1)).mergeSort
-          (fun a b => eRank a.1 ≤ eRank b.1)
-        let contracts := deps.map fun (file, name) => ((t.files[file - 1]?).map (·.path) |>.getD #[], name)
-        if ps.isEmpty && contracts.isEmpty then none
-        else some ("js.mod.eval:" ++ t.fileName f, JsClasses.evalChain (ps.toList.map (·.2.2.2)) contracts)
-      [("js.heap.start0", JsClasses.startWith t tb (functionLength t)), ("js.heap.start", JsClasses.startChain inits),
+            let ps := (allPieces.filter fun q => inClosure q.2.2.1).toArray.qsort
+              (fun a b => eRank a.2.2.1 < eRank b.2.2.1 || (eRank a.2.2.1 == eRank b.2.2.1 && a.2.1 < b.2.1))
+            let deps := (t.intrinsics.filter (fun p => inClosure p.1)).mergeSort
+              (fun a b => eRank a.1 ≤ eRank b.1)
+            let contracts := deps.map fun (file, name) => ((t.files[file - 1]?).map (·.path) |>.getD #[], name)
+            let stop := ps.findIdx fun p => p.2.2.2.isNone
+            let barrier := ps[stop]?.map fun p => (f, "evaluation", p.2.2.1, p.2.1, stop)
+            ((key, JsClasses.evalChain (ps.toList.map (·.2.2.2)) contracts), barrier)
+      let modEvals := entries.map Prod.fst
+      -- The legacy host-free bootstrap has no channel for a barrier,
+      -- intrinsic request or host effect. Never construct a partial heap.
+      let globalStart : DefDecl :=
+        if !unlinked.isEmpty || !t.intrinsics.isEmpty || inits.length != allPieces.length then
+          { params := 0, ty := JsHeap.heapTy, body := .fail JsHeap.heapTy "js.refused.module-evaluation-refused" }
+        else JsClasses.startChain inits
+      ([("js.heap.start0", JsClasses.startWith t tb (functionLength t)), ("js.heap.start", globalStart),
        ("js.heap.invoke", JsClasses.invokeWith tb outcomeOf cl false isHostDef),
        ("js.heap.invokeH", JsClasses.invokeWith tb outcomeOf cl true isHostDef),
-       ("js.heap.constructH", JsClasses.constructWith t tb (fun k => (outcomeOf k).toBool))] ++ modEvals ++ unbound
+       ("js.heap.constructH", JsClasses.constructWith t tb (fun k => (outcomeOf k).toBool))] ++ modEvals ++ unbound, entries.filterMap Prod.snd)
   -- "translated" implies well typed and closed: a definition the kernel's checker does not type at its declared type, or
   -- that names a definition the program lacks, is refused (the rows settle, see `settleRows`)
   let progOf (rs : List (Construct × Except Refusal DefDecl)) : Program × Std.HashSet DefId :=
-    let extra := extraOf rs
+    let extra := (extraOf rs).1
     let prog := program (defs ++ extra ++ rs.filterMap fun (p : Construct × Except Refusal DefDecl) =>
       match p.2 with | .ok d => some (defId p.1.key, d) | .error _ => none)
     (prog, extra.foldl (fun ids p => ids.insert p.1) {})
   let rows ← settleRowsM P progOf t 0 (rows0.length + 1) rows0
-  let extra ← P.span "js.run.extra" (fun _ => []) fun _ => extraOf rows
+  let (extra, barriers) ← P.span "js.run.extra" (fun _ => []) fun _ => extraOf rows
   P.span "js.run.constRows" (fun _ => []) fun _ =>
-  { rows := rows, consts := defs, extra := extra,
+  { rows := rows, consts := defs, extra := extra, barriers := barriers,
     constRows := (cr.filter fun (p : NodeRec × String × Except Refusal (DefDecl × Sh × Flags)) => !cellDs.any (·.1.id == p.1.id)).map
       fun (p : NodeRec × String × Except Refusal (DefDecl × Sh × Flags)) => (p.1, p.2.2.map fun _ => ()) }
 
@@ -1521,7 +1536,7 @@ def runFresh (t : Tree) : Run := Id.run (runM { Probe.none with fullRounds := tr
 
 def sameRun (a b : Run) : Bool :=
   a.rows.isEqv b.rows (fun x y => x.1 == y.1 && sameOutcome (fun l r => decide (l = r)) x.2 y.2) &&
-  decide (a.consts = b.consts) && decide (a.extra = b.extra) &&
+  decide (a.consts = b.consts) && decide (a.extra = b.extra) && a.barriers == b.barriers &&
   a.constRows.isEqv b.constRows (fun x y => x.1 == y.1 && sameOutcome (fun _ _ => true) x.2 y.2)
 
 #guard (let c : Construct := ⟨"a", ⟨1,2,0,"f",0,3,1,0,0,0,0⟩⟩
@@ -1848,16 +1863,12 @@ def blockerReport (rows : List (Construct × Except Refusal DefDecl)) : List Str
     lines := lines.push s!"CAUSE {cn.node.id} {target} {tag ep.kind} {ep.id} {e.name} {e.node} {cn.key}"
   return lines.toList
 
-/-- Match the generated unconditional rejection of module evaluation on the
-actual linked program. One lookup per entry. Lack of this rejection does
-not imply the body can run, since a deferred call can still fail or throw. -/
-def entryBlockers (t : Tree) (P : Program) : List String :=
-  let rejected := JsClasses.evalChain [none]
-  (List.range t.files.size).filterMap fun i => do
-    let path := t.fileName (i + 1)
-    let d ← P.def? ("js.mod.eval:" ++ path)
-    guard (decide (d = rejected))
-    return s!"ENTRY-BLOCKED {i + 1} {path}"
+/-- Report link failures and runtime barriers even when an earlier throw
+can prevent the barrier from being reached. Absence does not prove execution. -/
+def entryBlockers (t : Tree) (r : Run) : List String :=
+  r.barriers.flatMap fun (entry, phase, file, pos, prior) =>
+    [s!"ENTRY-BLOCKED {entry} {t.fileName entry}",
+     s!"ENTRY-BARRIER {entry} {phase} {file} {pos} {prior} {t.fileName file}"]
 
 /-- The census report: refused node names (from the verdicts), then one line per construct, and the coverage. -/
 def report (path : String) (t : Tree) (rows : List (Construct × Except Refusal DefDecl)) (vmap : Std.HashMap Nat Verdict) : List String :=

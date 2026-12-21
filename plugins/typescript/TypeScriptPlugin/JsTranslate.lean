@@ -2864,30 +2864,60 @@ the reference of its cell at entry, once per name (the importing module's alias 
 write and update is then the one of a captured variable that is assigned. An import of the binding names the same cell, so
 a module sees the reassignments of the module that exports it (live bindings, ECMA-262 16.2.1.6). -/
 
-/-- The module cells a node names, not yet bound in `env`: one entry per symbol, in order of first appearance. -/
-def cellRefs (c : Ctx) (env : Env) (id : Nat) : List (NodeRec × JsClasses.CellInfo) :=
-  if c.cls.cells.isEmpty then []
-  else
-    -- An initializer can itself be a bare identifier (including a default
-    -- export snapshot). Its value is a read even though it has no descendants.
-    let nodes := (c.t.node? id).toList ++ descendants c.t id
-    (nodes.filterMap fun n =>
-      if n.kind == "Identifier" && n.sym != 0 && (lookupVar env n.sym).isNone then
-        match declOf c n with
-        | some d => (c.cls.cellOf? d.id).map fun ci => (n, ci)
-        | none => none
-      else none).foldl (fun (acc : List (NodeRec × JsClasses.CellInfo)) p =>
-        if acc.any (·.1.sym == p.1.sym) then acc else acc ++ [p]) []
+/-- A lexical const cannot be rebound. Only a subset of observations uses
+just that binding. A direct call obtains its target from the cell, then
+performs live heap dispatch *after* the arguments. It does not snapshot
+the callable, the receiver, captured state or the result of the call.
+Property operations, escaping values and assignments need the stronger
+state proof. An assertion or a callable type is never evidence. -/
+private def bindingObservation (t : Tree) (n : NodeRec) : Bool := Id.run do
+  let some parent := t.node? n.parent | return false
+  match parent.kind with
+  | "TypeOfExpression" => return true
+  | "CallExpression" =>
+    return (t.children parent.id).head?.any (·.id == n.id) &&
+      !(t.children parent.id).any (·.kind == "QuestionDotToken")
+  | "BinaryExpression" =>
+    let [_, op, _] := t.children parent.id | return false
+    return op.kind == "EqualsEqualsEqualsToken" || op.kind == "ExclamationEqualsEqualsToken"
+  | _ => return false
 
-def cellUsable (c : Ctx) (reader : Nat) (ci : JsClasses.CellInfo) : Bool :=
+private def immutableBinding (t : Tree) (ci : JsClasses.CellInfo) : Bool := Id.run do
+  let some d := t.node? ci.decl | return false
+  if d.kind == "ExportAssignment" then return true
+  let some dl := t.node? d.parent | return false
+  return d.kind == "VariableDeclaration" && dl.kind == "VariableDeclarationList" &&
+    dl.flags % 4 == 2 && (t.children d.id).head?.any (·.kind == "Identifier")
+
+/-- One entry per symbol, in order of first appearance. A binding-only
+access is permitted only when every use in this scope has that property.
+Do not let the first identity check authorize a later property read. -/
+def cellRefs (c : Ctx) (env : Env) (id : Nat) : List (NodeRec × JsClasses.CellInfo × Bool) := Id.run do
+  if c.cls.cells.isEmpty then return []
+  let nodes := (c.t.node? id).toList ++ descendants c.t id
+  let mut refs : Array (NodeRec × JsClasses.CellInfo) := #[]
+  let mut seen : Std.HashSet Nat := {}
+  let mut contents : Std.HashSet Nat := {}
+  for n in nodes do
+    if n.kind != "Identifier" || n.sym == 0 || (lookupVar env n.sym).isSome then continue
+    if !seen.contains n.sym then
+      let some d := declOf c n | continue
+      let some ci := c.cls.cellOf? d.id | continue
+      seen := seen.insert n.sym
+      refs := refs.push (n, ci)
+    if !bindingObservation c.t n then contents := contents.insert n.sym
+  return refs.toList.map fun (n, ci) => (n, ci, !contents.contains n.sym)
+
+def cellUsable (c : Ctx) (reader : Nat) (ci : JsClasses.CellInfo) (bindingOnly := false) : Bool :=
   -- A primitive stored in an immutable lexical binding has neither a write
   -- path nor reachable mutable state. Its initialization must still translate,
   -- the heap read still observes the TDZ, and entry still runs every effect.
   c.cls.reaches reader ci.file && (!ci.hasInit || c.callees.contains ci.decl) &&
-    (ci.fixedPrimitive || !c.cls.inits.any (blocksCell c reader ci))
+    (ci.fixedPrimitive || (bindingOnly && immutableBinding c.t ci) ||
+      !c.cls.inits.any (blocksCell c reader ci))
 
 /-- Whether a node names a module cell whose value is known. -/
-def namesCell (c : Ctx) (id : Nat) : Bool := (cellRefs c [] id).any fun r => cellUsable c r.1.file r.2
+def namesCell (c : Ctx) (id : Nat) : Bool := (cellRefs c [] id).any fun r => cellUsable c r.1.file r.2.1 r.2.2
 
 def bindCellsGo (k : Env → TM Expr) : List (Nat × Nat) → Env → TM Expr
   | [], env => k env
@@ -2899,12 +2929,12 @@ def bindCellsGo (k : Env → TM Expr) : List (Nat × Nat) → Env → TM Expr
 it does. A cell whose value is unknown (`cellUsable`) is not bound: its name is refused where it is used (`identExpr`), and a
 constant table over a refused constant is still read from its literal. -/
 def bindCells (c : Ctx) (env : Env) (id : Nat) (k : Env → TM Expr) : TM Expr := do
-  let refs := (cellRefs c env id).filter fun r => cellUsable c r.1.file r.2
+  let refs := (cellRefs c env id).filter fun r => cellUsable c r.1.file r.2.1 r.2.2
   if refs.isEmpty then k env
   else
     markHeap
     if !c.heap then k env
-    else bindCellsGo k (refs.map fun r => (r.1.sym, r.2.idx)) env
+    else bindCellsGo k (refs.map fun r => (r.1.sym, r.2.1.idx)) env
 
 /-- The statements of a body: a block's children, or the statement itself. -/
 def stmtList (t : Tree) (s : NodeRec) : List NodeRec :=

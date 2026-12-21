@@ -110,3 +110,7 @@ captureClosureVar	src/expressionAttacks.ts:captureClosureVar
 appendAfterResize	src/expressionAttacks.ts:appendAfterResize
 appendWithHoles	src/expressionAttacks.ts:appendWithHoles
 decimalBoundaries	src/expressionAttacks.ts:decimalBoundaries
+earlierThrow	src/stateBarrier.ts:earlierThrow
+liveCall	src/stateReader.ts:liveCall
+fromA	src/stateCycleA.ts:fromA
+fromB	src/stateCycleB.ts:fromB

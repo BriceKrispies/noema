@@ -653,7 +653,9 @@ def startWith (t : Tree) (tb : Table) (lengthOf : NodeRec → Nat) : DefDecl :=
 source order within a class: `inits` are the definitions (heap in, `js.Res` out) of the translated ones. -/
 def startChain (inits : List DefId) : DefDecl :=
   { params := 0, ty := heapTy
-    body := (inits.foldl (fun (acc : B) (d : DefId) => resCase (callN d [acc]) fun _ h => h) (refB "js.heap.start0")).run }
+    body := (inits.foldl (fun (acc : B) (d : DefId) => resCase (callN d [acc]) fun v h =>
+      iteB (call1 "js.lib.isThrown" v) (failB heapTy "js.refused.module-evaluation-refused") h)
+      (refB "js.heap.start0")).run }
 
 /-- The module evaluation a run of a function of a module requires (ECMA-262 16.2.1.5.3): the pieces of the import closure in
 evaluation order, each `none` when it was refused. A refused piece makes the run the runtime refusal
@@ -662,11 +664,13 @@ and the heap after the pieces. The chain is a function of the starting heap that
 at module level that crosses the host boundary is evaluated in order with the others, as the module's evaluation does. -/
 def evalChain (pieces : List (Option DefId)) (contracts : List (JsStr × String) := []) : DefDecl :=
   let ty : Ty := .arrow heapTy ["js.host"] resTy
-  if pieces.any Option.isNone then
-    { params := 0, ty := ty, body := (fnB heapTy ["js.host"] resTy fun _ _ => failB resTy "js.refused.module-evaluation-refused").run }
-  else
-    { params := 0, ty := ty
-      body := (fnB heapTy ["js.host"] resTy fun h0 _ => (pieces.filterMap id).foldl (fun (acc : B) (d : DefId) =>
+  -- Instantiation and intrinsic preflight are separate from evaluation.
+  -- A runtime barrier cannot erase an earlier throw or host request.
+  let ready := pieces.takeWhile Option.isSome
+  let blocked := ready.length != pieces.length
+  { params := 0, ty := ty
+    body := (fnB heapTy ["js.host"] resTy fun h0 _ =>
+      let chain := (ready.filterMap id).foldl (fun (acc : B) (d : DefId) =>
         resCase acc fun v h => iteB (call1 "js.lib.isThrown" v) (resB v h)
           (resCase (callN d [h]) fun r h2 => iteB (call1 "js.lib.isThrown" r) (resB r h2) (resB undefB h2)))
         -- Imported intrinsics are an explicit condition on the execution
@@ -678,7 +682,11 @@ def evalChain (pieces : List (Option DefId)) (contracts : List (JsStr × String)
           let request := JsHost.reqB "intrinsic" [path, name]
           letB (call1 "js.host.reqV" request) fun reply =>
             iteB (call2 "js.lib.seq" reply name) body (failB resTy "js.refused.intrinsic-provider"))
-          (resB undefB h0))).run }
+          (resB undefB h0))
+      if blocked then
+        resCase chain fun v h => iteB (call1 "js.lib.isThrown" v) (resB v h)
+          (failB resTy "js.refused.module-evaluation-refused")
+      else chain).run }
 
 /-- The invoker of function values: dispatch on the heap index of the function object to the definition of the member.
 `ok` says, for a member construct key, the definition id, parameter count and whether the last parameter is a rest

@@ -110,3 +110,7 @@ captureClosureVar	num:4022000000000000
 appendAfterResize	bool:1
 appendWithHoles	bool:1
 decimalBoundaries	bool:1
+earlierThrow	throw:value:num:4031000000000000
+liveCall	num:4052400000000000
+fromA	num:4024000000000000
+fromB	num:4000000000000000

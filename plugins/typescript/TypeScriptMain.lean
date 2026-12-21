@@ -747,7 +747,7 @@ private def censusDecoded (path proj : String) (syntaxReport : Bool) (up : Optio
     let P := program defs
     let vmap ← match checked with | some (_, vs) => pure vs | none => verdicts.get
     let lines ← NoemaShell.Telemetry.stagePure "ts.jscensus.report" fun _ =>
-      TypeScriptPlugin.JsCensus.report path t rows vmap ++ entryBlockers t P
+      TypeScriptPlugin.JsCensus.report path t rows vmap ++ entryBlockers t r
     for l in lines do IO.println l
     let unty ← NoemaShell.Telemetry.stagePure "ts.typecheck" fun _ => untyped P defs
     for l in unty do IO.println l

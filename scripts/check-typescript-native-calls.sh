@@ -75,11 +75,37 @@ reasons = ({'replacement': 'decorator-result', 'override': 'reflect-decorate',
             'refusedFunctionEscape': 'callee-refused', 'refusedFunctionInvoke': 'callee-refused',
             'earlyLexicalCapture': 'closure-capture', 'refusedLocalEscape': 'callee-refused',
             'errorOptions': 'error-options', 'errorCoercion': 'error-message-coercion',
+            'brokenLink': 'module-evaluation-refused', 'patternEntry': 'module-evaluation-refused',
+            'guardedCall': 'module-evaluation-refused', 'guardedType': 'module-evaluation-refused',
+            'mixedUse': 'module-evaluation-refused',
             'blockedAlias': 'module-evaluation-refused', 'blockedEntry': 'module-evaluation-refused'})
 if not legacy:
     trace = [s.split(' ', 7) for s in lines(out/'js-census.txt') if s.startswith('CAUSE ')]
     report = lines(out/'js-census.txt')
     blocked = {s.split(' ', 2)[2] for s in report if s.startswith('ENTRY-BLOCKED ')}
+    entries = {s.split(' ', 2)[1]: s.split(' ', 2)[2] for s in report if s.startswith('ENTRY-BLOCKED ')}
+    barriers = [s.split(' ', 6) for s in report if s.startswith('ENTRY-BARRIER ')]
+    if sorted(entries) != sorted(row[1] for row in barriers):
+        raise SystemExit('Missing or duplicated entry barrier')
+    plans = {entries[row[1]]: (row[2], row[6], int(row[5])) for row in barriers}
+    for file, phase, prior in [('stateLink', 'link', 0), ('statePattern', 'evaluation', 0),
+                               ('stateBarrier', 'evaluation', 1), ('stateBlocked', 'evaluation', 2)]:
+        path = 'src/' + file + '.ts'
+        if plans.get(path) != (phase, path, prior):
+            raise SystemExit(f'Incorrect entry order for {path}: {plans.get(path)}')
+    source = (project/'src/stateLink.ts').read_bytes().decode('utf-8')
+    prefix = source[:source.index('import "./side-types.js"')]
+    if int(next(row[4] for row in barriers if entries[row[1]] == 'src/stateLink.ts')) != len(prefix.encode('utf-16-le')) // 2:
+        raise SystemExit('Link barrier lost the unresolved request location')
+    for name in ['guardedCall', 'guardedType']:
+        if 'TRANSLATED src/stateBlocked.ts:' + name not in report:
+            raise SystemExit(f'Lost immutable binding observation {name}')
+    if not any(r[7] == 'src/stateBlocked.ts:mixedUse' and r[5] == 'js.refused.module-state-unknown'
+               for r in trace):
+        raise SystemExit('Identity observation authorized a later property read')
+    if not any(r[7].startswith('src/statePattern.ts:#stmt') and r[5] == 'js.refused.module-binding-pattern'
+               for r in trace):
+        raise SystemExit('Missing destructuring evaluation')
     if 'src/moduleEffectsBlocked.ts' not in blocked or 'src/moduleEffects.ts' in blocked:
         raise SystemExit(f'Incorrect module evaluation gate: {blocked}')
     # Entry evaluation fails before invocation. Independently require the
