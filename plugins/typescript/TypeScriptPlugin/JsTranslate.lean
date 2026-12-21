@@ -1488,7 +1488,7 @@ def funRefDecl (c : Ctx) (n : NodeRec) : Option NodeRec :=
         match p.kind with
         | "CallExpression" | "NewExpression" => (ks.head?.map (·.id)) != some n.id
         | "VariableDeclaration" | "PropertyAssignment" => (ks.drop 1).any (·.id == n.id)
-        | "ReturnStatement" | "ArrayLiteralExpression" | "ConditionalExpression"
+        | "ReturnStatement" | "ArrayLiteralExpression" | "ConditionalExpression" | "TypeOfExpression"
         | "ExportAssignment" | "Decorator" | "ParenthesizedExpression"
         | "AsExpression" | "NonNullExpression" | "SatisfiesExpression" | "TypeAssertionExpression" => true
         | "PropertyAccessExpression" | "ElementAccessExpression" => (ks.head?.map (·.id)) == some n.id
@@ -1695,6 +1695,20 @@ def usesCalleeRef (t : Tree) (env : Env) (n callee : NodeRec) : Bool :=
   needsCalleeRef t n callee ||
     ((lookupVar env (preSlot callee.id)).isSome && (calleeMember? t callee).isSome)
 
+/-- The explicit conversion models take an ambient function with no heap object. -/
+def conversionFold (t : Tree) (env : Env) (key : String) (f : NodeRec) : Bool :=
+  isAmbient t f && (lookupVar env f.sym).isNone &&
+    ((key == "filter" && t.symName f.sym == "Boolean") ||
+     (key == "map" && ["String", "Number", "Boolean"].contains (t.symName f.sym)))
+
+/-- A heap fold must see the live source, including holes. Inline eligibility
+only permits a value fold when the source is itself a value. -/
+def heapFold (c : Ctx) (env : Env) (n : NodeRec) (key : String) : Bool :=
+  c.heap && !c.pure && ["map", "filter", "forEach", "reduce"].contains key &&
+    match valueKids c.t n.id with
+    | _ :: cb :: _ => !conversionFold c.t env key cb
+    | _ => false
+
 /-- Whether a node is itself an effect on the heap that a plain expression cannot thread: `new` of a class, a call of a
 method or of a function that threads the heap, a read of an accessor. -/
 def isEffNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
@@ -1736,6 +1750,7 @@ def isEffNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
             (match memberKey? c m with | some k => (c.cls.hasMember .method k && (!builtinMethodNames.contains k || recvClassObj c o)) || ifaceMethod c o k | none => false) ||
             (t.nameOf m == "sort" && !recvClassObj c o) ||
             (["slice", "concat", "reverse", "splice", "pop", "shift", "unshift"].contains (t.nameOf m) && recvIsArray c o) ||
+            (heapFold c env n (t.nameOf m) && !recvClassObj c o) ||
             (["map", "filter", "forEach", "reduce", "find"].contains (t.nameOf m) && !recvClassObj c o &&
               (match (valueKids t n.id).drop 1 with
                | a :: _ => (a.kind == "Identifier" && (lookupVar env a.sym).isSome) ||
@@ -1884,12 +1899,13 @@ def mayThrowCall (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
          | _ => false)
      | [] => false)
 
-/-- Ambient conversion functions used as map callbacks ignore the index and array. -/
-def conversionMap (t : Tree) (env : Env) (n : NodeRec) : Bool :=
+/-- Ambient conversion callbacks ignore the index and array. -/
+def conversionCall (t : Tree) (env : Env) (n : NodeRec) : Bool :=
   match valueKids t n.id with
   | [callee, f] => callee.kind == "PropertyAccessExpression" &&
-      (t.children callee.id).any (fun m => t.nameOf m == "map") &&
-      isAmbient t f && (lookupVar env f.sym).isNone && ["Number", "String", "Boolean"].contains (t.symName f.sym)
+      (match t.children callee.id with
+       | [_, m] => conversionFold t env (t.nameOf m) f
+       | _ => false)
   | _ => false
 
 /-- `Math.min.apply(null, xs)` and `Math.max.apply(null, xs)` use the same ordered
@@ -1962,7 +1978,7 @@ def callEffRefuses (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
           else if isSymbolIdent c env o && key == "for" then false
           else if iterMethodNames.contains key && iterTyped t o then false
           else if (collKind c o).isSome && collMethods.contains key then false
-          else if key == "reduce" && (valueKids t n.id).length == 2 && !recvClassObj c o then true
+          else if ["map", "filter", "reduce"].contains key && !recvClassObj c o then !heapFold c env n key
           -- `slice` of a string is the modelled string builtin (`methodCall`), not the heap array method `callEff`
           -- carries: routed there it sequenced a may-throw receiver through the heap path (`js.refused.internal-heap`
           -- in a function that threads no heap, WG-6978)
@@ -2481,7 +2497,10 @@ def fromOtherProgram (c : Ctx) (n : NodeRec) : Bool := Id.run do
 /-- `x instanceof C` for a class of the program: `OrdinaryHasInstance`, the prototype of `C` on the chain of `x`; for a
 built-in error constructor, an error value of that name (or, for `Error`, an object whose chain holds `Error.prototype`). -/
 def instanceOfE (c : Ctx) (env : Env) (le : Expr) (r : NodeRec) : TM (Expr × Sh) :=
-  if isErrCtor c env r then do
+  if ambientNamed c.t r ["Array"] && (lookupVar env r.sym).isNone then do
+    if c.heap || c.readHeap then return (libApp3 "js.heap.arrayTest" le (boolLit true) (← heapVar env), .bool)
+    else return (libApp1 "js.lib.isArrayV" le, .bool)
+  else if isErrCtor c env r then do
     let nm := strLitE (asciiUnits (c.t.symName r.sym))
     if c.heap then
       return (libAppN "js.heap.instanceOfErr" [le, nm, intLit (c.cls.errProto : Int), (← heapVar env)], .bool)
@@ -3190,7 +3209,7 @@ def exprPlain (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) : TM (Expr × Sh) :=
           match valueKids t id with
           | [a] =>
             let (ae, ash) ← expr fuel c env a.id
-            if c.heap then return (libApp2 "js.heap.typeOfH" (toVal ae ash) (← heapVar env), .str)
+            if c.heap || c.readHeap then return (libApp2 "js.heap.typeOfH" (toVal ae ash) (← heapVar env), .str)
             else return (libApp1 "js.lib.typeOf" (toVal ae ash), .str)
           | _ => refuse "js.refused.type-of-expression" id
         | "VoidExpression" =>
@@ -3224,18 +3243,7 @@ def exprPlain (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) : TM (Expr × Sh) :=
         | "BinaryExpression" =>
           match valueKids t id with
           | [l, op, r] =>
-            if op.kind == "InstanceOfKeyword" && r.kind == "Identifier" && (lookupVar env r.sym).isNone &&
-                isAmbient t r && t.symName r.sym == "Array" then
-              -- `x instanceof Array`: decided by the checker's type of `x` when it is an array or a primitive; otherwise
-              -- the value's tag (outside a heap-threading function, whose arrays are heap references)
-              let (le, lsh) ← expr fuel c env l.id
-              let txt := match t.typeOf? l with | some ty => unitsStr ty.text | none => ""
-              let prims := ["number", "string", "boolean", "undefined", "null", "bigint", "symbol", "void"]
-              if txt.endsWith "[]" || txt.startsWith "Array<" || txt.startsWith "ReadonlyArray<" then return (boolLit true, .bool)
-              else if prims.contains txt then return (boolLit false, .bool)
-              else if c.heap then refuse "js.refused.instance-of" r.id
-              else return (libApp1 "js.lib.isArrayV" (toVal le lsh), .bool)
-            else if op.kind == "InstanceOfKeyword" then
+            if op.kind == "InstanceOfKeyword" then
               let (le, lsh) ← expr fuel c env l.id
               instanceOfE c env (toVal le lsh) r
             else if op.kind == "AmpersandAmpersandToken" then logical fuel c env true l r
@@ -4175,20 +4183,11 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
             | p :: ps => done (ps.foldl (fun acc q => .prim .bytesConcat [acc, q]) p) .str
             | [] => done (strLitE #[]) .str
         else if ambientName == "Array" && name == "isArray" then
-          -- decided by the checker's type of the argument, which must be a plain identifier (nothing to evaluate)
           match args with
           | [a] =>
-            if a.kind != "Identifier" then refuse "js.refused.is-array" n.id
-            else
-              let txt := match t.typeOf? a with | some ty => unitsStr ty.text | none => ""
-              let prims := ["number", "string", "boolean", "undefined", "null", "bigint", "symbol", "void"]
-              if txt.endsWith "[]" || txt.startsWith "Array<" || txt.startsWith "ReadonlyArray<" then
-                let (_, _) ← expr fuel c env a.id
-                done (boolLit true) .bool
-              else if prims.contains txt then
-                let (_, _) ← expr fuel c env a.id
-                done (boolLit false) .bool
-              else refuse "js.refused.is-array" n.id
+            let (ae, ash) ← expr fuel c env a.id
+            if c.heap || c.readHeap then done (libApp3 "js.heap.arrayTest" (toVal ae ash) (boolLit false) (← heapVar env)) .bool
+            else done (libApp1 "js.lib.isArrayV" (toVal ae ash)) .bool
           | _ => refuse "js.refused.call-arity" n.id
         else if ambientName == "Object" && ["keys", "values", "entries"].contains name then
           -- the enumerable own string keys (and their values, or pairs) of an object on the heap
@@ -4328,7 +4327,7 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
           | "join", [] => done (libApp2 "js.lib.arrJoin" (toVal re rsh) (strLitE (asciiUnits ","))) .str
           | "join", [a] => do done (libApp2 "js.lib.arrJoin" (toVal re rsh) (← strArg a)) .str
           | "map", [f] =>
-            if conversionMap t env n then do
+            if conversionFold t env name f then do
               let body : Expr := match t.symName f.sym with
                 | "Number" => numV (libApp1 "js.lib.toNumber" (.var 0))
                 | "String" => strV (toStrOf (.var 0) .val)
@@ -4341,7 +4340,7 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
               done (libApp2 (if ar == 2 then "js.lib.arrMap2" else "js.lib.arrMap1") (toVal re rsh) cb) .val
             else refuse "js.refused.function-value" f.id
           | "filter", [f] =>
-            if f.kind == "Identifier" && isAmbient t f && t.symName f.sym == "Boolean" then
+            if conversionFold t env name f then
               done (libApp1 "js.lib.arrFilterTruthy" (toVal re rsh)) .val
             else if f.kind == "ArrowFunction" || f.kind == "FunctionExpression" then
               let cb ← callback fuel c env f 1
@@ -6420,7 +6419,7 @@ def effExprPlain (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k :
               effExpr fuel c env a.id s fun env1 => do
                 let v ← slotE env1 s id
                 let body ← k ((dest, Sh.val) :: env1)
-                if c.heap then return .letE (strV (libApp2 "js.heap.typeOfH" v (← heapVar env1))) body
+                if c.heap || c.readHeap then return .letE (strV (libApp2 "js.heap.typeOfH" v (← heapVar env1))) body
                 else return .letE (strV (libApp1 "js.lib.typeOf" v)) body
             | _ => refuse "js.refused.type-of-expression" id
           | "PrefixUnaryExpression" =>
@@ -6483,7 +6482,7 @@ def effExprPlain (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k :
             else if jsonCallAny c n then jsonEff fuel c env n dest k
             else if objStaticAny c objEffNames n then objStaticEff fuel c env n dest k
             -- `findLast` of an array is a pure fold over its elements: it has no effect of its own, so it is read as a value
-            else if conversionMap t env n || isArrayFindLast c n then genCall fuel c env n dest k
+            else if conversionCall t env n || isArrayFindLast c n then genCall fuel c env n dest k
             -- `find` of an array with an inline predicate is the same pure fold (`js.lib.arrFind1`/`2`/`3`)
             else if isArrayFindPure c env n then genCall fuel c env n dest k
             -- `Promise.resolve`/`Promise.reject` answer a promise and the heap through `callExpr` (`methodCall`)
@@ -7185,8 +7184,25 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                   else if ["map", "filter", "forEach", "reduce", "sort", "slice", "concat", "reverse", "splice", "find"].contains key
                       && !recvClassObj c o then
                     let osym := 8300000 + o.id
+                    -- Once a call needs the live array, its callback is a
+                    -- JS value, even when a pure fold could inline the same
+                    -- syntax. Resolve the method before creating the callback
+                    -- and evaluating any subsequent arguments.
+                    let operands (envO : Env) (go : Cont) : TM Expr := do
+                      unless ["map", "filter", "forEach", "reduce", "find"].contains key do
+                        return ← effList fuel c envO pairs go
+                      let src ← slotE envO osym n.id
+                      let method := libApp3 "js.heap.hofReceiver" src (strLitE (asciiUnits key)) (← heapVar envO)
+                      markThrows
+                      checkThen c envO method n.id fun envM =>
+                        match pairs with
+                        | (f, s) :: tail =>
+                          if isClosureNode f && (lookupVar envM (preSlot f.id)).isNone then
+                            closureEff c envM f s fun envF => effList fuel c envF tail go
+                          else effList fuel c envM pairs go
+                        | [] => go envM
                     effExpr fuel c env o.id osym fun envO =>
-                      effList fuel c envO pairs fun envA => do
+                      operands envO fun envA => do
                         let es ← syms.mapM fun s => slotE envA s n.id
                         let oE ← slotE envA osym n.id
                         let hv ← heapVar envA
@@ -7196,7 +7212,8 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                         | "map", [f] => finishCall envA (libApp3 (← hofName c args "js.heap.mapF") oE f hv)
                         | "filter", [f] => finishCall envA (libApp3 (← hofName c args "js.heap.filterF") oE f hv)
                         | "forEach", [f] => finishCall envA (libApp3 (← hofName c args "js.heap.forEachF") oE f hv)
-                        | "reduce", [f, i] => finishCall envA (libApp4 (← hofName c args "js.heap.reduceF") oE f i hv)
+                        | "reduce", [f] => finishCall envA (libAppN (← hofName c args "js.heap.reduceF") [oE, f, undefV, boolLit false, hv])
+                        | "reduce", [f, i] => finishCall envA (libAppN (← hofName c args "js.heap.reduceF") [oE, f, i, boolLit true, hv])
                         | "slice", _ =>
                           if es.length > 2 then refuse "js.refused.method-slice" n.id
                           else finishCall envA (libApp4 "js.heap.sliceF" oE (es.headD undefV) ((es.drop 1).headD undefV) hv)
@@ -8570,12 +8587,15 @@ property write, or a write through a nested object (`a[k] = v`, `o.n += 1`, `a.b
 def needsHeapSyntax (t : Tree) (id : Nat) : Bool :=
   (descendants t id).any fun n =>
     match n.kind with
+    -- Callable objects and symbols are heap references. A type annotation
+    -- cannot establish the runtime tag, nor an array's prototype chain.
+    | "TypeOfExpression" => true
     | "PropertyAccessExpression" | "ElementAccessExpression" =>
       (t.children n.id).head?.any (objectParameter t)
     | "BinaryExpression" =>
       match t.children n.id with
-      | [l, op, _] =>
-        op.kind == "InKeyword" ||
+      | [l, op, r] =>
+        op.kind == "InKeyword" || (op.kind == "InstanceOfKeyword" && ambientNamed t r ["Array"]) ||
         assignOps.contains op.kind &&
           -- an assignment to a property that is used as a value is sequenced with the heap
           ((l.kind == "PropertyAccessExpression" && (t.node? n.parent).any (·.kind != "ExpressionStatement")) ||
