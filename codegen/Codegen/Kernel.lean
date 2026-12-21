@@ -1151,9 +1151,10 @@ def constAllocs (P : Noema.Program) : Nat → KE → Bool
     | .lit (.int v) => v < -9223372036854775808 || v > 9223372036854775807
     | .lit _ => false
     | .con t _ _ args =>
-      (match P.type? t with
+      -- a constructor without fields allocates nothing: the printer shares one value of it per thread
+      (!args.isEmpty && (match P.type? t with
        | some td => isSumTy td
-       | none => true) || args.any (constAllocs P f)
+       | none => true)) || args.any (constAllocs P f)
     | .prim p args =>
       let pid := primId p
       "prim.arr".isPrefixOf pid || "prim.str".isPrefixOf pid || "prim.bytes".isPrefixOf pid || args.any (constAllocs P f)
@@ -1162,9 +1163,10 @@ def constAllocs (P : Noema.Program) : Nat → KE → Bool
     | _ => false
 
 /-- Whether `e` is hoisted as a constant: a literal, constructor or primitive (the forms a table is written with) that
-is closed, data only and allocates. -/
+is closed, data only and allocates.  A text literal alone is not: the printer shares it itself (a Rust string literal
+where it is only read, else the thread's one copy), as it does a constructor without fields. -/
 def hoistable (P : Noema.Program) (e : KE) : Bool :=
-  (match e with | .lit _ => true | .con _ _ _ _ => true | .prim _ _ => true | _ => false)
+  (match e with | .lit (.str _) => false | .lit _ => true | .con _ _ _ _ => true | .prim _ _ => true | _ => false)
     && constBody P 100000 0 e && constAllocs P 100000 e
 
 /-! ## 10. Expressions -/

@@ -28,7 +28,7 @@ pub struct Tstd_ui_Align { pub v: Arc<__nm_Tstd_ui_Align> }
 
 impl Tstd_ui_Align {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_Align { v: Arc::new(__nm_Tstd_ui_Align::C0) } }
+pub fn __nm_zero() -> Self { __nm_cae1395b87290576d() }
 }
 
 impl NmSame for Tstd_ui_Align { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(&self.v, &o.v) { return true } if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { (__nm_Tstd_ui_Align::C0, __nm_Tstd_ui_Align::C0) => true, (__nm_Tstd_ui_Align::C1, __nm_Tstd_ui_Align::C1) => true, (__nm_Tstd_ui_Align::C2, __nm_Tstd_ui_Align::C2) => true, _ => false }; b.d += 1; r } }
@@ -58,7 +58,7 @@ pub struct Tstd_ui_Backdrop { pub v: Arc<__nm_Tstd_ui_Backdrop> }
 
 impl Tstd_ui_Backdrop {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_Backdrop { v: Arc::new(__nm_Tstd_ui_Backdrop::C0) } }
+pub fn __nm_zero() -> Self { __nm_c6d837856eb8e4099() }
 }
 
 impl NmSame for Tstd_ui_Backdrop { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(&self.v, &o.v) { return true } if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { (__nm_Tstd_ui_Backdrop::C0, __nm_Tstd_ui_Backdrop::C0) => true, (__nm_Tstd_ui_Backdrop::C1(x0, x1, x2), __nm_Tstd_ui_Backdrop::C1(y0, y1, y2)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b), _ => false }; b.d += 1; r } }
@@ -148,7 +148,7 @@ pub struct Tstd_ui_Cursor { pub v: Arc<__nm_Tstd_ui_Cursor> }
 
 impl Tstd_ui_Cursor {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_Cursor { v: Arc::new(__nm_Tstd_ui_Cursor::C0) } }
+pub fn __nm_zero() -> Self { __nm_cf0962dceb1101d35() }
 }
 
 impl NmSame for Tstd_ui_Cursor { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(&self.v, &o.v) { return true } if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { (__nm_Tstd_ui_Cursor::C0, __nm_Tstd_ui_Cursor::C0) => true, (__nm_Tstd_ui_Cursor::C1(x0, x1, x2), __nm_Tstd_ui_Cursor::C1(y0, y1, y2)) => true && x0.same(y0, b) && x1.same(y1, b) && x2.same(y2, b), (__nm_Tstd_ui_Cursor::C2, __nm_Tstd_ui_Cursor::C2) => true, _ => false }; b.d += 1; r } }
@@ -163,7 +163,7 @@ pub struct Tstd_ui_Extent { pub v: Arc<__nm_Tstd_ui_Extent> }
 
 impl Tstd_ui_Extent {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_Extent { v: Arc::new(__nm_Tstd_ui_Extent::C0) } }
+pub fn __nm_zero() -> Self { __nm_cb387b4e9dccca8ce() }
 }
 
 impl NmSame for Tstd_ui_Extent { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(&self.v, &o.v) { return true } if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { (__nm_Tstd_ui_Extent::C0, __nm_Tstd_ui_Extent::C0) => true, (__nm_Tstd_ui_Extent::C1(x0, x1), __nm_Tstd_ui_Extent::C1(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), _ => false }; b.d += 1; r } }
@@ -193,7 +193,7 @@ pub struct Tstd_ui_FitSnap { pub v: Arc<__nm_Tstd_ui_FitSnap> }
 
 impl Tstd_ui_FitSnap {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_FitSnap { v: Arc::new(__nm_Tstd_ui_FitSnap::C0) } }
+pub fn __nm_zero() -> Self { __nm_c14d8f4043c9f745c() }
 }
 
 impl NmSame for Tstd_ui_FitSnap { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(&self.v, &o.v) { return true } if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { (__nm_Tstd_ui_FitSnap::C0, __nm_Tstd_ui_FitSnap::C0) => true, (__nm_Tstd_ui_FitSnap::C1, __nm_Tstd_ui_FitSnap::C1) => true, _ => false }; b.d += 1; r } }
@@ -209,7 +209,7 @@ pub struct Tstd_ui_Font { pub v: Arc<__nm_Tstd_ui_Font> }
 
 impl Tstd_ui_Font {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_Font { v: Arc::new(__nm_Tstd_ui_Font::C0) } }
+pub fn __nm_zero() -> Self { __nm_cc75374be2a7eced7() }
 }
 
 impl NmSame for Tstd_ui_Font { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(&self.v, &o.v) { return true } if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { (__nm_Tstd_ui_Font::C0, __nm_Tstd_ui_Font::C0) => true, (__nm_Tstd_ui_Font::C1, __nm_Tstd_ui_Font::C1) => true, (__nm_Tstd_ui_Font::C2, __nm_Tstd_ui_Font::C2) => true, _ => false }; b.d += 1; r } }
@@ -270,7 +270,7 @@ pub struct Tstd_ui_Key { pub v: Arc<__nm_Tstd_ui_Key> }
 
 impl Tstd_ui_Key {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_Key { v: Arc::new(__nm_Tstd_ui_Key::C0) } }
+pub fn __nm_zero() -> Self { __nm_cd9d9d1905ee815bb() }
 }
 
 impl NmSame for Tstd_ui_Key { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(&self.v, &o.v) { return true } if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { (__nm_Tstd_ui_Key::C0, __nm_Tstd_ui_Key::C0) => true, (__nm_Tstd_ui_Key::C1(x0), __nm_Tstd_ui_Key::C1(y0)) => true && x0.same(y0, b), (__nm_Tstd_ui_Key::C2(x0), __nm_Tstd_ui_Key::C2(y0)) => true && x0.same(y0, b), _ => false }; b.d += 1; r } }
@@ -431,7 +431,7 @@ pub struct Tstd_ui_Pic { pub v: Arc<__nm_Tstd_ui_Pic> }
 
 impl Tstd_ui_Pic {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_Pic { v: Arc::new(__nm_Tstd_ui_Pic::C0) } }
+pub fn __nm_zero() -> Self { __nm_c287869757a7b4c44() }
 }
 
 impl NmSame for Tstd_ui_Pic { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(&self.v, &o.v) { return true } if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { (__nm_Tstd_ui_Pic::C0, __nm_Tstd_ui_Pic::C0) => true, (__nm_Tstd_ui_Pic::C1(x0, x1), __nm_Tstd_ui_Pic::C1(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), (__nm_Tstd_ui_Pic::C2(x0, x1), __nm_Tstd_ui_Pic::C2(y0, y1)) => true && x0.same(y0, b) && x1.same(y1, b), _ => false }; b.d += 1; r } }
@@ -478,7 +478,7 @@ pub struct Tstd_ui_Role { pub v: Arc<__nm_Tstd_ui_Role> }
 
 impl Tstd_ui_Role {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_Role { v: Arc::new(__nm_Tstd_ui_Role::C0) } }
+pub fn __nm_zero() -> Self { __nm_c2b99c9a6c24fc188() }
 }
 
 impl NmSame for Tstd_ui_Role { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(&self.v, &o.v) { return true } if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { (__nm_Tstd_ui_Role::C0, __nm_Tstd_ui_Role::C0) => true, (__nm_Tstd_ui_Role::C1, __nm_Tstd_ui_Role::C1) => true, (__nm_Tstd_ui_Role::C2, __nm_Tstd_ui_Role::C2) => true, _ => false }; b.d += 1; r } }
@@ -498,7 +498,7 @@ pub struct Tstd_ui_Scope { pub v: Arc<__nm_Tstd_ui_Scope> }
 
 impl Tstd_ui_Scope {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_Scope { v: Arc::new(__nm_Tstd_ui_Scope::C0) } }
+pub fn __nm_zero() -> Self { __nm_cbabc133c133ee521() }
 }
 
 impl NmSame for Tstd_ui_Scope { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(&self.v, &o.v) { return true } if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { (__nm_Tstd_ui_Scope::C0, __nm_Tstd_ui_Scope::C0) => true, (__nm_Tstd_ui_Scope::C1(x0), __nm_Tstd_ui_Scope::C1(y0)) => true && x0.same(y0, b), (__nm_Tstd_ui_Scope::C2, __nm_Tstd_ui_Scope::C2) => true, (__nm_Tstd_ui_Scope::C3, __nm_Tstd_ui_Scope::C3) => true, (__nm_Tstd_ui_Scope::C4, __nm_Tstd_ui_Scope::C4) => true, (__nm_Tstd_ui_Scope::C5, __nm_Tstd_ui_Scope::C5) => true, (__nm_Tstd_ui_Scope::C6, __nm_Tstd_ui_Scope::C6) => true, _ => false }; b.d += 1; r } }
@@ -640,7 +640,7 @@ pub struct Tstd_ui_Trail { pub v: Arc<__nm_Tstd_ui_Trail> }
 
 impl Tstd_ui_Trail {
 #[inline(never)]
-pub fn __nm_zero() -> Self { Tstd_ui_Trail { v: Arc::new(__nm_Tstd_ui_Trail::C0) } }
+pub fn __nm_zero() -> Self { __nm_c6dee72f2a91689e9() }
 }
 
 impl NmSame for Tstd_ui_Trail { fn same(&self, o: &Self, b: &mut __nm_SameB) -> bool { if Arc::ptr_eq(&self.v, &o.v) { return true } if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { (__nm_Tstd_ui_Trail::C0, __nm_Tstd_ui_Trail::C0) => true, (__nm_Tstd_ui_Trail::C1, __nm_Tstd_ui_Trail::C1) => true, _ => false }; b.d += 1; r } }
@@ -682,4 +682,41 @@ impl NmSame for Tstd_ui_Zoom { fn same(&self, o: &Self, b: &mut __nm_SameB) -> b
 pub fn k_std_ui_name_4afe3c10(mut a0: Arc<String>) -> Tstd_ui_Name {
 return Tstd_ui_Name { f_0: a0 };
 }
+
+struct __nm_Ks {
+__nm_c14d8f4043c9f745c: std::cell::RefCell<Option<Tstd_ui_FitSnap>>,
+__nm_c287869757a7b4c44: std::cell::RefCell<Option<Tstd_ui_Pic>>,
+__nm_c2b99c9a6c24fc188: std::cell::RefCell<Option<Tstd_ui_Role>>,
+__nm_c6d837856eb8e4099: std::cell::RefCell<Option<Tstd_ui_Backdrop>>,
+__nm_c6dee72f2a91689e9: std::cell::RefCell<Option<Tstd_ui_Trail>>,
+__nm_cae1395b87290576d: std::cell::RefCell<Option<Tstd_ui_Align>>,
+__nm_cb387b4e9dccca8ce: std::cell::RefCell<Option<Tstd_ui_Extent>>,
+__nm_cbabc133c133ee521: std::cell::RefCell<Option<Tstd_ui_Scope>>,
+__nm_cc75374be2a7eced7: std::cell::RefCell<Option<Tstd_ui_Font>>,
+__nm_cd9d9d1905ee815bb: std::cell::RefCell<Option<Tstd_ui_Key>>,
+__nm_cf0962dceb1101d35: std::cell::RefCell<Option<Tstd_ui_Cursor>>,
+}
+thread_local! { static __NM_KS: __nm_Ks = const { __nm_Ks { __nm_c14d8f4043c9f745c: std::cell::RefCell::new(None), __nm_c287869757a7b4c44: std::cell::RefCell::new(None), __nm_c2b99c9a6c24fc188: std::cell::RefCell::new(None), __nm_c6d837856eb8e4099: std::cell::RefCell::new(None), __nm_c6dee72f2a91689e9: std::cell::RefCell::new(None), __nm_cae1395b87290576d: std::cell::RefCell::new(None), __nm_cb387b4e9dccca8ce: std::cell::RefCell::new(None), __nm_cbabc133c133ee521: std::cell::RefCell::new(None), __nm_cc75374be2a7eced7: std::cell::RefCell::new(None), __nm_cd9d9d1905ee815bb: std::cell::RefCell::new(None), __nm_cf0962dceb1101d35: std::cell::RefCell::new(None), } }; }
+#[inline]
+fn __nm_c14d8f4043c9f745c() -> Tstd_ui_FitSnap { __NM_KS.with(|k| __nm_kget(&k.__nm_c14d8f4043c9f745c, || Tstd_ui_FitSnap { v: Arc::new(__nm_Tstd_ui_FitSnap::C0) })) }
+#[inline]
+fn __nm_c287869757a7b4c44() -> Tstd_ui_Pic { __NM_KS.with(|k| __nm_kget(&k.__nm_c287869757a7b4c44, || Tstd_ui_Pic { v: Arc::new(__nm_Tstd_ui_Pic::C0) })) }
+#[inline]
+fn __nm_c2b99c9a6c24fc188() -> Tstd_ui_Role { __NM_KS.with(|k| __nm_kget(&k.__nm_c2b99c9a6c24fc188, || Tstd_ui_Role { v: Arc::new(__nm_Tstd_ui_Role::C0) })) }
+#[inline]
+fn __nm_c6d837856eb8e4099() -> Tstd_ui_Backdrop { __NM_KS.with(|k| __nm_kget(&k.__nm_c6d837856eb8e4099, || Tstd_ui_Backdrop { v: Arc::new(__nm_Tstd_ui_Backdrop::C0) })) }
+#[inline]
+fn __nm_c6dee72f2a91689e9() -> Tstd_ui_Trail { __NM_KS.with(|k| __nm_kget(&k.__nm_c6dee72f2a91689e9, || Tstd_ui_Trail { v: Arc::new(__nm_Tstd_ui_Trail::C0) })) }
+#[inline]
+fn __nm_cae1395b87290576d() -> Tstd_ui_Align { __NM_KS.with(|k| __nm_kget(&k.__nm_cae1395b87290576d, || Tstd_ui_Align { v: Arc::new(__nm_Tstd_ui_Align::C0) })) }
+#[inline]
+fn __nm_cb387b4e9dccca8ce() -> Tstd_ui_Extent { __NM_KS.with(|k| __nm_kget(&k.__nm_cb387b4e9dccca8ce, || Tstd_ui_Extent { v: Arc::new(__nm_Tstd_ui_Extent::C0) })) }
+#[inline]
+fn __nm_cbabc133c133ee521() -> Tstd_ui_Scope { __NM_KS.with(|k| __nm_kget(&k.__nm_cbabc133c133ee521, || Tstd_ui_Scope { v: Arc::new(__nm_Tstd_ui_Scope::C0) })) }
+#[inline]
+fn __nm_cc75374be2a7eced7() -> Tstd_ui_Font { __NM_KS.with(|k| __nm_kget(&k.__nm_cc75374be2a7eced7, || Tstd_ui_Font { v: Arc::new(__nm_Tstd_ui_Font::C0) })) }
+#[inline]
+fn __nm_cd9d9d1905ee815bb() -> Tstd_ui_Key { __NM_KS.with(|k| __nm_kget(&k.__nm_cd9d9d1905ee815bb, || Tstd_ui_Key { v: Arc::new(__nm_Tstd_ui_Key::C0) })) }
+#[inline]
+fn __nm_cf0962dceb1101d35() -> Tstd_ui_Cursor { __NM_KS.with(|k| __nm_kget(&k.__nm_cf0962dceb1101d35, || Tstd_ui_Cursor { v: Arc::new(__nm_Tstd_ui_Cursor::C0) })) }
 

@@ -20,19 +20,38 @@ memory, extern calls and clocks (`Rust.memoryWhy`): the function is pure, so its
 printer emits the body as `NAME__nm_init()` and
 
 ```rust
-pub fn NAME() -> R { __nm_konst(KEY, "NAME", NAME__nm_init) }
+pub fn NAME() -> R { __NM_KS.with(|k| __nm_kget(&k.NAME, NAME__nm_init)) }
 ```
 
-`__nm_konst` (in the runtime prelude, `Rust.konstPrelude`) looks the value up in one per-thread table,
-`thread_local! { static __NM_KONST: RefCell<HashMap<__nm_KK, Box<dyn Any>, BuildHasherDefault<__nm_KH>>> }`, keyed
-by the first 64 bits of the SHA-256 of the name (computed at emission, so the hash is the identity) and the name
-itself (so a key collision cannot confuse two constants).  On a miss it runs `NAME__nm_init()` and stores a clone.
-One table, not one `thread_local!` per constant (WG-7259): the kernel lowering now also hoists closed constant
-subterms (docs/design/app-runtime.md 7.5), the Strata kernel has about 7900 of them, and a thread-local each raised
-its debug build time by half.  No `unsafe`, `OnceLock` or `static mut` is used.
+`__NM_KS` is the unit's (in a crate graph, each crate's) one table of shared values, a struct with one typed slot per
+value, `NAME: RefCell<Option<R>>`, in one `thread_local!` initialised as a constant (every slot empty).  `__nm_kget`
+(the runtime prelude, `Rust.konstPrelude`) clones the slot's value, or on the first use runs the initialiser, stores a
+clone and returns it.  A use is a thread-local access, a `RefCell` borrow and a clone: no hash, no key comparison, no
+downcast (WG-7259 used a `HashMap<(key, name), Box<dyn Any>>`, a lookup, a string comparison and a downcast at every
+use).  One table per crate, not one `thread_local!` per constant (WG-7259: the Strata kernel has thousands of
+constants, and a thread-local each raised its debug build time by half).  A slot is a field named by its value, so a
+declaration's text does not depend on the crate it is placed in; each crate (`RustCrates.crates`) and each single file
+(`Rust.unit`) prints the table of exactly the slots its declarations name (`Rust.declShared`, `Rust.sharedTableText`),
+privately, so the tables of the crates a crate glob-imports never clash.  No `unsafe`, `OnceCell`, `OnceLock`, `static
+mut` or atomic is used: only `thread_local!` and `RefCell`, the per-thread runtime state Strata's purity scan admits.
+
+The same table shares two more kinds of value (WG-7259 follow-up, the costs Strata's profiling of its emitted kernel
+found):
+
+- **A constructor without fields** (`Lt`, `None`, `Nil`, an enumeration's value) is a slot per constructor,
+  `__nm_c<hash>()`, holding the sum value `T { v: Arc::new(__nm_T::K) }`; each use clones that `Arc`.  The value's
+  representation is unchanged (every sum is an `enum` behind an `Arc`, so a host and Strata's bridge see the same
+  types), but building one allocates nothing.  A sum's zero (`T::__nm_zero()`) that is such a constructor is the same
+  slot.  The kernel lowering no longer hoists such a constructor into a constant of its own (`Kernel.constAllocs`).
+- **A text literal** used as a value is a slot per text, `__nm_t<hash>()` (each use a reference count, never a copy);
+  a literal only read (the right operand of an append, an operand of a comparison, length, byte, slice or quote, a
+  failure's message: `Rust.strByRef`) is printed as a Rust string literal, a `&'static str`, and costs nothing.  The
+  kernel lowering no longer hoists a bare text literal (`Kernel.hoistable`).  An append whose left operand is a shared
+  literal copies it (as for any shared text) and charges the whole result to `alloc.total`.
 
 - Evaluated at first use, then kept.  A thread-local, because a value may hold an `Arc<dyn Fn>` (not `Sync`) and the
-  host runs a program on one thread.  Every result type is `Clone` (an `Arc`, a scalar, a derived-`Clone` aggregate).
+  host runs a program on one thread.  A slot is a `RefCell<Option<T>>`; no borrow is held while the initialiser runs, so
+  it may read other slots.  Every result type is `Clone` (an `Arc`, a scalar, a derived-`Clone` aggregate).
 - Same observable behaviour: the value, and a trap (a trap in the first evaluation leaves the cell empty, so the next
   use traps again, as a fresh evaluation would).  Replay and determinism are unchanged because a constant has no
   inputs.

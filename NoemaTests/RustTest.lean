@@ -88,12 +88,13 @@ replace that entry here.  Never edit a digest without the printer change that ca
 digests were re-recorded for the WG-6774 printer (aggregate `__nm_zero` impls, commit ae6d0b2b); trap-trap for WG-6874
 (a failure names its definition, `__nm_fail(def, msg)`, and is contained by the host); raw, trap-index and trap-trap for
 WG-7259 (a field read at its last use is moved, a borrowed operand at its last use is moved into a temporary, a constant
-lives in the table of constants `__nm_konst`). -/
+lives in the table of constants `__nm_konst`); types and trap-trap for the table of shared values (a sum's zero that is a
+constructor without fields is its shared slot; a failure's literal message is a Rust string literal). -/
 def golden : List (String × String) :=
   [("raw", "6c9d72de51034eb752a9113f441397e0e0376a6c5bbcdd2adc2cfeacdd898ab7"),
-   ("types", "d48288325123939908f2fdcf8b08b493627f1fc27297b52a0970fb72b9298ff5"),
+   ("types", "5a17300b108aae6fbca476c0239aa52a4446c8b23edae8414f5c6aac442b966f"),
    ("trap-index", "7c3727fc04c184fca1a33a6d0a5de45f9f3f658b619e29e81001e845654b3271"),
-   ("trap-trap", "465d658f2d0ecebb8c3599739a81eb62631f853e1a29d5127c05f6f57d516a6a"),
+   ("trap-trap", "ab1ce43544f7cc239c1fc4f12b11f1fb9b6cc1d586bfb2a4f3cebe5416cad1eb"),
    ("trap-unreachable", "27dc61af024e62f374bd5af4cd49731edf9ff32258c8a73184db54cf2e57a564")]
 
 def smallFixtures : List (String × Module) :=

@@ -340,6 +340,52 @@ def argAt (ts : List Text) (i : Nat) : Text := ts.getD i Text.nil
 temporary that is dropped at the end of the statement, so the variable stops holding a reference to the text there. -/
 def strRef (t : Text) : Text := j [s "&*{", t, s "}"]
 
+/-! ### Values shared per thread: constants, fieldless constructors, text literals
+
+A value that is the same at every evaluation is built once per thread and then shared: a constant (a function of no
+parameters, `func`), a constructor without fields, a text literal.  Each has a slot, a `RefCell<Option<T>>` field of
+the unit's (or crate's) one thread-local table `__NM_KS: __nm_Ks` (`sharedTableText`), filled at its first use by
+`__nm_kget` (`konstPrelude`); a use is a clone of the slot's value (a reference count), with no lookup by key, no hash
+and no downcast.  The table's fields are named by the value (`sharedField`), so a declaration's text does not depend
+on the crate it lands in, and each crate builds the table of exactly the slots its declarations name (`declShared`).
+A text literal only read (an operand `strByRef` passes by reference) is not a slot at all: it is printed as a Rust
+string literal, a `&'static str`. -/
+
+/-- The first 16 hexadecimal digits of the SHA-256 of `x`: the name of a shared constructor or text. -/
+def hash16 (x : String) : String := String.ofList ((Noema.Hash.sha256HexBA x.toUTF8).toList.take 16)
+
+/-- The slot (and accessor) of the fieldless constructor `k` of sum `n`. -/
+def ctorSlot (n k : String) : String := String.append "__nm_c" (hash16 (String.append "c\x00" (String.append n (String.append "\x00" k))))
+
+/-- The slot (and accessor) of the text literal `x`. -/
+def textSlot (x : String) : String := String.append "__nm_t" (hash16 (String.append "t\x00" x))
+
+/-- Whether operand `i` of a text operation is only read (printed `&*{..}`, a `&str`): a literal there is printed as a
+Rust string literal and costs nothing. -/
+def strByRef (op : StrOp) (i : Nat) : Bool :=
+  match op with
+  | .cat => i == 1
+  | .eq => i ≤ 1
+  | .lt => i ≤ 1
+  | .len => i == 0
+  | .byteLen => i == 0
+  | .byteAt => i == 0
+  | .boundary => i == 0
+  | .slice => i == 0
+  | .quote => i == 0
+  | _ => false
+
+/-- A text literal read in place: a Rust string literal. -/
+def strLitRef (x : String) : Text := j [s "\"", s (rustStr x), s "\""]
+
+/-- The printed operands of a text operation: a literal operand that is only read is the Rust string literal (no slot). -/
+def withRefLits (op : StrOp) : Nat → List Ex → List Text → List Text
+  | i, e :: es, t :: ts =>
+    (match e with
+     | .strLit x => if strByRef op i then strLitRef x else t
+     | _ => t) :: withRefLits op (i + 1) es ts
+  | _, _, ts => ts
+
 def strOpText (op : StrOp) (ts : List Text) : Text :=
   match op with
   | .cat => j [s "__nm_cat(", argAt ts 0, s ", ", strRef (argAt ts 1), s ")"]
@@ -474,8 +520,10 @@ def ex (c : Fc) : Ex → Text
   | .mkSum n k fs =>
       if k == "" then zeroOf c.env (.sum n)
       else
-        j [id_ n, s " { v: Arc::new(", s (enumName n), s "::", id_ k,
-           (match fs with | [] => Text.nil | _ :: _ => j [s "(", exList c fs, s ")"]), s ") }"]
+        match fs with
+        -- a constructor without fields is shared: the thread's one value of it (no allocation)
+        | [] => j [s (ctorSlot n k), s "()"]
+        | _ :: _ => j [id_ n, s " { v: Arc::new(", s (enumName n), s "::", id_ k, s "(", exList c fs, s ")) }"]
   | .mkArr t es =>
       (match es with
        | [] => j [s "Arc::new(Vec::<", s (tyS t), s ">::new())"]
@@ -494,8 +542,8 @@ def ex (c : Fc) : Ex → Text
       j [s "__nm_arr_slice(\"", s (rustStr c.def_), s "\", ", ex c a, s ", ", ex c o, s ", ", ex c n, s ")"]
   | .arrConcat _ a b =>
       j [s "__nm_arr_concat(\"", s (rustStr c.def_), s "\", ", ex c a, s ", ", ex c b, s ")"]
-  | .strLit x => if x.isEmpty then s "Arc::new(String::new())" else j [s "Arc::new(String::from(\"", s (rustStr x), s "\"))"]
-  | .strOp op args => strOpText op (exTexts c args)
+  | .strLit x => j [s (textSlot x), s "()"]
+  | .strOp op args => strOpText op (withRefLits op 0 args (exTexts c args))
   | .bigOp .lit [.strLit x] => bigLitText x
   | .bigOp op args => bigOpText op (exTexts c args)
   | .recUpd n b fs =>
@@ -771,7 +819,7 @@ def st (c0 : Fc) (k : LCtx) (after : VS) (kids : List (List Var)) (x : St) : Tex
       j [loopLabel l, s ": loop {\n", tick, declsText hb, (stsL c0 k' head kb body).1, s "}\n"]
   | .brk l => j [s "break ", loopLabel l, s ";\n"]
   | .cont l => j [s "continue ", loopLabel l, s ";\n"]
-  | .fail e => j [s "__nm_fail(\"", s (rustStr c.def_), s "\", ", strRef (ex c e), s ");\n"]
+  | .fail e => j [s "__nm_fail(\"", s (rustStr c.def_), s "\", ", strRef (match e with | .strLit x => strLitRef x | _ => ex c e), s ");\n"]
   | .cases n e arms d =>
       -- a scrutinee the statement owns (moved, or a temporary) is matched by value: its fields are moved out when its
       -- node has one owner (`Arc::unwrap_or_clone`), so an array or text held in a constructor keeps one owner;
@@ -903,24 +951,19 @@ def funcAs (env : Env) (vis nm : String) : Func → Text
         j [head, s "let mut __nm_bb: u32 = ", sp (entryIdx entry bs), s ";\n'__nm_d: loop {\nmatch __nm_bb {\n",
            dispatchArms c 0 bs, s "_ => { __nm_trap(); }\n}\n}\n}\n\n"]
 
-/-- The key of a constant in the table of `__nm_konst`: the first 64 bits of the SHA-256 of its name. -/
-def konstKey (name : String) : Nat :=
-  (String.ofList ((Noema.Hash.sha256HexBA name.toUTF8).toList.take 16)).foldl
-    (fun acc c => acc * 16 + (if c.isDigit then c.toNat - 48 else c.toNat - 87)) 0
-
 /-- A function with no parameters and a result is a constant (WG-6865, WG-7259): this target has no memory, no extern
-call and no clock, so its result is the same every time.  It is evaluated on first use and kept in the thread's table of
-constants (`__nm_konst`, keyed by its name: one table, not a thread-local per constant, which would make every constant
-cost the compiler a lazy cell); each call returns a clone.  A trap in its evaluation traps again at the next use, as a
-fresh evaluation would.  Any other function is printed as it is. -/
+call and no clock, so its result is the same every time.  It is evaluated on first use and kept in its slot of the
+thread's table of shared values (`sharedTableText`, the field named by the constant); each call returns a clone.  A trap
+in its evaluation leaves the slot empty, so the next use traps again, as a fresh evaluation would.  Any other function
+is printed as it is. -/
 def func (env : Env) : Func → Text
   | f@(.mk name _ ret [] _ _ _ _) =>
     match ret with
     | .void => funcAs env "pub fn " name f
     | _ =>
       j [funcAs env "fn " (String.append name "__nm_init") f,
-         s "pub fn ", id_ name, s "()", retText ret, s " { __nm_konst(", sp (konstKey name), s "u64, \"", s (rustStr name),
-         s "\", ", id_ (String.append name "__nm_init"), s ") }\n\n"]
+         s "pub fn ", id_ name, s "()", retText ret, s " { __NM_KS.with(|k| __nm_kget(&k.", id_ name, s ", ",
+         id_ (String.append name "__nm_init"), s ")) }\n\n"]
   | f@(.mk name _ _ _ _ _ _ _) => funcAs env "pub fn " name f
 
 def aggFieldsText : List (String × Ty) → Text
@@ -953,11 +996,25 @@ def sameSumImpl (n : String) (cs : List (String × List Ty)) : Text :=
      s "if b.n == 0 || b.d == 0 { return false } b.n -= 1; b.d -= 1; let r = match (&*self.v, &*o.v) { ", arms,
      s "_ => false }; b.d += 1; r } }\n\n"]
 
+/-- The constructor a sum's zero is (`zeroOpt`'s choice, at the fuel `zeroImpl` gives it) when it has no fields. -/
+def sumZeroCtor (env : Env) (n : String) : Option String :=
+  match env.sums.lookup n with
+  | some cs =>
+    match cs.findSome? (fun (p : String × List Ty) => (p.2.mapM (zeroOpt env (zeroFuel - 1))).map (fun zs => (p.1, zs))) with
+    | some (k, []) => some k
+    | _ => none
+  | none => none
+
 /-- `impl T { fn __nm_zero() -> Self { .. } }`: the zero a local of the record or sum type `n` is declared with
 (`localZero`), the same text `zeroOpt` gives; nothing for a type with no zero. -/
 def zeroImpl (env : Env) (n : String) (ty : Ty) : Text :=
   match zeroOpt env zeroFuel ty with
-  | some z => j [s "impl ", id_ n, s " {\n#[inline(never)]\npub fn __nm_zero() -> Self { ", z, s " }\n}\n\n"]
+  | some z =>
+    -- a sum whose zero is a constructor without fields shares it (`ctorSlot`)
+    let z := match ty with
+      | .sum _ => (match sumZeroCtor env n with | some k => j [s (ctorSlot n k), s "()"] | none => z)
+      | _ => z
+    j [s "impl ", id_ n, s " {\n#[inline(never)]\npub fn __nm_zero() -> Self { ", z, s " }\n}\n\n"]
   | none => Text.nil
 
 def decl (env : Env) : Decl → Text
@@ -977,6 +1034,152 @@ def decl (env : Env) : Decl → Text
 def decls (env : Env) : List Decl → Text
   | [] => Text.nil
   | d :: ds => .cat (decl env d) (decls env ds)
+
+/-! ### The table of shared values -/
+
+/-- A value with a slot in the thread's table (section "Values shared per thread"). -/
+inductive Shared where
+  /-- the constant `name` of type `ty`: its accessor is the constant's own function (`func`) -/
+  | konst (name : String) (ty : Ty)
+  /-- the constructor `k`, without fields, of sum `n` -/
+  | ctor (n k : String)
+  /-- a text literal used as a value -/
+  | text (x : String)
+
+/-- The slot's field in `__nm_Ks`. -/
+def Shared.field : Shared → String
+  | .konst n _ => ident n
+  | .ctor n k => ctorSlot n k
+  | .text x => textSlot x
+
+mutual
+/-- The shared values the print of an expression names: what `ex` prints as a slot. -/
+def exShared : Ex → List Shared
+  | .var _ => [] | .int _ _ => [] | .floatBits _ _ => [] | .addr _ => [] | .funcRef _ => []
+  | .bin _ _ a b => exShared a ++ exShared b
+  | .cmp _ _ a b => exShared a ++ exShared b
+  | .bnot _ a => exShared a
+  | .conv _ _ a => exShared a
+  | .bitcast _ _ a => exShared a
+  | .sat _ _ a => exShared a
+  | .sqrt _ a => exShared a
+  | .load _ a => exShared a
+  | .offset a b => exShared a ++ exShared b
+  | .call _ args => exsShared args
+  | .select c a b => exShared c ++ exShared a ++ exShared b
+  | .callInd _ f args => exShared f ++ exsShared args
+  | .mkAgg _ fs => exsShared fs
+  | .field e _ => exShared e
+  | .mkSum n k fs => if k != "" && fs.isEmpty then [.ctor n k] else exsShared fs
+  | .mkArr _ es => exsShared es
+  | .arrLen a => exShared a
+  | .arrGet _ a i => exShared a ++ exShared i
+  | .arrSet _ a i v => exShared a ++ exShared i ++ exShared v
+  | .arrPush _ a v => exShared a ++ exShared v
+  | .arrMake _ n v => exShared n ++ exShared v
+  | .arrSlice _ a o n => exShared a ++ exShared o ++ exShared n
+  | .arrConcat _ a b => exShared a ++ exShared b
+  | .strLit x => [.text x]
+  | .strOp op args => strArgsShared op 0 args
+  | .bigOp op args =>
+    match op, args with
+    | .lit, [.strLit _] => []
+    | _, _ => exsShared args
+  | .recUpd _ b fs => exShared b ++ fieldsShared fs
+  | .mkClo _ _ caps => exsShared caps
+  | .callClo _ f args => exShared f ++ exsShared args
+def exsShared : List Ex → List Shared
+  | [] => []
+  | e :: es => exShared e ++ exsShared es
+def strArgsShared (op : StrOp) : Nat → List Ex → List Shared
+  | _, [] => []
+  | i, e :: es =>
+    (match e with
+     | .strLit x => if strByRef op i then [] else [.text x]
+     | _ => exShared e) ++ strArgsShared op (i + 1) es
+def fieldsShared : List (String × Ex) → List Shared
+  | [] => []
+  | (_, e) :: fs => exShared e ++ fieldsShared fs
+end
+
+mutual
+def stShared : St → List Shared
+  | .set _ e => exShared e
+  | .store _ a b => exShared a ++ exShared b
+  | .eval e => exShared e
+  | .copyBytes a b _ => exShared a ++ exShared b
+  | .zeroBytes a _ => exShared a
+  | .trap c e => exShared c ++ exShared e
+  | .goto _ => []
+  | .branch c _ _ => exShared c
+  | .switch _ e _ _ => exShared e
+  | .ret e => exShared e
+  | .retVoid => []
+  | .unreachable => []
+  | .ite c a b => exShared c ++ stsShared a ++ stsShared b
+  | .sw _ e arms d => exShared e ++ swShared arms ++ stsShared d
+  | .loop _ b => stsShared b
+  | .brk _ => []
+  | .cont _ => []
+  | .cases _ e arms d => exShared e ++ caseShared arms ++ stsShared d
+  | .fail e => match e with
+    | .strLit _ => []
+    | _ => exShared e
+def stsShared : List St → List Shared
+  | [] => []
+  | x :: xs => stShared x ++ stsShared xs
+def swShared : List (Nat × List St) → List Shared
+  | [] => []
+  | (_, b) :: as => stsShared b ++ swShared as
+def caseShared : List (String × List String × List St) → List Shared
+  | [] => []
+  | (_, _, b) :: as => stsShared b ++ caseShared as
+end
+
+def blocksShared : List Block → List Shared
+  | [] => []
+  | .mk _ b :: bs => stsShared b ++ blocksShared bs
+
+/-- The slots a declaration's text names: a constant's own, and the constructors and texts of its body; a sum whose
+zero is a fieldless constructor (`zeroImpl`), that constructor. -/
+def declShared (env : Env) : Decl → List Shared
+  | .func (.mk name _ ret ps _ _ _ bs) =>
+    let own := match ps, ret with
+      | [], .void => []
+      | [], _ => [Shared.konst name ret]
+      | _ :: _, _ => []
+    own ++ blocksShared bs
+  | .sum n _ => match sumZeroCtor env n with
+    | some k => [.ctor n k]
+    | none => []
+  | _ => []
+
+/-- The table of the slots `ss` (each field once, in name order): the struct `__nm_Ks`, its thread-local `__NM_KS`
+(initialised as a constant: every slot empty) and the accessor of each constructor and text slot.  Private, so a
+crate's table never meets the glob-imported ones of the crates it uses.  Nothing when `ss` is empty. -/
+def sharedTableText (ss : List Shared) : Text := Id.run do
+  let mut seen : Std.HashSet String := {}
+  let mut uniq : Array Shared := #[]
+  for x in ss do
+    if !seen.contains x.field then
+      seen := seen.insert x.field
+      uniq := uniq.push x
+  let us := (uniq.qsort (fun a b => a.field < b.field)).toList
+  if us.isEmpty then return Text.nil
+  let tyOf : Shared → String
+    | .konst _ ty => tyS ty
+    | .ctor n _ => ident n
+    | .text _ => "Arc<String>"
+  let fields := j (us.map fun x => j [s x.field, s ": std::cell::RefCell<Option<", s (tyOf x), s ">>,\n"])
+  let empties := j (us.map fun x => j [s x.field, s ": std::cell::RefCell::new(None), "])
+  let accessor : Shared → Text
+    | .konst _ _ => Text.nil
+    | .ctor n k => j [s "#[inline]\nfn ", s (ctorSlot n k), s "() -> ", id_ n, s " { __NM_KS.with(|k| __nm_kget(&k.", s (ctorSlot n k),
+                      s ", || ", id_ n, s " { v: Arc::new(", s (enumName n), s "::", id_ k, s ") })) }\n"]
+    | .text x => j [s "#[inline]\nfn ", s (textSlot x), s "() -> Arc<String> { __NM_KS.with(|k| __nm_kget(&k.", s (textSlot x),
+                      s ", || Arc::new(String::from(", strLitRef x, s ")))) }\n"]
+  return j [s "struct __nm_Ks {\n", fields, s "}\nthread_local! { static __NM_KS: __nm_Ks = const { __nm_Ks { ", empties,
+            s "} }; }\n", j (us.map accessor), s "\n"]
 
 /-- The text every unit starts with (fixed). -/
 def prelude : String :=
@@ -1131,28 +1334,14 @@ __nm_lazy_n!(__nm_lazy4; A a 0, B b 1, C c 2, D d 3); __nm_lazy_n!(__nm_lazy5; A
 
 "#
 
-/-- The table of constants (`func`): per thread, a map from a constant's key and name to its value, filled at the
-constant's first evaluation.  The key's hash is the key itself (it is already a hash of the name), and two keys are
-the same only with the same name, so two constants never share an entry.  The map is only looked up, never iterated.
-A value is cloned out of the table; the table holds one reference, so a constant is never updated in place.  Printed
-into a unit that has a constant, and always into the runtime crate. -/
+/-- The slot reader of the table of shared values (`sharedTableText`): the slot's value, cloned, or, on the first use,
+`init()` stored and returned.  No borrow is held while `init` runs (it may read other slots); a trap in it leaves the slot
+empty.  Printed into a unit that has a shared value, and always into the runtime crate. -/
 def konstPrelude : String :=
-  r#"#[derive(Default)]
-struct __nm_KH(u64);
-impl std::hash::Hasher for __nm_KH { fn finish(&self) -> u64 { self.0 } fn write(&mut self, b: &[u8]) { for &x in b { self.0 = self.0.rotate_left(8) ^ x as u64 } } fn write_u64(&mut self, n: u64) { self.0 = n } }
-#[derive(PartialEq, Eq)]
-struct __nm_KK(u64, &'static str);
-impl std::hash::Hash for __nm_KK { fn hash<H: std::hash::Hasher>(&self, h: &mut H) { h.write_u64(self.0) } }
-thread_local! { static __NM_KONST: std::cell::RefCell<std::collections::HashMap<__nm_KK, Box<dyn std::any::Any>, std::hash::BuildHasherDefault<__nm_KH>>> = std::cell::RefCell::new(std::collections::HashMap::default()); }
-fn __nm_konst<T: Clone + 'static>(k: u64, n: &'static str, init: fn() -> T) -> T { if let Some(v) = __NM_KONST.with(|m| m.borrow().get(&__nm_KK(k, n)).and_then(|b| b.downcast_ref::<T>()).cloned()) { return v } let v = init(); __NM_KONST.with(|m| m.borrow_mut().insert(__nm_KK(k, n), Box::new(v.clone()))); v }
+  r#"#[inline]
+fn __nm_kget<T: Clone>(c: &std::cell::RefCell<Option<T>>, init: fn() -> T) -> T { if let Some(v) = &*c.borrow() { return v.clone() } let v = init(); *c.borrow_mut() = Some(v.clone()); v }
 
 "#
-
-/-- Whether a module has a constant (a function of no parameters with a result, `func`). -/
-def usesKonst (ds : List Decl) : Bool :=
-  ds.any fun d => match d with
-    | .func (.mk _ _ ret [] _ _ _ _) => match ret with | .void => false | _ => true
-    | _ => false
 
 def usesKernelIds (m : Module) : Bool :=
   (moduleUses m).any fun u => u.ids.any fun i =>
@@ -1162,8 +1351,10 @@ def usesKernelIds (m : Module) : Bool :=
 def unit : Module → Text
   | .mk ds =>
     .cat (s prelude) (.cat (s (if usesKernelIds (.mk ds) then kernelPrelude else ""))
-      (.cat (s (if usesLazy ds then lazyPrelude else "")) (.cat (s (if usesKonst ds then konstPrelude else ""))
-        (decls (envOf (.mk ds)) ds))))
+      (.cat (s (if usesLazy ds then lazyPrelude else ""))
+        (let env := envOf (.mk ds)
+         let shared := ds.flatMap (declShared env)
+         .cat (s (if shared.isEmpty then "" else konstPrelude)) (.cat (decls env ds) (sharedTableText shared)))))
 
 /-! ## 7. The target as data -/
 
