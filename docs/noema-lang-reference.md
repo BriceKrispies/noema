@@ -204,7 +204,7 @@ Parameter values, written as atoms: IntWidth: `u8` `u16` `u32` `u64` `i32` `i64`
 The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 
 <!-- generated:std -->
-60 types and 327 definitions.
+60 types and 330 definitions.
 
 | type | constructors |
 | --- | --- |
@@ -303,9 +303,12 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.array.filter` | `arrow(arrow(A, [], bool), [], arrow(array(A), [], array(A)))` |
 | `std.array.insert_at` | `arrow(array(A), [], arrow(int, [], arrow(A, [], array(A))))` |
 | `std.array.merge` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(array(A), [], arrow(array(A), [], array(A))))` |
+| `std.array.merge_go` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(array(A), [], arrow(array(A), [], arrow(i64, [], arrow(i64, [], arrow(i64, [], arrow(i64, [], arrow(array(A), [], array(A)))))))))` |
 | `std.array.range` | `arrow(int, [], arrow(int, [], array(int)))` |
 | `std.array.remove_at` | `arrow(array(A), [], arrow(int, [], array(A)))` |
+| `std.array.shift_in` | `arrow(array(A), [], arrow(i64, [], arrow(i64, [], arrow(A, [], array(A)))))` |
 | `std.array.sort` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(array(A), [], array(A)))` |
+| `std.array.sort_go` | `arrow(arrow(A, [], arrow(A, [], ordering)), [], arrow(array(A), [], arrow(i64, [], arrow(i64, [], array(A)))))` |
 | `std.array.tabulate` | `arrow(int, [], arrow(arrow(int, [], A), [], array(A)))` |
 | `std.blake3.chunk` | `arrow(array(u32), [], arrow(array(u8), [], arrow(int, [], arrow(u32, [], arrow(bool, [], arrow(u64, [], array(u32)))))))` |
 | `std.blake3.compress` | `arrow(array(u32), [], arrow(array(u32), [], arrow(u64, [], arrow(u32, [], arrow(u32, [], array(u32))))))` |
@@ -485,7 +488,7 @@ The `std.*` definitions and types of `Noema.Stdlib`, visible to every file.
 | `std.json.number_as_i64` | `arrow(adt(std.json.Number, []), [], option(i64))` |
 | `std.json.number_as_u64` | `arrow(adt(std.json.Number, []), [], option(u64))` |
 | `std.json.number_text` | `arrow(adt(std.json.Number, []), [], str)` |
-| `std.json.object` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(bool, [], arrow(map(str, adt(std.json.Value, [])), [], (adt(std.Result, [tuple(adt(std.json.Value, []), int), tuple(adt(std.json.ErrorCode, []), int)])))))))` |
+| `std.json.object` | `arrow(str, [], arrow(int, [], arrow(int, [], arrow(bool, [], arrow(array(tuple(str, adt(std.json.Value, []))), [], (adt(std.Result, [tuple(adt(std.json.Value, []), int), tuple(adt(std.json.ErrorCode, []), int)])))))))` |
 | `std.json.parse` | `arrow(str, [], adt(std.Result, [adt(std.json.Value, []), adt(std.json.Error, [])]))` |
 | `std.json.pow10` | `array(f64)` |
 | `std.json.scale` | `arrow(str, [], arrow(int, [], arrow(bool, [], arrow(f64, [], arrow(int, [], arrow(int, [], (adt(std.Result, [tuple(adt(std.json.Number, []), int), tuple(adt(std.json.ErrorCode, []), int)]))))))))` |

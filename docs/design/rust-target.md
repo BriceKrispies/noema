@@ -116,7 +116,7 @@ exit 101 and no output. `noema-rust-target-test --run` compiles each in the rele
   dispatch declares its locals at its head as before.
 * **Unsigned comparisons with zero** (`x < 0`, `x >= 0` and their mirrors on an unsigned type) print their fixed
   answer after evaluating the operand, so the emitted code has no `unused_comparisons` warning.
-* **Machine indices** (`Kernel.machineIndex?`). A `str.byteAt` or `arrGet` whose `int` index is `iToInt w x` (`w` of
+* **Machine indices** (`Kernel.machineIndex?`). A `str.byteAt`, `arrGet` or `arrSet` whose `int` index is `iToInt w x` (`w` of
   at most 64 bits) is checked in the machine word: `x as u64 >= len` holds exactly when `x` is negative or at or past
   the length, the same check and failure as through `int`. The library's searches (`std.unicode.range_find`,
   `lower_find`, `upper_find`, `fold_find`, `std.array.bsearch_go` behind `std.map` and `std.set`) count in `i64` for
@@ -130,6 +130,40 @@ exit 101 and no output. `noema-rust-target-test --run` compiles each in the rele
   lowered twice (`_u` and `_l_N`), which doubled the code and the compile time of every such definition (Strata's
   `Selector::from_request`). A worker that is itself the curried applications (its body names an inner function)
   keeps the curried body.
+* **Known function arguments** (`Kernel.knownArg?`, `getSpecial`, `lowerBeta`). A call of a definition of `n ≥ 2`
+  arguments that passes a function known at the call site (a reference to a definition whose body is a function, or a
+  `fn` whose free variables are all known; `closeE` makes it closed, reading the binders of a `case` arm from the
+  scrutinee's type) calls an instance of the worker specialised to it (`<instance>_s`): the known parameters are not
+  passed, and the callee's environment holds their closed terms (`Slot.known`). Applying one is a direct call of the
+  definition's worker or the function's body (a beta reduction: each argument bound in order, a variable read in
+  place, the function's own name a closure, `Slot.lam`, so a recursion is not unrolled); passing it on specialises the
+  next callee the same way. A comparator was a curried closure, so every comparison of `std.array.sort` and every
+  probe of `std.map.get` allocated a closure for the first argument and made two dynamic calls. A known argument is a
+  value (it cannot fail or loop), so not evaluating it at the call is the same run. A definition has at most
+  `maxSpecials` (64) such instances, a specialised instance calls its own definition specialised only with its own
+  arguments (a recursion that builds a new function at each level calls the general worker), and a member of a merged
+  tail-only cycle is never specialised. A specialised instance is placed with what uses it, as an instance at type
+  arguments is. An `array.map` of a known function (`std.array.tabulate`) still calls it through its closure.
+* **Moves into a `case` arm** (`Rust.armMoves`, `caseArmsMixed`). A `case` on a variable (or a field of one) that one
+  arm still reads (it returns the value whole) does not move it, so it matched by reference and cloned the fields its
+  arms bind: an arm that appended to such a field copied the array (a fold over `Some(a) -> Some(push(a, x))`,
+  `None -> s` was quadratic). Each arm that binds a field and after which nothing reads the scrutinee now moves it:
+  the statement matches the value in place to choose the arm (`C(..)`, binding nothing), and that arm matches the
+  moved value by value (`Arc::unwrap_or_clone`), so its fields keep one owner. Rust's own check of moves confirms
+  each one.
+* **Library shapes for the targets** (`Noema.Stdlib`). `std.array.sort` is a top-down merge sort over index ranges
+  of its input (`sort_go`, `merge_go`, in `i64`; the same comparisons in the same order as halving by slices, so the
+  same result for any comparator), with no slice per level and no `std.array.range` per merge. `std.array.insert_at`
+  pushes the element and moves the later ones up in place (`shift_in`), and `std.map.insert` reads the entries after
+  its search, so an insertion into a map with one owner copies nothing (an insertion still moves the entries after
+  it). `std.map.of_entries` and `std.set.of_array` sort once and keep the last (map) or first (set) of equal keys,
+  and `std.json` objects collect their members and make the map once: `O(n log n)`, where inserting one by one
+  copied the entries at every member.
+* **Read-only texts are still passed by value.** A text argument is an `Arc<String>` moved or cloned into the
+  callee (an atomic increment and decrement per call when the caller keeps it). Passing it as `&str` needs a borrowed
+  parameter mode in the code model (it has no reference type), an interprocedural analysis of which parameters a
+  callee only reads, and its consequences for tail loops (a parameter reassigned from a value the loop computes),
+  closures and outlined arms; not done.
 * **Straight-line functions are not split.** The outliner cuts at branches with one variable live after them; a long
   computation with no branch (Strata's `Selector::from_request` repeats one UUID normalisation, `lower_ascii` of five
   slices, dozens of times in one expression) stays one function. Splitting it needs either several results per

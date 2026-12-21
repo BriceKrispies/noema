@@ -15,8 +15,10 @@ Types (ordinary algebraic types; a tuple and a map are values like any other):
 
 A map or a set is an array kept sorted by a comparator (`K -> K -> std.Ordering`) that every operation takes as its
 first argument, so iteration (`entries`, `keys`, `values`, `elements`) is in increasing key order on every target and
-two maps with the same entries are the same value. Lookup is a binary search (`std.array.bsearch`); insertion and
-removal copy the entries (an array update in place when the array is not shared, on the targets that do so).
+two maps with the same entries are the same value. Lookup is a binary search (`std.array.bsearch`); an insertion
+moves the entries after the new one up by one place and a removal copies the entries (both in place when the array
+is not shared, on the targets that do so); `of_entries` and `std.set.of_array` sort once (`O(n log n)`), and so give
+the map or set inserting one by one gives for a comparator that is a total order.
 The operations keep the order when every map they are given was built by them (`std.map.empty`, `insert`,
 `of_entries`, ...); a `Mk` built by hand from unsorted entries is outside the contract.
 
@@ -26,8 +28,8 @@ Definitions (generic definitions take their type arguments in `ref(D, [..])`):
   derived `T#eq`, `T#cmp` of every type above (`Noema.Stdlib.Derive`);
 * `std.fst`, `std.snd`;
 * arrays: `std.array.range lo hi` (`lo, lo+1, .., hi-1`), `std.array.tabulate n f` (`f 0, .., f (n-1)`),
-  `concat`, `insert_at`, `remove_at`, `filter`, `any`, `all`, `bsearch`, `merge` and `sort` (a stable merge sort by
-  a comparator: elements that compare `Eq` keep their order);
+  `concat`, `insert_at` (with `shift_in`), `remove_at`, `filter`, `any`, `all`, `bsearch`, `merge` and `sort` (a stable
+  merge sort by a comparator: elements that compare `Eq` keep their order; `merge_go` and `sort_go` count in `i64`);
 * maps: `std.map.empty`, `singleton`, `size`, `get`, `get_or`, `has`, `insert`, `remove`, `entries`, `keys`,
   `values`, `of_entries` (a later entry wins), `union` (the right map wins), `search`;
 * sets: `std.set.empty`, `singleton`, `size`, `has`, `insert`, `remove`, `elements`, `of_array`, `union`, `inter`,
@@ -160,12 +162,23 @@ def concatDef : DefDecl :=
   gdef 1 [.array T, .array T] (.array T) (a2 fun a b =>
     arrFoldB T (.array T) b a (lam2 (.array T) T (.array T) fun acc x => arrPushB T acc x))
 
-/-- `std.array.insert_at[T] a i x`: `x` before the element at `i` (`0 <= i <= len a`). -/
+/-- `std.array.shift_in[T] b i k x`: `b` with the elements at `i .. k - 1` moved one place up (over the one at `k`) and
+`x` at `i` (`i64` positions); in place when `b` has one owner. -/
+def shiftInDef : DefDecl :=
+  let T := tv 0
+  gdef 1 [.array T, .i64, .i64, T] (.array T) (a4 fun b i k x =>
+    iteB (leW k i) (arrSetB T b (idxW i) x)
+      (callT "std.array.shift_in" [T] [arrSetB T b (idxW k) (arrGetB T b (idxW (subW k (i64B 1)))), i, subW k (i64B 1), x]))
+
+/-- `std.array.insert_at[T] a i x`: `x` before the element at `i` (`0 <= i <= len a`; another `i` fails as the slice
+`a[0..i]` does). `x` is pushed, then the elements from `i` on move one place up (`shift_in`): no copy of the array
+when it has one owner (a map built by `std.map.insert`, a set by `std.set.insert`). -/
 def insertAtDef : DefDecl :=
   let T := tv 0
   gdef 1 [.array T, .int, T] (.array T) (a3 fun a i x =>
-    callT "std.array.concat" [T] [arrPushB T (arrSliceB T a (intB 0) i) x,
-      arrSliceB T a i (subB (arrLenB T a) i)])
+    letB (arrLenB T a) fun n =>
+    iteB (orB (ltB i (intB 0)) (ltB n i)) (arrSliceB T a (intB 0) i)
+      (callT "std.array.shift_in" [T] [arrPushB T a x, ofIntB .i64 i, ofIntB .i64 n, x]))
 
 /-- `std.array.remove_at[T] a i` (`0 <= i < len a`). -/
 def removeAtDef : DefDecl :=
@@ -215,37 +228,58 @@ def bsearchDef : DefDecl :=
   gdef 2 [cmpT K, .arrow T [] K, .array T, K] .int (a4 fun c key a k =>
     toIntB .i64 (callT "std.array.bsearch_go" [T, K] [c, key, a, k, i64B 0, ofIntB .i64 (arrLenB T a)]))
 
+/-- `std.array.merge_go[T] cmp a b la lb i j out`: `out` followed by the merge of `a[i..la]` and `b[j..lb]` (`la`, `lb`
+the lengths): on a tie the element of `a` comes first, so a merge sort built on it is stable. A self tail call per
+element (a loop), counting in `i64` (`Build.lean`, "Machine indices"): no array of positions, no unbounded integer. -/
+def mergeGoDef : DefDecl :=
+  let T := tv 0
+  gdef 1 [cmpT T, .array T, .array T, .i64, .i64, .i64, .i64, .array T] (.array T) (fun xs => match xs with
+    | [c, a, b, la, lb, i, j, out] =>
+      let takeA := callT "std.array.merge_go" [T] [c, a, b, la, lb, addW i (i64B 1), j, arrPushB T out (arrGetB T a (idxW i))]
+      let takeB := callT "std.array.merge_go" [T] [c, a, b, la, lb, i, addW j (i64B 1), arrPushB T out (arrGetB T b (idxW j))]
+      iteB (leW la i) (iteB (leW lb j) out takeB)
+        (iteB (leW lb j) takeA
+          -- the two heads are read once, compared, and the one taken is pushed (no second read)
+          (letB (arrGetB T b (idxW j)) fun y => letB (arrGetB T a (idxW i)) fun x =>
+            letB (appsB c [y, x]) fun o =>
+            let goA := callT "std.array.merge_go" [T] [c, a, b, la, lb, addW i (i64B 1), j, arrPushB T out x]
+            let goB := callT "std.array.merge_go" [T] [c, a, b, la, lb, i, addW j (i64B 1), arrPushB T out y]
+            caseB o [(0, fun _ => goB), (0, fun _ => goA), (0, fun _ => goA)]))
+    | _ => failB (.array T) "std.arity")
+
 /-- `std.array.merge[T] cmp a b` of two arrays sorted by `cmp`: one sorted array; on a tie the element of `a` comes
-first, so a merge sort built on it is stable. A fold over the output positions carries `(i, out)`: `i` elements of
-`a` are taken, and `len out - i` of `b`. -/
+first (`merge_go`). -/
 def mergeDef : DefDecl :=
   let T := tv 0
-  let S := tup2T .int (.array T)
   gdef 1 [cmpT T, .array T, .array T] (.array T) (a3 fun c a b =>
-    letB (arrLenB T a) fun la =>
-    letB (arrLenB T b) fun lb =>
-    unpair (arrFoldB .int S (callT "std.array.range" [] [intB 0, addB la lb]) (pairB .int (.array T) (intB 0) (arrEmptyB T))
-      (lam2 S .int S fun st _ => unpair st fun i out =>
-        letB (subB (arrLenB T out) i) fun j =>
-        let takeA := pairB .int (.array T) (addB i (intB 1)) (arrPushB T out (arrGetB T a i))
-        let takeB := pairB .int (.array T) i (arrPushB T out (arrGetB T b j))
-        iteB (geB i la) takeB
-          (iteB (geB j lb) takeA
-            (caseB (appsB c [arrGetB T b j, arrGetB T a i])
-              [(0, fun _ => takeB), (0, fun _ => takeA), (0, fun _ => takeA)]))))
-      fun _ out => out)
+    callT "std.array.merge_go" [T] [c, a, b, ofIntB .i64 (arrLenB T a), ofIntB .i64 (arrLenB T b), i64B 0, i64B 0,
+      arrEmptyB T])
+
+/-- `std.array.sort_go[T] cmp a lo hi`: `a[lo..hi]` sorted by `cmp`, stably: the two halves (the first of
+`(hi - lo) / 2` elements) sorted, then merged. The halves are index ranges of `a`, not copies of them. -/
+def sortGoDef : DefDecl :=
+  let T := tv 0
+  gdef 1 [cmpT T, .array T, .i64, .i64] (.array T) (a4 fun c a lo hi =>
+    letB (subW hi lo) fun n =>
+    iteB (leW n (i64B 1))
+      (iteB (leW n (i64B 0)) (arrEmptyB T) (arrOfB T [arrGetB T a (idxW lo)]))
+      -- two elements: the one comparison their merge makes, `cmp a[lo+1] a[lo]`, without two arrays of one
+      (iteB (eqW n (i64B 2))
+        (letB (arrGetB T a (idxW (addW lo (i64B 1)))) fun y => letB (arrGetB T a (idxW lo)) fun x =>
+          caseB (appsB c [y, x]) [(0, fun _ => arrOfB T [y, x]), (0, fun _ => arrOfB T [x, y]), (0, fun _ => arrOfB T [x, y])])
+      (letB (addW lo (divW n (i64B 2))) fun mid =>
+        callT "std.array.merge" [T] [c,
+          callT "std.array.sort_go" [T] [c, a, lo, mid],
+          callT "std.array.sort_go" [T] [c, a, mid, hi]])))
 
 /-- `std.array.sort[T] cmp a`: `a` sorted by `cmp`, stably (Rust `sort`, `sort_by`; `sort_by_key` is `sort` with a
-comparator of the keys). Top-down merge sort: recursion depth `log2 (len a)`, `O(n log n)` comparisons. -/
+comparator of the keys). Top-down merge sort over index ranges (`sort_go`): recursion depth `log2 (len a)`,
+`O(n log n)` comparisons, the same comparisons in the same order as halving the array by slices. -/
 def sortDef : DefDecl :=
   let T := tv 0
   gdef 1 [cmpT T, .array T] (.array T) (a2 fun c a =>
     letB (arrLenB T a) fun n =>
-    iteB (leB n (intB 1)) a
-      (letB (divB n (intB 2)) fun mid =>
-        callT "std.array.merge" [T] [c,
-          callT "std.array.sort" [T] [c, arrSliceB T a (intB 0) mid],
-          callT "std.array.sort" [T] [c, arrSliceB T a mid (subB n mid)]]))
+    iteB (leB n (intB 1)) a (callT "std.array.sort_go" [T] [c, a, i64B 0, ofIntB .i64 n]))
 
 /-! ## Maps -/
 
@@ -276,9 +310,11 @@ def mapGetOrDef : DefDecl :=
     letB (searchB c m k) fun i =>
       iteB (geB i (intB 0)) (unpair (arrGetB mE (entriesB m) i) fun _ v => v) dflt)
 def mapHasDef : DefDecl := gdef 2 [cmpT mK, mM, mK] .bool (a3 fun c m k => geB (searchB c m k) (intB 0))
+/-- `std.map.insert c m k v`: the search first, then the entries (the last use of `m`), so that they have one owner
+when `m` has, and the update or the insertion (`std.array.insert_at`) is in place. -/
 def mapInsertDef : DefDecl :=
   gdef 2 [cmpT mK, mM, mK, mV] mM (a4 fun c m k v =>
-    letB (entriesB m) fun es => letB (searchB c m k) fun i =>
+    letB (searchB c m k) fun i => letB (entriesB m) fun es =>
       mkMap (iteB (geB i (intB 0)) (arrSetB mE es i (pairB mK mV k v))
         (callT "std.array.insert_at" [mE] [es, subB (negB i) (intB 1), pairB mK mV k v])))
 def mapRemoveDef : DefDecl :=
@@ -287,10 +323,19 @@ def mapRemoveDef : DefDecl :=
       iteB (geB i (intB 0)) (mkMap (callT "std.array.remove_at" [mE] [entriesB m, i])) m)
 def mapKeysDef : DefDecl := gdef 2 [mM] (.array mK) (a1 fun m => arrMapB mE mK (entriesB m) (refT "std.fst" mapC))
 def mapValuesDef : DefDecl := gdef 2 [mM] (.array mV) (a1 fun m => arrMapB mE mV (entriesB m) (refT "std.snd" mapC))
+/-- `std.map.of_entries c es`: the entries sorted by key, stably (`std.array.sort`), then of each run of equal keys the
+last, which is the latest entry: the map inserting them in order makes, in `O(n log n)` comparisons. -/
 def mapOfEntriesDef : DefDecl :=
   gdef 2 [cmpT mK, .array mE] mM (a2 fun c es =>
-    arrFoldB mE mM es (refT "std.map.empty" mapC)
-      (lam2 mM mE mM fun m e => unpair e fun k v => insertB c m k v))
+    mkMap (arrFoldB mE (.array mE)
+      (callT "std.array.sort" [mE] [lam2 mE mE ordT (fun a b => unpair a fun ka _ => unpair b fun kb _ => appsB c [ka, kb]), es])
+      (arrEmptyB mE)
+      (lam2 (.array mE) mE (.array mE) fun out e =>
+        letB (arrLenB mE out) fun n =>
+        iteB (leB n (intB 0)) (arrPushB mE out e)
+          (caseB (appsB c [unpair (arrGetB mE out (subB n (intB 1))) fun k _ => k, unpair e fun k _ => k])
+            [(0, fun _ => arrPushB mE out e), (0, fun _ => arrSetB mE out (subB n (intB 1)) e),
+             (0, fun _ => arrPushB mE out e)]))))
 def mapUnionDef : DefDecl :=
   gdef 2 [cmpT mK, mM, mM] mM (a3 fun c a b =>
     arrFoldB mE mM (entriesB b) a (lam2 mM mE mM fun m e => unpair e fun k v => insertB c m k v))
@@ -321,9 +366,16 @@ def setRemoveDef : DefDecl :=
   gdef 1 [cmpT sK, sS, sK] sS (a3 fun c s k =>
     letB (sSearchB c s k) fun i =>
       iteB (geB i (intB 0)) (mkSet (callT "std.array.remove_at" [sK] [elementsB s, i])) s)
+/-- `std.set.of_array c xs`: the elements sorted, stably (`std.array.sort`), then of each run of equal elements the
+first: the set inserting them in order makes, in `O(n log n)` comparisons. -/
 def setOfArrayDef : DefDecl :=
   gdef 1 [cmpT sK, .array sK] sS (a2 fun c xs =>
-    arrFoldB sK sS xs (refT "std.set.empty" [sK]) (lam2 sS sK sS fun s x => sInsertB c s x))
+    mkSet (arrFoldB sK (.array sK) (callT "std.array.sort" [sK] [c, xs]) (arrEmptyB sK)
+      (lam2 (.array sK) sK (.array sK) fun out x =>
+        letB (arrLenB sK out) fun n =>
+        iteB (leB n (intB 0)) (arrPushB sK out x)
+          (caseB (appsB c [arrGetB sK out (subB n (intB 1)), x])
+            [(0, fun _ => arrPushB sK out x), (0, fun _ => out), (0, fun _ => arrPushB sK out x)]))))
 def setUnionDef : DefDecl :=
   gdef 1 [cmpT sK, sS, sS] sS (a3 fun c a b =>
     arrFoldB sK sS (elementsB b) a (lam2 sS sK sS fun s x => sInsertB c s x))
@@ -340,9 +392,10 @@ def coreDefs : List (DefId × DefDecl) :=
   [ ("std.eq.array", eqArrayDef), ("std.cmp.array", cmpArrayDef),
     ("std.fst", fstDef), ("std.snd", sndDef),
     ("std.array.range", rangeDef), ("std.array.tabulate", tabulateDef), ("std.array.concat", concatDef),
-    ("std.array.insert_at", insertAtDef), ("std.array.remove_at", removeAtDef), ("std.array.filter", filterDef),
+    ("std.array.shift_in", shiftInDef), ("std.array.insert_at", insertAtDef), ("std.array.remove_at", removeAtDef), ("std.array.filter", filterDef),
     ("std.array.any", anyDef), ("std.array.all", allDef), ("std.array.bsearch_go", bsearchGoDef), ("std.array.bsearch", bsearchDef),
-    ("std.array.merge", mergeDef), ("std.array.sort", sortDef),
+    ("std.array.merge_go", mergeGoDef), ("std.array.merge", mergeDef), ("std.array.sort_go", sortGoDef),
+    ("std.array.sort", sortDef),
     ("std.map.empty", mapEmptyDef), ("std.map.singleton", mapSingletonDef), ("std.map.entries", mapEntriesDef),
     ("std.map.size", mapSizeDef), ("std.map.search", mapSearchDef), ("std.map.get", mapGetDef),
     ("std.map.get_or", mapGetOrDef), ("std.map.has", mapHasDef), ("std.map.insert", mapInsertDef),
