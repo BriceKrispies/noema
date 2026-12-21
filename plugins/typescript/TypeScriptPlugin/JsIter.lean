@@ -47,6 +47,26 @@ def wkSlotKey : B := strLit "%wk"
 def wkKeyOf (name : B) : B := bcat (primB .bytesMake [il 1, litB (.u8 2)]) name
 def wkIterKey : B := wkKeyOf (strLit "iterator")
 
+/-- A loop that indexes its input directly needs an ordinary intrinsic
+iteration method. In particular a static array type cannot rule out an
+own Symbol.iterator. A collection view resolves its named method instead.
+Unrepresented iterator records are refused before any indexed read. -/
+private def patternSourceDef : DefDecl :=
+  defN [vTy, .int, .bytes, heapTy] vTy (args4 fun src kind method h =>
+    let no := failB vTy "js.refused.pattern-iterator"
+    let key := iteB (ieq (primB .bytesLen [method]) (il 0)) wkIterKey method
+    refCase src (fun id =>
+      letB (objAt id h) fun obj =>
+        let proto := iteB (ieq kind (il 1)) (il arrayProtoIndex)
+          (iteB (ieq kind (il 3)) (il setProtoIndex) (il mapProtoIndex))
+        let ordinary := band (ieq (classOf obj) kind)
+          (refCase (protoOf obj) (fun p => ieq p proto) bFalse)
+        let absent := iteB (ieq kind (il 1))
+          (bnot (call3 "js.heap.hasProperty" id key h))
+          (ilt (call3 "js.heap.find" (slotsOf obj) key (il 0)) (il 0))
+        iteB (band ordinary absent) src no)
+      (iteB (ieq kind (il 1)) (valueCase src [(4, 1, fun _ => src), (5, 1, fun _ => src)] no) no))
+
 def isThrownB (v : B) : B := call1 "js.lib.isThrown" v
 def invokeB : B := refB "js.heap.invoke"
 def noArgs : B := arrVB (arrEmptyB vTy)
@@ -318,7 +338,7 @@ def packValDef : DefDecl := def1 vTy vTy packVal
 
 /-- The definitions of the iteration library, by identifier. -/
 def defs : List (DefId × DefDecl) :=
-  [ ("js.heap.wkSym", wkSymDef), ("js.heap.genNew", genNewDef), ("js.heap.genRet", genRetDef),
+  [ ("js.heap.patternSource", patternSourceDef), ("js.heap.wkSym", wkSymDef), ("js.heap.genNew", genNewDef), ("js.heap.genRet", genRetDef),
     ("js.heap.genYield", genYieldDef), ("js.heap.genRetMark", genRetMarkDef), ("js.heap.isGenRet", isGenRetDef),
     ("js.heap.genRetVal", genRetValDef), ("js.heap.modeIs", modeIsDef), ("js.heap.genStep", genStepDef),
     ("js.heap.listNew", listNewDef), ("js.heap.itOpen", itOpenDef), ("js.heap.itStep", itStepDef),

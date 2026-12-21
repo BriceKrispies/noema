@@ -3221,7 +3221,9 @@ private def bindIteration (c : Ctx) (env : Env) (pat : NodeRec) (k : Cont) : TM 
         let key := strLitE (utf16Units (c.t.symName nm.sym))
         let read := libApp3 "js.heap.getVH" obj key (← heapVar e)
         checkThenRes c e read nm.id fun e' => next ((nm.sym, Sh.val) :: e'.tail)
-  if array then iterToArr c env0 src pat pat.id cont
+  if array then
+    let source := libAppN "js.heap.patternSource" [.var 0, intLit 1, strLitE #[], ← heapVar env0]
+    return .letE source (← iterToArr c ((src, Sh.val) :: env0) src pat pat.id cont)
   else
     markHeap
     markThrows
@@ -5919,7 +5921,11 @@ def forOfStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) (forIn
                       match mode with
                       | some _ => pure (libApp3 "js.heap.collIterSkip" (.var 0) fZero (← heapVar env1))
                       | none => pure fZero
-                    return .letE (libApp1 (if c.heap then "js.heap.iterSrc" else "js.lib.iterArr") (toVal ie ish))
+                    let input := toVal ie ish
+                    let checked ← if nm.kind != "Identifier" && mode.isNone then do
+                        pure (libAppN "js.heap.patternSource" [input, intLit 1, strLitE #[], ← heapVar env])
+                      else pure input
+                    return .letE (libApp1 (if c.heap then "js.heap.iterSrc" else "js.lib.iterArr") checked)
                       (.letE start (.letE efn (.letE lfn entry)))
                   match (if c.heap && !forIn then collView c iter else none) with
                   | some (recv, md) =>
@@ -5927,9 +5933,16 @@ def forOfStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) (forIn
                     let m : Int := if md < 0 then (if collKind c recv == some 4 then 2 else 0) else md
                     effExpr fuel c env recv.id rsym fun envR => do
                       let re ← slotE envR rsym s.id
-                      go envR re .val (some m)
+                      if nm.kind == "Identifier" then go envR re .val (some m)
+                      else
+                        let meth := if md < 0 then "" else if md == 0 then "keys" else if md == 1 then "values" else "entries"
+                        let kind := intLit ((collKind c recv).getD 0 : Int)
+                        let checked := libAppN "js.heap.patternSource" [re, kind, strLitE (asciiUnits meth), ← heapVar envR]
+                        go envR checked .val (some m)
                   | none =>
-                    if !forIn && c.heap && protoIterable t iter then forOfProto fuel c env s nm iter body k
+                    if !forIn && c.heap && protoIterable t iter then
+                      if nm.kind == "Identifier" then forOfProto fuel c env s nm iter body k
+                      else refuse "js.refused.for-of-pattern-iterator" s.id
                     else
                     if forIn then
                       -- the keys of the object (and its prototypes) as an array of strings, walked as the iterable

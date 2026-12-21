@@ -1896,9 +1896,9 @@ private def checkModuleFunctions : Bool := Id.run do
   let fs := moduleFunctions t (declIndex t) (constructs t)
   unless fs == #[(impl, "pick")] do return false
   let tb : JsClasses.Table :=
-    { cells := #[{ decl := 10, idx := 2, file := 1, hasInit := false }], functions := fs }
+    { cells := #[{ decl := 10, idx := 5, file := 1, hasInit := false }], functions := fs }
   return [tb, tb.withIndex t].all fun table =>
-    table.functionIndex? 4 == some 3 && table.functionIndex? 2 == none
+    table.functionIndex? 4 == some 6 && table.functionIndex? 2 == none
 
 #guard checkModuleFunctions
 
