@@ -99,6 +99,8 @@ def Sh.ty : Sh → Ty
 structure Refusal where
   name : String
   node : Nat
+  /-- The specific declaration whose unavailable translation stopped this operation. -/
+  via : Option Nat := none
   deriving Repr, Inhabited, BEq
 
 /-- What a function's translation used: a `throw` (or a call of a function that may throw, or an `await`), the host. -/
@@ -134,7 +136,10 @@ def TM.runR {α : Type} (m : TM α) (s : Flags := {}) : Except Refusal (α × Fl
 /-- The outcome of a translation alone. -/
 def TM.runE {α : Type} (m : TM α) (s : Flags := {}) : Except Refusal (α × Flags) := (TM.runR m s).1
 
-def refuse {α : Type} (name : String) (node : Nat) : TM α := throw ⟨name, node⟩
+def refuse {α : Type} (name : String) (node : Nat) : TM α := throw ⟨name, node, none⟩
+
+def refuseFrom {α : Type} (name : String) (node prerequisite : Nat) : TM α :=
+  throw ⟨name, node, some prerequisite⟩
 
 def markThrows : TM Unit := modify fun f => { f with throws := true }
 def markHost : TM Unit := modify fun f => { f with host := true }
@@ -722,6 +727,12 @@ dispatch. Keep both the pure classifiers and recorded reads on this boundary. -/
 def directFunction? (c : Ctx) (d : NodeRec) : Option NodeRec := do
   guard (d.kind == "FunctionDeclaration" && !c.t.closureFns.contains d.id)
   return d
+
+private def unavailableCall {α : Type} (c : Ctx) (callee : NodeRec) (site : Nat) : TM α := do
+  if let some d := (declOf c callee).bind (directFunction? c) then
+    if (← calleeR c d.id).isNone then
+      refuseFrom "js.refused.callee-refused" site d.id
+  refuse "js.refused.callee-refused" site
 
 def directEntry? (c : Ctx) (n : NodeRec) : Option Callee := do
   let d ← (declOf c n).bind (directFunction? c)
@@ -2009,7 +2020,9 @@ def mayThrowArith (c : Ctx) (n : NodeRec) : Bool :=
 
 /-- A node that a plain expression cannot hold: it may answer a thrown completion, which must be checked where it is. -/
 def mayThrowNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
-  mayThrowCall c env n || mayThrowRead c env n || mayThrowElem c env n || mayThrowArith c n
+  mayThrowCall c env n || mayThrowRead c env n || mayThrowElem c env n || mayThrowArith c n ||
+    (!c.pure && n.kind == "PrefixUnaryExpression" && unitAt c.t n 0 == some (UInt16.ofNat 43) &&
+      unitAt c.t n 1 != some (UInt16.ofNat 43))
 
 /-- `++` (`true`) or `--` (`false`) of a prefix or postfix operator node: `some true` for `++`, `some false` for `--`, and
 `none` for any other operator. The prefix operator is the first unit (repeated); the postfix one is the last. -/
@@ -2297,7 +2310,7 @@ def installedDispatch (c : Ctx) (cls : JsClasses.ClassInfo) (m : JsClasses.Membe
 decorators and use the receiver at the call site. -/
 def callInstalled (c : Ctx) (env : Env) (cls : JsClasses.ClassInfo) (m : JsClasses.Member)
     (recv : Expr) (args : List Expr) (saved : Option Expr := none) : TM Expr := do
-  let some ce ← calleeR c m.node.id | refuse "js.refused.callee-refused" m.node.id
+  let some ce ← calleeR c m.node.id | refuseFrom "js.refused.callee-refused" m.node.id m.node.id
   if ce.defId != defId m.construct then refuse "js.refused.callee-refused" m.node.id
   let inv ← if c.t.legacyDecorators == some true && cls.decNode.isSome then do
     if c.pure then refuse "js.refused.callback-effect" m.node.id
@@ -2577,6 +2590,14 @@ def withUpdateRead (c : Ctx) (env : Env) (o : NodeRec) (key : Option NodeRec)
 private def updateNumeric (v : Expr) : Expr :=
   .ite (libApp1 "js.lib.isBig" v) v (numV (libApp1 "js.lib.toNumber" v))
 
+/-- Unary minus and bitwise complement preserve the BigInt domain. Complement
+is -1 minus the argument for arbitrary precision two's-complement arithmetic. -/
+private def unaryNumeric (v : Expr) (negate : Bool) : Expr :=
+  let x := libApp1 "js.lib.toNumber" v
+  .ite (libApp1 "js.lib.isBig" v)
+    (libApp3 "js.lib.arithV" (intLit 1) (bigV (intLit (if negate then 0 else -1))) v)
+    (numV (if negate then fNeg x else libApp1 "js.lib.bitNot" x))
+
 private def stepNumeric (inc : Bool) (n : Expr) : Expr :=
   let one := Expr.ite (libApp1 "js.lib.isBig" n) (bigV (intLit 1)) (numV fOne)
   libApp3 "js.lib.arithV" (intLit (if inc then 0 else 1)) n one
@@ -2587,7 +2608,7 @@ def localClassPieces (c : Ctx) (cls : JsClasses.ClassInfo) (k : Env → TM Expr)
     (env : Env) : List NodeRec → TM Expr
   | [] => k env
   | p :: ps => do
-    let some ce ← calleeR c p.id | refuse "js.refused.class-initializer" p.id
+    let some ce ← calleeR c p.id | refuseFrom "js.refused.class-initializer" p.id p.id
     if ce.host then markHost
     markThrows
     let raw := libApp2 ce.defId (← classValue c env cls) (← heapVar env)
@@ -3179,7 +3200,13 @@ def exprPlain (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) : TM (Expr × Sh) :=
             else
               match unitAt t n 0 with
               | some ch =>
-                if ch == UInt16.ofNat 45 then return (fNeg (← toNum ae ash id), .num)
+                if ash == .val && (ch == UInt16.ofNat 45 || ch == UInt16.ofNat 126) then
+                  return (unaryNumeric ae (ch == UInt16.ofNat 45), .val)
+                else if ash == .val && ch == UInt16.ofNat 43 then
+                  -- A pure expression cannot carry the TypeError completion.
+                  return (.ite (libApp1 "js.lib.isBig" ae) (.fail valueTy "js.refused.unary-plus-bigint")
+                    (numV (libApp1 "js.lib.toNumber" ae)), .val)
+                else if ch == UInt16.ofNat 45 then return (fNeg (← toNum ae ash id), .num)
                 else if ch == UInt16.ofNat 43 then return (← toNum ae ash id, .num)
                 else if ch == UInt16.ofNat 33 then return (boolNot (← truthy ae ash), .bool)
                 else if ch == UInt16.ofNat 126 then return (libApp1 "js.lib.bitNot" (← toNum ae ash id), .num)
@@ -3916,7 +3943,7 @@ def globalCall (fuel : Nat) (c : Ctx) (env : Env) (n callee : NodeRec) (args : L
   | 0 => refuse "js.refused.depth" 0
   | fuel + 1 => do
         let t := c.t
-        if !isAmbient t callee then refuse "js.refused.callee-refused" n.id
+        if !isAmbient t callee then unavailableCall c callee n.id
         else
           let name := t.symName callee.sym
           let one (k : Expr → Sh → TM (Expr × Sh)) : TM CallRes := do
@@ -4050,7 +4077,7 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
           toNum ae ash a.id
         let ambientName := if o.kind == "Identifier" && (lookupVar env o.sym).isNone && isAmbient t o then t.symName o.sym else ""
         -- a member of a namespace import that is not a translated function (a call of a function that did not translate)
-        if isNamespaceRef c env o then refuse "js.refused.callee-refused" n.id
+        if isNamespaceRef c env o then unavailableCall c m n.id
         else if name == "apply" && (appliedExtremum t env o).isSome then
           let [th, xs] := args | refuse "js.refused.call-arity" n.id
           if th.kind != "NullKeyword" then refuse "js.refused.method-apply" th.id
@@ -6323,7 +6350,7 @@ def effExprPlain (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k :
           if c.pure then refuse "js.refused.callback-effect" n.id
           else do
             let some d := funRefDecl c n | refuse "js.refused.function-value" n.id
-            unless (← calleeR c d.id).isSome do refuse "js.refused.callee-refused" n.id
+            unless (← calleeR c d.id).isSome do refuseFrom "js.refused.callee-refused" n.id d.id
             markHeap
             if (t.node? d.parent).any (·.kind == "SourceFile") then
               let some ix := c.cls.functionIndex? d.id | refuse "js.refused.function-value" n.id
@@ -6403,14 +6430,19 @@ def effExprPlain (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k :
               else
                 effExpr fuel c env a.id s fun env1 => do
                   let v ← slotE env1 s id
-                  let res : Expr ←
-                    if ch == some (UInt16.ofNat 45) then pure (numV (fNeg (← toNum v .val id)))
-                    else if ch == some (UInt16.ofNat 43) then pure (numV (← toNum v .val id))
-                    else if ch == some (UInt16.ofNat 33) then pure (boolV (boolNot (← truthy v .val)))
-                    else if ch == some (UInt16.ofNat 126) then pure (numV (libApp1 "js.lib.bitNot" (← toNum v .val id)))
-                    else refuse "js.refused.prefix-operator" id
-                  let body ← k ((dest, Sh.val) :: env1)
-                  return .letE res body
+                  if ch == some (UInt16.ofNat 43) then
+                    markThrows
+                    let err := throwV (errV (strLitE (asciiUnits "TypeError"))
+                      (strLitE (asciiUnits "Cannot convert a BigInt value to a number")))
+                    let res := Expr.ite (libApp1 "js.lib.isBig" v) err (numV (libApp1 "js.lib.toNumber" v))
+                    checkThen c env1 res id fun _ => k ((dest, Sh.val) :: env1)
+                  else
+                    let res : Expr ←
+                      if ch == some (UInt16.ofNat 45) then pure (unaryNumeric v true)
+                      else if ch == some (UInt16.ofNat 33) then pure (boolV (boolNot (← truthy v .val)))
+                      else if ch == some (UInt16.ofNat 126) then pure (unaryNumeric v false)
+                      else refuse "js.refused.prefix-operator" id
+                    return .letE res (← k ((dest, Sh.val) :: env1))
             | _ => refuse "js.refused.prefix-operator" id
           | "PostfixUnaryExpression" =>
             match valueKids t id, incKind t n with
@@ -6972,7 +7004,7 @@ def newEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : En
               markThrows
               -- a constructor that makes host requests (a class that extends a host class, WG-6643); a class whose
               -- constructor construct was refused has no definition to call (WG-6980)
-              let some ce := ← calleeR c cls.node.id | refuse "js.refused.callee-refused" n.id
+              let some ce := ← calleeR c cls.node.id | refuseFrom "js.refused.callee-refused" n.id cls.node.id
               if ce.host then
                 if c.pure then refuse "js.refused.callback-effect" n.id
                 markHost
@@ -6987,7 +7019,7 @@ def newEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : En
 Record the read even on refusal, so a change of availability or effects invalidates the caller.
 Members take no dummy argument at zero arity. Their receiver is separate from positional arguments. -/
 def directMember (c : Ctx) (m : JsClasses.Member) (node : Nat) (receiver args : List Expr) (h : Expr) : TM Expr := do
-  let some ce := ← calleeR c m.node.id | refuse "js.refused.callee-refused" node
+  let some ce := ← calleeR c m.node.id | refuseFrom "js.refused.callee-refused" node m.node.id
   if ce.defId != defId m.construct then refuse "js.refused.callee-refused" node
   if ce.host then
     if c.pure then refuse "js.refused.callback-effect" node
@@ -7245,7 +7277,7 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                   finishCall envA (appChain (.ref ce.defId []) (directArgs ce es ++ [hv]))
             | none =>
               -- an ambient function (`String`, `Number`, ...): its arguments are sequenced, then it is called
-              if isAmbient t callee then genCall fuel c env n dest k else refuse "js.refused.callee-refused" n.id
+              if isAmbient t callee then genCall fuel c env n dest k else unavailableCall c callee n.id
           else if let some v := valueCallee? t callee then
             invokeValue callee (!isClosureNode v || c.reach.nodes.contains v.id)
           else refuse "js.refused.call-expression" n.id
@@ -7670,7 +7702,7 @@ def initChainK (fuel : Nat) (c : Ctx) (env : Env) (target : JsClasses.ClassInfo)
           markThrows
           -- a constructor body that makes host requests (its `super(...)` is the host's, WG-6643); a constructor
           -- construct that was refused has no definition to call (WG-6980: the class is refused, not dangling)
-          let some ce := ← calleeR c ct.id | refuse "js.refused.callee-refused" node
+          let some ce := ← calleeR c ct.id | refuseFrom "js.refused.callee-refused" node ct.id
           if ce.host then
             if c.pure then refuse "js.refused.callback-effect" node
             markHost
@@ -8709,7 +8741,7 @@ def translateConst (c : Ctx) (d : NodeRec) : Except Refusal (DefDecl × Sh × Fl
         pure ({ params := 0, ty := sh.ty, body := e }, sh)
     | _ => refuse "js.refused.uninitialized" d.id
   match TM.runE m with
-  | .ok ((df, sh), fl) => if fl.throws || fl.host || fl.heap then .error ⟨"js.refused.module-effect", d.id⟩ else .ok (df, sh, fl)
+  | .ok ((df, sh), fl) => if fl.throws || fl.host || fl.heap then .error ⟨"js.refused.module-effect", d.id, none⟩ else .ok (df, sh, fl)
   | .error e => .error e
 
 /-- The number of kernel parameters of a function declaration. -/

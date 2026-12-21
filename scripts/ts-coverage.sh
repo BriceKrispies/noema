@@ -58,11 +58,23 @@ node_sbx --grant-r "$(win "$OUT")" --grant-r "$(win plugins/typescript/agreement
 if [ "$(wc -c < "$OUT/node.stderr")" != "$call_err_before" ]; then
   echo "node wrote to stderr during the agreement call; see $OUT/node.stderr" >&2; FAILED=1
 fi
-if [ "$RECORD" = --record ]; then cp "$OUT/web.node.fresh.tsv" "$REC"; fi
 if [ -f "$REC" ] && diff -q <(tr -d '\r' < "$REC") "$OUT/web.node.fresh.tsv" > /dev/null; then nodecmp="node fresh = recorded"; else nodecmp="node fresh DIFFERS from recorded (run with --record after adding cases)"; fi
 bash $S noema-ts --ro "$OUT" --ro "$PROJECT" --ro "$(dirname "$CASES")" -- js-agree "$WO/web.tsx1" "$WP" \
   "$(cygpath -m "$(cd "$(dirname "$CASES")" && pwd)")/$(basename "$CASES")" "$WO/web.node.fresh.tsv" | quiet > "$OUT/agree.txt"
 
+# js-agree is also a reporting command. Require one complete positive
+# comparison per requested entry even when the command exits successfully.
+case_count=$(awk 'NF && $1 !~ /^#/ {n++} END {print n+0}' "$CASES")
+if [ "$case_count" -eq 0 ] || [ "$(tail -1 "$OUT/agree.txt")" != "AGREE $case_count of $case_count cases; disagreements 0" ] ||
+   grep -q '^DISAGREE ' "$OUT/agree.txt"; then
+  echo "incomplete or disagreeing native observations; see $OUT/agree.txt" >&2
+  FAILED=1
+fi
+
+if [ "$RECORD" = --record ] && [ -z "$FAILED" ] && [ ! -s "$OUT/tsc.txt" ]; then
+  cp "$OUT/web.node.fresh.tsv" "$REC"
+  nodecmp="node fresh = recorded"
+fi
 ts_ref=$(grep -c '^REFUSED' "$OUT/census.txt" || true)
 ts_kinds=$(awk '$1=="KIND" && $NF ~ /^refused=[1-9]/ {n++} END {print n+0}' "$OUT/census.txt")
 ts_tr=$(awk '$1=="CLASS" && $2=="translated" {print $3}' "$OUT/census.txt")

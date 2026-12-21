@@ -12,3 +12,4 @@ missingPrototype	src/factory-controls.ts:missingPrototype
 missingBind	src/factory-controls.ts:missingBind
 hasPrototype	src/factory-controls.ts:hasPrototype
 unlinkedSide	src/unlinked-side.ts:unlinkedSide
+nsMethod	src/namespace-effect.ts:nsMethod

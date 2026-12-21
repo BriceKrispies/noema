@@ -2,6 +2,7 @@ import TypeScriptPlugin.JsTranslate
 import TypeScriptPlugin.JsClasses
 import TypeScriptPlugin.JsAmbient
 import Noema.Layer2.Contract
+import Noema.Layer2.Blockers
 /-!
 # Census of the JavaScript layer-3 translation over the checked program (WG-6576)
 
@@ -230,24 +231,24 @@ def translateConstructR (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × 
       -- A local class's application is called by its declaration statement with
       -- its fresh constructor. Only module-level applications run at module start.
       if cls.usable then (translateClassDec c cls).runR
-      else if let some (reason, loc) := cls.unsupported then (.error ⟨reason, loc⟩, #[])
-      else (.error ⟨(unusableClassName c cls), cls.node.id⟩, #[])
-    | none => (.error ⟨"js.refused.decorator", cn.node.id⟩, #[])
+      else if let some (reason, loc) := cls.unsupported then (.error ⟨reason, loc, none⟩, #[])
+      else (.error ⟨(unusableClassName c cls), cls.node.id, none⟩, #[])
+    | none => (.error ⟨"js.refused.decorator", cn.node.id, none⟩, #[])
   | "ClassDeclaration" =>
     if !((c.cls.byNode? cn.node.id).any (·.hostBase.isSome)) &&
         (t.children cn.node.id).any (fun k => k.kind == "HeritageClause" && t.startUnit? k == some (UInt16.ofNat 101) && (t.children k.id).any (fun e => (t.children e.id).any (fun i => hostish c [] i))) then
       -- a class that extends a host class (WG-6643): its instances are made by the host's constructor. Only the `extends`
       -- clause makes a base class: an `implements` clause names a type only and is erased (WG-6752)
-      (.error ⟨"js.refused.host-subclass", cn.node.id⟩, #[])
+      (.error ⟨"js.refused.host-subclass", cn.node.id, none⟩, #[])
     else
       match c.cls.byNode? cn.node.id with
       | some cls =>
         match cls.unsupported with
-        | some (nm, node) => (.error ⟨nm, node⟩, #[])
+        | some (nm, node) => (.error ⟨nm, node, none⟩, #[])
         | none =>
           if cls.usable then (translateClassCtor c cls).runR
-          else (.error ⟨(unusableClassName c cls), cn.node.id⟩, #[])
-      | none => (.error ⟨"js.refused.class-declaration", cn.node.id⟩, #[])
+          else (.error ⟨(unusableClassName c cls), cn.node.id, none⟩, #[])
+      | none => (.error ⟨"js.refused.class-declaration", cn.node.id, none⟩, #[])
   | "VariableDeclaration" | "ExportAssignment" => translateCellInitR { c with pieceKey := pieceKeyOf t cn.node } cn.node
   | k =>
     if isObjMember t cn.node then
@@ -260,13 +261,13 @@ def translateConstructR (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × 
     -- a member of a class of the table
     match JsClasses.enclosing t c.cls cn.node.id with
     | some cls =>
-      if !cls.usable then (.error ⟨(cls.unsupported.map (·.1)).getD (unusableClassName c cls), cn.node.id⟩, #[])
+      if !cls.usable then (.error ⟨(cls.unsupported.map (·.1)).getD (unusableClassName c cls), cn.node.id, none⟩, #[])
       else
         let isCtor := cls.ctor.any (·.id == cn.node.id)
         let isStatic := (cls.members.find? (·.node.id == cn.node.id)).any (·.isStatic)
         if cn.node.kind == "PropertyDeclaration" then (translateStaticField { c with heap := true } cls cn.node).runR
         else (translateFnBody { c with heap := true } cn.node (some (!isStatic)) (if isCtor then some cls else none)).runR
-    | none => (.error ⟨"js.refused.class-declaration", cn.node.id⟩, #[])
+    | none => (.error ⟨"js.refused.class-declaration", cn.node.id, none⟩, #[])
 
 /-- The translation of a construct, without what it looked up. -/
 def translateConstruct (c : Ctx) (cn : Construct) : Except Refusal (DefDecl × Flags) := (translateConstructR c cn).1
@@ -857,10 +858,10 @@ def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List 
   -- a construct still changing at the round limit has no settled translation: it is refused by name (WG-6745)
   let _ ← P.span "js.fixpoint.unsettled" (fun _ => [("constructs", .n unsettled.size)]) fun _ => ()
   pure <| rs.map fun (p : Construct × Except Refusal (DefDecl × Flags)) =>
-    (p.1, if unsettled.contains p.1.node.id then .error ⟨"js.refused.fixpoint-limit", p.1.node.id⟩ else match p.2 with
+    (p.1, if unsettled.contains p.1.node.id then .error ⟨"js.refused.fixpoint-limit", p.1.node.id, none⟩ else match p.2 with
       | .ok (d, fl) =>
         if fl.heap && !((usedInfo.get? p.1.node.id).map (·.2.heap) |>.getD false)
-        then .error ⟨"js.refused.heap-unsettled", p.1.node.id⟩ else .ok d
+        then .error ⟨"js.refused.heap-unsettled", p.1.node.id, none⟩ else .ok d
       | .error e => .error e)
 
 /-- The `l2.up` value of a construct. -/
@@ -1064,9 +1065,9 @@ def settleRowsM {m : Type → Type} [Monad m] (P : Probe m)
       let (p, refs) := row
       match p.2 with
       | .ok d =>
-        if refs.any dangling.contains then (p.1, .error ⟨"js.refused.dangling-definition", p.1.node.id⟩)
+        if refs.any dangling.contains then (p.1, .error ⟨"js.refused.dangling-definition", p.1.node.id, none⟩)
         else if typeChecks P' d then p
-        else (p.1, .error ⟨"js.refused.ill-typed-translation", p.1.node.id⟩)
+        else (p.1, .error ⟨"js.refused.ill-typed-translation", p.1.node.id, none⟩)
       | .error _ => p
     let checkedRows := rows.read P.fullRounds
     let rs' ← if k == 0 then checkedRows.mapM fun p => P.span "js.settle.row" (fun _ => constructAttrs t p.1.1) fun _ => check p
@@ -1393,10 +1394,10 @@ def sameRun (a b : Run) : Bool :=
 
 #guard (let c : Construct := ⟨"a", ⟨1,2,0,"f",0,3,1,0,0,0,0⟩⟩
         let row := fun n => (c, Except.ok (({ params := 0, ty := .int, body := .var n } : DefDecl), ({} : Flags)))
-        let err := fun n => (c, Except.error (⟨"refused", n⟩ : Refusal))
+        let err := fun n => (c, Except.error (⟨"refused", n, none⟩ : Refusal))
         sameRound [row 0] [row 0] && !sameRound [row 0] [row 1] &&
         !sameRound [err 0] [err 1] &&
-        !sameRound [err 0] [(c, .error ⟨"different",0⟩)] &&
+        !sameRound [err 0] [(c, .error ⟨"different",0, none⟩)] &&
         !sameRound [row 0] [({ c with node := { c.node with sym := 3 } }, (row 0).2)] &&
         !sameRound [row 0] [(c, .ok (⟨0,.int,.var 0⟩,{host := true}))] && !sameRound [row 0, err 0] [err 0, row 0])
 
@@ -1675,6 +1676,30 @@ def verdictMap (t : Tree) (r : Run) (a : TreeAnalysis t := {}) : Std.HashMap Nat
         | none => if erasedContextF (t.nodes.size + 1) t n.id then { cls := .erased } else (moduleVerdict t av n).getD (leftoverVerdict t n)
     m.insert n.id v) {}
 
+/-- The final failed edge per construct, plus grouped endpoints. Ids use
+the same checked tree as the export. Preserve the immediate refusal and
+its source node even when a transitive prerequisite is missing or cyclic. -/
+def blockerReport (rows : List (Construct × Except Refusal DefDecl)) : List String := Id.run do
+  let failures := rows.filterMap fun (cn, verdict) => match verdict with
+    | .error e => some (cn, e)
+    | .ok _ => none
+  let graph := Blockers.index (failures.toArray.map fun (cn, e) => (cn.node.id, e.via))
+  let tag : Blockers.EndKind → String
+    | .terminal => "stop"
+    | .missing => "missing"
+    | .cycle => "cycle"
+    | .ambiguous => "ambiguous"
+  let ranked := graph.counts.toArray.qsort fun a b =>
+    a.2 > b.2 || (a.2 == b.2 && a.1.id < b.1.id)
+  let mut lines := #[]
+  for (ep, count) in ranked do
+    lines := lines.push s!"IMPACT {count} {tag ep.kind} {ep.id}"
+  for (cn, e) in failures do
+    let ep := graph.ends.getD cn.node.id ⟨.missing, cn.node.id⟩
+    let target := e.via.map toString |>.getD "-"
+    lines := lines.push s!"CAUSE {cn.node.id} {target} {tag ep.kind} {ep.id} {e.name} {e.node} {cn.key}"
+  return lines.toList
+
 /-- The census report: refused node names (from the verdicts), then one line per construct, and the coverage. -/
 def report (path : String) (t : Tree) (rows : List (Construct × Except Refusal DefDecl)) (vmap : Std.HashMap Nat Verdict) : List String :=
   let verdictOf (n : NodeRec) : Verdict := (vmap.get? n.id).getD { cls := .lexical }
@@ -1707,7 +1732,7 @@ def report (path : String) (t : Tree) (rows : List (Construct × Except Refusal 
     match p.2 with
     | .ok d => if JsHost.performsHost d.ty then s!"HOST-RELATIVE {p.1.key}" else s!"TRANSLATED {p.1.key}"
     | .error e => s!"REFUSED {p.1.key} {e.name} at {t.fileName p.1.node.file}:{(t.node? e.node).map (·.line) |>.getD 0}:{(t.node? e.node).map (·.col) |>.getD 0}"
-  [head, evidence, classes] ++ nodeLines ++ stop ++ perConstruct
+  [head, evidence, classes] ++ nodeLines ++ stop ++ perConstruct ++ blockerReport rows
 
 /-- The `l2.up` rows: `l2.up` id, key, `defined` or `refused`, the rule, and the definition or the refusal name. -/
 def upRows (rows : List (Construct × Except Refusal DefDecl)) : List String :=

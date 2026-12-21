@@ -13,3 +13,10 @@ export const early = inspect();
 export function reverseRead(): number {
   return 100 * early + amount;
 }
+
+import { readFixed } from "./cycle-a.js";
+function inspectFixed(): number {
+  try { return readFixed(); } catch { return -1; }
+}
+export const beforeFixed = inspectFixed();
+export function literalReverse(): number { return beforeFixed; }

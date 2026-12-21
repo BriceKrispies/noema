@@ -61,7 +61,18 @@ reasons = ({'replacement': 'decorator-result', 'override': 'reflect-decorate',
             'refusedResult': 'callee-refused', 'invalidTarget': 'not-callable',
             'namespaceTag': 'namespace-receiver', 'missingPrototype': 'function-property',
             'missingBind': 'function-property', 'hasPrototype': 'function-property',
-            'unlinkedSide': 'module-evaluation-refused'})
+            'unlinkedSide': 'module-evaluation-refused', 'nsMethod': 'module-evaluation-refused'})
+if not legacy:
+    trace = [s.split(' ', 7) for s in lines(out/'js-census.txt') if s.startswith('CAUSE ')]
+    keys = {r[7].split(':')[-1]: r for r in trace if r[7].startswith('src/blocked-chain.ts:')}
+    if set(keys) != {'firstCaller', 'secondCaller', 'via', 'leaf'}:
+        raise SystemExit(f'Incomplete named dependency chain: {keys}')
+    for caller, target in [('firstCaller', 'via'), ('secondCaller', 'via'), ('via', 'leaf')]:
+        if keys[caller][2:5] != [keys[target][1], 'stop', keys['leaf'][1]]:
+            raise SystemExit(f'Incorrect dependency chain: {keys}')
+    if (keys['leaf'][2] != '-' or keys['leaf'][5] != 'js.refused.switch-declaration' or
+            f"IMPACT 4 stop {keys['leaf'][1]}" not in lines(out/'js-census.txt')):
+        raise SystemExit(f'Incorrect terminal or dependent count: {keys}')
 if len(expected) != len(reasons) or {row[0] for row in expected} != set(reasons):
     raise SystemExit('Missing or duplicate refusal controls')
 def probe(key):
