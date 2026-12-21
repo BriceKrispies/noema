@@ -107,9 +107,10 @@ def arrFind3 : DefDecl :=
   def2 vTy ternCbTy vTy fun a f =>
     findInPairs (indexedPairs a) fun p => app3B f (pairEl p) (pairIdx p) a
 
-/-- `x instanceof Array` for a value that is not statically an array: true for an array value. -/
+/-- Only the dense array constructor denotes an array in the value model.
+A Set also contains an array of values but has its own prototype. -/
 def isArrayV : DefDecl :=
-  def1 vTy .bool fun a => valueCase a [(5, 1, fun _ => bTrue), (7, 1, fun _ => bTrue)] bFalse
+  def1 vTy .bool fun a => valueCase a [(5, 1, fun _ => bTrue)] bFalse
 
 /-- Append a value to a raw array for `flat`: an array contributes its elements (one level), any other value itself. -/
 def flatAppend : DefDecl :=

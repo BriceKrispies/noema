@@ -650,6 +650,19 @@ def toKeyHDef : DefDecl :=
         (failB .bytes "js.refused.property-key"))
       (call1 "js.heap.toKey" k))
 
+/-- A reference keeps its runtime array brand even if its prototype changes.
+The prototype test instead follows the actual chain. IsArray on a proxy
+recurses on its target, without invoking a getPrototypeOf trap. -/
+def arrayTestDef : DefDecl :=
+  defN [vTy, .bool, heapTy] .bool (args3 fun v byProto h =>
+    refCase v (fun id =>
+      iteB byProto (call3 "js.heap.protoHas" (il arrayProtoIndex) id h)
+        (letB (objAt id h) fun o =>
+          iteB (ieq (classOf o) (il 8))
+            (call3 "js.heap.arrayTest" (pdField (slotPd (slotsOf o) (il 0)) 1) bFalse h)
+            (ieq (classOf o) (il 1))))
+      (valueCase v [(5, 1, fun _ => bTrue)] bFalse))
+
 /-- `typeof` with the heap: a function object is `"function"`, a symbol `"symbol"`, any other reference `"object"`. -/
 def typeOfHDef : DefDecl :=
   defN [vTy, heapTy] .bytes (args2 fun v h =>
@@ -748,48 +761,91 @@ def packArgs (xs : List B) : B := arrVB (xs.foldl (arrPushB vTy) (arrEmptyB vTy)
 def pack2 (a b : B) : B := packArgs [a, b]
 def pack3 (a b c : B) : B := packArgs [a, b, c]
 
-/-- The common loop of `map`, `filter` and `forEach`: over elements `i` to `n` of `src`, call `f(element, index, src)`; a thrown
-completion stops it and is the answer; `step acc element result` is the next accumulator; `done acc h` the answer. -/
-def hofLoop (name : String) (step : B → B → B → B) (fin : B → B → B) : DefDecl :=
-  defN [vTy, vTy, .int, .int, heapTy, .array vTy] resTy (fun
+/-- Test the current heap at each index. A callback can delete a later element, add
+one below the initial length, or leave a present property whose value is undefined.
+The dense value representation has every index. `find` intentionally uses Get alone. -/
+private def indexPresent (src i h : B) : B :=
+  refCase src (fun id => call3 "js.heap.hasProperty" id (call1 "js.lib.numToStr" (fofIntB i)) h) bTrue
+
+/-- Even an empty array checks its callback. The invoker handles the specific
+implementation (including a refused body) only when an index is visited. -/
+private def withCallback (f h body : B) : B :=
+  iteB (refCase f (fun id => ieq (classOf (objAt id h)) (il 2)) bFalse)
+    body (failB resTy "js.refused.not-callable")
+
+/-- Resolve a built-in method before arguments run. Ordinary method overrides
+and non-array receivers cannot be dispatched by the name of a library fold. -/
+def hofReceiverDef : DefDecl :=
+  defN [vTy, .bytes, heapTy] vTy (args3 fun src key h =>
+    let no := failB vTy "js.refused.array-method-receiver"
+    refCase src (fun id =>
+      letB (objAt id h) fun o =>
+        iteB (band (ieq (classOf o) (il 1))
+          (band (refCase (protoOf o) (fun p => ieq p (il arrayProtoIndex)) bFalse)
+            (bnot (call3 "js.heap.hasProperty" id key h)))) src no)
+      (valueCase src [(5, 1, fun _ => src)]
+        (iteB (call1 "js.lib.isNullish" src) (call2 "js.lib.checkNullish" src key) no)))
+
+/-- The common loop of `map`, `filter` and `forEach`. Only the upper bound is
+fixed at entry. Read a present element before calling the callback, propagate
+its completion, and pass the resulting heap to the next HasProperty check. -/
+def hofLoop (name : String) (elem : Ty) (step : B → B → B → B → B) (fin : B → B → B) : DefDecl :=
+  defN [vTy, vTy, .int, .int, heapTy, .array elem] resTy (fun
     | [src, f, i, n, h, acc] =>
+      let next (h' acc' : B) := callN name [src, f, iadd i (il 1), n, h', acc']
       iteB (ile n i) (fin acc h)
-        (letB (call3 "js.heap.iterAt" src (fofIntB i) h) fun el =>
-          resCase (callN "js.heap.invoke" [f, undefB, pack3 el (numVB (fofIntB i)) src, h]) fun v h2 =>
-            iteB (call1 "js.lib.isThrown" v) (resB v h2)
-              (callN name [src, f, iadd i (il 1), n, h2, step acc el v]))
+        (iteB (indexPresent src i h)
+          (letB (call3 "js.heap.iterAt" src (fofIntB i) h) fun el =>
+            resCase (callN "js.heap.invoke" [f, undefB, pack3 el (numVB (fofIntB i)) src, h]) fun v h2 =>
+              iteB (call1 "js.lib.isThrown" v) (resB v h2) (next h2 (step acc i el v)))
+          (next h acc))
     | _ => failB resTy "js.refused.internal-arity")
 
-def mapGoDef : DefDecl := hofLoop "js.heap.mapGo" (fun acc _ v => arrPushB vTy acc v) (fun acc h => resB (arrVB acc) h)
+/-- Map keeps the original length and keys. Its private slot array can omit a
+deleted index without fabricating a property whose value is undefined. -/
+def mapGoDef : DefDecl :=
+  hofLoop "js.heap.mapGo" slotTy
+    (fun acc i _ v => arrPushB slotTy acc
+      (slotB (call1 "js.lib.numToStr" (fofIntB i)) (dataPd v bTrue bTrue bTrue)))
+    (fun slots h => call2 "js.heap.alloc" (objB (il 1) (refVB (il arrayProtoIndex)) bTrue slots) h)
 def filterGoDef : DefDecl :=
-  hofLoop "js.heap.filterGo" (fun acc el v => iteB (call1 "js.lib.truthyVal" v) (arrPushB vTy acc el) acc) (fun acc h => resB (arrVB acc) h)
-def forEachGoDef : DefDecl := hofLoop "js.heap.forEachGo" (fun acc _ _ => acc) (fun _ h => resB undefB h)
+  hofLoop "js.heap.filterGo" vTy (fun acc _ el v => iteB (call1 "js.lib.truthyVal" v) (arrPushB vTy acc el) acc)
+    (fun acc h => call2 "js.heap.arrayFrom" acc h)
+def forEachGoDef : DefDecl := hofLoop "js.heap.forEachGo" vTy (fun acc _ _ _ => acc) (fun _ h => resB undefB h)
 
-/-- A loop of one of the three, then (for `map` and `filter`) the answer given an identity on the heap. -/
-def hofEntry (go : String) (promote : Bool) : DefDecl :=
+/-- Snapshot the length once. The accumulator belongs to the method. -/
+def hofEntry (go : String) (start : B → B) : DefDecl :=
   defN [vTy, vTy, heapTy] resTy (args3 fun src f h =>
-    resCase (callN go [src, f, il 0, ftoIntB (call2 "js.heap.iterLen" src h), h, arrEmptyB vTy]) fun v h2 =>
-      iteB (call1 "js.lib.isThrown" v) (resB v h2) (if promote then callN "js.heap.promote" [v, h2] else resB v h2))
+    letB (call2 "js.heap.iterLen" src h) fun len =>
+      withCallback f h (callN go [src, f, il 0, ftoIntB len, h, start len]))
 
-def mapFDef : DefDecl := hofEntry "js.heap.mapGo" true
-def filterFDef : DefDecl := hofEntry "js.heap.filterGo" true
-def forEachFDef : DefDecl := hofEntry "js.heap.forEachGo" false
+def mapFDef : DefDecl := hofEntry "js.heap.mapGo" fun len => arrPushB slotTy emptySlots (lengthSlot len)
+def filterFDef : DefDecl := hofEntry "js.heap.filterGo" fun _ => arrEmptyB vTy
+def forEachFDef : DefDecl := hofEntry "js.heap.forEachGo" fun _ => arrEmptyB vTy
 
-/-- `reduce(f, init)`: the fourth argument is the original source, including its heap identity.
-As in the other loops only the iteration bound is fixed at entry. -/
+/-- With no initial value, the first present element seeds the accumulator.
+An explicit undefined is an initial value. The callback's fourth argument
+is the original source, including its heap identity. -/
 def reduceGoDef : DefDecl :=
-  defN [vTy, vTy, .int, .int, heapTy, vTy] resTy (fun
-    | [src, f, i, n, h, acc] =>
-      iteB (ile n i) (resB acc h)
-        (letB (call3 "js.heap.iterAt" src (fofIntB i) h) fun el =>
-          resCase (callN "js.heap.invoke" [f, undefB, packArgs [acc, el, numVB (fofIntB i), src], h]) fun v h2 =>
-            iteB (call1 "js.lib.isThrown" v) (resB v h2)
-              (callN "js.heap.reduceGo" [src, f, iadd i (il 1), n, h2, v]))
+  defN [vTy, vTy, .int, .int, heapTy, vTy, .bool] resTy (fun
+    | [src, f, i, n, h, acc, seeded] =>
+      let next (h' a ready : B) := callN "js.heap.reduceGo" [src, f, iadd i (il 1), n, h', a, ready]
+      iteB (ile n i)
+        (iteB seeded (resB acc h)
+          (resB (throwVB (errVB (strLit "TypeError") (strLit "Reduce of empty array with no initial value"))) h))
+        (iteB (indexPresent src i h)
+          (letB (call3 "js.heap.iterAt" src (fofIntB i) h) fun el =>
+            iteB seeded
+              (resCase (callN "js.heap.invoke" [f, undefB, packArgs [acc, el, numVB (fofIntB i), src], h]) fun v h2 =>
+                iteB (call1 "js.lib.isThrown" v) (resB v h2) (next h2 v bTrue))
+              (next h el bTrue))
+          (next h acc seeded))
     | _ => failB resTy "js.refused.internal-arity")
 
 def reduceFDef : DefDecl :=
-  defN [vTy, vTy, vTy, heapTy] resTy (args4 fun src f init h =>
-    callN "js.heap.reduceGo" [src, f, il 0, ftoIntB (call2 "js.heap.iterLen" src h), h, init])
+  defN [vTy, vTy, vTy, .bool, heapTy] resTy (args5 fun src f init seeded h =>
+    letB (call2 "js.heap.iterLen" src h) fun len =>
+      withCallback f h (callN "js.heap.reduceGo" [src, f, il 0, ftoIntB len, h, init, seeded]))
 
 /-- `find(pred, thisArg)`: the length is read once, the elements are read at every step (as `Array.prototype.find`,
 ECMA-262 23.1.3.9, reads them), the predicate is called with `thisArg` and (element, index, array), and the first
@@ -807,7 +863,8 @@ def findGoDef : DefDecl :=
 
 def findFDef : DefDecl :=
   defN [vTy, vTy, vTy, heapTy] resTy (args4 fun src f th h =>
-    callN "js.heap.findGo" [src, f, th, il 0, ftoIntB (call2 "js.heap.iterLen" src h), h])
+    letB (call2 "js.heap.iterLen" src h) fun len =>
+      withCallback f h (callN "js.heap.findGo" [src, f, th, il 0, ftoIntB len, h]))
 
 /-! ### `sort` -/
 
@@ -1151,6 +1208,7 @@ def dispatchDefs : List (DefId × DefDecl) :=
 def defs : List (DefId × DefDecl) :=
   dispatchDefs ++
   [ ("js.heap.idxAcc", idxAcc), ("js.heap.indexOf", indexOfKey), ("js.heap.find", findSlot),
+    ("js.heap.hofReceiver", hofReceiverDef), ("js.heap.arrayTest", arrayTestDef),
     ("js.heap.sameValue", sameValue), ("js.heap.start", startDef), ("js.heap.alloc", allocDef),
     ("js.heap.newObject", newObjectDef), ("js.heap.newArray", newArrayDef), ("js.heap.arrayFrom", arrayFromDef),
     ("js.heap.getPrototypeOfOrd", getPrototypeOfDef), ("js.heap.protoHasOrd", protoHasDef),

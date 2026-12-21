@@ -649,20 +649,26 @@ def invokeWith (tb : Table) (ok : String → Except String (DefId × Nat × Bool
     | .ok (d, _, _, _) => if !host && isHost d then (e.1, .error "js.refused.host-function-in-exact-call") else e
     | _ => e
   (if host then JsHost.defE else defN) [vTy, vTy, vTy, heapTy] resTy (args4 fun fn recv arg h =>
-    let argList (n : Nat) (rest : Bool) : List B :=
-      if rest then (List.range (n - 1)).map (fun j => call2 "js.lib.idxGet" arg (numVB (fl (f64Of j)))) ++
-          [call2 "js.lib.arrRestRaw" arg (il (Int.ofNat (n - 1)))]
-        else (List.range n).map (fun j => call2 "js.lib.idxGet" arg (numVB (fl (f64Of j))))
+    -- A call through a function object must cross the same value/heap
+    -- boundary as a direct call. Rest parameters carry a raw kernel array.
+    let argList (n : Nat) (rest byValue : Bool) : List B :=
+      let read (x : B) := if byValue then callN "js.heap.demote" [x, h, il 16] else x
+      let fixed := if rest then n - 1 else n
+      let xs := (List.range fixed).map fun j => read (call2 "js.lib.idxGet" arg (numVB (fl (f64Of j))))
+      if !rest then xs else
+        let tail := call2 "js.lib.arrRestRaw" arg (il (Int.ofNat fixed))
+        xs ++ [if byValue then arrMapB vTy vTy tail (lam1 vTy vTy read) else tail]
     let entries : List (Nat × B) := (tb.classes.toList.filter (fun c => c.usable && !c.isLocal)).flatMap fun c =>
       (c.members.filter fun m => m.kind != .block && m.kind != .field).map fun m =>
         let body : B :=
           match ok m.construct with
           | .error nm => failB resTy nm
           | .ok (d, n, rest) =>
-            callN d ([recv] ++ argList n rest ++ [h])
+            callN d ([recv] ++ argList n rest false ++ [h])
         (m.fnIdx, body)
     refCase fn
       (fun id => entries.foldr (fun (e : Nat × B) (acc : B) => iteB (ieq id (il e.1)) e.2 acc)
+        (iteB (ieq (classOf (objAt id h)) (il 2))
         (letB (call2 "js.heap.closureCode" id h) fun code =>
           cl.foldr (fun (e : Nat × Except String (DefId × Nat × Nat × Bool)) (acc : B) =>
             iteB (ieq code (il (Int.ofNat e.1)))
@@ -671,7 +677,7 @@ def invokeWith (tb : Table) (ok : String → Except String (DefId × Nat × Bool
                | .ok (d, n, kind, rest) =>
                  -- [[Get]] and [[Set]] also supply packed arguments. Never infer the calling
                  -- convention from a JS value tag, since an array can itself be the only argument.
-                 let args := argList n rest
+                 let args := argList n rest (kind == 2)
                  -- kind 0: a closure (its captured values first); 1: a function that threads the heap; 2: one that does not
                  if kind == 0 || kind == 3 || kind == 4 then callN d ([call2 "js.heap.closureEnv" id h, recv] ++ args ++ [h])
                  -- A declared receiver is separate from positional arguments.
@@ -679,12 +685,12 @@ def invokeWith (tb : Table) (ok : String → Except String (DefId × Nat × Bool
                  else if kind == 1 then callN d (args ++ [h])
                  else resB (callN d args) h)
               acc)
-            (iteB (band (ieq (classOf (objAt id h)) (il 2))
-                      (bor (ieq code (il JsPromise.resolveCode)) (ieq code (il JsPromise.rejectCode))))
+            (iteB (bor (ieq code (il JsPromise.resolveCode)) (ieq code (il JsPromise.rejectCode)))
               (callN "js.heap.promiseSettle" [call2 "js.heap.closureEnv" id h,
                 ieq code (il JsPromise.rejectCode), call2 "js.lib.idxGet" arg (numVB fZeroB), h])
               (iteB (ieq code (il (-4))) (failB resTy "js.refused.decorator-context-operation")
-                (failB resTy "js.refused.not-callable")))))
+                (failB resTy "js.refused.not-callable"))))
+        (failB resTy "js.refused.not-callable")))
       (failB resTy "js.refused.not-callable"))
 
 /-- `new f(...args)` by the host (WG-6643, the answer `new:i(...)`): `f` the constructor object of a class of the table. -/
