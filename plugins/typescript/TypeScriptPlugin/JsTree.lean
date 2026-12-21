@@ -72,8 +72,8 @@ structure TreeIndexes (source : TreeSource) where
   kids : Array (Array Nat)
   /-- The root (`SourceFile`) node of each project file, by file index: the module record of the file. -/
   sfOf : Std.HashMap Nat Nat := {}
-  /-- The function declarations of a function body that capture variables of the functions around them and translate as
-  closures made where they are declared (`closureFnDecls`, WG-6752), by node; and their names' symbols. -/
+  /-- Local declarations with captures or observable identity, allocated once per
+  activation (`closureFnDecls`), by node and by symbol. -/
   closureFns : Std.HashSet Nat := {}
   closureFnSyms : Std.HashSet Nat := {}
   /-- Hiding optional-chain markers is the only permitted local view edit.
@@ -189,10 +189,11 @@ def fnLikeKindsT : List String :=
 
 /-- The function declarations that translate as closures (WG-6752): a function declared as a statement of a function body
 that uses a variable (or parameter) of a function around it, or such a function declaration, is a closure over those
-bindings, made when its declaration statement runs. That is exact only when nothing can call it before: every reference
-to its name comes after the declaration in the source, and every binding it captures is declared before it, so the
-hoisting of the declaration (ECMA-262 FunctionDeclarationInstantiation) is not observable. This includes async
-functions and excludes generators. Returns the declarations by node and their names' symbols. -/
+bindings. The same applies when the declaration escapes as a value, even without captures.
+References before the declaration require a binding at function entry. The translator
+checks that its environment exists then, rather than capturing an uninitialized local.
+This includes async functions and excludes generators. Returns the declarations by
+node and their names' symbols. -/
 def closureFnDecls (ns : Array NodeRec) (kids : Array (Array Nat)) (syms : Array SymRec) :
     Std.HashSet Nat × Std.HashSet Nat := Id.run do
   let node? (id : Nat) : Option NodeRec := ns[id - 1]?
@@ -248,16 +249,15 @@ def closureFnDecls (ns : Array NodeRec) (kids : Array (Array Nat)) (syms : Array
             caps := true
             if !(s.declFile == n.file && s.declPos < n.start) then ok := false
         | none => pure ()
-      let late := (refs.getD nameSym #[]).all fun r => r.file == n.file && (r.start > n.stop || inside n r.file r.start)
       -- a reference inside its own body is a recursive call before the binding is made: not this case
       let selfRef := (refs.getD nameSym #[]).any fun r => inside n r.file r.start && r.start != (kidsOf n.id |>.find? (·.kind == "Identifier") |>.map (·.start) |>.getD 0)
       -- A returned or otherwise exposed local declaration has one identity
       -- per activation, even with an empty environment. Direct calls alone
-      -- need no function object. Keep the same hoisting and recursion checks.
+      -- need no function object. Ignore the name on the declaration itself.
       let escapes := (refs.getD nameSym #[]).any fun r =>
-        r.start > n.stop && !(node? r.parent).any fun p =>
+        r.file == n.file && !inside n r.file r.start && !(node? r.parent).any fun p =>
           p.kind == "CallExpression" && (kidsOf p.id).head?.any (·.id == r.id)
-      if (caps || escapes) && ok && late && !selfRef then
+      if (caps || escapes) && ok && !selfRef then
         out := out.insert n.id
         outSyms := outSyms.insert nameSym
         changed := true

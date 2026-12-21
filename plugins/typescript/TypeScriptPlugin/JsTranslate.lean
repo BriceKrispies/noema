@@ -221,6 +221,9 @@ structure Ctx where
   t : Tree
   eff : List EffId := []
   callees : Std.HashMap Nat Callee := {}
+  /-- Lifted local declarations can be instantiated only with their own closure
+  environment. Their bodies are checked independently of the direct-call table. -/
+  closureBody : Nat → Bool := fun _ => false
   consts : Std.HashMap Nat ConstInfo := {}
   decls : Std.HashMap (Nat × Nat) Nat := {}
   /-- The symbols assigned anywhere in the function (closures must not capture them). -/
@@ -1467,8 +1470,28 @@ def inlineCb (c : Ctx) (n : NodeRec) : Bool :=
         | callee :: _ => callee.kind == "Identifier" && !knownCallee c callee
         | [] => false))
 
-/-- The function of the program an identifier names when it is used as a value (an argument, an initialiser, a returned
-value, an element), not called. -/
+/-- These consumers observe the identity or kind of a function object without
+invoking it, coercing it or forwarding it to another consumer. A declaration is
+instantiated even if its body cannot be translated. No other use may rely on
+identity alone. Transparent wrappers do not turn a call into an observation. -/
+private def observesFunctionOnly (t : Tree) : Nat → NodeRec → Bool
+  | 0, _ => false
+  | fuel + 1, n =>
+    match t.node? n.parent with
+    | some p =>
+      if p.kind == "ParenthesizedExpression" || wrapperKinds.contains p.kind then
+        observesFunctionOnly t fuel p
+      else if p.kind == "TypeOfExpression" then true
+      else if p.kind == "BinaryExpression" then
+        match t.children p.id with
+        | [l, op, r] => (l.id == n.id || r.id == n.id) &&
+            (op.kind == "EqualsEqualsEqualsToken" || op.kind == "ExclamationEqualsEqualsToken")
+        | _ => false
+      else false
+    | none => false
+
+/-- Resolve a value reference independently of callability. The effectful read
+checks the module object and records any required body dependency. -/
 def funRefDecl (c : Ctx) (n : NodeRec) : Option NodeRec :=
   if n.kind == "PropertyAccessExpression" then do
     -- Reading a namespace export as a value detaches it. Calling it
@@ -1477,8 +1500,7 @@ def funRefDecl (c : Ctx) (n : NodeRec) : Option NodeRec :=
     guard (!((p.kind == "CallExpression" || p.kind == "TaggedTemplateExpression") &&
       (c.t.childIds p.id)[0]? == some n.id))
     let (_, d) ← namespaceBinding? c [] n
-    guard ((directFunction? c d).isSome && (c.callees.get? d.id).isSome)
-    return d
+    (directFunction? c d).filter c.t.hasBody
   else if n.kind != "Identifier" || n.sym == 0 then none
   else
     match c.t.node? n.parent with
@@ -1498,7 +1520,7 @@ def funRefDecl (c : Ctx) (n : NodeRec) : Option NodeRec :=
       if !valuePos then none
       else
         match declOf c n with
-        | some d => if (directFunction? c d).isSome && (c.callees.get? d.id).isSome then some d else none
+        | some d => (directFunction? c d).filter c.t.hasBody
         | none => none
     | none => none
 
@@ -3006,6 +3028,9 @@ def closureEff (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : Env → TM 
   let kids := t.children n.id
   if kids.any (·.kind == "AsteriskToken") then refuse "js.refused.generator" n.id
   if c.pure then refuse "js.refused.callback-effect" n.id
+  if n.kind == "FunctionDeclaration" then
+    modifyThe Reads (·.push (.callee n.id))
+    unless c.closureBody n.id do refuseFrom "js.refused.callee-refused" n.id n.id
   let mut items : List Expr := []
   for s in capsOf t n do
     match lookupVar env s with
@@ -3020,6 +3045,26 @@ def closureEff (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : Env → TM 
   checkThenRes c env raw n.id fun envB => do
     let body ← k ((dest, Sh.val) :: envB)
     return .letE (.var 0) body
+
+/-- Instantiate declarations referenced before their statement once per activation.
+A closure may capture parameters and outer bindings at entry. Body-local variables
+need a shared lexical environment with initialization checks, so refuse those
+captures here instead of reading an uninitialized location. -/
+private def hoistFunctions (c : Ctx) (block : NodeRec) (env : Env) (k : Cont) : TM Expr :=
+  let t := c.t
+  let rec go (e : Env) : List NodeRec → TM Expr
+    | [] => k e
+    | d :: rest => do
+      unless t.closureFns.contains d.id do return ← go e rest
+      let some sym := t.nameSym? d.id | refuse "js.refused.function-declaration" d.id
+      unless t.identBefore sym d.file d.start do return ← go e rest
+      if (lookupVar e sym).isSome || c.boxed.contains sym then
+        refuse "js.refused.function-declaration" d.id
+      for s in capsOf t d do
+        if (t.symbol? s).any (fun decl => insideNode block (decl.declFile, decl.declPos)) then
+          refuse "js.refused.closure-capture" d.id
+      closureEff c e d sym fun e' => go e' rest
+  go env (t.children block.id)
 
 /-- Creating a direct arrow evaluates none of its body or parameter defaults. Its fresh cell is
 private until the single closure has captured it and has been stored into it. -/
@@ -5155,13 +5200,17 @@ def stmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Expr :
           | [e] => exprStmt fuel c env e k
           | _ => refuse "js.refused.expression-statement" s.id
         | "EmptyStatement" => k env
-        -- a function declared in a function body is hoisted: its definition is its construct, and a call reads it through
-        -- the callees of the program (the binding is not in the environment). One that captures bindings of the functions
-        -- around it is a closure made here, bound to its name (`JsTree.closureFnDecls`: nothing refers to it before)
+        -- An early reference already received this activation's object. When
+        -- all uses follow the statement we can allocate it here, after locals
+        -- have been initialized. Never replace an existing function object.
         | "FunctionDeclaration" =>
           if t.closureFns.contains s.id then
             match t.nameSym? s.id with
-            | some fs => closureEff c env s fs k
+            | some fs =>
+              if t.identBefore fs s.file s.start then
+                if (lookupVar env fs).isSome then k env
+                else refuse "js.refused.function-declaration" s.id
+              else closureEff c env s fs k
             | none => refuse "js.refused.function-declaration" s.id
           else k env
         | "ClassDeclaration" =>
@@ -6357,11 +6406,12 @@ def effExprPlain (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k :
           if c.pure then refuse "js.refused.callback-effect" n.id
           else do
             let some d := funRefDecl c n | refuse "js.refused.function-value" n.id
-            unless (← calleeR c d.id).isSome do refuseFrom "js.refused.callee-refused" n.id d.id
             markHeap
             if (t.node? d.parent).any (·.kind == "SourceFile") then
               let some ix := c.cls.functionIndex? d.id | refuse "js.refused.function-value" n.id
               unless c.cls.reaches n.file d.file do refuse "js.refused.unresolved-import" n.id
+              unless observesFunctionOnly t 64 n do
+                unless (← calleeR c d.id).isSome do refuseFrom "js.refused.callee-refused" n.id d.id
               let body ← k ((dest, Sh.val) :: env)
               return .letE (refV (intLit ix)) body
             else
@@ -7938,18 +7988,20 @@ def translateFnBody (c0 : Ctx) (f : NodeRec) (mem : Option Bool) (pre : Option J
   -- the `var`s of the body, bound to `undefined` at its entry (a parameter of the same name keeps its value)
   let hoisted : List (Nat × Bool) :=
     ((varNamesOf t b).map (·.sym)).eraseDups.filter (fun s => !psyms.contains s) |>.map (fun s => (s, c'.boxed.contains s))
+  let runBody (envH : Env) := hoistFunctions c' b envH fun envF =>
+    stmts (fuelOf c.t) c' envF (t.children b.id) (fun envE => finish c' envE undefV)
   let bodyK (envP : Env) : TM Expr :=
     if isGen then
       -- the generator object is made at the call, holding the continuation that runs the body from its start
       if !c.eff.isEmpty then refuse "js.refused.generator-host" f.id
       else do
         let (kfn, _) ← mkJoin c' envP (9300000 + f.id) [heapSym] [(9310000 + f.id, Sh.val), (9320000 + f.id, Sh.val)] (fun _ envIn =>
-          hoistVars c' envIn hoisted (fun envH => stmts (fuelOf c.t) c' envH (t.children b.id) (fun envE => finish c' envE undefV)))
+          hoistVars c' envIn hoisted runBody)
         let hv ← heapVar envP
         markHeap
         pure (libApp2 "js.heap.genNew" (.con valueId [] 15 [kfn]) hv)
     else
-    hoistVars c' envP hoisted (fun envH => stmts (fuelOf c.t) c' envH (t.children b.id) (fun envE => finish c' envE undefV))
+    hoistVars c' envP hoisted runBody
   -- the constructor of a class that extends nothing initialises the fields (and parameter properties) first
   let withFields (envP : Env) : TM Expr :=
     match pre with
@@ -8544,7 +8596,8 @@ def translateClosure (c : Ctx) (f : NodeRec) : TM DefDecl := do
   let bodyNode := (valueKids t f.id).filter fun x => x.kind != "Parameter" && !x.kind.endsWith "Token" && x.kind != "AsyncKeyword"
   let run (envP : Env) : TM Expr :=
     match kids.find? (·.kind == "Block") with
-    | some b => stmts (fuelOf t) c' envP (t.children b.id) (fun envE => finish c' envE undefV)
+    | some b => hoistFunctions c' b envP fun envF =>
+      stmts (fuelOf t) c' envF (t.children b.id) (fun envE => finish c' envE undefV)
     | none =>
       match bodyNode with
       | [b] => effVal (fuelOf t) c' envP b.id fun env1 ev => finish c' env1 ev
