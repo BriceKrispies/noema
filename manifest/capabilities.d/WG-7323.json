@@ -1,15 +1,17 @@
 [
  {
-  "capability": "Preserve live method lookup, callable metadata isolation, constructor results, implicit argument forwarding and checked field definitions. (WG-7323)",
+  "capability": "Preserve live method lookup, callable metadata isolation, constructor results, implicit argument forwarding and checked field definitions. Resolve qualified class operands through module exports and follow live Set and Map prototype ancestry. (WG-7323)",
   "status": "partial",
   "modules": [
    "TypeScriptPlugin.JsHeap",
+   "TypeScriptPlugin.JsCollections",
    "TypeScriptPlugin.JsClasses",
    "TypeScriptPlugin.JsTranslate",
    "TypeScriptPlugin.JsCensus"
   ],
   "limitations": [
    "Full function descriptors, key enumeration, some explicit super replacements and Error options remain unsupported.",
+   "Unproven namespace identity, cyclic qualified class targets and unrepresented collection prototype descriptors can refuse.",
    "Executable comparisons are pointwise."
   ]
  }

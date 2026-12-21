@@ -141,7 +141,7 @@ structure TableIx where
 structure Table where
   classes : Array ClassInfo := #[]
   /-- The first heap index after the objects of the classes: the cells of the module bindings follow. -/
-  top : Nat := 2
+  top : Nat := intrinsicPrototypes.length
   cells : Array CellInfo := #[]
   /-- Function declarations instantiated once per module. The objects follow
   the cells so they cannot shift an existing class or cell index. -/
@@ -257,18 +257,41 @@ def declNode (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (n : NodeRec) : O
       | none => none
   | none => none
 
-/-- The identifier an `extends` expression names, through parentheses (WG-6980): `class C extends (Base)`. -/
-def extendsIdentF : Nat → Tree → NodeRec → Option NodeRec
-  | 0, _, _ => none
+/-- A class reference under erased syntax. Only the expression child is a
+value. In particular, a type assertion cannot supply a constructor. -/
+def classOperand : Nat → Tree → NodeRec → NodeRec
+  | 0, _, e => e
   | fuel + 1, t, e =>
-    if e.kind == "Identifier" then some e
-    else if e.kind == "ParenthesizedExpression" then
-      match t.children e.id with
-      | [i] => extendsIdentF fuel t i
-      | _ => none
-    else none
+    match e.kind, t.children e.id with
+    | "ParenthesizedExpression", [v] | "NonNullExpression", [v]
+    | "AsExpression", [v, _] | "SatisfiesExpression", [v, _]
+    | "TypeAssertionExpression", [_, v] => classOperand fuel t v
+    | _, _ => e
 
-/-- The `extends` clause's expression, when it is an identifier (through parentheses, WG-6980). -/
+/-- A qualified class must be a live export of a real module. Require the
+namespace import, the export graph and the checked property symbol to agree.
+An arbitrary property can run a getter or change value. A cyclic import can
+read an uninitialized class. Neither can be replaced by a fixed class id. -/
+def qualifiedClass? (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat)
+    (reaches : Nat → Nat → Bool) (e : NodeRec) (bound : Nat → Bool) : Option NodeRec := do
+  guard (e.kind == "PropertyAccessExpression")
+  let [o, m] := t.children e.id | none
+  guard (o.kind == "Identifier" && !bound o.sym && m.kind == "Identifier" && m.sym != 0)
+  let s ← t.symbol? o.sym
+  let a ← (decls.get? (s.declFile, s.declPos)).bind t.node?
+  guard (JsModules.isAlias a.kind)
+  let .ns sf := JsModules.resolveAlias256 t a | none
+  let source ← t.node? sf
+  guard (source.kind == "SourceFile" && reaches e.file source.file)
+  let d ← declNode t decls m
+  guard (d.kind == "ClassDeclaration" && reaches source.file d.file &&
+    !reaches d.file e.file && !(t.children d.id).any (·.kind == "Decorator"))
+  let .decl target := JsModules.resolveExport t 256 [] sf (t.nameOf m) | none
+  guard (d.id == target)
+  return d
+
+/-- The base expression under transparent wrappers. A qualified base needs
+the same runtime export check as a constructor call and a prototype test. -/
 def extendsIdent (t : Tree) (cls : NodeRec) : Option NodeRec × Bool :=
   match (t.children cls.id).find? fun k => k.kind == "HeritageClause" && t.startUnit? k == some (UInt16.ofNat 101) with
   | none => (none, false)
@@ -277,8 +300,8 @@ def extendsIdent (t : Tree) (cls : NodeRec) : Option NodeRec × Bool :=
     | [e] =>
       match t.children e.id with
       | i :: _ =>
-        if i.kind == "Identifier" then (some i, true)
-        else if i.kind == "ParenthesizedExpression" then (extendsIdentF 16 t i, true)
+        let ref := classOperand 64 t i
+        if ref.kind == "Identifier" || ref.kind == "PropertyAccessExpression" then (some ref, true)
         else (none, true)
       | [] => (none, true)
     | _ => (none, true)
@@ -377,7 +400,8 @@ def membersOf (t : Tree) (cls : NodeRec) (key : String) : List Member × Option 
 /-- The table of the classes of a list of `(construct key, class node)`. Prototype and function-object indices follow the
 declaration order: the shared intrinsics, then for each class its prototype and the function object of each
 instance method and accessor. -/
-def buildRaw (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (cs : List (String × NodeRec)) (hostSyms : Std.HashSet Nat := {}) : Table :=
+def buildRaw (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (cs : List (String × NodeRec)) (hostSyms : Std.HashSet Nat := {})
+    (reach : Std.HashMap Nat (List Nat) := {}) : Table :=
   let ids := cs.map (·.2.id)
   -- Index the immutable declaration order once. A missing superclass stays
   -- absent, and duplicate node IDs choose the same first entry as findIdx?.
@@ -387,7 +411,10 @@ def buildRaw (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (cs : List (Strin
     let (ms, ct, un) := membersOf t node key
     let (ex, has) := extendsIdent t node
     let sup : Option Nat :=
-      match ex.bind (declNode t decls) with
+      let base := ex.bind fun e =>
+        if e.kind == "Identifier" then declNode t decls e
+        else qualifiedClass? t decls (fun f g => (reach.getD f []).contains g) e (fun _ => false)
+      match base with
       | some d => match positions with
         | some ix => (ix.positions.get? d.id).map Prod.snd
         | none => ids.findIdx? (· == d.id)
@@ -397,7 +424,7 @@ def buildRaw (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (cs : List (Strin
       | none => false)
     let hostBase : Option String := if !has || sup.isSome || isErr then none else
       match ex with
-      | some i => if i.sym != 0 && hostSyms.contains i.sym then some (t.symName i.sym) else none
+      | some i => if i.kind == "Identifier" && i.sym != 0 && hostSyms.contains i.sym then some (t.symName i.sym) else none
       | none => none
     let cds := decsOf t node
     -- A parameter decorator alone can schedule a class or method group.
@@ -500,10 +527,12 @@ def badDeep (t : Tree) (tb : Table) : Nat → ClassInfo → Bool
       (match c.super?.bind tb.get? with | some s => badDeep t tb fuel s | none => false)
 
 /-- The table of the classes of a list of `(construct key, class node)`, with the usable classes marked. -/
-def build (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (cs : List (String × NodeRec)) (hostSyms : Std.HashSet Nat := {}) : Table :=
-  let raw := buildRaw t decls cs hostSyms
+def build (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (cs : List (String × NodeRec)) (hostSyms : Std.HashSet Nat := {})
+    (reach : Std.HashMap Nat (List Nat) := {}) : Table :=
+  let raw := buildRaw t decls cs hostSyms reach
   let marked := raw.classes.map fun c => { c with usable := !badDeep t raw 64 c }
-  -- Error.prototype follows the shared Object, Array and Function prototypes.
+  -- Error.prototype follows the intrinsic prototypes in both heap layouts.
+  let first := intrinsicPrototypes.length
   let hasErr := marked.any fun c => c.usable && c.extendsError
   -- After the intrinsics come each class's prototype and the function
   -- object of each of its instance methods and accessors
@@ -515,8 +544,8 @@ def build (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (cs : List (String �
         if m.kind == .block || m.kind == .field then (a.1.push m, a.2)
         else (a.1.push { m with fnIdx := a.2 }, a.2 + 1)) (#[], cursor + 1)
       (acc.1.push { c with protoIdx := cursor, members := ms.toList, classObjIdx := next },
-        next + 1)) (#[], if hasErr then 4 else 3)
-  let tb : Table := { classes := laid, top := top, errProto := if hasErr then 3 else 0 }
+        next + 1)) (#[], if hasErr then first + 1 else first)
+  let tb : Table := { classes := laid, top := top, errProto := if hasErr then first else 0 }
   { tb with keys := (tb.classes.toList.filter (·.usable)).flatMap fun c => (c.members.map (·.key)).filter (· != "") }
 
 /-- Whether the program has a class that the translation carries. -/
@@ -552,10 +581,7 @@ def ordinaryCallable (t : Tree) (n : NodeRec) : Bool :=
 /-- The starting heap of a program with classes, sharing the intrinsic
 indices of JsHeap.startDef. -/
 def startWith (t : Tree) (tb : Table) (lengthOf : NodeRec → Nat) : DefDecl :=
-  let intr : List B :=
-    [ emptyObject nullB,
-      objB (il 1) (refVB (il objectProtoIndex)) bTrue (arrPushB slotTy emptySlots (lengthSlot fZeroB)),
-      functionPrototype ]
+  let intr := intrinsicPrototypes
   let intr : List B := if tb.errProto == 0 then intr else intr ++
     [ objB (il 0) (refVB (il objectProtoIndex)) bTrue
         (arrPushB slotTy (arrPushB slotTy emptySlots (slotB (strLit "name") (dataPd (strVB (strLit "Error")) bTrue bFalse bTrue)))

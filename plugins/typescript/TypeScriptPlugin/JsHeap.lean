@@ -75,6 +75,8 @@ def types : List (TypeId × TypeDecl) :=
 def objectProtoIndex : Int := 0
 def arrayProtoIndex : Int := 1
 def functionProtoIndex : Int := 2
+def setProtoIndex : Int := 3
+def mapProtoIndex : Int := 4
 
 /-! ### Builders -/
 
@@ -194,6 +196,7 @@ byte 2. No JavaScript property key can address these private slots. -/
 def codeKey : B := litB (.bytes (ByteArray.mk #[1]))
 def envKey : B := litB (.bytes (ByteArray.mk #[3]))
 def ordinaryFnKey : B := litB (.bytes (ByteArray.mk #[4]))
+def collectionEntryKey : B := litB (.bytes (ByteArray.mk #[5]))
 
 /-- The slots with the slot named `key` removed, the order of the others kept. -/
 def removeSlot (slots key : B) : B :=
@@ -243,10 +246,16 @@ def sameValue : DefDecl :=
 
 /-! ### The heap -/
 
+/-- Shared by the standalone heap and every class table. Collection
+prototypes have distinct identities even though both inherit from Object. -/
+def intrinsicPrototypes : List B :=
+  [ emptyObject nullB,
+    objB (il 1) (refVB (il objectProtoIndex)) bTrue (arrPushB slotTy emptySlots (lengthSlot fZeroB)),
+    functionPrototype, emptyObject (refVB (il objectProtoIndex)), emptyObject (refVB (il objectProtoIndex)) ]
+
 def startDef : DefDecl :=
   { params := 0, ty := heapTy
-    body := (heapB (arrPushB objTy (arrPushB objTy (arrPushB objTy (arrEmptyB objTy) (emptyObject nullB))
-      (objB (il 1) (refVB (il objectProtoIndex)) bTrue (arrPushB slotTy emptySlots (lengthSlot fZeroB)))) functionPrototype)).run }
+    body := (heapB (intrinsicPrototypes.foldl (arrPushB objTy) (arrEmptyB objTy))).run }
 
 /-- Add an object; answers a reference to it. -/
 def allocDef : DefDecl :=
@@ -314,9 +323,16 @@ private def missingFunctionMember (o key : B) (ty : Ty) (fallback : B) : B :=
       (fun name rest => bor (call2 "js.lib.bytesEq" key (strLit name)) rest) bFalse)
       (failB ty "js.refused.function-property") fallback) fallback
 
+/-- The prototypes model identity and ancestry only. Missing built-in
+descriptors cannot be observed as absent, replaced or enumerated. -/
+private def checkPrototype (id : B) (ty : Ty) (body : B) : B :=
+  iteB (bor (ieq id (il setProtoIndex)) (ieq id (il mapProtoIndex)))
+    (failB ty "js.refused.collection-prototype-property") body
+
 /-- `[[GetOwnProperty]]`: the complete descriptor, or the empty descriptor when the property is absent. -/
 def getOwnDef : DefDecl :=
   defN [.int, .bytes, heapTy] pdTy (args3 fun id key h =>
+    checkPrototype id pdTy <|
     letB (slotsOf (objAt id h)) fun slots =>
       letB (call3 "js.heap.find" slots key (il 0)) fun idx =>
         iteB (ilt idx (il 0))
@@ -448,6 +464,7 @@ def arrDefineDef : DefDecl :=
 /-- `[[DefineOwnProperty]]`. Answers the boolean (or a thrown `RangeError` for an invalid array length). -/
 def defineOwnDef : DefDecl :=
   defN [.int, .bytes, pdTy, heapTy] resTy (args4 fun id key pd h =>
+    checkPrototype id resTy <|
     iteB (ieq (classOf (objAt id h)) (il 1)) (callN "js.heap.arrDefine" [id, key, pd, h])
       (callN "js.heap.ordDefine" [id, key, pd, h]))
 
@@ -459,6 +476,7 @@ def createDataPropertyDef : DefDecl :=
 /-- `[[HasProperty]]`. -/
 def hasPropertyDef : DefDecl :=
   defN [.int, .bytes, heapTy] .bool (args3 fun id key h =>
+    checkPrototype id .bool <|
     letB (objAt id h) fun o =>
       iteB (ile (il 0) (call3 "js.heap.find" (slotsOf o) key (il 0))) bTrue
         (missingFunctionMember o key .bool
@@ -467,6 +485,7 @@ def hasPropertyDef : DefDecl :=
 /-- `[[Get]]` (`OrdinaryGet`): `get id key receiver call heap`. -/
 def getDef : DefDecl :=
   defN [.int, .bytes, vTy, callTy, heapTy] resTy (args5 fun id key rcv call h =>
+    checkPrototype id resTy <|
     letB (objAt id h) fun o =>
       letB (slotsOf o) fun slots =>
         letB (call3 "js.heap.find" slots key (il 0)) fun idx =>
@@ -495,6 +514,7 @@ def setOnReceiverDef : DefDecl :=
 /-- `[[Set]]` (`OrdinarySet`): `set id key value receiver call heap`; answers the boolean. -/
 def setDef : DefDecl :=
   defN [.int, .bytes, vTy, vTy, callTy, heapTy] resTy (args6 fun id key v rcv call h =>
+    checkPrototype id resTy <|
     letB (objAt id h) fun o =>
       letB (slotsOf o) fun slots =>
         letB (call3 "js.heap.find" slots key (il 0)) fun idx =>
@@ -562,6 +582,7 @@ def freezeDef : DefDecl :=
 /-- `[[Delete]]` (ordinary). -/
 def deleteDef : DefDecl :=
   defN [.int, .bytes, heapTy] resTy (args3 fun id key h =>
+    checkPrototype id resTy <|
     letB (objAt id h) fun o =>
       letB (call3 "js.heap.find" (slotsOf o) key (il 0)) fun idx =>
         -- Ordinary functions have a nonconfigurable own prototype even
@@ -595,12 +616,14 @@ properties were created. -/
 def ownKeysDef : DefDecl :=
   def2 .int heapTy vTy fun id h =>
     -- Never expose internal slots or an incomplete descriptor list.
+    checkPrototype id vTy <|
     iteB (ieq (classOf (objAt id h)) (il 2)) (failB vTy "js.refused.function-property") <|
     letB (slotsOf (objAt id h)) fun slots =>
       arrVB (arrFoldB slotTy (.array vTy) slots (call3 "js.heap.idxKeys" slots (il (-1)) (arrEmptyB vTy))
         (lam2 (.array vTy) slotTy (.array vTy) fun acc s =>
           caseB s [(2, fun fs =>
-            iteB (ilt (call1 "js.heap.indexOf" (fld fs 0)) (il 0)) (arrPushB vTy acc (strVB (fld fs 0))) acc)]))
+            iteB (call2 "js.lib.bytesEq" (fld fs 0) collectionEntryKey) acc
+              (iteB (ilt (call1 "js.heap.indexOf" (fld fs 0)) (il 0)) (arrPushB vTy acc (strVB (fld fs 0))) acc))]))
 
 /-! ### Reads, writes and literals for the translation -/
 
