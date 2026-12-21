@@ -45,7 +45,8 @@ The fix is in the design, not in more detectors:
 `ingest(T, K)` where
 
 - `T` is a tree: the repository name, the git tree id of the whole tree, the optional subtree path, and the listing of
-  the whole tree (path, git mode, git blob id for every file). For a subtree ingest the whole tree, not the subtree's own
+  the whole tree (path, git mode, git blob id for every file; for every submodule the **gitlink**: path, mode `160000`
+  and the pinned commit id, see "Submodules"). For a subtree ingest the whole tree, not the subtree's own
   id, is part of `T`: steps read any file by its full repository path, so an edit outside the subtree can change the
   subtree's result (found by the proof on Noema's history: a subtree whose tree id did not change kept a stale root while
   its checked-contract steps read edited kernel modules outside it). The commit is **not** part of `T`: it only selects
@@ -62,8 +63,9 @@ The fix is in the design, not in more detectors:
   repository above it is refused with "no .git directory".
 - `K` is the toolchain: the identity of the ingest executable (the SHA-256 of its bytes, which covers the core, every
   plugin compiled into it and their claimer order), plus the identity of every external tool and external input store a
-  step uses (declared by that step and read like any other input, see "The step interface"). `K` also fixes every
-  setting that could make a result depend on the host: case sensitivity of file lookups, path separator, locale, time
+  step uses (declared by that step and read like any other input, see "The step interface"), plus, for each submodule
+  of the tree, the toolchain identity of its own ingest or the fact that it is absent (see "Submodules"). `K` also
+  fixes every setting that could make a result depend on the host: case sensitivity of file lookups, path separator, locale, time
   zone, environment variables, memory and wall limits (see "Failures are results only when deterministic").
 
 The value of `ingest(T, K)` is a set of objects: every object reachable from the root of `(T, K)` (below). Two runs of
@@ -81,7 +83,10 @@ its roots (the `C0` root and its closure stay: history is kept). The two stores'
 equal, because B keeps `C0`'s history; what is equal is the closure. The snapshot-id statement is the separate one
 under "Snapshot ids": fresh stores that ingest two commits with equal trees under the same `K` have equal snapshot ids.
 The statement is also checked for `C1 = C0` with `K1 != K0`, for `C1` a revert to `C0`, and for `C1` a different subtree
-path of the same commit.
+path of the same commit. For a tree with submodules the statement holds for the submodules' roots as well, with the same
+set of submodules present on the host: the closure of the parent's head contains the closure of each child root its
+gitlinks name, so "everything the root reaches" includes the submodules (checked on a fixture with a moved pin by
+`scripts/check-submodule-ingest.py`, with no exception list).
 
 ## Steps and their keys
 
@@ -181,7 +186,7 @@ never in the order steps ran or finished, so parallel execution and reuse cannot
 | claim | file | the full repository path (subtree path joined to the file path, the form elaborators already use) and the claimer set, which is part of `K` | the file's level and reason when no step claims it. Claims are decided from the full path alone (the contract changes from path and bytes; no claimer used the bytes). Format and elaborator claims are decided the same way, from the same full path |
 | format `F` (tsv, JSON source, Noema language `.nl`) | file | `(F, K, full path, mode, blob)`; no other read | the format's types and the file's typed model; level `syntax`, or `bytes` with the reason. Model objects are named by the blob's SHA-256, which fixes the content for one `K` |
 | elaborator `E` (Lean checked contracts, Lean audit fixture, Noema-language diagnostic fixture, configuration oracle, capability documents) | file | `(E, K, full path, mode, blob)`; every `blob` read of its declared inputs and of what it resolves, every `entries`/`walk` it uses, every `output` of another step it consumes | the elaborator's objects; its level and reason, or `bytes` with the reason. A compiler input that differs from git (`checkInputs`) is a recorded refusal that is a function of the reads |
-| census | the (sub)tree | content-addressed: `census:<repo>:<sha256 of its encoding>` | each file's path, source, level, reason, and the tree key (the whole tree's git tree id, with the subtree path). Entries are in git tree order, levels come from this run's step results |
+| census | the (sub)tree | content-addressed: `census:<repo>:<sha256 of its encoding>` | each file's and each gitlink's path, source, level, reason, and the tree key (the whole tree's git tree id, with the subtree path). Entries are in git tree order, levels come from this run's step results. A gitlink's source is its gitlink record (see "Submodules"), its level `bytes` (ingested below it) or `reference` (a gap) |
 | root | `(T, K)` | `ingest.root:<repo>:<tree key>:<sha256 of the executable>`; the tree key is the git tree id of the whole tree, with `:<subtree path>` for a subtree | the tree key, census, tool and the list of step records. It names no commit |
 | head | repository and subtree | `ingest.head:<repo>[:<path>]` | the root of the last ingest. It is rewritten to name the root on every ingest, including an ingest whose root already exists |
 | tool | `K` | `ingest.tool:<sha256 of the executable>` | the executable digest, the Lean version, and the digests of the host settings that `K` fixes |
@@ -213,6 +218,63 @@ The objects these pipelines write today are mostly named by path or name (`syn.f
 `csharp.type:`), which cannot be shared by two commits that differ at that path. Inside `noema ingest` each such output is
 named under its step key (or by its content), so history can hold both. This is plugin territory and is listed under
 "Follow-up".
+
+## Submodules (WG-7309)
+
+A tree entry of mode `160000` is a **gitlink**: a pointer to a commit of another repository. It is part of the tree (the
+parent's git tree id includes it), so an ingest that dropped it could not reproduce the tree. `noema ingest` stores it
+exactly and ingests the submodule it points to, with no flag and no refusal.
+
+- **Census entry.** The census of the parent lists the gitlink at its path. Its source is a *gitlink record*
+  (`ingest.gitlink:<repo>:160000:<commit>:<path>:<child root>`, type `ingest.Gitlink`): path, mode `160000`, the pinned
+  commit, and the root of the submodule's ingest (empty for a gap). `noema census` shows these three as the entry's
+  `gitlink` object. `.gitmodules` stays an ordinary ingested file, read by the data plugin's `gitconfig` format (also `.gitconfig`): a
+  line-preserving source model (indentation, spacing around `=`, quotes, comments, line endings) with an independent
+  reference decoder, so checkout writes it back exactly. Syntax it cannot reproduce (continuations, unknown escapes, a
+  BOM, a bare CR) is refused by name.
+- **Available submodule (owner decision D2).** A submodule whose pinned commit is readable on the machine is ingested
+  automatically and recursively: `ingest(T_child, K_child)` where `T_child` is the submodule's tree at the pinned
+  commit, named after its directory, with its own ignore policy (its own root `.noemaignore`), census, steps and root.
+  The gitlink record names that root and reachability follows it. Content addressing gives the rest: two parents that
+  pin the same commit under the same directory name share one child root; moving a pin reruns only the new child
+  tree's steps whose reads changed (the previous child root, found through the previous parent census, is the
+  candidate list), plus the parent's census and root; nested submodules are the same step one level down.
+  Where a commit is read from: the submodule's own repository at `<root>/<path>`, else git's store for it at
+  `<git dir>/modules/<path>`; committed objects only, read by `Noema.Git`, no git process. A store that names a
+  submodule differently from its path is not found there, so the submodule is a gap unless its working directory holds
+  the repository.
+- **Unavailable submodule (owner decision D1).** A submodule whose commit is not readable locally is a **named gap**,
+  and the ingest succeeds. The gitlink record is stored exactly with an empty child; the census entry's level is
+  `reference` (below `bytes`) and its reason is `submodule pinned at <sha>: commit <sha> not present locally`;
+  `noema ingest ROOT --verify --depth bytes` lists it in `belowDepth` and reports no other problem. A step that reads
+  a path under a gap fails by name (`'<path>' lies in submodule '<gitlink>' at commit <sha>, which is not present
+  locally`) and the ingest commits nothing: the step needs bytes that do not exist, and a step that silently saw the
+  path as absent would mis-analyse. A path excluded by `.noemaignore` is absent to a step; a gap is not. A walk lists
+  the files that are present and cannot list a gap's; which submodules are absent is part of `K`, so its result stays a
+  function of the tree and `K`.
+- **Reads through a gitlink.** The step view of a tree lists its own files and, at their full paths below each gitlink,
+  the files of every available submodule (so a path dependency into a submodule resolves). A read of such a path
+  records the pin of every gitlink above it, then the file: `blob <gitlink path> 160000 <commit>` and
+  `blob <path> <mode> <blob>`; that is the (child commit, path, blob) of the trace. The trace therefore holds exactly
+  when the pin and the file are unchanged, and the equivalence statement needs nothing new. A walk records the paths
+  and modes of the files under its prefix, submodule files included, as for any directory.
+- **`K`.** For each gitlink the parent's `K` gets one line: `submodule <path> <K of the child ingest>`, or
+  `submodule <path> absent`. So a submodule becoming present, or its toolchain identity changing, makes another parent
+  root instead of rewriting a stored one (a root's census never changes in place). The pin is not in `K`: it is in the
+  tree, and in the traces of the steps that read through it.
+- **Checkout.** `noema checkout` writes a gitlink as a pointer: an empty directory at its path, with its path, mode
+  `160000` and pinned commit in the receipt's `gitlinks`, which is how the parent's tree id is reproduced (the files, and
+  `git update-index --cacheinfo 160000,<commit>,<path>` for each gitlink, give the parent's tree). With `--submodules`
+  (`submodules: true`) each ingested child is also printed below its gitlink from its own root, recursively, byte for
+  byte as git's checkout of the pinned commit. A gap stays an empty directory.
+- **Verification.** `--verify` compares the census with the tree's files and gitlinks (path, mode, blob or pinned
+  commit), checks each gitlink record, and lists in `submodules` every submodule with its pin, root or gap. For each
+  ingested child it checks the stored census and steps and reports the child's entries below the requested depth
+  (nested gaps included) in `belowDepth`, at their full paths; the exact-writer requirement of `--depth meaning` is not
+  evaluated for a child's files. `--inventory` refuses a tree with a submodule by name: its rows describe sources, and a
+  gitlink has none.
+- **Not covered.** Ownership graphs (`NoemaShell.Ownership`) refuse a census that has a gitlink; the Lean catalog skips a
+  gitlink. Submodule names that differ from their paths in `.gitmodules` are not read.
 
 ## One code path
 
@@ -248,8 +310,10 @@ named under its step key (or by its content), so history can hold both. This is 
   (`noema ingest --ids roots` lists the marked set). The ingest never removes an object, so it never deletes another
   plugin's objects. "Ingest-written" means ids with the prefixes `ingest.`, `source:` and `census:`, and the outputs that
   step records list; objects of other plugins in the same store are outside the closure and outside every garbage check.
-- **Reachability** follows: head to root; root to census, tool and step records; census to sources; step record to
-  outputs; any object to its kernel dependencies (`SemObject.deps`, which reach the types of values).
+- **Reachability** follows: head to root; root to census, tool and step records; census to sources (a gitlink record is
+  the source of a gitlink entry); gitlink record to the root of the submodule's ingest, when it has one (root, census,
+  gitlink, child root, and so on down nested submodules); step record to outputs; any object to its kernel dependencies
+  (`SemObject.deps`, which reach the types of values).
 - **Old-layout objects.** Existing stores hold `source:` and `census:` objects with a `commit` field. Reading that layout
   as legacy needs a legacy object kind in the kernel's object model (decoding it into the new structure would change its
   content id, which the store checks on read). That is not done: a store with old-layout objects no longer opens, and is
@@ -454,6 +518,11 @@ and content id for content id (`noema ingest --ids all,closure,roots`), with no 
   converges) and changes the toolchain (a copy of the executable with a different digest: every step runs again and the
   result equals a full run with it). It prints wall time and peak memory, from a Job Object capped at 6 GiB, of full
   and incremental per pair; the results are recorded on WG-7042.
+- `scripts/check-submodule-ingest.py`, a coordinator check on a generated fixture (WG-7309): a superproject with three
+  gitlinks (one initialised, one uninitialised, one initialised whose child has a submodule of its own). It checks the
+  census entries and child roots, the named gap and `--verify --depth bytes`, checkout by tree id (pointers and
+  `--submodules`), a child shared by two parents, a moved pin (only that child's changed step runs) and the equivalence
+  statement above on the fixture with no exception list.
 - `NoemaTests/IngestTest.lean` (`noema-ingest-test`, in `scripts/test.sh`), a fixture repository with an edited file, a
   new file, a deleted file, a move across directories, a case-only rename, a non-ASCII path and a file an elaborator
   lists; it checks the same equivalence, that only the changed file's step runs, that the same commit again writes
