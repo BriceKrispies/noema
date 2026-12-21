@@ -1075,6 +1075,8 @@ def classOfIdent (c : Ctx) (env : Env) (n : NodeRec) : Option JsClasses.ClassInf
   guard (d.kind == "ClassDeclaration")
   let cls ← c.cls.byNode? d.id
   guard cls.usable
+  if e.id != n.id || e.kind != "Identifier" then
+    guard (!c.cls.earlyClasses.contains d.id)
   if e.kind == "Identifier" then
     guard (cls.isLocal || (lookupVar env e.sym).isNone)
     if e.id != n.id then
@@ -1187,6 +1189,14 @@ def capsOf (t : Tree) (n : NodeRec) : List Nat :=
 /-- The symbols a node rebinds (`x = e`, `x += e`, `x++`, `--x`). -/
 def reboundAt (t : Tree) (n : NodeRec) : List Nat :=
   match n.kind with
+  | "VariableDeclaration" =>
+    -- An initialized var writes the existing activation binding, including
+    -- parameters and earlier declarations with the same symbol.
+    match t.node? n.parent, valueKids t n.id with
+    | some dl, [nm, _] =>
+      if dl.kind == "VariableDeclarationList" && dl.flags % 4 == 0 && nm.kind == "Identifier" && nm.sym != 0
+      then [nm.sym] else []
+    | _, _ => []
   | "BinaryExpression" =>
     match t.children n.id with
     | [l, op, _] =>
@@ -1383,6 +1393,13 @@ def collKindOf (t : Tree) (o : NodeRec) : Option Nat :=
     else none
 
 def collKind (c : Ctx) (o : NodeRec) : Option Nat := collKindOf c.t o
+
+/-- The checker selects a candidate operation. Runtime evidence must
+agree before using its internal slots, even under a type assertion. -/
+def collectionReceiver (c : Ctx) (o : NodeRec) (v h : Expr) : Expr :=
+  match collKind c o with
+  | some cls => libApp3 "js.heap.collReceiver" v (intLit cls) h
+  | none => v
 
 /-! ### The iteration protocol (WG-6638) -/
 
@@ -2927,6 +2944,11 @@ def identExpr (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) := do
     match declOf c n with
     | some d =>
       if d.kind == "SourceFile" then refuse "js.refused.namespace-object" n.id
+      else if d.kind == "ClassDeclaration" && c.cls.earlyClasses.contains d.id &&
+          (t.node? n.parent).any (fun p => wrapperKinds.contains p.kind || p.kind == "ParenthesizedExpression" ||
+            (p.kind == "PropertyAccessExpression" && (t.children p.id).getLast?.any (·.id == n.id))) then
+        -- A refused class projection must not re-enter via generic property dispatch.
+        refuse "js.refused.class-tdz" n.id
       else match c.consts.get? d.id with
       | some ci => return (.ref ci.defId [], ci.sh)
       | none =>
@@ -3633,7 +3655,8 @@ def propExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh) 
                 let inner ← propGet c ((0, Sh.val) :: env) (.var 0) (strLitE (asciiUnits name))
                 return (.letE (toVal oe osh) (.ite (libApp1 "js.lib.isNullish" (.var 0)) undefV inner), .val)
               else if name == "size" && c.heap && (collKind c o).isSome then
-                return (libApp2 "js.heap.collSizeV" (toVal oe osh) (← heapVar env), .val)
+                let h ← heapVar env
+                return (libApp2 "js.heap.collSizeV" (collectionReceiver c o (toVal oe osh) h) h, .val)
               else return (← propGet c env (toVal oe osh) (strLitE (asciiUnits name)), .val)
   termination_by structural fuel
 
@@ -4815,6 +4838,7 @@ def fillLit (fuel : Nat) (c : Ctx) (env : Env) (tmp : Nat) (isArr : Bool) (ms : 
                 let (srcN, mode) : NodeRec × Int := (collView c x).getD (x, -1)
                 nodeValue srcN fun envV srcE => do
                   let hv ← heapVar envV
+                  let srcE := collectionReceiver c srcN srcE hv
                   let some (ri, _) := lookupVar envV tmp | refuse "js.refused.internal-literal" m.id
                   let envN : Env := (heapSym, Sh.heap) :: envV
                   let bodyN ← fillLit fuel c envN tmp isArr rest dynIdx k
@@ -5954,6 +5978,7 @@ def forOfStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) (forIn
                     let m : Int := if md < 0 then (if collKind c recv == some 4 then 2 else 0) else md
                     effExpr fuel c env recv.id rsym fun envR => do
                       let re ← slotE envR rsym s.id
+                      let re := collectionReceiver c recv re (← heapVar envR)
                       if nm.kind == "Identifier" then go envR re .val (some m)
                       else
                         let meth := if md < 0 then "" else if md == 0 then "keys" else if md == 1 then "values" else "entries"
@@ -7268,9 +7293,13 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                         let mode : Int := match key with | "next" => 0 | "throw" => 1 | _ => 2
                         finishCall envA (libAppN "js.heap.iterCall" [oE, intLit mode, es.headD undefV, hv])
                   else if (collKind c o).isSome && collMethods.contains key then
+                    if (collKind c o == some 3 && ["get", "set"].contains key) ||
+                        (collKind c o == some 4 && key == "add") then
+                      refuse "js.refused.collection-dispatch" n.id
                     let osym := 8300000 + o.id
-                    effExpr fuel c env o.id osym fun envO =>
-                      effList fuel c envO pairs fun envA => do
+                    effVal fuel c env o.id fun envO v => do
+                      let checked := collectionReceiver c o v (← heapVar envO)
+                      let body ← effList fuel c ((osym, Sh.val) :: envO) pairs fun envA => do
                         let es ← syms.mapM fun s => slotE envA s n.id
                         let oE ← slotE envA osym n.id
                         let hv ← heapVar envA
@@ -7284,6 +7313,8 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                         | "forEach", [f] => finishCall envA (libApp3 (← hofName c args "js.heap.collEachF") oE f hv)
                         | "keys", _ | "values", _ | "entries", _ => refuse "js.refused.collection-iterator" n.id
                         | _, _ => refuse ("js.refused.method-" ++ kebab key) n.id
+
+                      return .letE checked body
                   else if key == "push" && recvIsArray c o && !recvClassObj c o then
                     if c.pure then refuse "js.refused.callback-effect" n.id
                     -- Capture the receiver and resolve the method once.
@@ -7985,6 +8016,22 @@ def finishActivation (c : Ctx) (body : Expr) : Expr :=
   else if c.heap then .case body [libApp2 "js.heap.promiseFinishAsync" (.var 1) (.var 0)]
   else libApp1 "js.lib.finishAsync" body
 
+/-- Allocate one location per captured, reassigned parameter before body declarations close over it. -/
+private def boxParameters (c : Ctx) (env : Env) (params : List NodeRec) (k : Cont) : TM Expr :=
+  match params with
+  | [] => k env
+  | p :: rest =>
+    match valueKids c.t p.id with
+    | nm :: _ =>
+      if nm.kind == "Identifier" && c.boxed.contains nm.sym then
+        if !c.heap then refuse "js.refused.var-hoisting" p.id
+        else cellAlloc c env nm.sym p.id fun e => boxParameters c e rest k
+      else boxParameters c env rest k
+    | [] => boxParameters c env rest k
+
+private def activationVars (c : Ctx) (b : NodeRec) (psyms : List Nat) : List (Nat × Bool) :=
+  ((varNamesOf c.t b).map (·.sym)).eraseDups.filter (fun s => !psyms.contains s) |>.map (fun s => (s, c.boxed.contains s))
+
 /-- The definition of a function declaration: a curried `fn` over `js.Value` arguments, returning a `js.Value`. -/
 def translateFnBody (c0 : Ctx) (f : NodeRec) (mem : Option Bool) (pre : Option JsClasses.ClassInfo := none) : TM DefDecl := do
   let t := c0.t
@@ -8013,10 +8060,10 @@ def translateFnBody (c0 : Ctx) (f : NodeRec) (mem : Option Bool) (pre : Option J
   if c.heap then markHeap
   -- the `var`s of the body, bound to `undefined` at its entry (a parameter of the same name keeps its value)
   let hoisted : List (Nat × Bool) :=
-    ((varNamesOf t b).map (·.sym)).eraseDups.filter (fun s => !psyms.contains s) |>.map (fun s => (s, c'.boxed.contains s))
+    activationVars c' b psyms
   let runBody (envH : Env) := hoistFunctions c' b envH fun envF =>
     stmts (fuelOf c.t) c' envF (t.children b.id) (fun envE => finish c' envE undefV)
-  let bodyK (envP : Env) : TM Expr :=
+  let bodyK (ep : Env) : TM Expr := boxParameters c' ep params fun envP =>
     if isGen then
       -- the generator object is made at the call, holding the continuation that runs the body from its start
       if !c.eff.isEmpty then refuse "js.refused.generator-host" f.id
@@ -8608,21 +8655,10 @@ def translateClosure (c : Ctx) (f : NodeRec) : TM DefDecl := do
       let sh := if c.boxed.contains s then Sh.cell else Sh.val
       let body ← bindCaps fuel ((s, sh) :: envP) rest (idx + 1) k
       return .letE (libApp2 "js.lib.idxGet" (.var ei) (numV (f64 (JsClasses.f64Of idx)))) body
-  let rec boxParams (fuel : Nat) (envP : Env) (ps : List NodeRec) (k : Env → TM Expr) : TM Expr :=
-    match fuel, ps with
-    | 0, _ => refuse "js.refused.depth" f.id
-    | _, [] => k envP
-    | fuel + 1, p :: rest => do
-      match valueKids t p.id with
-      | nm :: _ =>
-        if nm.kind == "Identifier" && c.boxed.contains nm.sym then
-          cellAlloc c' envP nm.sym p.id fun env1 => boxParams fuel env1 rest k
-        else boxParams fuel envP rest k
-      | [] => boxParams fuel envP rest k
   let bodyNode := (valueKids t f.id).filter fun x => x.kind != "Parameter" && !x.kind.endsWith "Token" && x.kind != "AsyncKeyword"
   let run (envP : Env) : TM Expr :=
     match kids.find? (·.kind == "Block") with
-    | some b => hoistFunctions c' b envP fun envF =>
+    | some b => hoistVars c' envP (activationVars c' b psyms) fun envH => hoistFunctions c' b envH fun envF =>
       stmts (fuelOf t) c' envF (t.children b.id) (fun envE => finish c' envE undefV)
     | none =>
       match bodyNode with
@@ -8630,7 +8666,7 @@ def translateClosure (c : Ctx) (f : NodeRec) : TM DefDecl := do
       | _ => refuse "js.refused.closure-shape" f.id
   let body ← bindCaps (caps.length + 1) env caps 0 fun envC =>
     bindCells c' envC f.id fun envD =>
-      prologue (fuelOf t) c' envD params fun envP => boxParams (params.length + 1) envP params run
+      prologue (fuelOf t) c' envD params fun envP => boxParameters c' envP params run
   let body := finishActivation c' body
   let domTys : List Ty := valueTy :: valueTy :: params.map fun p => if isRestParam t p then .array valueTy else valueTy
   let tys := domTys ++ [JsHeap.heapTy]

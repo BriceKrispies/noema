@@ -1312,6 +1312,11 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
           ((reachMap.get? q.1).getD []).contains d.file))
   let tdzIds : List Nat ← P.span "js.run.tdz" (fun _ => [("cells", .n cellDs.length), ("entries", .n entryOrders.length)]) fun _ => cellDs.filterMap fun p =>
     if isLetConst p.1 && (cyclic.contains p.1.file || atRisk p.1) then some p.1.id else none
+  -- A function can be invoked before its textual position, including by
+  -- another module earlier in this entry's traversal of an import cycle.
+  let earlyClasses : Std.HashSet Nat := tb0.classes.foldl (fun (ids : Std.HashSet Nat) cls =>
+    if cls.usable && !cls.isLocal && (cyclic.contains cls.node.file || atRisk cls.node)
+    then ids.insert cls.node.id else ids) {}
   -- every cell has its piece of module evaluation (WG-6979): a declaration without an initialiser defines the slot
   -- `undefined` at its place in the evaluation order (`let`/`const`; a `var` piece is an identity, S1 below), so
   -- the declaration node itself carries a translation outcome instead of being a leftover binding
@@ -1320,6 +1325,7 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
   let tb : JsClasses.Table :=
     { tb0 with
       functions := functions
+      earlyClasses := earlyClasses
       cells := (cellDs.zipIdx.map fun (p, i) =>
         ({ decl := p.1.id, idx := tb0.top + i, file := p.1.file, hasInit := hasInitializer p.1 || tdzIds.contains p.1.id,
            name := if p.1.kind == "ExportAssignment" then "default" else ((t.nameSym? p.1.id).map (t.symName ·)).getD "",
