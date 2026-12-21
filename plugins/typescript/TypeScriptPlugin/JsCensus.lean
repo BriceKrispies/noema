@@ -1325,7 +1325,8 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
            name := if p.1.kind == "ExportAssignment" then "default" else ((t.nameSym? p.1.id).map (t.symName ·)).getD "",
            fixedPrimitive := fixedPrimitiveCell t p.1,
            tdz := tdzIds.contains p.1.id, rank := rank p.1.file, start := p.1.start } : JsClasses.CellInfo)).toArray,
-      inits := (inits.map fun cn => ({ node := cn.node.id, file := cn.node.file, effectful := effectfulNode t cn.node.id,
+      inits := (inits.map fun cn =>
+        ({ node := cn.node.id, file := cn.node.file, effectful := effectfulNode t cn.node.id,
            onlyWrite := isolatedWrite t decls0 cellDeclIds cn.node } : JsClasses.InitInfo)).toArray ++
         (tb0.classes.toList.flatMap fun cls => if cls.isLocal then [] else cls.members.filterMap fun m =>
           if m.isStatic && (m.kind == .field || m.kind == .block) then
