@@ -650,18 +650,23 @@ structure Case where
   key : String
   args : List Value
   answers : List HostAnswer
+  /-- The Node oracle observes emitted reflection helpers on this case. The
+  native implementation always consumes their actual requests from the tape. -/
+  reflect : Bool := false
 
 def parseCase (line : String) : Option Case :=
   match line.splitOn "\t" with
   | id :: key :: rest => do
     guard (!id.isEmpty && !key.isEmpty && (rest.filter (· == "turns")).length <= 1)
-    let (hostF, argF) := (rest.filter (· != "turns")).partition (·.startsWith "host:")
+    let reflect := rest.contains "reflect"
+    let (hostF, argF) := (rest.filter (fun f => f != "turns" && f != "reflect")).partition (·.startsWith "host:")
+    guard (!reflect || ((rest.filter (· == "reflect")).length == 1 && hostF.length == 1))
     let args ← argF.mapM parseArg
     let answers ← match hostF with
       | [] => some []
       | [h] => ((dropStr h 5).splitOn "|").mapM parseHostAnswer
       | _ => none
-    return { id, key, args, answers }
+    return { id, key, args, answers, reflect }
   | _ => none
 
 /-- Agreement of the reference machine with the expectations: the count of agreeing cases and one line per disagreement. -/
@@ -674,7 +679,9 @@ def agreeAll (P : Program) (cases : List String) (expected : Std.HashMap String 
       match expected.get? c.id with
       | none => (acc.1, acc.2 ++ [s!"MISSING {c.id} actual={actual}"])
       | some want =>
-        if want == actual then (acc.1 + 1, acc.2)
+        if c.reflect && (actual.splitOn "\t").head? == some "nohost" then
+          (acc.1, acc.2 ++ [s!"INCOMPLETE {c.id} reflection tape exhausted"])
+        else if want == actual then (acc.1 + 1, acc.2)
         else (acc.1, acc.2 ++ [s!"DISAGREE {c.id} {c.key} expected={want} actual={actual}"]))
     (0, [])
 

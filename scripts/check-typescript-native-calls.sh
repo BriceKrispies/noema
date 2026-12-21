@@ -28,12 +28,19 @@ from pathlib import Path
 out, project = map(Path, sys.argv[1:])
 def lines(path):
     return path.read_text(encoding='utf8').splitlines()
-cases = [row.split('\t')[0] for row in lines(project/'cases.tsv')]
-oracle = [row.split('\t')[0] for row in lines(out/'web.node.fresh.tsv')]
-if lines(out/'web.node.fresh.tsv') != lines(project/'node.tsv'):
+inputs = [row.split('\t') for row in lines(project/'cases.tsv')]
+cases = [row[0] for row in inputs]
+fresh = lines(out/'web.node.fresh.tsv')
+oracle = [row.split('\t') for row in fresh]
+if fresh != lines(project/'node.tsv'):
     raise SystemExit('TypeScript execution differs from the recorded observations')
-if not cases or len(set(cases)) != len(cases) or cases != oracle:
+if not cases or len(set(cases)) != len(cases) or cases != [row[0] for row in oracle]:
     raise SystemExit('Incomplete TypeScript observations')
+for case, result in zip(inputs, oracle):
+    if len(result) not in (2, 3) or not result[1] or result[1] in ('nohost', 'fuel', 'invalid-host-event') or result[1].startswith(('fail:', 'stuck:')):
+        raise SystemExit(f'Incomplete outcome for {case[0]}: {result}')
+    if 'reflect' in case[2:] and (len(result) != 3 or not result[2]):
+        raise SystemExit(f'Missing reflection observations for {case[0]}')
 for report in ('validated.log', 'negative.jsonl'):
     if not any(s.startswith('EXIT 0 timedOut=false mem=false cpu=false ') for s in lines(out/report)):
         raise SystemExit(f'Sandbox failure in {report}')
@@ -42,16 +49,38 @@ if (lines(out/'tsc.txt') or any(s.startswith('UNTYPED ') for s in lines(out/'js-
     raise SystemExit('Compiler or native validation failed')
 observed = [json.loads(s) for s in lines(out/'negative.jsonl') if s.startswith('{')]
 expected = [s.split('\t') for s in lines(project/'refusals.tsv')]
-if [(r['id'],r['key']) for r in observed] != [tuple(row) for row in expected]:
+if [(r['id'],r['key']) for r in observed] != [tuple(row[:2]) for row in expected]:
     raise SystemExit('Missing refusal controls')
-reasons = {'direct': 'callee-refused', 'dynamic': 'callee-refused', 'replacement': 'decorator-result',
-           'poison': 'module-evaluation-refused', 'metadata': 'class-initializer'}
+legacy = project.name == 'legacy'
+reasons = ({'replacement': 'decorator-result', 'override': 'reflect-decorate',
+            'descriptorKind': 'decorator-descriptor', 'descriptorRead': 'decorator-descriptor-read'}
+           if legacy else
+           {'direct': 'callee-refused', 'dynamic': 'callee-refused', 'replacement': 'decorator-result',
+            'poison': 'module-evaluation-refused', 'contextOperation': 'decorator-context-operation'})
+if len(expected) != len(reasons) or {row[0] for row in expected} != set(reasons):
+    raise SystemExit('Missing or duplicate refusal controls')
+def probe(key):
+    return '[get,hostfn:' + 'Reflect'.encode('utf-16-be').hex() + ',str:' + key.encode('utf-16-be').hex() + ']'
+if legacy:
+    for source in ('object', 'shadowed'):
+        guards = [s for s in lines(out/'validated.log') if s.startswith('REFUSED src/' + source + '.ts:')
+                  and '#dec js.refused.decorator-helper-shadowed at ' in s]
+        if len(guards) != 1:
+            raise SystemExit(f'Expected one shadowed helper in {source}, got {guards}')
+    results = {row[0]: row[1:] for row in oracle}
+    if (results['metadataAbsent'][0] != results['metadataPresent'][0] or
+            results['metadataAbsent'][1] != probe('metadata') + ';' + probe('decorate') or
+            '[apply,' not in results['metadataPresent'][1]):
+        raise SystemExit('Installed and absent metadata probes were not independently observed')
 for row in observed:
     reason = 'js.refused.' + reasons[row['id']]
-    if row.get('refusal') != reason and row['outcome'] != 'fail:' + reason:
+    if legacy:
+        count = {'replacement': 0, 'override': 0, 'descriptorKind': 2, 'descriptorRead': 3}[row['id']]
+        log = ';'.join([probe('metadata')] * count + [probe('decorate')])
+        if row['outcome'] != 'fail:' + reason + '\t' + log:
+            raise SystemExit(f'Expected runtime refusal {reason} after {log}, got {row}')
+    elif row.get('refusal') != reason and row['outcome'] != 'fail:' + reason:
         raise SystemExit(f'Expected {reason}, got {row}')
-if project.name == 'legacy' and not any('#dec js.refused.decorator-metadata at ' in s for s in lines(out/'validated.log')):
-    raise SystemExit('Missing metadata boundary')
 summary = f'AGREE {len(cases)} of {len(cases)} cases; disagreements 0'
 if summary not in lines(out/'agree.txt'):
     raise SystemExit((out/'agree.txt').read_text(encoding='utf8'))

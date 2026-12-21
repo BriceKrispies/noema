@@ -1131,7 +1131,7 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
         (effectfulNode t m.node.id || refsCell 0 m.node.id)).map
         fun m => (m.node.file, m.node.start)) ++
     (tb0.classes.toList.filter (fun cls => cls.usable && !cls.isLocal && cls.decNode.isSome &&
-      (cls.decorators ++ cls.members.flatMap (·.decorators)).any (fun d => effectfulNode t d.id))).map
+      (t.legacyDecorators == some true || (cls.allDecorators t).any (fun d => effectfulNode t d.id)))).map
       fun cls => (cls.node.file, cls.node.start)
   -- the evaluation order of every entry module (WG-6979 S2): a run evaluates its closure in its entry's order,
   -- so a cell is in its temporal dead zone when in ANY entry's order a piece reaching its module
@@ -1171,7 +1171,7 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
       inits := (inits.map fun cn => ({ node := cn.node.id, file := cn.node.file, effectful := effectfulNode t cn.node.id } : JsClasses.InitInfo)).toArray ++
         (tb0.classes.toList.filterMap fun cls => if cls.isLocal then none else (cls.decNode).map fun dn =>
           ({ node := dn.id, file := dn.file,
-             effectful := (cls.decorators ++ cls.members.flatMap (·.decorators)).any (fun d => effectfulNode t d.id) } : JsClasses.InitInfo)).toArray,
+             effectful := (t.legacyDecorators == some true || (cls.allDecorators t).any (fun d => effectfulNode t d.id)) } : JsClasses.InitInfo)).toArray,
       reach := reachMap, entryOrd := entryOrders, evaluation := evaluation }
   -- the table is final here: index it, so the lookups of the translation do not scan it (WG-6734)
   let tb ← P.span "js.run.tableIndex" (fun _ => []) fun _ => if P.fullRounds then tb else tb.withIndex t
@@ -1312,7 +1312,7 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
           (fun a b => eRank a.2.2.1 < eRank b.2.2.1 || (eRank a.2.2.1 == eRank b.2.2.1 && a.2.1 < b.2.1))
         if ps.isEmpty then none
         else some ("js.mod.eval:" ++ t.fileName f, JsClasses.evalChain (ps.toList.map (·.2.2.2)))
-      [("js.heap.start0", JsClasses.startWith tb), ("js.heap.start", JsClasses.startChain inits),
+      [("js.heap.start0", JsClasses.startWith tb (functionLength t)), ("js.heap.start", JsClasses.startChain inits),
        ("js.heap.invoke", JsClasses.invokeWith tb outcomeOf cl false isHostDef),
        ("js.heap.invokeH", JsClasses.invokeWith tb outcomeOf cl true isHostDef),
        ("js.heap.constructH", JsClasses.constructWith t tb (fun k => (outcomeOf k).toBool))] ++ modEvals ++ unbound

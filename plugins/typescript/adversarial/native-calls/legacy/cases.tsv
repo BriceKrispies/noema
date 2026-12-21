@@ -1,3 +1,21 @@
-order	src/legacy.ts:legacyOrder
+order	src/legacy.ts:legacyOrder	reflect	host:undef
 fields	src/legacy.ts:fieldMode
 super	src/legacy.ts:staticSuper
+constructorOrder	src/parameters.ts:constructorOrder	reflect	host:undef|undef
+methodOrder	src/parameters.ts:methodOrder	reflect	host:undef|undef|undef|undef|undef|undef|undef|undef
+parameterThrow	src/parameters.ts:parameterThrow	reflect	host:undef|undef
+nestedClasses	src/parameters.ts:nestedClasses	reflect	host:undef|undef|undef|undef
+descriptorChain	src/descriptors.ts:descriptorChain	reflect	host:undef|undef|undef|undef
+inheritedStatic	src/descriptors.ts:inheritedStatic	reflect	host:undef|undef|undef|undef
+accessorPair	src/descriptors.ts:accessorPair	reflect	host:undef|undef|undef
+fieldTargets	src/descriptors.ts:fieldTargets	reflect	host:undef|undef|undef|undef
+metadataAbsent	src/metadata.ts:metadataBoundary	reflect	host:undef|undef
+metadataPresent	src/metadata.ts:metadataBoundary	reflect	host:hostfn:004d|hostfn:004d|hostfn:0044|undef|undef
+mixedTypes	src/metadata.ts:mixedTypes	reflect	host:hostfn:004d|hostfn:004d|hostfn:0044|undef|undef
+methodMetadata	src/metadata.ts:methodMetadata	reflect	host:hostfn:004d|hostfn:004d|hostfn:0054|hostfn:004d|hostfn:004d|hostfn:0050|hostfn:004d|hostfn:004d|hostfn:0052|undef|undef|undef|undef
+metadataFactoryThrow	src/metadata.ts:abruptMetadata	reflect	host:hostfn:004d|hostfn:004d|thr:num:4045000000000000
+metadataApplicationThrow	src/metadata.ts:abruptMetadata	reflect	host:hostfn:004d|hostfn:004d|hostfn:0044|undef|thr:num:4045000000000000
+methodReflection	src/reflection.ts:methodReflection	reflect	host:undef|undef|undef|undef
+staticReference	src/reflection.ts:staticReference	reflect	host:undef|undef|undef|undef
+unshadowedClass	src/object.ts:classOnly	reflect	host:undef
+setterOnly	src/parameters.ts:setterOnly

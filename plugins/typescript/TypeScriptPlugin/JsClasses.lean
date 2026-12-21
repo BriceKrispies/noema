@@ -227,7 +227,7 @@ def srcText (t : Tree) (n : NodeRec) : String :=
 
 /-- The declaration node an identifier's symbol names (an alias is followed to its binding). -/
 def declNode (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (n : NodeRec) : Option NodeRec :=
-  match t.syms[n.sym - 1]? with
+  match t.symbol? n.sym with
   | some s =>
     if s.declFile == 0 then none
     else
@@ -319,6 +319,11 @@ def localClassF : Nat → Tree → Nat → Bool
 
 def isLocalClass (t : Tree) (cls : NodeRec) : Bool := localClassF (t.nodes.size + 1) t cls.id
 
+def ClassInfo.allDecorators (cls : ClassInfo) (t : Tree) : List NodeRec :=
+  cls.decorators ++ cls.members.flatMap (·.decorators) ++
+    ((cls.ctor.toList ++ cls.members.map (·.node)).flatMap fun n =>
+      (t.children n.id).flatMap fun p => if p.kind == "Parameter" then decsOf t p else [])
+
 /-- The members of a class body. -/
 def membersOf (t : Tree) (cls : NodeRec) (key : String) : List Member × Option NodeRec × Option (String × Nat) :=
   (t.children cls.id).foldl (fun (acc : List Member × Option NodeRec × Option (String × Nat)) (m : NodeRec) =>
@@ -379,12 +384,11 @@ def buildRaw (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (cs : List (Strin
       | some i => if i.sym != 0 && hostSyms.contains i.sym then some (t.symName i.sym) else none
       | none => none
     let cds := decsOf t node
-    -- Parameter decorator applications are additional emitted calls, including on
-    -- constructors of otherwise undecorated classes. Give them their own refusal.
+    -- A parameter decorator alone can schedule a class or method group.
     let paramDec := (t.children node.id).findSome? fun member =>
       (t.children member.id).findSome? fun p => if p.kind == "Parameter" then (decsOf t p).head? else none
     let un := match paramDec with
-      | some d => some ("js.refused.decorator-parameter", d.id)
+      | some d => if t.legacyDecorators == some true then un else some ("js.refused.decorator-parameter", d.id)
       | none => un
     let className := (t.nameSym? node.id).map t.symName |>.getD ""
     { node := node, key := key, className, idx := i, super? := sup, extendsOther := has && sup.isNone && !isErr && hostBase.isNone,
@@ -508,8 +512,22 @@ def f64Of (n : Nat) : UInt64 :=
 /-- The key a class member named `s` has on the prototype: the well-known symbol `Symbol.iterator` for the member `wkIterName`. -/
 def strKey (s : String) : B := if s == wkIterName then JsIter.wkIterKey else strLit s
 
+/-- SetFunctionName and SetFunctionLength make configurable, nonenumerable,
+nonwritable own data properties. The length is the emitted function's arity,
+independent of the extra arguments its translated definition takes. -/
+private def functionSlots (slots name len : B) : B :=
+  let ss := arrPushB slotTy slots (slotB (strLit "length") (dataPd (numVB len) bFalse bFalse bTrue))
+  arrPushB slotTy ss (slotB (strLit "name") (dataPd name bFalse bFalse bTrue))
+
+def Member.functionName (m : Member) : String :=
+  let nm := if m.key == wkIterName then "[Symbol.iterator]" else m.dname
+  match m.kind with | .getter => "get " ++ nm | .setter => "set " ++ nm | _ => nm
+
+private def functionNameB (s : String) : B :=
+  strVB (litB (.bytes (JsNum.unitsLE (utf16Units s))))
+
 /-- The starting heap of a program with classes: the two intrinsics, then each class's prototype and function objects. -/
-def startWith (tb : Table) : DefDecl :=
+def startWith (tb : Table) (lengthOf : NodeRec → Nat) : DefDecl :=
   let intr : List B :=
     [ emptyObject nullB,
       objB (il 1) (refVB (il objectProtoIndex)) bTrue (arrPushB slotTy emptySlots (lengthSlot fZeroB)) ]
@@ -537,13 +555,17 @@ def startWith (tb : Table) : DefDecl :=
     let slots := slotsOfSide false
     let slots := arrPushB slotTy slots (slotB (strLit "constructor") (dataPd (refVB (il c.classObjIdx)) bTrue bFalse bTrue))
     let protoObj := objB (il 0) parent bTrue slots
-    let fnObjs := funcs.map fun _ => objB (il 2) (refVB (il objectProtoIndex)) bTrue emptySlots
+    let fnObjs := funcs.map fun m => objB (il 2) (refVB (il objectProtoIndex)) bTrue
+      (functionSlots emptySlots (functionNameB m.functionName) (fl (f64Of (lengthOf m.node))))
     -- A derived constructor inherits from its base constructor. Fields and
     -- accessors must stay visible through that same object and its aliases.
     let base := (c.super?.bind tb.get?).map (·.classObjIdx) |>.getD objectProtoIndex
     let cs := slotsOfSide true
+    let cs := if funcs.any (fun m => m.isStatic && m.key == "length") then cs else
+      arrPushB slotTy cs (slotB (strLit "length")
+        (dataPd (numVB (fl (f64Of ((c.ctor.map lengthOf).getD 0)))) bFalse bFalse bTrue))
     let cs := if funcs.any (fun m => m.isStatic && m.key == "name") then cs else
-      arrPushB slotTy cs (slotB (strLit "name") (dataPd (strVB (strLit c.className)) bFalse bFalse bTrue))
+      arrPushB slotTy cs (slotB (strLit "name") (dataPd (functionNameB c.className) bFalse bFalse bTrue))
     let cs := arrPushB slotTy cs (slotB (strLit "prototype") (dataPd (refVB (il c.protoIdx)) bFalse bFalse bFalse))
     protoObj :: fnObjs ++ [objB (il 2) (refVB (il base)) bTrue cs]
   -- the cells of the module bindings follow, `undefined` until their initialisers run (`startChain`)
@@ -628,7 +650,8 @@ def invokeWith (tb : Table) (ok : String → Except String (DefId × Nat × Bool
                       (bor (ieq code (il JsPromise.resolveCode)) (ieq code (il JsPromise.rejectCode))))
               (callN "js.heap.promiseSettle" [call2 "js.heap.closureEnv" id h,
                 ieq code (il JsPromise.rejectCode), call2 "js.lib.idxGet" arg (numVB fZeroB), h])
-              (failB resTy "js.refused.not-callable"))))
+              (iteB (ieq code (il (-4))) (failB resTy "js.refused.decorator-context-operation")
+                (failB resTy "js.refused.not-callable")))))
       (failB resTy "js.refused.not-callable"))
 
 /-- `new f(...args)` by the host (WG-6643, the answer `new:i(...)`): `f` the constructor object of a class of the table. -/
@@ -733,7 +756,8 @@ def accessorFnDef : DefDecl :=
 Their mutual links and descriptors exist before a decorator can inspect either. The
 constructor also carries the lexical environment shared by its methods and fields. -/
 def localPairDef : DefDecl :=
-  defN [vTy, vTy, .f64, vTy, vTy, heapTy] resTy (args6 fun parent base code caps name h =>
+  defN [vTy, vTy, .f64, vTy, vTy, .f64, heapTy] resTy fun
+  | [parent, base, code, caps, name, len, h] =>
     caseB h [(1, fun hs =>
       let os := fld hs 0
       let proto := refVB (arrLenB objTy os)
@@ -741,25 +765,38 @@ def localPairDef : DefDecl :=
       let ps := arrPushB slotTy emptySlots (slotB (strLit "constructor") (dataPd ctor bTrue bFalse bTrue))
       let cs := arrPushB slotTy emptySlots (slotB codeKey (dataPd (numVB code) bFalse bFalse bFalse))
       let cs := arrPushB slotTy cs (slotB envKey (dataPd caps bFalse bFalse bFalse))
-      let cs := arrPushB slotTy cs (slotB (strLit "name") (dataPd name bFalse bFalse bTrue))
+      let cs := functionSlots cs name len
       let cs := arrPushB slotTy cs (slotB (strLit "prototype") (dataPd proto bFalse bFalse bFalse))
       resB ctor (heapB (arrPushB objTy (arrPushB objTy os (objB (il 0) parent bTrue ps))
-        (objB (il 2) base bTrue cs))))])
+        (objB (il 2) base bTrue cs))))]
+  | _ => failB resTy "js.refused.internal-arity"
 
 /-- Only generated class references reach this projection. -/
 def localIndexDef : DefDecl :=
   defN [vTy] .int fun xs => refCase (fld xs 0) id (failB .int "js.refused.class-reference")
 
+/-- A closure allocated as a visible function value has the same observable
+function properties as a method in the starting heap. -/
+private def allocFunctionDef : DefDecl :=
+  defN [.f64, vTy, vTy, .f64, heapTy] resTy (args5 fun code caps name len h =>
+    resCase (call3 "js.heap.allocClosure" code caps h) fun fn h1 =>
+      refCase fn (fun id =>
+        letB (objAt id h1) fun obj =>
+          resB fn (setObjAt id (withSlots obj (functionSlots (slotsOf obj) name len)) h1))
+        (failB resTy "js.refused.internal-function"))
+
 /-- Install a method closure or one side of an accessor. The closure's environment
 is the lexically declaring constructor, independent of the eventual receiver. -/
 def localMemberDef : DefDecl :=
-  defN [vTy, .int, .bytes, .int, .f64, heapTy] heapTy (args6 fun ctor target key kind code h =>
-    resCase (callN "js.heap.allocClosure" [code, ctor, h]) fun fn h1 =>
+  defN [vTy, .int, .bytes, .int, .f64, vTy, .f64, heapTy] heapTy fun
+  | [ctor, target, key, kind, code, name, len, h] =>
+    resCase (callN "js.classes.allocFunction" [code, ctor, name, len, h]) fun fn h1 =>
       letB (callN "js.heap.getOwn" [target, key, h1]) fun pd =>
         let desc := iteB (ieq kind (il 0)) (dataPd fn bTrue bFalse bTrue)
           (accPd (iteB (ieq kind (il 1)) fn (pdField pd 5)) (iteB (ieq kind (il 2)) fn (pdField pd 7)) bFalse bTrue)
         resCase (callN "js.heap.defineOwn" [target, key, desc, h1]) fun ok h2 =>
-          iteB (call1 "js.lib.truthyVal" ok) h2 (failB heapTy "js.refused.class-member"))
+          iteB (call1 "js.lib.truthyVal" ok) h2 (failB heapTy "js.refused.class-member")
+  | _ => failB heapTy "js.refused.internal-arity"
 
 /-- Read the installed function without calling an accessor. -/
 def localFunctionDef : DefDecl :=
@@ -767,9 +804,105 @@ def localFunctionDef : DefDecl :=
     letB (callN "js.heap.getOwn" [target, key, h]) fun pd =>
       iteB (ieq kind (il 1)) (pdField pd 5) (iteB (ieq kind (il 2)) (pdField pd 7) (pdField pd 1)))
 
+/-! A legacy member decorator receives an ordinary, mutable object. The
+descriptor is a snapshot of the current own property. Only the final result
+of the complete decorator stack is installed on the original target. -/
+
+/-- FromPropertyDescriptor, for an own property on a constructor or prototype.
+The order of the created properties is observable through Object.keys. -/
+private def descriptorObjectDef : DefDecl :=
+  defN [.int, .bytes, heapTy] resTy (args3 fun target key h =>
+    withPd (call3 "js.heap.getOwn" target key h) fun ds =>
+      let add (xs : B) (k : String) (v : B) :=
+        arrPushB slotTy xs (slotB (strLit k) (dataPd v bTrue bTrue bTrue))
+      let data := add (add emptySlots "value" (fld ds 1)) "writable" (boolVB (fld ds 3))
+      let acc := add (add emptySlots "get" (fld ds 5)) "set" (fld ds 7)
+      let slots := add (add (iteB (fld ds 0) data acc) "enumerable" (boolVB (fld ds 9)))
+        "configurable" (boolVB (fld ds 11))
+      iteB (bor (fld ds 0) (fld ds 4))
+        (caseB h [(1, fun hs =>
+          resB (refVB (arrLenB objTy (fld hs 0)))
+            (heapB (arrPushB objTy (fld hs 0) (objB (il 0) (refVB (il objectProtoIndex)) bTrue slots))))])
+        (resB undefB h))
+
+/-- An absent attribute differs from a present one whose value is undefined.
+An inherited attribute or a getter on the descriptor itself could run user
+code during ToPropertyDescriptor. Never substitute an absent data property. -/
+private def descriptorAttributeDef : DefDecl :=
+  defN [.int, .bytes, heapTy] pdTy (args3 fun id key h =>
+    letB (call3 "js.heap.getOwn" id key h) fun pd =>
+      iteB (bor (pdField pd 0) (bnot (call3 "js.heap.hasProperty" id key h))) pd
+        (failB pdTy "js.refused.decorator-descriptor-read"))
+
+/-- Convert the final descriptor object to a partial PD. The heap's ordinary
+definition operation merges omitted attributes with the target's current
+descriptor, including the unmentioned half of an accessor pair. -/
+private def installDescriptorDef : DefDecl :=
+  defN [.int, .bytes, vTy, .bool, heapTy] resTy (args5 fun target key desc accessor h =>
+    refCase desc (fun id =>
+      let attr (name : String) := call3 "js.classes.descriptorAttribute" id (strLit name) h
+      let has (pd : B) := pdField pd 0
+      let val (pd : B) := pdField pd 1
+      let flag (pd : B) := call1 "js.lib.truthyVal" (val pd)
+      let callable (v : B) := bor (call2 "js.lib.seq" v undefB)
+        (refCase v (fun i => ieq (classOf (objAt i h)) (il 2)) bFalse)
+      let denied := failB resTy "js.refused.decorator-descriptor"
+      letB (objAt id h) fun obj =>
+        iteB (band (ieq (classOf obj) (il 0))
+            (bor (call2 "js.lib.seq" (protoOf obj) nullB)
+              (call2 "js.lib.seq" (protoOf obj) (refVB (il objectProtoIndex)))))
+          (letB (attr "enumerable") fun en =>
+           letB (attr "configurable") fun cfg =>
+           letB (attr "value") fun v =>
+           letB (attr "writable") fun w =>
+           letB (attr "get") fun g =>
+           letB (attr "set") fun s =>
+             let pd := pdB [has v, val v, has w, flag w, has g, val g, has s, val s, has en, flag en, has cfg, flag cfg]
+             -- Changing the member's dispatch kind needs a corresponding change
+             -- to every use site. Refuse before answering under the old kind.
+             let compatible := iteB accessor (bnot (bor (has v) (has w))) (bnot (bor (has g) (has s)))
+             -- Adding a previously absent getter creates a new effectful
+             -- read site. Likewise a new setter would change write dispatch.
+             letB (call3 "js.heap.getOwn" target key h) fun old =>
+             let existing (attr : B) (idx : Nat) :=
+               bor (call2 "js.lib.seq" (val attr) undefB)
+                 (bnot (call2 "js.lib.seq" (pdField old idx) undefB))
+             let supported := band (band (callable (val g)) (callable (val s)))
+               (band (existing g 5) (existing s 7))
+             iteB (band compatible supported)
+               (resCase (call4 "js.heap.defineOwn" target key pd h) fun ok h1 =>
+                 iteB (isTrueV ok) (resB undefB h1)
+                   (resB (throwVB (errVB (strLit "TypeError") (bcat (strLit "Cannot redefine property: ") key))) h1))
+               denied)
+          denied)
+      (failB resTy "js.refused.decorator-descriptor"))
+
+/-- The emit clones access records per application but keeps the functions
+for the entire member group. Unsupported calls refuse in function dispatch. -/
+private def decoratorAccessDef : DefDecl :=
+  defN [.bool, .bool, heapTy] resTy (args3 fun gets sets h =>
+    let fresh (name : String) (len : Nat) (heap : B) :=
+      callN "js.classes.allocFunction" [fofIntB (il (-4)), undefB, strVB (strLit name), fl (f64Of len), heap]
+    let put (v : B) (key : String) (f : B) := call3 "js.lib.setProp" v (strLit key) f
+    resCase (fresh "has" 1 h) fun has h1 =>
+      resCase (fresh "get" 1 h1) fun get h2 =>
+        resCase (fresh "set" 2 h2) fun set h3 =>
+          let a := put (recVB (arrEmptyB propTy)) "has" has
+          letB (iteB gets (put a "get" get) a) fun a' =>
+            resB (iteB sets (put a' "set" set) a') h3)
+
+private def decoratorContextDef : DefDecl :=
+  defN [vTy, vTy, heapTy] resTy (args3 fun base access h =>
+    resCase (callN "js.classes.allocFunction" [fofIntB (il (-4)), undefB, strVB (strLit ""), fl (f64Of 1), h]) fun init h1 =>
+      let ctx := iteB (call2 "js.lib.seq" access undefB) base (call3 "js.lib.setProp" base (strLit "access") access)
+      call2 "js.heap.promoteDeep" (call3 "js.lib.setProp" ctx (strLit "addInitializer") init) h1)
+
 /-- The definitions every program with classes adds to the heap library. -/
 def libDefs : List (DefId × DefDecl) :=
-  [ ("js.classes.localPair", localPairDef), ("js.classes.index", localIndexDef),
+  [ ("js.classes.descriptorObject", descriptorObjectDef), ("js.classes.descriptorAttribute", descriptorAttributeDef),
+    ("js.classes.installDescriptor", installDescriptorDef), ("js.classes.decoratorContext", decoratorContextDef),
+    ("js.classes.decoratorAccess", decoratorAccessDef), ("js.classes.allocFunction", allocFunctionDef),
+    ("js.classes.localPair", localPairDef), ("js.classes.index", localIndexDef),
     ("js.classes.localMember", localMemberDef), ("js.classes.localFunction", localFunctionDef),
     ("js.heap.instanceOf", instanceOfDef), ("js.heap.getVH", getVHDef), ("js.heap.putVI", putVIDef),
     ("js.heap.defineField", defineFieldDef), ("js.heap.pushAny", pushAnyDef), ("js.lib.errIs", errIsDef),

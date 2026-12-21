@@ -33,9 +33,15 @@ structure TreeSource where
   /-- `none` denotes an older export with no decorator convention. -/
   legacyDecorators : Option Bool := some false
   decoratorMetadata : Bool := false
+  /-- Compiler-injected helpers, in evaluation order within each declaration. -/
+  metadata : Std.HashMap Nat (List MetadataRec) := {}
+  /-- A legacy application whose helper is not the modeled inline helper. -/
+  decoratorHelperRefusals : Std.HashMap Nat String := {}
   defineFields : Bool := true
   fieldModeKnown : Bool := true
   nativeFields : Bool := true
+  /-- Default parameters stay in the formal list from ES2015 onward. -/
+  nativeDefaultParameters : Bool := true
   texts : Std.HashMap Nat JsStr
   syms : Array SymRec
   /-- The checker types, by index minus one (the type field of a node is the index, `0` for none). -/
@@ -274,12 +280,19 @@ private def TreeSource.ofDoc (d : Doc) (srcs : Array (Array UInt16)) : TreeSourc
     else m) {}
   let origins := d.origins.foldl (fun (m : Std.HashMap Nat String) (o : Nat × JsStr) => m.insert o.1 (unitsStr o.2)) {}
   let opts := classOptions d
+  let decoratorMetadata := (opts.lookup "emitDecoratorMetadata").getD false
+  let metadata : Std.HashMap Nat (List MetadataRec) :=
+    if decoratorMetadata && opts.lookup "experimentalDecorators" == some true then
+      d.metadata.foldl (fun m p => m.insert p.1 (m.getD p.1 [] ++ [p.2])) {}
+    else {}
   { records := d.nodes.toArray, texts, syms := d.syms.toArray, types := d.types.toArray,
     legacyDecorators := opts.lookup "experimentalDecorators"
-    decoratorMetadata := (opts.lookup "emitDecoratorMetadata").getD false
+    decoratorMetadata, metadata
+    decoratorHelperRefusals := d.decoratorGuards.foldl (fun m p => m.insert p.1 p.2) {}
     defineFields := (opts.lookup "useDefineForClassFields").getD true
     fieldModeKnown := (opts.lookup "useDefineForClassFields").isSome && (opts.lookup "nativeClassFields").isSome
     nativeFields := (opts.lookup "nativeClassFields").getD false
+    nativeDefaultParameters := (opts.lookup "nativeDefaultParameters").getD true
     files := d.files.toArray, srcs, targetOf, otherProgOf, origins }
 
 private def Tree.prepare (source : TreeSource) : Tree :=
@@ -309,7 +322,15 @@ def Tree.nonNullishTypeText (t : Tree) (m : String) : Bool :=
   | none => t.types.any fun ty => unitsStr ty.text == m && ty.flags &&& (524288 ||| 67108864 ||| 2097152) != 0 &&
       ty.flags &&& 262144 == 0
 
-def Tree.node? (t : Tree) (id : Nat) : Option NodeRec := t.nodes[id - 1]?
+/-- TSX1 references are one-based. Zero is the absent reference. Nat
+subtraction saturates, so indexing before discriminating aliases entry one. -/
+def Tree.node? (t : Tree) : Nat → Option NodeRec
+  | 0 => none
+  | i + 1 => t.nodes[i]?
+
+def Tree.symbol? (t : Tree) : Nat → Option SymRec
+  | 0 => none
+  | i + 1 => t.syms[i]?
 
 /-- Whether an identifier with symbol `sym` starts before `start` in file `file`: the same answer as a scan of every node
 (WG-6762), from the index when the tree has one. -/
@@ -362,7 +383,7 @@ def Tree.withAliases (t : Tree) (resolve : Tree → NodeRec → Res) : Tree :=
 
 def Tree.symName (t : Tree) (sym : Nat) : String :=
   if sym == 0 then "" else
-  match t.syms[sym - 1]? with
+  match t.symbol? sym with
   | some s => unitsStr s.name
   | none => ""
 

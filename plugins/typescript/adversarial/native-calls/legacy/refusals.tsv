@@ -1,1 +1,4 @@
-metadata	src/metadata.ts:metadataBoundary
+replacement	src/metadata.ts:replacementBoundary	reflect	host:undef
+override	src/legacy.ts:legacyOrder	reflect	host:hostfn:0044
+descriptorKind	src/descriptors.ts:changedKind	reflect	host:undef|undef|undef
+descriptorRead	src/descriptors.ts:descriptorGetter	reflect	host:undef|undef|undef|undef

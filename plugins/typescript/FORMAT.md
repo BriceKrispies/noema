@@ -1616,10 +1616,11 @@ whether a node has such a part; `effExpr` sequences it; a node without one stays
   static fields, instance fields, each group in source order and bottom-up per element — and the class's last,
   bottom-up. Every application calls the decorator through `js.heap.invokeH` with `(value, context)`, so the piece is
   host-relative: a decorator that registers the class with the host (a `customElements.define` in its body, the class
-  passed as a value) runs as the host requests it makes, with Node agreement on the log. The context is the record
-  `{kind, name, static, private}` for a member and `{kind, name}` for the class; the standard context's `access` and
-  `addInitializer` members are not provided, so a decorator using them calls `undefined` (`js.refused.not-callable` at
-  run time). A bare function declaration as a decorator (`@wrap`) is a value position (`funRefDecl`), as is a call
+  passed as a value) runs as the host requests it makes, with Node agreement on the log. The context has
+  `kind`, `name` and a fresh `addInitializer` function. A member also has `static`, `private` and a fresh
+  `access` record with operations shared across decorators of that member. The operations include `has`,
+  `get` for readable members and `set` for writable members. Invoking these functions produces
+  `js.refused.decorator-context-operation`. A bare function declaration as a decorator (`@wrap`) is a value position (`funRefDecl`), as is a call
   returning one. Results: `undefined` keeps the current value (a previous decorator's replacement, threaded through
   the stack); a function replaces a method on the prototype (`Object.defineProperty` of its data descriptor) or one
   side of an accessor (`js.classes.accessorFn`, which reads the current descriptor and keeps the other side, and the
@@ -1639,8 +1640,19 @@ whether a node has such a part; `effExpr` sequences it; a node without one stays
   each evaluation. The methods share the defining lexical environment. The class's own decorator and static
   pieces run at the declaration, with abrupt completions passed to its caller. The compiler options in `OPTIONS`
   distinguish standard and legacy decorators, native and downlevel fields, and property definition versus assignment.
-  The supported legacy class decorators receive the constructor alone, after static initialization. Parameter
-  decorators, emitted metadata and legacy member descriptors have distinct refusal names.
+  Legacy decoration runs after static initialization. Instance members precede static members, then the class.
+  Each group evaluates decorator expressions, parameter wrappers and metadata in compiler order and applies
+  them in reverse. Parameter decorators receive the target, key and runtime parameter index. A constructor
+  has an undefined key. The wrapper discards the result. Member decorators share a mutable descriptor
+  snapshot until the final property definition. A field starts with an undefined descriptor.
+
+  The checked export carries `METADATA <node> <key> <values>` in compiler order. Values are comma-separated
+  runtime constructors, `class:<node>`, `undefined` or `?` for an unrepresented reference. A dash encodes an
+  empty parameter array. The exporter reads TypeScript's own metadata transform. `DECGUARD <class> <reason>`
+  records helper environments outside the model. Legacy helpers probe the host for `Reflect.metadata` and
+  `Reflect.decorate`. An installed metadata method is read again and invoked with its real receiver.
+  A delegated decoration, a changed constructor or a descriptor operation the heap cannot reproduce refuses.
+  A case tagged `reflect` records and checks these observations against the emitted helpers under Node.
   Run `TSLIB=<typescript-lib> bash scripts/check-typescript-native-calls.sh <new-output-directory>`
   to compare both emit modes with fresh Node observations and check named refusals.
   A separate restriction applies to a decorated class *expression* in an initialiser position (`const C = class { @d m() {} }`): its piece

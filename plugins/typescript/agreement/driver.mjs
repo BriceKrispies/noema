@@ -29,6 +29,8 @@
 // awaited; `nohost` when the answers run out. After a tab, the host log: the requests made, `;`-separated, each
 // `[op,operand,...]` (see `TypeScriptPlugin.JsHost`), a function of the program written `fn:<k>` by first appearance.
 //
+// The optional field `reflect` observes TypeScript's emitted legacy decorator
+// helpers through real Reflect property reads, using the case's host tape.
 // The recording stub host is generated from BOUNDARY (`noema-ts host-boundary`, the declarations the project compiles
 // against): every host global and every binding of a host module the program refers to. No host name is written here.
 // Each case runs on a fresh module graph (every module URL carries the case), so a module's evaluation, its host
@@ -42,6 +44,14 @@ const [mode, first, second] = process.argv.slice(2);
 // taken before the stub host replaces the globals the boundary names
 const setImm = globalThis.setImmediate;
 const RealDate = globalThis.Date;
+const realReflect = globalThis.Reflect;
+// A program can define a class named Number. Only the intrinsic constructor
+// itself gets this stable wire name. Other functions keep their case-local ids.
+const intrinsicNames = new WeakMap(Object.entries({
+  Object, Function, Array, String, Number, Boolean, Symbol, BigInt, Promise,
+  Date, RegExp, Map, Set, WeakMap, WeakSet, Error,
+}).map(([name, value]) => [value, name]));
+let observingReflect = false;
 // Force Node's lazy web globals to load now, while the real constructors are installed: Node internals load several
 // of them (and undici's modules, which construct some of them) on first touch, and loading one after `installHost`
 // replaced the globals it constructs (TextDecoder, FormData, URL, ...) would run its module against the stub handles.
@@ -109,6 +119,10 @@ function resetHost(as) {
 
 function renderPart(v) {
   if (links.has(v)) return render(links.get(v));
+  if (observingReflect) {
+    if (v === realReflect) return render(handle("Reflect"));
+    if (intrinsicNames.has(v)) return render(handle(intrinsicNames.get(v)));
+  }
   if (typeof v === "function" && !handleNames.has(v)) {
     if (!fnIds.has(v)) fnIds.set(v, fnIds.size + 1);
     return "fn:" + fnIds.get(v);
@@ -218,6 +232,37 @@ function makeHostFn(name) {
   return handle(name);
 }
 
+// Do not implement __metadata or __decorate here. Let the actual emitted
+// helpers decide what to read, how often to read it, and which calls to make.
+// The Reflect object stays an object, including during typeof checks.
+function installReflection() {
+  if (globalThis.Reflect !== realReflect) throw Error("shadowed host Reflect");
+  const binding = Object.getOwnPropertyDescriptor(globalThis, "Reflect");
+  const saved = ["metadata", "decorate"].map(key =>
+    [key, Object.getOwnPropertyDescriptor(realReflect, key)]);
+  function restore() {
+    observingReflect = false;
+    Object.defineProperty(globalThis, "Reflect", binding);
+    for (const [key, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(realReflect, key, descriptor);
+      else delete realReflect[key];
+    }
+  }
+  try {
+    for (const [key] of saved) {
+      Object.defineProperty(realReflect, key, {
+        configurable: true,
+        get: () => request("get", [realReflect, key]),
+      });
+    }
+    observingReflect = true;
+    return restore;
+  } catch (error) {
+    restore();
+    throw error;
+  }
+}
+
 // The stub host generated from the boundary: a host global variable is read by a request; a host global function or class
 // is the handle of its name. Installed for each case (the handles are the case's).
 let boundary = [];
@@ -234,6 +279,8 @@ function installClock() {
   ClockDate.prototype = RealDate.prototype;
   ClockDate.parse = RealDate.parse;
   ClockDate.UTC = RealDate.UTC;
+  // The clock adapter is also the constructor emitted for Date metadata.
+  intrinsicNames.set(ClockDate, "Date");
   ClockDate.now = () => request("clock", []);
   Object.defineProperty(globalThis, "Date", { configurable: true, writable: true, value: ClockDate });
 }
@@ -647,8 +694,15 @@ if (mode === "closed") {
     caseTag = String(caseNo);
     const hostField = rest.find((f) => f.startsWith("host:"));
     const turns = rest.includes("turns");
-    const argFields = rest.filter((f) => f !== "turns" && !f.startsWith("host:"));
+    const reflect = rest.includes("reflect");
+    if (reflect && (rest.filter(f => f.startsWith("host:")).length !== 1 ||
+        rest.filter(f => f === "reflect").length !== 1))
+      throw Error("invalid reflection case " + id);
+    const argFields = rest.filter((f) => f !== "turns" && f !== "reflect" && !f.startsWith("host:"));
     const as = [];
+    // Parsing creates handles. They must belong to this case, including when
+    // the program itself subsequently obtains the same handle by name.
+    resetHost(as);
     if (hostField) {
       let s = hostField.slice(5);
       let i = 0;
@@ -659,10 +713,10 @@ if (mode === "closed") {
         if (k >= s.length) break;
       }
     }
-    resetHost(as);
     inCall = false;
     installHost();
     preloaded = new Map();
+    const restore = reflect ? installReflection() : null;
     let res;
     try {
       // the classes of the `new:` values of the line, loaded before the values are read (WG-6640)
@@ -681,10 +735,17 @@ if (mode === "closed") {
     } catch (e) {
       if (emitted && !inCall && !exhausted) throw e;
       res = renderThrow(e);
+    } finally {
+      // Include requests made by queued jobs before restoring the original
+      // descriptors, even if the module, target or host threw.
+      try { await settle(); }
+      finally {
+        inCall = false;
+        if (restore) restore();
+      }
     }
-    // jobs the case left running finish before its log is read
-    await settle();
-    inCall = false;
+    if (reflect && (exhausted || answers.length !== 0))
+      throw Error("reflection tape length differs from requests in " + id);
     if (exhausted) res = "nohost";
     out.push(id + "\t" + res + (hostLog.length > 0 ? "\t" + hostLog.join(";") : ""));
   }

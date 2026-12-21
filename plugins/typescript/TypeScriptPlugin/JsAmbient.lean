@@ -107,7 +107,7 @@ def bindingElemInit (t : Tree) (n : NodeRec) : Bool :=
   | [x, _] =>
     if x.kind == "ObjectBindingPattern" || x.kind == "ArrayBindingPattern" then true
     else if x.kind == "Identifier" && x.sym != 0 then
-      match t.syms[x.sym - 1]? with
+      match t.symbol? x.sym with
       | some r => r.declFile == n.file && r.declPos == n.start
       | none => false
     else false

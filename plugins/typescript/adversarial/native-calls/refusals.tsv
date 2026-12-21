@@ -2,3 +2,4 @@ direct	src/refusals.ts:refusedDirect
 dynamic	src/refusals.ts:refusedDynamic
 replacement	src/negative.ts:unsupportedReplacement
 poison	src/poison.ts:mustRefuse
+contextOperation	src/context.ts:contextOperation

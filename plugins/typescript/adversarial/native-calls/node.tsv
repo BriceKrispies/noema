@@ -28,3 +28,8 @@ value	num:403d000000000000
 statics	num:4055c00000000000
 fields	num:4008000000000000
 order	num:401c000000000000
+classContext	bool:1
+methodContext	bool:1
+fieldContext	bool:1
+setterContext	bool:1
+sharedOperations	bool:1

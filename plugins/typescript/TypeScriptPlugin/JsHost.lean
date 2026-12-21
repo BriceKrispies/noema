@@ -131,7 +131,7 @@ def Boundary.of (t : Tree) : Boundary :=
   { syms := syms, imports := imports }
 
 /-- The checker's flags of a symbol. -/
-def flagsOf (t : Tree) (sym : Nat) : Nat := ((t.syms[sym - 1]?).map (·.flags)).getD 0
+def flagsOf (t : Tree) (sym : Nat) : Nat := ((t.symbol? sym).map (·.flags)).getD 0
 
 /-- What a reference to a host global is: a variable, whose every read is a request, or a function or class, a constant
 handle named by the global's name. -/
@@ -185,7 +185,7 @@ def Reach.of (t : Tree) (b : Boundary) (nodes : List Nat) : Reach :=
   -- a function given as an argument to a function declared outside the program (the host, a built-in such as an array's
   -- `map`) is not received by a parameter of the program: the host calls it back through `js.host.after`, a built-in
   -- through its own invoker
-  let outside (sym : Nat) : Bool := sym != 0 && (b.syms.contains sym || (t.syms[sym - 1]?).any (·.declFile == 0))
+  let outside (sym : Nat) : Bool := sym != 0 && (b.syms.contains sym || (t.symbol? sym).any (·.declFile == 0))
   let toHost (p : NodeRec) : Bool :=
     (p.kind == "CallExpression" || p.kind == "NewExpression") &&
       match (t.children p.id).head? with
@@ -318,7 +318,7 @@ def hexOf (s : String) : String := printU16 (utf16Units s)
 
 /-- An identifier of a symbol declared outside the project's files (an ambient global of the libraries). -/
 def isAmbientSym (t : Tree) (n : NodeRec) : Bool :=
-  n.kind == "Identifier" && n.sym != 0 && (t.syms[n.sym - 1]?).any (·.declFile == 0)
+  n.kind == "Identifier" && n.sym != 0 && (t.symbol? n.sym).any (·.declFile == 0)
 
 /-- The children of a node that are not tokens or type arguments. -/
 def nonTokKids (t : Tree) (id : Nat) : List NodeRec :=

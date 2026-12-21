@@ -272,7 +272,10 @@ def isTypeNode (t : Tree) (c : NodeRec) : Bool :=
 
 /-- The children that are not type-level syntax. -/
 def valueKids (t : Tree) (id : Nat) : List NodeRec :=
-  (t.children id).filter fun c => !isTypeNode t c
+  -- Parameter decorators execute at class definition, never as a binding
+  -- name, default argument or element of the call-time prologue.
+  (t.children id).filter fun c => !isTypeNode t c &&
+    (c.kind != "Decorator" || !(t.node? id).any (·.kind == "Parameter"))
 
 /-! ## Conversions between shapes -/
 
@@ -571,7 +574,7 @@ def rootIdent (t : Tree) (n : NodeRec) : Option NodeRec := rootIdentF t.nodes.si
 original property symbol declared at the shorthand itself. -/
 def shorthandResolved (t : Tree) (m nm : NodeRec) : Bool :=
   nm.kind == "Identifier" && nm.sym != 0 && (m.sym == 0 || nm.sym == m.sym) &&
-    (t.syms[nm.sym - 1]?).any (fun s => !(s.declFile == m.file && s.declPos == m.start))
+    (t.symbol? nm.sym).any (fun s => !(s.declFile == m.file && s.declPos == m.start))
 
 /-- The exact lexical targets in a flat object assignment pattern, as accepted by `destructAssign`. -/
 def shorthandTargets (t : Tree) (lhs : NodeRec) : List Nat :=
@@ -680,13 +683,13 @@ def fnChain (ps : List Ty) (eff : List EffId) (cod : Ty) (body : Expr) : Expr :=
 def appChain (f : Expr) (args : List Expr) : Expr := args.foldl Expr.app f
 
 /-- Is a symbol one of the names the global scope gives (so the identifier is not the program's own)? -/
-def isAmbient (t : Tree) (n : NodeRec) : Bool := n.kind == "Identifier" && (t.syms[n.sym - 1]?).any (·.declFile == 0)
+def isAmbient (t : Tree) (n : NodeRec) : Bool := n.kind == "Identifier" && (t.symbol? n.sym).any (·.declFile == 0)
 
 /-- The declaration node of an identifier's symbol (a function, a variable, an enum, ...). An alias (an import, a
 namespace import, an export specifier) is followed to the binding it names (`JsModules.resolveAlias`): the declaration
 of that binding, or the root node of the module when the binding is a namespace object. -/
 def declOf (c : Ctx) (n : NodeRec) : Option NodeRec :=
-  match c.t.syms[n.sym - 1]? with
+  match c.t.symbol? n.sym with
   | some s =>
     if s.declFile == 0 then none
     else
@@ -721,7 +724,7 @@ def calleeOfDecl (c : Ctx) : Option NodeRec → TM (Option Callee)
 /-- The refusal of an identifier that names an import the translation cannot bind: the binding of an external module, or
 a name the imported module does not export (`none` for every other identifier). -/
 def unresolvedImport (c : Ctx) (n : NodeRec) : Option String :=
-  match c.t.syms[n.sym - 1]? with
+  match c.t.symbol? n.sym with
   | some s =>
     if s.declFile == 0 then none
     else
@@ -849,7 +852,7 @@ declaration file, or a library origin record), so a userland interface that happ
 an `exports` member never qualifies. -/
 def isWasmExportsMember (c : Ctx) (m : NodeRec) : Bool :=
   m.kind == "Identifier" && m.sym != 0 && c.t.nameOf m == "exports" &&
-    (((c.t.syms[m.sym - 1]?).map (·.declFile)).getD 1 == 0 || (c.t.origins.get? m.sym).isSome)
+    (((c.t.symbol? m.sym).map (·.declFile)).getD 1 == 0 || (c.t.origins.get? m.sym).isSome)
 
 /-- Whether `n` denotes a WebAssembly instance's exports record (WG-6981): a member access `x.exports` whose member
 is the library symbol above, or an identifier bound to one (through type-only wrappers). The exports record's
@@ -1037,7 +1040,7 @@ def freeVarsOf (t : Tree) (n : NodeRec) : List Nat :=
   let fns := (enclosingFnsF 256 t n.parent)
   ((descendants t n.id).filterMap fun d =>
     if d.kind == "Identifier" && d.sym != 0 then
-      match t.syms[d.sym - 1]? with
+      match t.symbol? d.sym with
       | some s =>
         let p := (s.declFile, s.declPos)
         -- A variable, parameter, local class or function declaration lifted as a closure.
@@ -1046,8 +1049,26 @@ def freeVarsOf (t : Tree) (n : NodeRec) : List Nat :=
       | none => none
     else none).eraseDups
 
-/-- Whether an arrow function uses `this` (which it takes from the function around it). -/
-def usesThis (t : Tree) (n : NodeRec) : Bool := (descendants t n.id).any (·.kind == "ThisKeyword")
+/-- Walk out through lexical arrows. A nested ordinary function, member
+body or field owns its receiver. A decorator on a member is evaluated in
+the surrounding lexical environment, outside that member's receiver. -/
+private def receiverReaches (t : Tree) (root : Nat) : Nat → Nat → Bool
+  | 0, _ => true
+  | fuel + 1, id =>
+    if id == root then true else
+    match t.node? id with
+    | none => false
+    | some n =>
+      if n.kind == "Decorator" then
+        match (t.node? n.parent).bind (fun p => if p.kind == "Parameter" then t.node? p.parent else some p) with
+        | some p => receiverReaches t root fuel p.parent
+        | none => false
+      else if ["FunctionDeclaration", "FunctionExpression", "MethodDeclaration", "Constructor",
+          "GetAccessor", "SetAccessor", "PropertyDeclaration", "ClassStaticBlockDeclaration"].contains n.kind then false
+      else receiverReaches t root fuel n.parent
+
+def usesThis (t : Tree) (n : NodeRec) : Bool :=
+  (descendants t n.id).any fun d => d.kind == "ThisKeyword" && receiverReaches t n.id (t.nodes.size + 1) d.parent
 
 /-- What a closure captures: its free variables, and the `this` of the enclosing member for an arrow function that uses it. -/
 def capsOf (t : Tree) (n : NodeRec) : List Nat :=
@@ -1157,13 +1178,20 @@ A program member named `call` is an ordinary property. -/
 def functionCallMember (t : Tree) (r m : NodeRec) : Bool :=
   r.kind == "PropertyAccessExpression" && m.sym != 0 && isAmbient t m && t.nameOf m == "call"
 
+/-- A parameter can receive a reference from an indirect caller, including
+the receiver of an untyped method. Its property lookup needs the heap. -/
+private def objectParameter (t : Tree) (o : NodeRec) : Bool :=
+  o.kind == "Identifier" && t.mayBeObject o && (t.symbol? o.sym).any fun s =>
+    t.hasParameter s.declFile s.declPos o.sym
+
 /-- These callees need a heap Reference even where a plain named method
 would be dispatched to a library model. An optional call saves its callee
 before the token is hidden and the chain resumes. -/
 def needsCalleeRef (t : Tree) (n callee : NodeRec) : Bool :=
   match calleeMember? t callee with
-  | some (r, _, m) =>
+  | some (r, o, m) =>
     r.kind == "ElementAccessExpression" || r.id != callee.id || functionCallMember t r m ||
+      (m.sym == 0 && !builtinMethodNames.contains (t.nameOf m) && objectParameter t o) ||
       (t.children n.id).any (·.kind == "QuestionDotToken")
   | none => false
 
@@ -1172,7 +1200,7 @@ import alias cannot confer write access to the declaration it names. -/
 def mutableShorthandTarget (c : Ctx) (m nm : NodeRec) : Bool := Id.run do
   let t := c.t
   unless m.sym != 0 && nm.sym == m.sym && shorthandResolved t m nm do return false
-  let some s := t.syms[nm.sym - 1]? | return false
+  let some s := t.symbol? nm.sym | return false
   unless s.declFile == nm.file do return false
   if let some d := (c.decls.get? (s.declFile, s.declPos)).bind t.node? then
     return d.kind == "VariableDeclaration" && (t.nameSym? d.id == some nm.sym) &&
@@ -2205,20 +2233,43 @@ def installedMember (c : Ctx) (env : Env) (cls : JsClasses.ClassInfo) (m : JsCla
   return libApp4 "js.classes.localFunction" (← classTarget c env cls m.isStatic)
     (JsClasses.strKey m.key).run (memberTag m) (← heapVar env)
 
+/-- A legacy decorator can replace both halves of an accessor, even when
+only one declaration is decorated. Parameter wrappers can also run code. -/
+def installedDispatch (c : Ctx) (cls : JsClasses.ClassInfo) (m : JsClasses.Member) : Bool :=
+  cls.isLocal || !m.decorators.isEmpty || (c.t.legacyDecorators == some true && cls.decNode.isSome)
+
 /-- Local static and super calls must see any replacement installed by
 decorators and use the receiver at the call site. -/
 def callInstalled (c : Ctx) (env : Env) (cls : JsClasses.ClassInfo) (m : JsClasses.Member)
-    (recv : Expr) (args : List Expr) : TM Expr := do
+    (recv : Expr) (args : List Expr) (saved : Option Expr := none) : TM Expr := do
   let some ce ← calleeR c m.node.id | refuse "js.refused.callee-refused" m.node.id
-  let inv ← invokerFor c (ce.host || !m.decorators.isEmpty)
+  if ce.defId != defId m.construct then refuse "js.refused.callee-refused" m.node.id
+  let inv ← if c.t.legacyDecorators == some true && cls.decNode.isSome then do
+    if c.pure then refuse "js.refused.callback-effect" m.node.id
+    markHost
+    pure (Expr.ref "js.host.applyH" [])
+  else invokerFor c (ce.host || !m.decorators.isEmpty)
   let pack := args.foldl (libApp2 "js.lib.push") emptyArr
-  return .app (.app (.app (.app inv (← installedMember c env cls m)) recv) pack) (← heapVar env)
+  let fn ← match saved with
+    | some v => pure v
+    | none => installedMember c env cls m
+  return .app (.app (.app (.app inv fn) recv) pack) (← heapVar env)
 
 /-- Capture names in a stable order. Only the decorators evaluate `this` in
 the enclosing context. The field and method receivers belong to the class. -/
 def classCaps (t : Tree) (cls : JsClasses.ClassInfo) : List Nat :=
-  let lexical := (cls.decorators ++ cls.members.flatMap (·.decorators)).any (usesThis t)
-  freeVarsOf t cls.node ++ if lexical then [thisSymV] else []
+  let lexical := (cls.allDecorators t).any (usesThis t)
+  -- A type-only reference becomes a runtime dependency when the compiler
+  -- serializes it as a constructor in design metadata.
+  let extra := if t.metadata.isEmpty then [] else
+    (cls.node :: cls.members.map (·.node)).flatMap fun n =>
+      (t.metadata.getD n.id []).flatMap fun r => r.values.filterMap fun v => do
+        let .classRef id := v | none
+        let node ← t.node? id
+        guard (id != cls.node.id && JsClasses.isLocalClass t node)
+        t.nameSym? id
+  let names := freeVarsOf t cls.node
+  (if extra.isEmpty then names else (names ++ extra).eraseDups) ++ if lexical then [thisSymV] else []
 
 /-- Open the defining class's closure, preserving a captured cell by reference. -/
 def bindClassCaps (c : Ctx) (env : Env) (cls : JsClasses.ClassInfo) (k : Env → TM Expr)
@@ -2264,6 +2315,16 @@ def unboundId (key : String) : DefId := "js.unbound:" ++ key
 def isModifierKw (k : String) : Bool :=
   ["PublicKeyword", "PrivateKeyword", "ProtectedKeyword", "ReadonlyKeyword", "OverrideKeyword"].contains k
 
+/-- Function.length excludes an erased this parameter and counts formals
+before the first initializer or rest parameter. ES5 moves defaults into the
+body, so those parameters still contribute to its emitted length. -/
+def functionLength (t : Tree) (f : NodeRec) : Nat :=
+  ((runtimeParams t f).takeWhile fun p =>
+    let ks := valueKids t p.id
+    !ks.any (·.kind == "DotDotDotToken") &&
+      (!t.nativeDefaultParameters ||
+        (ks.filter (fun n => n.kind != "Decorator" && !isModifierKw n.kind && !n.kind.endsWith "Token")).length == 1)).length
+
 /-- The symbol the uses of a parameter have. A parameter property (`constructor(public base: number)`) is declared by one
 name node but two symbols: the checker gives the name node the property, and the uses in the body the parameter. -/
 def useSymOfParam (t : Tree) (p : NodeRec) (nm : NodeRec) : Nat :=
@@ -2272,7 +2333,7 @@ def useSymOfParam (t : Tree) (p : NodeRec) (nm : NodeRec) : Nat :=
     let name := t.symName nm.sym
     match (descendants t p.parent).find? fun d =>
         d.kind == "Identifier" && d.sym != nm.sym && d.sym != 0 && t.symName d.sym == name &&
-          (match t.syms[d.sym - 1]? with
+          (match t.symbol? d.sym with
            | some s => s.declFile == p.file && p.start ≤ s.declPos && s.declPos < p.stop
            | none => false) with
     | some d => d.sym
@@ -2309,7 +2370,7 @@ def fromOtherProgram (c : Ctx) (n : NodeRec) : Bool := Id.run do
       | [] => return false
     else break
   if x.kind != "Identifier" || x.sym == 0 then return false
-  let some s := c.t.syms[x.sym - 1]? | return false
+  let some s := c.t.symbol? x.sym | return false
   -- a symbol declared outside the exported files: another program's when its origin is a source file of the project
   -- (`file/<name>`, not a declaration file; a package is `pkg/`, the default library `lib/`)
   if s.declFile == 0 then
@@ -2481,13 +2542,15 @@ def localClassK (c : Ctx) (env : Env) (cls : JsClasses.ClassInfo) (k : Env → T
     | none => pure (refV (intLit (if cls.extendsError then c.cls.errProto else JsHeap.objectProtoIndex)),
                     refV (intLit JsHeap.objectProtoIndex))
   let raw := libAppN "js.classes.localPair" [proto, base, f64 (JsClasses.f64Of cls.node.id), caps,
-    strV (strLitE (utf16Units (t.symName sym))), ← heapVar env]
+    strV (strLitE (utf16Units (t.symName sym))), f64 (JsClasses.f64Of ((cls.ctor.map (functionLength t)).getD 0)),
+    ← heapVar env]
   markHeap
   let rec install (e : Env) : List JsClasses.Member → TM Expr
     | [] => localClassPieces c cls k e pieces
     | m :: ms => do
       let put := libAppN "js.classes.localMember" [← classValue c e cls, ← classTarget c e cls m.isStatic,
-        (JsClasses.strKey m.key).run, memberTag m, f64 (JsClasses.f64Of m.node.id), ← heapVar e]
+        (JsClasses.strKey m.key).run, memberTag m, f64 (JsClasses.f64Of m.node.id),
+        strV (strLitE (utf16Units m.functionName)), f64 (JsClasses.f64Of (functionLength t m.node)), ← heapVar e]
       return .letE put (← install ((heapSym, Sh.heap) :: e) ms)
   -- The pair allocator always returns success, with the constructor under the new heap.
   return .case raw [← install ((heapSym, Sh.heap) :: (sym, Sh.val) :: env) members]
@@ -2776,6 +2839,28 @@ def binary (op : String) (le : Expr) (lsh : Sh) (re : Expr) (rsh : Sh) (id : Nat
   | _ => refuse "js.refused.binary-operator" id
 
 
+/-- Named functions and the inferred names of function expressions in
+bindings or literal properties. Ordinary member assignments do not infer a
+name. Accessor functions expose their get/set prefix. -/
+private def functionName (t : Tree) (n : NodeRec) : String := Id.run do
+  if isObjMember t n then
+    let nm := JsClasses.memberDName t n
+    return match n.kind with | "GetAccessor" => "get " ++ nm | "SetAccessor" => "set " ++ nm | _ => nm
+  if n.kind == "FunctionDeclaration" || n.kind == "FunctionExpression" then
+    if let some nm := t.childOfKind? n.id "Identifier" then return t.nameOf nm
+  let some p := t.node? n.parent | return ""
+  if p.kind == "VariableDeclaration" || p.kind == "BindingElement" then
+    if let some nm := t.childOfKind? p.id "Identifier" then return t.nameOf nm
+  if p.kind == "PropertyAssignment" || p.kind == "PropertyDeclaration" then return JsClasses.memberDName t p
+  if p.kind == "BinaryExpression" then
+    if let [lhs, op, rhs] := t.children p.id then
+      if lhs.kind == "Identifier" && op.kind == "EqualsToken" && rhs.id == n.id then return t.nameOf lhs
+  return ""
+
+private def allocFunction (t : Tree) (n : NodeRec) (caps h : Expr) : Expr :=
+  libAppN "js.classes.allocFunction" [f64 (JsClasses.f64Of n.id), caps,
+    strV (strLitE (utf16Units (functionName t n))), f64 (JsClasses.f64Of (functionLength t n)), h]
+
 /-- A closure (an arrow function or a function expression) as a value: a function object on the heap holding the number of
 its definition (`closure:<node>`, lifted by the census) and the values it captured. A captured variable that is assigned
 is held in a cell, and the closure holds the cell's reference. -/
@@ -2794,7 +2879,7 @@ def closureEff (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : Env → TM 
   let envArr := items.foldl (fun acc a => libApp2 "js.lib.push" acc a) emptyArr
   let hv ← heapVar env
   markHeap
-  let raw := libApp3 "js.heap.allocClosure" (f64 (JsClasses.f64Of n.id)) envArr hv
+  let raw := allocFunction t n envArr hv
   checkThenRes c env raw n.id fun envB => do
     let body ← k ((dest, Sh.val) :: envB)
     return .letE (.var 0) body
@@ -3378,7 +3463,7 @@ def objectLit (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh)
             match t.children m.id with
             | [nm] =>
               unless shorthandResolved t m nm do refuse "js.refused.shorthand-property-assignment" m.id
-              let some symbol := t.syms[nm.sym - 1]? | refuse "js.refused.shorthand-property-assignment" m.id
+              let some symbol := t.symbol? nm.sym | refuse "js.refused.shorthand-property-assignment" m.id
               let (ve, vsh) ← expr fuel c env nm.id
               acc := libApp3 "js.lib.setProp" acc (strLitE symbol.name) (toVal ve vsh)
             | _ => refuse "js.refused.shorthand-property-assignment" m.id
@@ -4539,7 +4624,7 @@ def fillLit (fuel : Nat) (c : Ctx) (env : Env) (tmp : Nat) (isArr : Bool) (ms : 
               match t.children m.id with
               | [nm] =>
                 unless shorthandResolved t m nm do refuse "js.refused.shorthand-property-assignment" m.id
-                let some symbol := t.syms[nm.sym - 1]? | refuse "js.refused.shorthand-property-assignment" m.id
+                let some symbol := t.symbol? nm.sym | refuse "js.refused.shorthand-property-assignment" m.id
                 step (strLitE symbol.name) (nodeValue nm) false
               | _ => refuse "js.refused.shorthand-property-assignment" m.id
             | "SpreadAssignment" =>
@@ -5341,7 +5426,7 @@ def destructAssign (fuel : Nat) (c : Ctx) (env : Env) (e l r : NodeRec) (vs : Op
                   | [x] => do
                     unless x.kind == "Identifier" && mutableShorthandTarget c m x do
                       refuse "js.refused.destructuring-assignment" m.id
-                    let some symbol := t.syms[x.sym - 1]? | refuse "js.refused.destructuring-assignment" m.id
+                    let some symbol := t.symbol? x.sym | refuse "js.refused.destructuring-assignment" m.id
                     pure (x, some symbol.name, none)
                   | _ => refuse "js.refused.destructuring-assignment" m.id
                 else if m.kind == "PropertyAssignment" then
@@ -6166,7 +6251,7 @@ def effExprPlain (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k :
             let some d := funRefDecl c n | refuse "js.refused.function-value" n.id
             let hv ← heapVar env
             markHeap
-            checkThenRes c env (libApp3 "js.heap.allocClosure" (f64 (JsClasses.f64Of d.id)) emptyArr hv) n.id fun envB => do
+            checkThenRes c env (allocFunction c.t d emptyArr hv) n.id fun envB => do
               let body ← k ((dest, Sh.val) :: envB)
               return .letE (.var 0) body
         else if let some cell := checkedCellRef? c env n then
@@ -6847,6 +6932,19 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
             checkThenRes c envA raw n.id fun envB => do
               let body ← k ((dest, Sh.val) :: envB)
               return .letE (.var 0) body
+          -- Read the function before evaluating argument expressions. Start at
+          -- the referenced class (or immediate base for super), so an inherited
+          -- declaration does not bypass a shadow installed on a derived object.
+          let dynamicMethod (start owner : JsClasses.ClassInfo) (mem : JsClasses.Member)
+              (viaSuper : Bool) : TM Expr := do
+            let receiver (e : Env) := if viaSuper then slotE e thisSymV n.id else classValue c e start
+            let lookup := libAppN "js.heap.get" [← classTarget c env start mem.isStatic, (JsClasses.strKey mem.key).run,
+              ← receiver env, .ref "js.heap.invoke" [], ← heapVar env]
+            checkThenRes c env lookup n.id fun got =>
+              effList fuel c ((preSlot callee.id, Sh.val) :: got.tail) pairs fun envA => do
+                let fn ← slotE envA (preSlot callee.id) n.id
+                let es ← syms.mapM fun s => slotE envA s n.id
+                finishCall envA (← callInstalled c envA owner mem (← receiver envA) es (some fn))
           let callRef : TM Expr := do
             let some (r, o, m) := calleeMember? t callee | refuse "js.refused.call-expression" callee.id
             let explicitThis := functionCallMember t r m
@@ -6881,12 +6979,12 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                 let onClass := staticSuper c.t cur (fuelOf c.t) n.id
                 match JsClasses.findMember c.cls 64 sup .method onClass key with
                 | some (owner, mem) =>
+                  if installedDispatch c owner mem then dynamicMethod sup owner mem true else
                   effList fuel c env pairs fun envA => do
                     let es ← syms.mapM fun s => slotE envA s n.id
                     let thisE ← slotE envA thisSymV n.id
                     let hv ← heapVar envA
-                    if owner.isLocal || !mem.decorators.isEmpty then finishCall envA (← callInstalled c envA owner mem thisE es)
-                    else finishCall envA (← directMember c mem n.id [thisE] es hv)
+                    finishCall envA (← directMember c mem n.id [thisE] es hv)
                 | none => refuse "js.refused.super-member" n.id
               else if isSymbolIdent c env o then
                 if key != "for" || args.length != 1 then refuse "js.refused.builtin-symbol" n.id
@@ -6900,11 +6998,11 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                 | some cls =>
                   match JsClasses.findMember c.cls 64 cls .method true key with
                   | some (owner, mem) =>
+                    if installedDispatch c owner mem then dynamicMethod cls owner mem false else
                     effList fuel c env pairs fun envA => do
                       let es ← syms.mapM fun s => slotE envA s n.id
                       let hv ← heapVar envA
-                      if owner.isLocal then finishCall envA (← callInstalled c envA owner mem (← classValue c envA cls) es)
-                      else finishCall envA (← directMember c mem n.id [← classValue c envA cls] es hv)
+                      finishCall envA (← directMember c mem n.id [← classValue c envA cls] es hv)
                   | none => refuse "js.refused.static-member" n.id
                 | none =>
                   if iterMethodNames.contains key && iterTyped t o then
@@ -7102,7 +7200,7 @@ def getEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : En
               let hv ← heapVar env
               markHeap
               markThrows
-              let raw ← if owner.isLocal || !mem.decorators.isEmpty then callInstalled c env owner mem thisE []
+              let raw ← if installedDispatch c owner mem then callInstalled c env owner mem thisE []
                 else directMember c mem n.id [thisE] [] hv
               checkThenRes c env raw n.id fun envB => do
                 let body ← k ((dest, Sh.val) :: envB)
@@ -7797,8 +7895,8 @@ source order, then the member decorators are applied in member order (each membe
 class decorators bottom-up. `translateClassDec` is that piece: a definition (heap in, `js.Res` out) run among the pieces
 of module evaluation at the class's place, like a static initialiser. Each decorator is called through `js.heap.invokeH`
 with `(value, context)`: the context is the record `{kind, name, static, private}` (for a class, `{kind, name}`); the
-`access` and `addInitializer` members the standard context carries are not provided, so a decorator that uses them calls
-`undefined` and is refused at run time (`js.refused.not-callable`). A result of `undefined` keeps the value; a function
+`access` and `addInitializer` functions have identities and kind-specific presence, but invoking one
+is refused at run time (`js.refused.decorator-context-operation`). A result of `undefined` keeps the value; a function
 result replaces a method on the prototype (`Object.defineProperty` of the data descriptor) or one side of an accessor
 (`js.classes.accessorFn`), and for the class itself only the class's own constructor object may come back (a different
 replacement class is `js.refused.decorator-result` at run time: the binding of the name cannot be remade). A field
@@ -7813,8 +7911,9 @@ def decCtxE (kind nm : String) (isStatic priv : Bool) (member : Bool) : Expr :=
     if member then [("kind", strV (strLitE (utf16Units kind))), ("name", strV (strLitE (utf16Units nm))),
       ("static", boolV (boolLit isStatic)), ("private", boolV (boolLit priv))]
     else [("kind", strV (strLitE (utf16Units kind))), ("name", strV (strLitE (utf16Units nm)))]
-  base.foldl (fun acc p => libApp3 "js.lib.setProp" acc (strLitE (utf16Units p.1)) p.2)
+  let record := base.foldl (fun acc p => libApp3 "js.lib.setProp" acc (strLitE (utf16Units p.1)) p.2)
     (recV (.prim (.arrEmpty propTy) []))
+  libApp1 "js.classes.decoratorContext" record
 
 /-- Whether `v` is callable in the model: a heap function object (tag 13) or a host handle (tag 10). -/
 def decCallableE (v : Expr) : Expr :=
@@ -7829,14 +7928,14 @@ decorator that makes host requests (registering the class with the host, say) ru
 host-relative. The current value is read at `prevSym` (bound by the caller's `letE` around this call), never from a
 captured expression: a captured variable index goes stale under the binders this call adds (WG-6980 review S2). -/
 def decCall (c : Ctx) (env : Env) (dsym prevSym : Nat) (ctxE : Expr) (node : Nat) (k : Env → Expr → TM Expr) : TM Expr := do
-  let fv ← slotE env dsym node
-  let curE ← slotE env prevSym node
-  let hv ← heapVar env
   markHeap
   markThrows
-  let first := libApp2 "js.lib.push" emptyArr curE
-  let pack := if c.t.legacyDecorators == some true then first else libApp2 "js.lib.push" first ctxE
-  checkThenRes c env (appChain (← invokerFor c true) [fv, undefV, pack, hv]) node fun envB => k envB (.var 0)
+  let e : Env := (heapSym, Sh.heap) :: (0, Sh.val) :: env
+  let fv ← slotE e dsym node
+  let curE ← slotE e prevSym node
+  let pack := libApp2 "js.lib.push" (libApp2 "js.lib.push" emptyArr curE) (.var 1)
+  let body ← checkThenRes c e (appChain (← invokerFor c true) [fv, undefV, pack, ← heapVar e]) node fun envB => k envB (.var 0)
+  return .case (.app ctxE (← heapVar env)) [body]
 
 /-- Apply one element's decorators (bottom-up: `decs` is the reversed list), `curSym` holding the current value: a
 result of `undefined` keeps it, a function result replaces it as the element's kind allows, anything else throws. The
@@ -7862,7 +7961,12 @@ def decSeq (fuel : Nat) (c : Ctx) (env : Env) (cls : JsClasses.ClassInfo) (m : O
       -- bind the current value at `prevSym` for the call, so a result of `undefined` keeps the value the decorator
       -- was given (the previous decorator's replacement), not the member's original function (WG-6980 review S2)
       let prevSym := 8900000 + d.id
-      let called ← decCall c ((prevSym, Sh.val) :: env) (8600000 + dexp) prevSym (decCtxE kind nm isStatic priv m.isSome) d.id fun env1 _ve => do
+      let prevEnv := (prevSym, Sh.val) :: env
+      let access ← match m with
+        | some mm => slotE prevEnv (9900000 + mm.node.id) d.id
+        | none => pure undefV
+      let ctx := Expr.app (decCtxE kind nm isStatic priv m.isSome) access
+      let called ← decCall c prevEnv (8600000 + dexp) prevSym ctx d.id fun env1 _ve => do
         -- the result becomes the current value at `curSym` (the head slot of `env1` is that result: replace it, do
         -- not prepend, or every deeper index shifts by one)
         let envS : Env := (curSym, Sh.val) :: env1.tail
@@ -7876,12 +7980,6 @@ def decSeq (fuel : Nat) (c : Ctx) (env : Env) (cls : JsClasses.ClassInfo) (m : O
           let hv ← heapVar envS
           let keepBody ← decSeq fuel c ((curSym, Sh.val) :: envS) cls m curSym rest k
           let keep : Expr := .letE (.ite undefE prevE resE) keepBody
-          if c.t.legacyDecorators == some true then
-            -- Legacy __decorate uses d(r) || r. A truthy replacement cannot
-            -- be substituted without rebinding the lexical constructor.
-            let keep : Expr := .letE prevE keepBody
-            return .ite (libApp1 "js.lib.truthyVal" resE)
-              (.ite sameE keep (.fail JsHeap.resTy "js.refused.decorator-result")) keep
           return .ite (boolOr undefE sameE) keep
             (.ite (decCallableE resE) (.fail JsHeap.resTy "js.refused.decorator-result") (decThrowE hv))
         | some mm =>
@@ -7944,15 +8042,205 @@ def decMembers (fuel : Nat) (c : Ctx) (env : Env) (cls : JsClasses.ClassInfo) (m
         let initE ← match mm.kind with
           | .field => pure undefV
           | _ => if cls.isLocal then installedMember c env cls mm else pure (refV (intLit (mm.fnIdx : Int)))
-        let body ← decSeq fuel c envI cls (some mm) curSym mm.decorators.reverse
+        let access := libApp3 "js.classes.decoratorAccess" (boolLit (mm.kind != .setter))
+          (boolLit (mm.kind == .setter || mm.kind == .field)) (← heapVar envI)
+        let envA : Env := (heapSym, Sh.heap) :: (9900000 + mm.node.id, Sh.val) :: envI
+        let body ← decSeq fuel c envA cls (some mm) curSym mm.decorators.reverse
           (fun envM => decMembers fuel c envM cls rest k)
-        return .letE initE body
+        return .letE initE (.case access [body])
   termination_by structural fuel
 
-/-- Standard decorators receive a context. A legacy class decorator is called
-with only its constructor, after static initialization. Parameter wrappers,
-member descriptors and emitted Reflect.metadata calls require additional operations
-and are refused explicitly when the compiler would emit them.
+/-- The legacy helper uses the constructor itself for a static member, and
+its prototype for an instance member. Looking it up again under each binder
+preserves the local class's identity as the heap and stack grow. -/
+def legacyMemberTarget (c : Ctx) (env : Env) (cls : JsClasses.ClassInfo) (m : JsClasses.Member) : TM Expr :=
+  if m.isStatic then classValue c env cls else classProto c env cls
+
+/-- Apply the evaluated decorators bottom-up. Each sees the mutable result
+of its predecessor. A falsy return leaves that descriptor in place, including
+its mutations. The class receives just one final defineProperty operation. -/
+private def legacyMemberSeq (c : Ctx) (cls : JsClasses.ClassInfo) (m : JsClasses.Member)
+    (descSym : Nat) (k : Cont) (env : Env) : List (Nat × Nat) → TM Expr
+  | [] => do
+    let desc ← slotE env descSym m.node.id
+    let h ← heapVar env
+    let raw := libAppN "js.classes.installDescriptor" [← classTarget c env cls m.isStatic,
+      (JsClasses.strKey m.key).run, desc, boolLit (m.kind == .getter || m.kind == .setter), h]
+    -- A field's initial descriptor is undefined, even for a static field
+    -- initialized immediately before decoration. Nothing is installed unless
+    -- a decorator returned a truthy result.
+    let done := Expr.ite (libApp1 "js.lib.truthyVal" desc) raw (.con JsHeap.resId [] 0 [undefV, h])
+    checkThenRes c env done m.node.id k
+  | (sym, node) :: rest => do
+    let fn ← slotE env sym node
+    let desc ← slotE env descSym node
+    let target ← legacyMemberTarget c env cls m
+    let args := [target, strV (strLitE (utf16Units m.dname)), desc].foldl (libApp2 "js.lib.push") emptyArr
+    let h ← heapVar env
+    let apply := libApp4 "js.host.applyH" fn undefV args h
+    let raw := Expr.ite (libApp1 "js.lib.truthyVal" fn) apply (.con JsHeap.resId [] 0 [undefV, h])
+    checkThenRes c env raw node fun after => do
+      let kept := Expr.ite (libApp1 "js.lib.truthyVal" (.var 0)) (.var 0) (← slotE after descSym node)
+      let promoted := libApp2 "js.heap.promoteDeep" kept (← heapVar after)
+      let more ← legacyMemberSeq c cls m descSym k ((heapSym, Sh.heap) :: (descSym, Sh.val) :: after) rest
+      return .case promoted [more]
+
+/-- One emitted legacy member application. The caller has already evaluated
+the decorator expressions left-to-right. Parameter wrappers and metadata run
+after the original descriptor has been fetched, before user decorators. A
+getter/setter pair shares one descriptor and is scheduled exactly once. -/
+def legacyMemberK (c : Ctx) (env : Env) (cls : JsClasses.ClassInfo) (m : JsClasses.Member)
+    (decorators : List (Nat × Nat)) (before : Env → Expr → Cont → TM Expr) (k : Cont) : TM Expr := do
+  if c.pure then refuse "js.refused.callback-effect" m.node.id
+  if m.kind == .block || JsClasses.hasKid c.t m.node.id "PrivateIdentifier" ||
+      JsClasses.hasKid c.t m.node.id "ComputedPropertyName" then
+    refuse "js.refused.decorator-key" m.node.id
+  markHeap
+  markThrows
+  if !decorators.isEmpty then markHost
+  let descSym := 8700000 + m.node.id
+  let h ← heapVar env
+  let target ← classTarget c env cls m.isStatic
+  let initial := if m.kind == .field then Expr.con JsHeap.resId [] 0 [undefV, h] else
+    libApp3 "js.classes.descriptorObject" target (JsClasses.strKey m.key).run h
+  let envD := (heapSym, Sh.heap) :: (descSym, Sh.val) :: env
+  let body ← before envD (← slotE envD descSym m.node.id) fun e =>
+    legacyMemberSeq c cls m descSym k e decorators.reverse
+  return .case initial [body]
+
+/-- The compiler's serializer decides which runtime value survives erasure.
+A missing witness is not evidence for Object or for an absent host hook. -/
+private def metadataArg (c : Ctx) (env : Env) (node : Nat) (r : MetadataRec) : TM Expr := do
+  let vs ← r.values.mapM fun v => do
+    match v with
+    | .builtin name => pure (hostfnV (strLitE (utf16Units name)))
+    | .classRef id =>
+      let some cls := c.cls.byNode? id | refuse "js.refused.decorator-metadata-type" node
+      if !cls.usable then refuse "js.refused.decorator-metadata-type" node
+      classValue c env cls
+    | .undef => pure undefV
+    | .unsupported => refuse "js.refused.decorator-metadata-type" node
+  if r.key == "design:paramtypes" then return vs.foldl (libApp2 "js.lib.push") emptyArr
+  let [v] := vs | refuse "js.refused.decorator-metadata" node
+  return v
+
+private def reflectE := hostfnV (strLitE (asciiUnits "Reflect"))
+
+private def helperCallable (v h : Expr) : Expr :=
+  libApp2 "js.lib.bytesEq" (libApp2 "js.heap.typeOfH" v h) (strLitE (asciiUnits "function"))
+
+/-- __decorate first snapshots the descriptor, then checks for delegation. -/
+private def legacyProbe (c : Ctx) (node : Nat) (env : Env) (k : Cont) : TM Expr := do
+  let probe := libApp3 "js.host.getH" reflectE (strLitE (asciiUnits "decorate")) (← heapVar env)
+  checkThenRes c env probe node fun e => do
+    -- Delegating the entire stack to an installed polyfill is a different
+    -- operation. Never simulate the fallback when the host chose it.
+    return .ite (helperCallable (.var 0) (← heapVar e))
+      (.fail JsHeap.resTy "js.refused.reflect-decorate") (← k e)
+
+/-- Evaluate __metadata helpers left-to-right. A successful typeof probe
+does not stand in for the second property read performed by the method call.
+Bind the result of each factory until the reverse application pass. -/
+private def metadataFactories (c : Ctx) (node : Nat) (k : Cont) (env : Env) :
+    List (MetadataRec × Nat) → TM Expr
+  | [] => k env
+  | (r, sym) :: rest => do
+    let key := strLitE (asciiUnits "metadata")
+    let probe := libApp3 "js.host.getH" reflectE key (← heapVar env)
+    checkThenRes c env probe node fun e => do
+      let hv ← heapVar e
+      let args := [strV (strLitE (utf16Units r.key)), ← metadataArg c e node r].foldl (libApp2 "js.lib.push") emptyArr
+      let call := libApp4 "js.host.methodH" reflectE key args hv
+      let raw := Expr.ite (helperCallable (.var 0) hv) call (.con JsHeap.resId [] 0 [undefV, hv])
+      checkThenRes c e raw node fun after =>
+        metadataFactories c node k ((sym, Sh.val) :: after.tail) rest
+
+/-- One already evaluated class decorator, synthetic metadata decorator or
+parameter wrapper. __param calls its decorator even for a falsy value and
+discards the result. __decorate skips falsy entries and retains falsy results. -/
+private structure LegacyCall where
+  sym : Nat
+  node : Nat
+  param : Option Nat := none
+
+private def legacyCalls (c : Ctx) (cls : JsClasses.ClassInfo) (member : Option JsClasses.Member)
+    (k : Cont) (env : Env) : List LegacyCall → TM Expr
+  | [] => k env
+  | d :: rest => do
+    let fn ← slotE env d.sym d.node
+    let target ← match member with
+      | some m => legacyMemberTarget c env cls m
+      | none => classValue c env cls
+    let key := member.map (fun m => strV (strLitE (utf16Units m.dname))) |>.getD undefV
+    let current ← match member with
+      | some m => slotE env (8700000 + m.node.id) d.node
+      | none => pure target
+    let args := match d.param with
+      | some i => [target, key, numV (f64 (JsClasses.f64Of i))]
+      | none => if member.isSome then [target, key, current] else [target]
+    let h ← heapVar env
+    let call := libApp4 "js.host.applyH" fn undefV (args.foldl (libApp2 "js.lib.push") emptyArr) h
+    let raw := if d.param.isSome then call else
+      Expr.ite (libApp1 "js.lib.truthyVal" fn) call (.con JsHeap.resId [] 0 [undefV, h])
+    checkThenRes c env raw d.node fun after => do
+      let next ← legacyCalls c cls member k after rest
+      if d.param.isSome then return next
+      let prev ← match member with
+        | some m => slotE after (8700000 + m.node.id) d.node
+        | none => classValue c after cls
+      let ok := boolOr (boolNot (libApp1 "js.lib.truthyVal" (.var 0))) (libApp2 "js.lib.seq" (.var 0) prev)
+      return .ite ok next (.fail JsHeap.resTy "js.refused.decorator-result")
+
+private def legacyParams (t : Tree) (f : NodeRec) : List (NodeRec × Nat) :=
+  (runtimeParams t f).zipIdx.flatMap fun (p, i) => (JsClasses.decsOf t p).map (·, i)
+
+/-- Legacy emit completes each member before evaluating the next member's
+factories. Accessor pairs share one descriptor and the setter's parameters.
+A setter parameter alone does not schedule an accessor group. -/
+private def legacyGroupsK (c : Ctx) (cls : JsClasses.ClassInfo) (k : Cont) (env : Env) :
+    List (Option JsClasses.Member) → TM Expr
+  | [] => k env
+  | member :: rest => do
+    let t := c.t
+    let owner := (member.map (·.node)).getD cls.node
+    let regular := (member.map (·.decorators)).getD cls.decorators
+    let params := match member with
+      | none => cls.ctor.toList.flatMap (legacyParams t)
+      | some m => match m.kind with
+        | .getter | .setter =>
+          if regular.isEmpty then [] else
+            (cls.members.find? fun s => s.kind == .setter && s.key == m.key && s.isStatic == m.isStatic).toList.flatMap
+              fun s => legacyParams t s.node
+        | .method => legacyParams t m.node
+        | _ => []
+    if regular.isEmpty && params.isEmpty then return ← legacyGroupsK c cls k env rest
+    let items ← (regular ++ params.map Prod.fst).mapM fun d => do
+      let some x := (t.children d.id).find? (fun x => !x.kind.endsWith "Token") | refuse "js.refused.decorator" d.id
+      return (x, 8600000 + x.id)
+    let calls : List LegacyCall := (items.take regular.length).zipWith
+      (fun item d => { sym := item.2, node := d.id }) regular
+    let wrappers : List LegacyCall := (items.drop regular.length).zipWith
+      (fun item p => { sym := item.2, node := p.1.id, param := some p.2 }) params
+    let rows := t.metadata.getD owner.id []
+    if t.decoratorMetadata && (member.isSome || cls.ctor.isSome) && rows.isEmpty then
+      refuse "js.refused.decorator-metadata" owner.id
+    let metas := rows.zipIdx.map fun (r, i) => (r, 9800000 + i)
+    let synthetic : List LegacyCall := metas.map fun p => { sym := p.2, node := owner.id }
+    let before := synthetic.reverse ++ wrappers.reverse
+    markHeap
+    markHost
+    markThrows
+    effList (fuelOf t) c env items fun e =>
+      metadataFactories c owner.id (fun ready => do
+        let done : Cont := fun after => legacyGroupsK c cls k after rest
+        match member with
+        | some m =>
+          legacyMemberK c ready cls m (calls.map fun d => (d.sym, d.node))
+            (fun e _ cont => legacyProbe c owner.id e fun p => legacyCalls c cls member cont p before) done
+        | none => legacyProbe c owner.id ready fun p => legacyCalls c cls none done p (before ++ calls.reverse)) e metas
+
+/-- Standard decorators receive a context. Legacy groups run after static
+initialization in instance, static, then constructor order.
 
 The decorator-application piece of a decorated class: evaluate every decorator expression in source order (the
 class's, then the members'), apply the member decorators in source order and the class's bottom-up, as the class is
@@ -7960,12 +8248,8 @@ defined. The definition takes the heap and answers a `js.Res` (`undefined` on su
 def translateClassDec (c : Ctx) (cls : JsClasses.ClassInfo) : TM DefDecl := do
   let t := c.t
   let some legacy := t.legacyDecorators | refuse "js.refused.decorator-options" cls.node.id
-  if legacy then
-    if t.decoratorMetadata && (cls.ctor.isSome || cls.members.any (fun m => !m.decorators.isEmpty)) then
-      refuse "js.refused.decorator-metadata" cls.node.id
-    if cls.members.any (fun m => !m.decorators.isEmpty) then refuse "js.refused.decorator-descriptor" cls.node.id
-    if !cls.isLocal && cls.members.any (·.isStatic) then refuse "js.refused.decorator-static" cls.node.id
-  match cls.members.find? (fun m => !cls.isLocal && m.isStatic && m.kind != .field && !m.decorators.isEmpty) with
+  if let some reason := t.decoratorHelperRefusals.get? cls.node.id then refuse reason cls.node.id
+  match cls.members.find? (fun m => !legacy && !cls.isLocal && m.isStatic && m.kind != .field && !m.decorators.isEmpty) with
   | some m => refuse "js.refused.decorator-static" m.node.id
   | none =>
   let decExprs : List NodeRec :=
@@ -7982,12 +8266,15 @@ def translateClassDec (c : Ctx) (cls : JsClasses.ClassInfo) : TM DefDecl := do
     (cls.members.filter fun m => !m.isStatic && m.kind != .field) ++
     (cls.members.filter fun m => m.isStatic && m.kind == .field) ++
     (cls.members.filter fun m => !m.isStatic && m.kind == .field)
+  let finishDec : Cont := fun e => do return .con JsHeap.resId [] 0 [undefV, ← heapVar e]
   let body ← bindClassCaps c' env cls (fun e =>
     bindCells c' e cls.node.id fun env0 =>
-      effList (fuelOf t) c' env0 (decExprs.map fun x => (x, 8600000 + x.id)) fun env1 =>
-        decMembers (fuelOf t) c' env1 cls grouped fun env2 => do
-          let hv ← heapVar env2
-          return .con JsHeap.resId [] 0 [undefV, hv]) true
+      if legacy then
+        let ordered := (cls.members.filter (!·.isStatic)) ++ (cls.members.filter (·.isStatic))
+        legacyGroupsK c' cls finishDec env0 (ordered.map some ++ [none])
+      else
+        effList (fuelOf t) c' env0 (decExprs.map fun x => (x, 8600000 + x.id)) fun env1 =>
+          decMembers (fuelOf t) c' env1 cls grouped finishDec) true
   let tys := (if cls.isLocal then [valueTy] else []) ++ [JsHeap.heapTy]
   return { params := 0, ty := tyChain tys c.eff JsHeap.resTy, body := fnChain tys c.eff JsHeap.resTy body }
 
@@ -8171,6 +8458,8 @@ property write, or a write through a nested object (`a[k] = v`, `o.n += 1`, `a.b
 def needsHeapSyntax (t : Tree) (id : Nat) : Bool :=
   (descendants t id).any fun n =>
     match n.kind with
+    | "PropertyAccessExpression" | "ElementAccessExpression" =>
+      (t.children n.id).head?.any (objectParameter t)
     | "BinaryExpression" =>
       match t.children n.id with
       | [l, op, _] =>

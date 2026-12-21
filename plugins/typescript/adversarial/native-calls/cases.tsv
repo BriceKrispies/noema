@@ -28,3 +28,8 @@ value	src/value.ts:valueRead
 statics	src/fields.ts:inheritedStatics
 fields	src/fields.ts:ownFields
 order	src/fields.ts:constructorOrder
+classContext	src/context.ts:classContext
+methodContext	src/context.ts:methodContext
+fieldContext	src/context.ts:fieldContext
+setterContext	src/context.ts:setterContext
+sharedOperations	src/context.ts:sharedOperations

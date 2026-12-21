@@ -18,6 +18,7 @@ module.exports = ({crypto, path, fs, tel, T}) => function writeExport({u16, ts, 
   meaning.push(["experimentalDecorators", !!options.experimentalDecorators],
     ["emitDecoratorMetadata", !!options.emitDecoratorMetadata],
     ["useDefineForClassFields", ts.getUseDefineForClassFields(options)],
+    ["nativeDefaultParameters", ts.getEmitScriptTarget(options) >= ts.ScriptTarget.ES2015],
     ["nativeClassFields", ts.getUseDefineForClassFields(options) &&
       ts.getEmitScriptTarget(options) >= ts.ScriptTarget.ES2022]);
   lines.push(`OPTIONS ${u16(JSON.stringify(meaning))}`);
@@ -117,9 +118,48 @@ module.exports = ({crypto, path, fs, tel, T}) => function writeExport({u16, ts, 
   }
   const kindName = (k) => kindNameOf.get(k).name;
 
+  // Only decorated files need the TypeScript erasure transform. Keep the
+  // source identities of possible owners and targets, without retaining
+  // another entry per expression in the program.
+  const metadataEnabled = options.experimentalDecorators && options.emitDecoratorMetadata;
+  const metadataOwners = new Map(), decoratedFiles = new Set();
+  const helperGuards = [], helperMode = new Map();
+  function guardLegacyHelper(sf, cls, id) {
+    // Ask the compiler which applications actually exist. In particular,
+    // a parameter decorator alone on a setter emits no accessor helper.
+    const member = cls.members.some(m => ts.classElementOrClassElementParameterIsDecorated(true, m, cls));
+    if (!member && !ts.classOrConstructorParameterIsDecorated(true, cls)) return;
+    if (!helperMode.has(sf)) {
+      // Inline __decorate and __metadata close over the file scope, even
+      // when the decorated class is declared inside a nested function.
+      function shadowed(name) {
+        const sym = checker.resolveName(name, sf, ts.SymbolFlags.Value | ts.SymbolFlags.Alias, false);
+        return sym && ((sym.flags & ts.SymbolFlags.Alias) || !sym.valueDeclaration ||
+          !program.isSourceFileDefaultLibrary(sym.valueDeclaration.getSourceFile()));
+      }
+      const foreign = options.noEmitHelpers || (options.importHelpers && ts.isEffectiveExternalModule(sf, options));
+      helperMode.set(sf, {foreign, reflect:shadowed("Reflect"), object:shadowed("Object")});
+    }
+    // Only member groups use Object.getOwnPropertyDescriptor or
+    // Object.defineProperty. A class-only application reads only Reflect.
+    const mode = helperMode.get(sf);
+    // Assignment-era downlevel methods have different descriptor attributes.
+    const reason = mode.foreign || (member && ts.getEmitScriptTarget(options) < ts.ScriptTarget.ES2015)
+      ? "js.refused.decorator-helper-options" :
+      mode.reflect || (member && mode.object) ? "js.refused.decorator-helper-shadowed" : null;
+    if (reason) helperGuards.push(`DECGUARD ${id} ${reason}`);
+  }
   function visit(sf, fi, n, parent) {
     nodeCount += 1;
     const id = nodeCount;
+    if (options.experimentalDecorators && !sf.isDeclarationFile && ts.isClassLike(n))
+      guardLegacyHelper(sf, n, id);
+    if (metadataEnabled && !sf.isDeclarationFile) {
+      if (ts.isDecorator(n)) decoratedFiles.add(sf);
+      else if (ts.isClassDeclaration(n) || ts.isClassExpression(n) || ts.isPropertyDeclaration(n) ||
+               ts.isMethodDeclaration(n) || ts.isGetAccessorDeclaration(n) || ts.isSetAccessorDeclaration(n))
+        metadataOwners.set(n, id);
+    }
     const start = n.getStart(sf);
     const end = n.getEnd();
     const lc = sf.getLineAndCharacterOfPosition(start);
@@ -175,10 +215,80 @@ module.exports = ({crypto, path, fs, tel, T}) => function writeExport({u16, ts, 
     }
   }, true);
 
+  // The checked compiler chooses each runtime expression. Its TypeScript
+  // transform injects synthetic metadata decorators before the separate
+  // legacy-decorator and module transforms. Read that intermediate tree:
+  // no printing, file writes, module execution or reconstruction from type
+  // text. The same pass operates even when the project has noEmit set.
+  const metadataLines = [];
+  if (decoratedFiles.size) T("ts.export.metadata", () => {
+    const builtins = new Set(["Object", "Function", "Array", "String", "Number", "Boolean",
+      "Symbol", "BigInt", "Promise", "Date", "RegExp", "Map", "Set", "WeakMap", "WeakSet", "Error"]);
+    const rows = [];
+    function value(expr, cls, sf) {
+      if (ts.isVoidExpression(expr) && ts.isNumericLiteral(expr.expression) && expr.expression.text === "0")
+        return "undefined";
+      // The serializer may emit a conditional fallback, qualified import
+      // or alias. A name alone never establishes its runtime identity.
+      if (!ts.isIdentifier(expr)) return "?";
+      const name = expr.text;
+      const sym = checker.resolveName(name, cls, ts.SymbolFlags.Value | ts.SymbolFlags.Alias, false);
+      if (!sym || sym.flags & ts.SymbolFlags.Alias) return "?";
+      const d = sym.valueDeclaration;
+      if (!d) return "?";
+      if (program.isSourceFileDefaultLibrary(d.getSourceFile()) && builtins.has(name)) return name;
+      // A synthesized global like Number can be shadowed. Only an actual
+      // serialized reference (which retains its source range) may denote
+      // a class. Forward references, ambient declarations and other units
+      // need initialization or module evidence beyond this transform.
+      if (expr.pos < 0 || !ts.isClassDeclaration(d) || d.getSourceFile() !== sf ||
+          (d.flags & ts.NodeFlags.Ambient) || d.pos > cls.pos || !metadataOwners.has(d)) return "?";
+      return "class:" + metadataOwners.get(d);
+    }
+    function scan(n, sf) {
+      const owner = ts.getOriginalNode(n);
+      const id = metadataOwners.get(owner);
+      if (id && n.modifiers) {
+        const cls = ts.isClassLike(owner) ? owner : owner.parent;
+        for (const mod of n.modifiers) {
+          // A source decorator named __metadata is an ordinary user call.
+          if (!ts.isDecorator(mod) || mod.pos >= 0) continue;
+          const call = mod.expression;
+          if (!ts.isCallExpression(call) || !ts.isIdentifier(call.expression) ||
+              call.expression.text !== "__metadata" ||
+              !(ts.getEmitFlags(call.expression) & ts.EmitFlags.HelperName)) continue;
+          const [key, arg] = call.arguments;
+          if (call.arguments.length !== 2 || !ts.isStringLiteral(key) ||
+              !["design:type", "design:paramtypes", "design:returntype"].includes(key.text))
+            throw new Error("unsupported TypeScript metadata helper");
+          const params = key.text === "design:paramtypes";
+          if (params && !ts.isArrayLiteralExpression(arg))
+            throw new Error("unsupported TypeScript parameter metadata");
+          const values = (params ? arg.elements : [arg]).map(x => value(x, cls, sf));
+          rows.push({id, line: `METADATA ${id} ${key.text} ${values.join(",") || "-"}`});
+        }
+      }
+      ts.forEachChild(n, c => scan(c, sf));
+    }
+    for (const sf of decoratedFiles) {
+      const result = ts.transformNodes(checker.getEmitResolver(sf), undefined, ts.factory,
+        options, [sf], [ts.transformTypeScript], false);
+      try {
+        if (result.diagnostics.length) throw new Error("TypeScript metadata transformation failed");
+        scan(result.transformed[0], sf);
+      } finally { result.dispose(); }
+    }
+    // Stable sort preserves the compiler's order of helpers within a node.
+    rows.sort((a, b) => a.id - b.id);
+    for (const row of rows) metadataLines.push(row.line);
+    tel.attr("files", decoratedFiles.size);
+    tel.attr("records", rows.length);
+  }, true);
+
   // ---- diagnostics the checker still reports as warnings or suggestions ----------------------------------
   const diagLines = diagnostics(fileIndex);
   if (compact) flushNodes();
-  for (const part of [typeLines, symLines, compact ? nodeBlocks : nodeLines, importLines, diagLines]) for (const l of part) lines.push(l);
+  for (const part of [typeLines, symLines, compact ? nodeBlocks : nodeLines, helperGuards, metadataLines, importLines, diagLines]) for (const l of part) lines.push(l);
   lines.push("END");
   // a large program's export exceeds V8's maximum string length: write it in chunks
   const text = T("ts.export.write", () => {

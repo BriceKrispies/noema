@@ -1,0 +1,19 @@
+[
+ {
+  "capability": "Compiler-derived legacy TypeScript decorator groups and observable standard contexts (WG-7312). Preserve factory and application order, class and member targets, runtime parameter indexes, descriptor snapshots and reflection requests. Compare emitted JavaScript and native observations under explicit host replies.",
+  "status": "partial",
+  "modules": [
+   "TypeScriptPlugin.Export",
+   "TypeScriptPlugin.JsAgree",
+   "TypeScriptPlugin.JsCensus",
+   "TypeScriptPlugin.JsClasses",
+   "TypeScriptPlugin.JsTranslate",
+   "TypeScriptPlugin.JsTree"
+  ],
+  "limitations": [
+   "Legacy metadata requires a supported runtime identity and a host transcript. Imported or conditional metadata references, foreign helper implementations, shadowed helper globals and delegation to Reflect.decorate can refuse.",
+   "Class substitution, unsupported descriptor changes and effectful descriptor reads refuse. Function name inference covers ordinary declarations and common expression contexts.",
+   "Standard access and addInitializer functions have observable presence and identity. Invocation and initializer registration remain unsupported. The model does not supply a Symbol.metadata implementation."
+  ]
+ }
+]
