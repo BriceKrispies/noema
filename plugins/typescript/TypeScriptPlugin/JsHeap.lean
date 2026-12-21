@@ -815,6 +815,30 @@ def hofReceiverDef : DefDecl :=
       (valueCase src [(5, 1, fun _ => src)]
         (iteB (call1 "js.lib.isNullish" src) (call2 "js.lib.checkNullish" src key) no)))
 
+/-- Append the evaluated arguments in order, then perform the final
+length write even for zero arguments. A setter or failed write must never
+be silently converted into an ordinary data-property append. -/
+private def appendGoDef : DefDecl :=
+  defN [.int, .array vTy, .int, .int, heapTy] resTy (args5 fun id items i len h =>
+    let done := numVB (fofIntB len)
+    let put (key v : B) := callN "js.heap.put" [id, key, v, refB "js.heap.noCall", h]
+    iteB (ile (arrLenB vTy items) i)
+      (resCase (put lengthKey done) fun result h' =>
+        resB (iteB (call1 "js.lib.isThrown" result) result done) h')
+      (resCase (put (call1 "js.lib.numToStr" (fofIntB len)) (arrGetB vTy items i)) fun result h' =>
+        iteB (call1 "js.lib.isThrown" result) (resB result h')
+          (callN "js.heap.appendGo" [id, items, iadd i (il 1), iadd len (il 1), h'])))
+
+/-- An array method is resolved before argument evaluation. Use its
+original receiver and current length, never a rebound local or a copy. -/
+private def appendArgsDef : DefDecl :=
+  defN [vTy, vTy, heapTy] resTy (args3 fun src items h =>
+    refCase src (fun id =>
+      valueCase items [(5, 1, fun fs =>
+        callN "js.heap.appendGo" [id, fst fs, il 0, call2 "js.heap.arrLength" id h, h])]
+        (failB resTy "js.refused.internal-arity"))
+      (failB resTy "js.refused.alias-mutation"))
+
 /-- The common loop of `map`, `filter` and `forEach`. Only the upper bound is
 fixed at entry. Read a present element before calling the callback, propagate
 its completion, and pass the resulting heap to the next HasProperty check. -/
@@ -1237,6 +1261,7 @@ def dispatchDefs : List (DefId × DefDecl) :=
 def defs : List (DefId × DefDecl) :=
   dispatchDefs ++
   [ ("js.heap.idxAcc", idxAcc), ("js.heap.indexOf", indexOfKey), ("js.heap.find", findSlot),
+    ("js.heap.appendGo", appendGoDef), ("js.heap.appendArgs", appendArgsDef),
     ("js.heap.hofReceiver", hofReceiverDef), ("js.heap.arrayTest", arrayTestDef),
     ("js.heap.sameValue", sameValue), ("js.heap.start", startDef), ("js.heap.alloc", allocDef),
     ("js.heap.newObject", newObjectDef), ("js.heap.newArray", newArrayDef), ("js.heap.arrayFrom", arrayFromDef),

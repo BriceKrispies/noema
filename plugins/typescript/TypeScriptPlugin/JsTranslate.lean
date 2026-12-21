@@ -1749,7 +1749,7 @@ def isEffNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
             ((collKind c o).isSome && collMethods.contains (t.nameOf m)) ||
             (match memberKey? c m with | some k => (c.cls.hasMember .method k && (!builtinMethodNames.contains k || recvClassObj c o)) || ifaceMethod c o k | none => false) ||
             (t.nameOf m == "sort" && !recvClassObj c o) ||
-            (["slice", "concat", "reverse", "splice", "pop", "shift", "unshift"].contains (t.nameOf m) && recvIsArray c o) ||
+            (["slice", "concat", "reverse", "splice", "push", "pop", "shift", "unshift"].contains (t.nameOf m) && recvIsArray c o) ||
             (heapFold c env n (t.nameOf m) && !recvClassObj c o) ||
             (["map", "filter", "forEach", "reduce", "find"].contains (t.nameOf m) && !recvClassObj c o &&
               (match (valueKids t n.id).drop 1 with
@@ -1985,7 +1985,7 @@ def callEffRefuses (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
           else if key == "slice" && !recvIsArray c o then true
           else if ["map", "filter", "forEach", "reduce", "sort", "slice", "concat", "reverse", "splice", "findLast", "find"].contains key
               && !recvClassObj c o then false
-          else if ["pop", "shift", "unshift"].contains key && recvIsArray c o then false
+          else if ["push", "pop", "shift", "unshift"].contains key && recvIsArray c o then false
           else if builtinMethodNames.contains key && !recvClassObj c o then true
           else !programMethod c o m key
       | _ => true
@@ -3121,6 +3121,40 @@ def hostSuperK (c : Ctx) (env : Env) (cur : JsClasses.ClassInfo) (args : List Ex
     let hv2 ← heapVar envV
     let body ← k ((heapSym, Sh.heap) :: envV)
     return .letE (.var 0) (.letE (libApp3 "js.host.link" thisE hE hv2) body)
+
+/-- Install a fresh lexical environment for a loop element. A flat array
+pattern uses the iterator protocol (including elisions and early close).
+Flat object fields are read left-to-right on the heap so getters may throw
+or mutate the next field. Defaults and nested patterns need interleaved
+binding and stepping, so never batch them with this path. -/
+private def bindIteration (c : Ctx) (env : Env) (pat : NodeRec) (k : Cont) : TM Expr := do
+  if pat.kind == "Identifier" then return ← k ((pat.sym, Sh.val) :: env)
+  let src := 7000000 + pat.id
+  let env0 := (src, Sh.val) :: env
+  let array := pat.kind == "ArrayBindingPattern"
+  let elems := (c.t.children pat.id).filter fun e => e.kind == "BindingElement" || e.kind == "OmittedExpression"
+  let mut cont := k
+  for (be, idx) in elems.zipIdx.reverse do
+    if array && be.kind == "OmittedExpression" then continue
+    let [nm] := c.t.children be.id | refuse "js.refused.for-of-pattern" be.id
+    unless nm.kind == "Identifier" && nm.sym != 0 && !c.boxed.contains nm.sym do
+      refuse "js.refused.for-of-pattern" be.id
+    let next := cont
+    cont := fun e => do
+      let obj ← slotE e src pat.id
+      if array then
+        let some b := bitsOfInt (idx : Int) | refuse "js.refused.binding-element" nm.id
+        return .letE (libApp2 "js.lib.idxGet" obj (numV (f64 b))) (← next ((nm.sym, Sh.val) :: e))
+      else
+        let key := strLitE (utf16Units (c.t.symName nm.sym))
+        let read := libApp3 "js.heap.getVH" obj key (← heapVar e)
+        checkThenRes c e read nm.id fun e' => next ((nm.sym, Sh.val) :: e'.tail)
+  if array then iterToArr c env0 src pat pat.id cont
+  else
+    markHeap
+    markThrows
+    return .ite (libApp1 "js.lib.isNullish" (.var 0))
+      (.fail (retTy c) "js.refused.destructure-of-nullish") (← cont env0)
 
 mutual
 
@@ -5293,7 +5327,9 @@ def exprStmtPlain (fuel : Nat) (c : Ctx) (env : Env) (e : NodeRec) (k : Cont) : 
                 return .letE ce (← k ((l.sym, vsh) :: env))
               | none => refuse "js.refused.expression-statement" e.id
             else if assignOps.contains op.kind then assignStmt fuel c env e l op.kind r none k
-            else refuse "js.refused.expression-statement" e.id
+            -- Discard just the value. The normal expression path still
+            -- threads short-circuit joins, heap effects and abrupt completion.
+            else effectStmt fuel c env e k
           | _ => refuse "js.refused.expression-statement" e.id
         | "PostfixUnaryExpression" | "PrefixUnaryExpression" =>
           match valueKids t e.id with
@@ -5307,27 +5343,9 @@ def exprStmtPlain (fuel : Nat) (c : Ctx) (env : Env) (e : NodeRec) (k : Cont) : 
             else refuse "js.refused.increment" e.id
           | _ => refuse "js.refused.increment" e.id
         | "CallExpression" =>
-          -- `x.push(a, ...)`
           match valueKids t e.id with
           | callee :: args =>
-            let isPush := callee.kind == "PropertyAccessExpression" && (match t.children callee.id with | [o, m] => m.kind == "Identifier" && t.nameOf m == "push" && !recvClassObj c o | _ => false)
             if callee.kind == "SuperKeyword" then superCallStmt fuel c env e args k
-            else if c.heap && isPush then
-              match t.children callee.id with
-              | [o, _] => pushStmt fuel c env e o args k
-              | _ => refuse "js.refused.nested-mutation" e.id
-            else if callee.kind == "PropertyAccessExpression" && (match t.children callee.id with | [o, m] => t.nameOf m == "push" && !recvClassObj c o | _ => false) then
-              match t.children callee.id with
-              | [o, _] =>
-                match (if o.kind == "Identifier" then lookupVar env o.sym else none) with
-                | some (oi, .val) =>
-                  let mut cur : Expr := .var oi
-                  for a in args do
-                    let (ae, ash) ← expr fuel c env a.id
-                    cur := libApp2 "js.lib.push" cur (toVal ae ash)
-                  return .letE cur (← k ((o.sym, Sh.val) :: env))
-                | _ => refuse "js.refused.nested-mutation" e.id
-              | _ => refuse "js.refused.nested-mutation" e.id
             else effectStmt fuel c env e k
           | [] => refuse "js.refused.expression-statement" e.id
         | _ => effectStmt fuel c env e k
@@ -5777,7 +5795,9 @@ def forOfStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) (forIn
             | [d] =>
               match valueKids t d.id with
               | [nm] =>
-                if nm.kind != "Identifier" then refuse "js.refused.for-of-pattern" s.id
+                if nm.kind != "Identifier" && (forIn || !c.heap || init.flags % 4 == 0 ||
+                    !["ArrayBindingPattern", "ObjectBindingPattern"].contains nm.kind) then
+                  refuse "js.refused.for-of-pattern" s.id
                 else
                   let go (env : Env) (ie : Expr) (ish : Sh) (mode : Option Int) : TM Expr := do
                     let arrSym := 4000000 + s.id
@@ -5807,8 +5827,8 @@ def forOfStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) (forIn
                         let hv ← heapVar envL
                         pure (fCmp .lt (.var xi) (libApp2 (if mode.isSome then "js.heap.collIterLen" else "js.heap.iterLen") (.var ai) hv))
                       else pure (fCmp .lt (.var xi) (libApp1 "js.lib.arrLenNum" (.var ai)))
-                      let envB : Env := (nm.sym, Sh.val) :: envL
-                      let bodyInner ← stmt fuel c' envB body (fun envB' => incr envB' (fun envY => jumpTo envY lj [] s.id))
+                      let bodyInner ← bindIteration c' envL nm fun envB =>
+                        stmt fuel c' envB body (fun envB' => incr envB' (fun envY => jumpTo envY lj [] s.id))
                       let elem ← if c.heap then do
                         let hv ← heapVar envL
                         match mode with
@@ -5932,8 +5952,8 @@ def forOfProto (fuel : Nat) (c : Ctx) (env : Env) (s nm iter body : NodeRec) (k 
                                           loops := match c0.loops with
                                             | l :: rest => { l with closes := true } :: rest
                                             | [] => [] }
-                let envBd : Env := (nm.sym, Sh.val) :: envP
-                let bodyInner ← stmt fuel c' envBd body (fun envB' => jumpTo envB' lj [] s.id)
+                let bodyInner ← bindIteration c' envP nm fun envBd =>
+                  stmt fuel c' envBd body (fun envB' => jumpTo envB' lj [] s.id)
                 return .letE (.var 0)
                   (.ite (libApp1 "js.heap.packDone" (.var pi)) exit
                     (.letE (libApp1 "js.heap.packVal" (.var pi)) bodyInner)))
@@ -7153,6 +7173,20 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                         | "forEach", [f] => finishCall envA (libApp3 (← hofName c args "js.heap.collEachF") oE f hv)
                         | "keys", _ | "values", _ | "entries", _ => refuse "js.refused.collection-iterator" n.id
                         | _, _ => refuse ("js.refused.method-" ++ kebab key) n.id
+                  else if key == "push" && recvIsArray c o && !recvClassObj c o then
+                    if c.pure then refuse "js.refused.callback-effect" n.id
+                    -- Capture the receiver and resolve the method once.
+                    -- All arguments finish before reading the live length.
+                    let osym := 8300000 + o.id
+                    effExpr fuel c env o.id osym fun envO => do
+                      let src ← slotE envO osym n.id
+                      markThrows
+                      let method := libApp3 "js.heap.hofReceiver" src (strLitE (asciiUnits key)) (← heapVar envO)
+                      checkThen c envO method n.id fun envM =>
+                        effList fuel c envM pairs fun envA => do
+                          let es ← syms.mapM fun s => slotE envA s n.id
+                          let items := es.foldl (fun acc a => libApp2 "js.lib.push" acc a) emptyArr
+                          finishCall envA (libApp3 "js.heap.appendArgs" (← slotE envA osym n.id) items (← heapVar envA))
                   else if ["pop", "shift", "unshift"].contains key && recvIsArray c o then
                     let osym := 8300000 + o.id
                     effExpr fuel c env o.id osym fun envO =>
@@ -7620,75 +7654,6 @@ def condEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
               jumpTo envB j [be] n.id
             return .letE jfn (.ite cond ab bb)
         | _ => refuse "js.refused.conditional-shape" n.id
-  termination_by structural fuel
-
-/-- `o.push(a, ...)` as a statement on a function that threads the heap: each element is appended through the heap (a
-reference), or to the array held as a value (the local is rebound). -/
-def pushArgs (fuel : Nat) (c : Ctx) (env : Env) (osym : Nat) (rebind : Bool) (args : List NodeRec) (n : NodeRec) (k : Cont) : TM Expr :=
-  match fuel with
-  | 0 => refuse "js.refused.depth" 0
-  | fuel + 1 =>
-        match args with
-        | [] => k env
-        | a :: rest =>
-          effVal fuel c env a.id fun env1 ae => do
-            let oE ← slotE env1 osym n.id
-            let hv ← heapVar env1
-            markHeap
-            checkThenRes c env1 (libApp3 "js.heap.pushAny" oE ae hv) n.id fun envB => do
-              if rebind then
-                let body ← pushArgs fuel c ((osym, Sh.val) :: envB) osym rebind rest n k
-                return .letE (.var 0) body
-              else pushArgs fuel c envB osym rebind rest n k
-  termination_by structural fuel
-
-/-- `x.push(a, ...)` where `x` is a variable held in a heap cell (a captured variable that is assigned, a module binding):
-the array is read from the cell, and the answer of `js.heap.pushAny` (the same reference, or the longer array for an array
-held as a value) is written back to the cell. -/
-def pushCellArgs (fuel : Nat) (c : Ctx) (env : Env) (sym : Nat) (tdz : Option String) (args : List NodeRec) (n : NodeRec) (k : Cont) : TM Expr :=
-  match fuel with
-  | 0 => refuse "js.refused.depth" 0
-  | fuel + 1 =>
-        match args with
-        | [] => k env
-        | a :: rest =>
-          if c.pure then refuse "js.refused.callback-effect" n.id
-          else
-          let go (env0 : Env) (oSym : Option Nat) : TM Expr :=
-            effVal fuel c env0 a.id fun env1 ae => do
-              let r ← slotE env1 sym n.id
-              let hv ← heapVar env1
-              markHeap
-              let oE ← match oSym with
-                | some s => slotE env1 s n.id
-                | none => pure (libApp3 "js.heap.getV" r (strLitE (asciiUnits "v")) hv)
-              checkThenRes c env1 (libApp3 "js.heap.pushAny" oE ae hv) n.id fun envB =>
-                cellWrite c envB sym (.var 0) n.id (fun envC => pushCellArgs fuel c envC sym tdz rest n k) tdz
-          match tdz with
-          | none => go env none
-          | some nm => do
-            -- the array is read first: a binding in its temporal dead zone throws before the arguments are evaluated
-            let r ← slotE env sym n.id
-            let hv ← heapVar env
-            markThrows
-            let osym := 8300000 + n.id
-            checkThen c env (tdzRead r hv nm) n.id fun env1 => do
-              let body ← go ((osym, Sh.val) :: env1.tail) (some osym)
-              return .letE (.var 0) body
-  termination_by structural fuel
-
-def pushStmt (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (o : NodeRec) (args : List NodeRec) (k : Cont) : TM Expr :=
-  match fuel with
-  | 0 => refuse "js.refused.depth" 0
-  | fuel + 1 => do
-        match (if o.kind == "Identifier" then lookupVar env o.sym else none) with
-        | some (_, .cell) => pushCellArgs fuel c env o.sym (tdzName c o) args n k
-        | some (_, sh) =>
-          if sh != .val then refuse "js.refused.nested-mutation" n.id
-          else pushArgs fuel c env o.sym true args n k
-        | none =>
-          let osym := 8300000 + o.id
-          effExpr fuel c env o.id osym fun envO => pushArgs fuel c envO osym false args n k
   termination_by structural fuel
 
 /-- The constructor chain of a class run on `this`: the constructor's definition, or for an implicit constructor the
@@ -8672,7 +8637,10 @@ def needsHeapIter (c : Ctx) (id : Nat) : Bool :=
            | [o, m] => iterMethodNames.contains (c.t.nameOf m) && iterTyped c.t o
            | _ => false)
       | [] => false
-    | "ForOfStatement" => (match valueKids c.t n.id with | [_, it, _] => protoIterable c.t it | _ => false)
+    | "ForOfStatement" => (match valueKids c.t n.id with
+      | [init, it, _] => protoIterable c.t it || (descendants c.t init.id).any fun x =>
+          x.kind == "ArrayBindingPattern" || x.kind == "ObjectBindingPattern"
+      | _ => false)
     | "SpreadElement" => (match valueKids c.t n.id with | [e] => protoIterable c.t e | _ => false)
     | "VariableDeclaration" =>
       (match valueKids c.t n.id with | [p, ini] => p.kind == "ArrayBindingPattern" && protoIterable c.t ini | _ => false)
@@ -8682,7 +8650,7 @@ def needsHeapIter (c : Ctx) (id : Nat) : Bool :=
        | _ => false)
     | _ => false
 
-/-- Whether a function body takes an element off or puts one on the front of an array in place (`pop`, `shift`,
+/-- Whether a function body mutates an array in place (`push`, `pop`, `shift`,
 `unshift`): such a function threads the heap, where the array has an identity. -/
 def needsHeapPop (c : Ctx) (id : Nat) : Bool :=
   (descendants c.t id).any fun n =>
@@ -8691,7 +8659,7 @@ def needsHeapPop (c : Ctx) (id : Nat) : Bool :=
        | callee :: _ =>
          callee.kind == "PropertyAccessExpression" &&
            (match c.t.children callee.id with
-            | [o, m] => ["pop", "shift", "unshift"].contains (c.t.nameOf m) && recvIsArray c o
+            | [o, m] => ["push", "pop", "shift", "unshift"].contains (c.t.nameOf m) && recvIsArray c o
             | _ => false)
        | [] => false)
 

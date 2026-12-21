@@ -769,17 +769,6 @@ private def constructorResultDef : DefDecl :=
            (iteB (bor replace (call2 "js.heap.sameValue" result self)) result unsupported))]
       unsupported)
 
-/-- `xs.push(v)`: for a reference, set the element at the current length and answer the same reference; for an array held
-as a value, answer the array with the element appended (the caller rebinds it). -/
-def pushAnyDef : DefDecl :=
-  defN [vTy, vTy, heapTy] resTy (args3 fun o v h =>
-    refCase o
-      (fun id =>
-        resCase (callN "js.heap.get" [id, lengthKey, refVB id, refB "js.heap.invoke", h]) fun len h1 =>
-          resCase (callN "js.heap.put" [id, call1 "js.heap.toKey" len, v, refB "js.heap.invoke", h1]) fun r h2 =>
-            iteB (call1 "js.lib.isThrown" r) (resB r h2) (resB o h2))
-      (resB (call2 "js.lib.push" o v) h))
-
 /-- `v instanceof E` for a built-in error constructor named `nm` on an error value (`js.Value.err`): `Error` holds for every
 error value, any other name for the error values of that name. -/
 def errIsDef : DefDecl :=
@@ -1008,7 +997,7 @@ def libDefs : List (DefId × DefDecl) :=
     ("js.classes.localMember", localMemberDef), ("js.classes.localFunction", localFunctionDef),
     ("js.heap.instanceOf", instanceOfDef), ("js.heap.getVH", getVHDef), ("js.heap.putVI", putVIDef),
     ("js.heap.defineField", defineFieldDef), ("js.classes.constructorResult", constructorResultDef),
-    ("js.heap.pushAny", pushAnyDef), ("js.lib.errIs", errIsDef),
+    ("js.lib.errIs", errIsDef),
     ("js.heap.instanceOfErr", instanceOfErrDef), ("js.heap.errorInit", errorInitDef),
     ("js.heap.promiseResolve", promiseResolveDef), ("js.classes.accessorFn", accessorFnDef) ]
 
