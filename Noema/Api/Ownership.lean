@@ -110,6 +110,8 @@ private def nodesOf (rev : Revision) (c : CensusDecl) (graph : J) : Except Strin
   let snap := rev.snapshot
   let mut files : Std.HashMap String String := {}
   for e in c.entries do
+    if ((snap.get? e.source).bind GitlinkRec.ofObject).isSome then
+      throw s!"ownership does not cover the submodule '{e.path}'"
     if files.contains e.path then throw "duplicate census path"
     files := files.insert e.path e.source
   if files.isEmpty then throw "empty census"

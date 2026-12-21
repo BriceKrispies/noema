@@ -97,16 +97,17 @@ def resolve (root : System.FilePath) (rev path : String) : IO Target := do
   pure { root, repo, commit := sha, key, path, policy }
 
 /-- The files of a target: the tree listing, with the bytes of every blob `want` selects (each checked against
-its SHA-1 name by the reader). Submodules are refused: they are not part of the tree this ingest stores. -/
+its SHA-1 name by the reader). A gitlink (a submodule, mode 160000) is listed with its pinned commit in `gitBlob` and
+no bytes (WG-7309). -/
 def readTree (t : Target) (want : FileIn → Bool) : IO (List FileIn) :=
   withRepo t.root fun src => do
     let listed ← selected src t
     for e in listed do
-      if e.kind != "blob" then
-        throw s!"'{e.path}' is a {e.kind} (mode {e.mode}); only blobs are ingested"
+      if e.kind != "blob" && e.kind != "commit" then
+        throw s!"'{e.path}' is a {e.kind} (mode {e.mode}); only blobs and submodules are ingested"
     listed.toList.mapM fun e => do
       let f : FileIn := { path := e.path, mode := e.mode, gitBlob := e.id, bytes := [] }
-      if want f then
+      if e.kind == "blob" && want f then
         let o ← readObj src chainFuel e.id
         pure { f with bytes := o.content.toList }
       else pure f
@@ -141,12 +142,18 @@ def ioErr {α : Type} (x : IO α) : IO (Except (Int × String × J) α) := do
 
 /-- Cached refusals from absent workers expire on installation. A parser upgrade
 also invalidates cached trees even when the shell is unchanged. -/
-private def identifyTools (tools : List IngestTool) (base : String) (files : List String) :
+private def identifyTools (tools : List IngestTool) (base : String) (files : List String)
+    (extras : List String := []) :
     IO (String × Std.HashMap String String × List String) := do
   let main := Hash.sha256HexBA (← IO.FS.readBinFile (← IO.appPath))
   let tools := tools.filter fun t =>
     files.any fun f => t.claims (if base.isEmpty then f else base ++ "/" ++ f)
-  if tools.isEmpty then return (main,{},[main])
+  if tools.isEmpty && extras.isEmpty then return (main,{},[main])
+  -- `extras`: what the tree reads from submodules (WG-7309): for each, the toolchain identity of its ingest, or that it
+  -- is absent. Never the pin: moving a pin changes the tree, not `K`, so the steps that did not read through it are
+  -- reused. They are part of `K`, so a root never changes its census in place when a submodule becomes present.
+  if tools.isEmpty then
+    return (Hash.sha256HexBA ("\n".intercalate (main :: extras)).toUTF8, {}, main :: extras)
   let mut seen : Std.HashMap String String := {}
   let mut hashes := [main]
   for tool in tools do
@@ -157,11 +164,12 @@ private def identifyTools (tools : List IngestTool) (base : String) (files : Lis
     else pure "absent"
     seen := seen.insert path.toString digest
     hashes := digest :: hashes
-  let ordered := hashes.reverse
+  let ordered := hashes.reverse ++ extras
   return (Hash.sha256HexBA ("\n".intercalate ordered).toUTF8,seen,ordered)
 
-def toolSha (tools : List IngestTool) (base : String) (files : List String) : IO String :=
-  return (← identifyTools tools base files).1
+def toolSha (tools : List IngestTool) (base : String) (files : List String) (extras : List String := []) :
+    IO String :=
+  return (← identifyTools tools base files extras).1
 
 /-- Every ingest root of a snapshot (a scan of the store: for status, checkout and verification, not for ingest). -/
 def roots (snap : Snapshot) : List (ObjId × RootRec) :=
@@ -182,8 +190,8 @@ def genesisSnap : Snapshot :=
 def contentHex (o : SemObject) : String := (Hash.contentIdOfBA o).hex
 
 /-- The step records of the root a head names, grouped by step identity: the candidates for reuse. -/
-def previousSteps (snap : Snapshot) (hid : ObjId) : Std.HashMap String (Array (ObjId × StepRec)) := Id.run do
-  let some root := (snap.get? hid).bind headRoot? |>.bind snap.get? |>.bind RootRec.ofObject | return {}
+def previousSteps (snap : Snapshot) (root : Option RootRec) : Std.HashMap String (Array (ObjId × StepRec)) := Id.run do
+  let some root := root | return {}
   let mut m : Std.HashMap String (Array (ObjId × StepRec)) := {}
   for sid in root.steps do
     if let some s := (snap.get? sid).bind StepRec.ofObject then
@@ -218,6 +226,94 @@ subtree's own id: a step reads any file of the tree by its full path, so a subtr
 def treeKeyOf (src : Noema.Git.Source IO) (t : Target) : IO String := do
   pure ((← GitDir.run (treeAt src t.commit "")) ++ (if t.path.isEmpty then "" else ":" ++ t.path))
 
+/-! ## Submodules (WG-7309)
+
+A gitlink (a tree entry of mode 160000) is a census entry whose source is a gitlink record: its path, its mode and the
+commit it pins. A submodule whose pinned commit is present on this machine is ingested as a tree of its own, with its
+own census and root, and the gitlink record names that root. One whose commit is absent is a named gap (census level
+`reference`) and the ingest still succeeds. Which submodules are present is read like any external input: it is part of
+`K` (`identifyTools`' `extras`), so the same tree ingested with another set of submodules present is another root. -/
+
+/-- What a step may read of one repository: its regular files at full repository paths (those of every submodule
+present locally included, below its gitlink path), every gitlink with its pinned commit, and the gitlinks whose commit
+is not present locally. -/
+structure View where
+  files : Array (String × String × String) := #[]
+  gitlinks : Array (String × String) := #[]
+  unavailable : Array (String × String) := #[]
+  /-- The readers of the repository and of every submodule present locally (index 0: the repository itself). -/
+  srcs : Array (Source IO) := #[]
+  /-- For a blob id of `files`, the index in `srcs` of a reader holding it. -/
+  owner : Std.HashMap String Nat := {}
+
+/-- The directory and reader holding a submodule's pinned commit, when this machine has it: the submodule's own
+repository at `<root>/<path>`, else git's store for it at `<common>/modules/<path>`. `none` when neither has the commit
+(including when git's store names the submodule differently from its path). Only committed objects are read. -/
+def submoduleAt (root : System.FilePath) (rel commit : String) : IO (Option (System.FilePath × Source IO)) := do
+  let (_, common) ← GitDir.locate root
+  for dir in [root / rel, common / "modules" / rel] do
+    if ← isRepoRoot dir then
+      let found ← try
+          let src ← GitDir.openRepo dir
+          let o ← GitDir.run (readObj src chainFuel commit)
+          pure (if o.kind == .commit then some (dir, src) else none)
+        catch _ => pure none
+      if let some r := found then return some r
+  return none
+
+/-- The child target of a gitlink: the submodule's repository, named by its directory, at its pinned commit. -/
+def childTarget (dir : System.FilePath) (src : Source IO) (path commit : String) : IO Target := do
+  let pol ← GitDir.run (policyAt src commit)
+  pure { root := dir, repo := (System.FilePath.mk path).fileName.getD path, commit, key := commit, path := "", policy := pol }
+
+/-- The view of the tree at `commit` (all of it, from its root): its files, its gitlinks and, recursively, those of every
+submodule present locally, below the gitlink's path. `above` is the path of this tree from the outermost repository. -/
+def viewOf : Nat → System.FilePath → Source IO → Nat → String → String → (String → Bool → Bool) → View → IO View
+  | 0, _, _, _, _, above, _, _ => throw (IO.userError s!"submodules nest deeper than the limit at '{above}'")
+  | fuel + 1, root, src, idx, commit, above, skip, v0 => do
+    let id ← GitDir.run (treeAt src commit "")
+    let listed ← GitDir.run (listTreeWhere src skip maxDepth id "" #[])
+    let mut v : View := v0
+    for e in listed do
+      let full := above ++ e.path
+      if e.kind == "commit" then
+        v := { v with gitlinks := v.gitlinks.push (full, e.id) }
+        match ← submoduleAt root e.path e.id with
+        | some (dir, child) =>
+          let sub ← childTarget dir child e.path e.id
+          let ci := v.srcs.size
+          v := { v with srcs := v.srcs.push child }
+          v ← viewOf fuel dir child ci e.id (full ++ "/") (fun p d => sub.policy.skip p d) v
+        | none => v := { v with unavailable := v.unavailable.push (full, e.id) }
+      else if e.mode == "100644" || e.mode == "100755" then
+        v := { v with files := v.files.push (full, e.mode, e.id), owner := v.owner.insert e.id idx }
+    return v
+
+/-- What a tree reads from its submodules, as it enters `K`: for each gitlink of the tree (in tree order), the toolchain
+identity of the submodule's ingest when it is present locally, else its pin. Nested submodules come in through the
+submodule's own identity. -/
+def submoduleExtras (tools : List IngestTool) : Nat → Target → Source IO → IO (List String)
+  | 0, t, _ => throw (IO.userError s!"submodules nest deeper than the limit at '{t.repo}'")
+  | fuel + 1, t, src => do
+    let listed ← GitDir.run (selected src t)
+    let mut out : List String := []
+    for e in listed do
+      if e.kind == "commit" then
+        let rel := if t.path.isEmpty then e.path else t.path ++ "/" ++ e.path
+        match ← submoduleAt t.root rel e.id with
+        | some (dir, child) =>
+          let sub ← childTarget dir child rel e.id
+          let ks ← submoduleExtras tools fuel sub child
+          let (k, _, _) ← identifyTools tools "" ((← GitDir.run (selected child sub)).toList.map (·.path)) ks
+          out := out ++ [s!"submodule {e.path} {k}"]
+        | none => out := out ++ [s!"submodule {e.path} absent"]
+    return out
+
+/-- The toolchain identity `K` of a target, with what it reads from its submodules. -/
+def toolOf (tools : List IngestTool) (t : Target) (src : Source IO) (listed : Array Listed) :
+    IO (String × Std.HashMap String String × List String) := do
+  identifyTools tools t.path (listed.toList.map (·.path)) (← submoduleExtras tools 64 t src)
+
 def planH (tools : List IngestTool) (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
   if (p.get? "inventory").isSome then return errOf eParams "inventory requires ingest.verify"
   match param? p "root" with
@@ -225,31 +321,47 @@ def planH (tools : List IngestTool) (sv : Server) (p : J) : IO (Except (Int × S
   | some root =>
     ioErr do
       let t ← resolve (System.FilePath.mk root) (strParam p "rev" "HEAD") (strParam p "path" "")
-      let files ← readTree t (fun _ => false)
+      let all ← readTree t (fun _ => false)
+      let files := all.filter (·.mode != "160000")
       let snap := (headSnapshot sv).getD Snapshot.empty
       let fresh := (sourceIds t.repo files).filter fun i => (snap.get? i).isNone
-      let (tool,_,toolHashes) ← identifyTools tools t.path (files.map (·.path))
-      let rid := rootId t.repo (← treeKeyOf (← GitDir.openRepo t.root) t) tool
+      let src ← GitDir.openRepo t.root
+      let listed ← GitDir.run (selected src t)
+      let (tool,_,toolHashes) ← toolOf tools t src listed
+      let rid := rootId t.repo (← treeKeyOf src t) tool
+      let view ← viewOf 64 t.root src 0 t.commit "" (fun p d => t.policy.skip p d) { srcs := #[src] }
       pure (.obj [("repo", .str t.repo), ("commit", .str t.key), ("gitCommit", .str t.commit),
         ("toolHashes", .arr (toolHashes.map J.str)), ("files", .num files.length),
         ("newSources", .num fresh.length), ("reusedSources", .num (files.length - fresh.length)),
+        ("submodules", .num view.gitlinks.size),
+        ("unavailableSubmodules", .arr (view.unavailable.toList.map fun (g, c) =>
+          .obj [("path", .str g), ("commit", .str c)])),
         ("exclusions",exclusions t), ("root", .str rid), ("rootStored", .bool (snap.get? rid).isSome)])
 
 /-- A stored root whose census, sources, step records and step outputs (with the recorded content ids) are all still
 stored. Only such a root lets an ingest of its tree skip the steps; a root something was removed under is re-run, which
 reuses every intact step and restores the rest. -/
-def rootIntact (snap : Snapshot) (rid : ObjId) : Bool :=
-  match (snap.get? rid).bind RootRec.ofObject with
-  | none => false
-  | some r =>
-    let censusOk := match snap.get? r.census with
-      | some (.census c) => c.entries.all fun e => (snap.get? e.source).isSome
-      | _ => false
-    censusOk && r.steps.all fun sid => match (snap.get? sid).bind StepRec.ofObject with
-      | none => false
-      | some s => s.outputs.all fun (i, c) => match snap.get? i with
-        | some o => contentHex o == c
+def rootIntactAux (snap : Snapshot) : Nat → ObjId → Bool
+  | 0, _ => false
+  | fuel + 1, rid =>
+    match (snap.get? rid).bind RootRec.ofObject with
+    | none => false
+    | some r =>
+      -- a gitlink's child root has to be intact too (WG-7309), to the depth submodules nest
+      let censusOk := match snap.get? r.census with
+        | some (.census c) => c.entries.all fun e => match snap.get? e.source with
+          | none => false
+          | some o => match GitlinkRec.ofObject o with
+            | some g => g.child.isEmpty || rootIntactAux snap fuel g.child
+            | none => true
+        | _ => false
+      censusOk && r.steps.all fun sid => match (snap.get? sid).bind StepRec.ofObject with
         | none => false
+        | some s => s.outputs.all fun (i, c) => match snap.get? i with
+          | some o => contentHex o == c
+          | none => false
+
+def rootIntact (snap : Snapshot) (rid : ObjId) : Bool := rootIntactAux snap 64 rid
 
 /-- The level order: a file's level is the highest any of its steps reached. -/
 def levelRank (l : String) : Nat := (["bytes", "syntax", "semantics", "meaning"].idxOf? l).getD 0
@@ -280,46 +392,124 @@ private def step (validate : Bool) (snap : Snapshot) (prev : Std.HashMap String 
     pure { sid := rec_.id, index, path, name, outputs := r.outputs, level := r.level, reason := r.reason,
            ran := some rec_.toValue }
 
-def runH (tools : List IngestTool) (cs : List Claimer) (formats : List SourceFormat) (es : List SourceElaborator) (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
-  if (p.get? "inventory").isSome then return errOf eParams "inventory requires ingest.verify"
-  match param? p "root" with
-  | none => pure (errOf eParams "ingest.run: 'root' (a repository directory) is required")
-  | some root =>
-    ioErr do
-      let t ← resolve (System.FilePath.mk root) (strParam p "rev" "HEAD") (strParam p "path" "")
-      let snap := (headSnapshot sv).getD Snapshot.empty
-      let src ← GitDir.openRepo t.root
+/-- What one tree of a run contributes: its root, toolchain identity and census, the objects it writes (its submodules'
+included), the ids it rewrites in place, and its counts. -/
+structure TreeRun where
+  rid : ObjId
+  treeKey : String
+  tool : String
+  census : ObjId := ""
+  puts : Array (ObjId × SemObject) := #[]
+  changed : Array ObjId := #[]
+  files : Nat := 0
+  stepsRun : Nat := 0
+  stepsReused : Nat := 0
+  newSources : Nat := 0
+  gitlinks : Nat := 0
+  gaps : Nat := 0
+
+/-- The state shared by every tree of one ingest run. -/
+structure RunEnv where
+  tools : List IngestTool
+  cs : List Claimer
+  formats : List SourceFormat
+  es : List SourceElaborator
+  snap : Snapshot
+  validate : Bool
+  digests : IO.Ref (Std.HashMap String (Option String))
+
+/-- The root a head names, when the store holds it. -/
+def headRootRec (snap : Snapshot) (hid : ObjId) : Option RootRec :=
+  (snap.get? hid).bind headRoot? |>.bind snap.get? |>.bind RootRec.ofObject
+
+/-- The root of the submodule at `path` that the previous root of a tree recorded, when it is stored: the candidates
+whose steps the submodule's new root may reuse. -/
+def previousChild (snap : Snapshot) (prev : Option RootRec) (path : String) : Option RootRec := do
+  let r ← prev
+  let some (.census c) := snap.get? r.census | none
+  let e ← c.entries.find? (·.path == path)
+  let g ← (snap.get? e.source).bind GitlinkRec.ofObject
+  guard (!g.child.isEmpty)
+  (snap.get? g.child).bind RootRec.ofObject
+
+/-- Ingest one tree of a run: `ingest(T, K)` (docs/design/incremental-ingest.md) for the repository `t`, read by `src`.
+The submodules of the tree present locally are ingested first, as trees of their own, and their gitlink entries name
+their roots; an absent one is a named gap. `prevRoot` is the previous root of this tree: the candidates for reuse.
+Recursion into submodules is bounded by `fuel`. -/
+def ingestTree (env : RunEnv) : Nat → Target → Source IO → Option RootRec → IO TreeRun
+  | 0, t, _, _ => throw (IO.userError s!"submodules nest deeper than the limit at '{t.repo}'")
+  | fuel + 1, t, src, prevRoot => do
+      let snap := env.snap
+      let tools := env.tools
+      let cs := env.cs
+      let formats := env.formats
+      let es := env.es
+      let validate := env.validate
+      let digests := env.digests
       let listed ← Telemetry.span "ingest.list" (GitDir.run (selected src t))
-      let (tool,toolDigests,_) ← identifyTools tools t.path (listed.toList.map (·.path))
+      for e in listed do
+        if e.kind != "blob" && e.kind != "commit" then
+          throw (IO.userError s!"'{e.path}' is a {e.kind} (mode {e.mode}); only blobs and submodules are ingested")
+      let fullOf := fun (f : String) => if t.path.isEmpty then f else t.path ++ "/" ++ f
+      -- the submodules first: each present one is a tree of its own, each absent one a gap
+      let mut kids : Array TreeRun := #[]
+      let mut kidOf : Std.HashMap String (Option TreeRun) := {}
+      let mut extras : List String := []
+      for e in listed do
+        if e.kind == "commit" then
+          match ← submoduleAt t.root (fullOf e.path) e.id with
+          | some (dir, child) =>
+            let sub ← childTarget dir child (fullOf e.path) e.id
+            let kid ← ingestTree env fuel sub child (previousChild snap prevRoot e.path)
+            kids := kids.push kid
+            kidOf := kidOf.insert e.path (some kid)
+            extras := extras ++ [s!"submodule {e.path} {kid.tool}"]
+          | none =>
+            kidOf := kidOf.insert e.path none
+            extras := extras ++ [s!"submodule {e.path} absent"]
+      let (tool,toolDigests,_) ← identifyTools tools t.path (listed.toList.map (·.path)) extras
       let treeKey ← treeKeyOf src t
       let rid := rootId t.repo treeKey tool
-      let hid := headId t.repo t.path
       let gitCache ← IO.mkRef ({} : Noema.Git.Cache)
-      let digests ← IO.mkRef ({} : Std.HashMap String (Option String))
       let blobBytes := fun (id : String) => Telemetry.span "ingest.blob" do
         let o ← GitDir.runIn gitCache (readObj src chainFuel id)
         pure o.content
-      let mut puts : Array (ObjId × SemObject) := #[]
-      let mut changed : Array ObjId := #[]
-      let mut stats : List (String × J) := []
-      let validate ← Computation.validationEnabled
+      let mut puts : Array (ObjId × SemObject) := kids.foldl (fun acc k => acc ++ k.puts) #[]
+      let mut changed : Array ObjId := kids.foldl (fun acc k => acc ++ k.changed) #[]
+      let kidSum := fun (f : TreeRun → Nat) => kids.foldl (fun a k => a + f k) 0
+      let ownGitlinks := (listed.filter (·.kind == "commit")).size
+      let mut result : TreeRun := { rid, treeKey, tool }
       let intact := rootIntact snap rid
       if intact && !validate then
-        stats := [("files", .num 0), ("stepsRun", .num 0), ("stepsReused", .num 0), ("newSources", .num 0)]
+        let census := (((snap.get? rid).bind RootRec.ofObject).map (·.census)).getD ""
+        let ownGaps := (kidOf.toList.filter (·.2.isNone)).length
+        result := { result with census := census, puts := puts, changed := changed }
+        result := { result with gitlinks := ownGitlinks + kidSum (·.gitlinks), gaps := kidSum (·.gaps) + ownGaps }
       else
-        for e in listed do
-          if e.kind != "blob" then
-            throw (IO.userError s!"'{e.path}' is a {e.kind} (mode {e.mode}); only blobs are ingested")
-        let files : List FileIn := listed.toList.map fun e => { path := e.path, mode := e.mode, gitBlob := e.id, bytes := [] }
-        let fullOf := fun (f : String) => if t.path.isEmpty then f else t.path ++ "/" ++ f
-        -- the whole tree at this commit, as a step reads it (regular files, full repository paths)
-        let regular := fun (m : String) => m == "100644" || m == "100755"
-        let whole ← if t.path.isEmpty then pure listed else GitDir.run (selected src {t with path := ""})
-        let entries : List (String × String × String) :=
-          (whole.filter fun e => e.kind == "blob" && regular e.mode).toList.map fun e => (e.path, e.mode, e.id)
-        let atMap : Std.HashMap String (String × String) := entries.foldl (fun m (p, md, b) => m.insert p (md, b)) {}
+        -- the whole tree at this commit, as a step reads it, submodules present locally included (regular files, full
+        -- repository paths; every gitlink with its pin)
+        let view ← Telemetry.span "ingest.view" (viewOf 64 t.root src 0 t.commit "" (fun p d => t.policy.skip p d) { srcs := #[src] })
+        -- blob reads through `at_` may land in a submodule's store
+        let caches ← view.srcs.mapM fun _ => IO.mkRef ({} : Noema.Git.Cache)
+        let blobAny := fun (id : String) => Telemetry.span "ingest.blob" do
+          let i := view.owner.getD id 0
+          let (some cache, some reader) := (caches[i]?, view.srcs[i]?)
+            | throw (IO.userError s!"blob {id}: no reader")
+          let o ← GitDir.runIn cache (readObj reader chainFuel id)
+          pure o.content
+        let entries : List (String × String × String) := view.files.toList
+        let atMap : Std.HashMap String (String × String) :=
+          let m := entries.foldl (fun m (p, md, b) => m.insert p (md, b)) {}
+          view.gitlinks.foldl (fun (m : Std.HashMap String (String × String)) (p, c) => m.insert p ("160000", c)) m
         let at_ := fun (q : String) => atMap.getD q ("", "")
-        let prev ← Telemetry.spanPure (fun _ => "ingest.previous") fun _ => previousSteps snap hid
+        -- a read under an absent submodule stops the ingest by name: no result is recorded for it. A walk lists the
+        -- files that are present; which submodules are absent is part of `K`, so a walk's result stays a function of
+        -- (tree, `K`)
+        let gitlinks := view.gitlinks.toList
+        let absent := view.unavailable.toList
+        let guardRead : String → IO Unit := fun q => do
+          if let some why := absentRead absent q then throw (IO.userError why)
+        let prev ← Telemetry.spanPure (fun _ => "ingest.previous") fun _ => previousSteps snap prevRoot
         -- each walk a recorded read names, digested once for the run
         let mut walks : Std.HashMap (String × String) String := {}
         for (_, rs) in prev.toList do
@@ -335,8 +525,25 @@ def runH (tools : List IngestTool) (cs : List Claimer) (formats : List SourceFor
         let mut census : Array CensusEntry := #[]
         let mut done : Array Done := #[]
         let mut fresh := 0
-        let mut index := 0
-        for f in files do
+        let mut gaps := 0
+        for l in listed do
+          if l.kind == "commit" then
+            -- a gitlink: its pinned commit is the entry; its tree is ingested below it, or is a named gap
+            match kidOf.getD l.path none with
+            | some kid =>
+              let gid := gitlinkId t.repo l.id l.path kid.rid
+              puts := puts.push (gid, (GitlinkRec.mk l.path "160000" l.id kid.rid).toValue)
+              let why := s!"submodule pinned at {l.id}, ingested as {kid.rid}"
+              census := census.push { path := l.path, source := gid, level := "bytes", reason := why }
+            | none =>
+              gaps := gaps + 1
+              let gid := gitlinkId t.repo l.id l.path ""
+              puts := puts.push (gid, (GitlinkRec.mk l.path "160000" l.id "").toValue)
+              let why := s!"submodule pinned at {l.id}: commit {l.id} not present locally"
+              census := census.push { path := l.path, source := gid, level := "reference", reason := why }
+            continue
+          let f : FileIn := { path := l.path, mode := l.mode, gitBlob := l.id, bytes := [] }
+          let index := census.size
           let sid := sourceId t.repo f.mode f.gitBlob f.path
           if let some saved := snap.get? sid then
             if validate then
@@ -365,15 +572,21 @@ def runH (tools : List IngestTool) (cs : List Claimer) (formats : List SourceFor
           for compiler in es.filter (·.claims path) do
             done := done.push (← step validate snap prev holds tool s!"elaborator:{compiler.name}" path f.mode f.gitBlob index do
               let trace ← IO.mkRef (#[] : Array Read)
+              -- A read through a submodule records each pin (the gitlink's commit) before the file it reaches, so the
+              -- trace holds (child commit, path, blob); a read under an absent submodule fails naming its gitlink.
+              let enter := fun (q : String) => do
+                guardRead q
+                for r in pinReads gitlinks q do trace.modify (·.push r)
               let inputs : SourceInputs := {
                 toolDigest := fun p => toolDigests[p.toString]?
                 textDigest := fun q => do
+                  enter q
                   let (md, id) := at_ q
                   trace.modify (·.push (.blob q md id))
-                  if id.isEmpty then return none
+                  if id.isEmpty || md == "160000" then return none
                   unless validate do
                     if let some digest := (← digests.get)[id]? then return digest
-                  let bytes ← blobBytes id
+                  let bytes ← blobAny id
                   let digest := (String.fromUTF8? bytes).map (fun t => Hash.sha256HexBA t.crlfToLf.toUTF8)
                   digests.modify (·.insert id digest)
                   return digest
@@ -381,11 +594,13 @@ def runH (tools : List IngestTool) (cs : List Claimer) (formats : List SourceFor
                   trace.modify (·.push (.walk pre "**" (walkDigest entries pre "**")))
                   pure ((entries.filter fun (q, _, _) => q.startsWith pre && walkMatches "**" q).map (·.1)).toArray
                 bytes := fun q => do
+                  enter q
                   let (md, id) := at_ q
                   trace.modify (·.push (.blob q md id))
                   if id.isEmpty then pure (.error s!"missing input {q}")
+                  else if md == "160000" then pure (.error s!"'{q}' is a submodule")
                   else do
-                    let b ← blobBytes id
+                    let b ← blobAny id
                     pure (.ok b) }
               let mut failed : Option String := none
               for (q, agrees) in compiler.inputs do
@@ -415,7 +630,6 @@ def runH (tools : List IngestTool) (cs : List Claimer) (formats : List SourceFor
               pure <| match checked with
                 | .ok (r, outs) => { reads, outputs := outs, level := r.level.name, reason := r.reason }
                 | .error why => { reads, level := "bytes", reason := s!"compiler: {why}" })
-          index := index + 1
         -- the run's outputs, merged in canonical order (full path, then step name): an id two steps produce with
         -- different content, or that another producer already stored, holds the files at bytes
         let order := done.qsort fun a b => a.path < b.path || (a.path == b.path && a.name < b.name)
@@ -463,13 +677,42 @@ def runH (tools : List IngestTool) (cs : List Claimer) (formats : List SourceFor
           unless snap.get? rid == some rootRec.toValue && snap.get? cid == some (.census c) do
             throw (IO.userError "reuse mismatch: ingest.root")
           Telemetry.count "compute.validated.ingest.root" 1
-        -- the step record types only with a step record that uses them (otherwise nothing would reach them)
+        -- the step record types only with a step record that uses them (otherwise nothing would reach them); the
+        -- gitlink type only with a gitlink that uses it
         let anyRan := done.any (·.ran.isSome)
-        let types := recordTypes.filter fun (i, _) => anyRan || !([stepTyId, readTyId, outTyId].contains i)
+        let anyGitlink := ownGitlinks > 0
+        let types := recordTypes.filter fun (i, _) =>
+          (anyRan || !([stepTyId, readTyId, outTyId].contains i)) && (anyGitlink || i != gitlinkTyId)
         puts := types.toArray ++ #[(toolId tool, toolValue tool Lean.versionString)] ++ puts ++
           #[(cid, .census c), (rid, rootRec.toValue)]
-        stats := [("files", .num files.length), ("stepsRun", .num (done.filter (·.ran.isSome)).size),
-          ("stepsReused", .num (done.filter (·.ran.isNone)).size), ("newSources", .num fresh), ("census", .str cid)]
+        result := { result with census := cid, puts := puts, changed := changed, files := census.size }
+        result := { result with stepsRun := (done.filter (·.ran.isSome)).size + kidSum (·.stepsRun) }
+        result := { result with stepsReused := (done.filter (·.ran.isNone)).size + kidSum (·.stepsReused) }
+        result := { result with newSources := fresh + kidSum (·.newSources) }
+        result := { result with gitlinks := ownGitlinks + kidSum (·.gitlinks), gaps := gaps + kidSum (·.gaps) }
+      return result
+
+def runH (tools : List IngestTool) (cs : List Claimer) (formats : List SourceFormat) (es : List SourceElaborator) (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
+  if (p.get? "inventory").isSome then return errOf eParams "inventory requires ingest.verify"
+  match param? p "root" with
+  | none => pure (errOf eParams "ingest.run: 'root' (a repository directory) is required")
+  | some root =>
+    ioErr do
+      let t ← resolve (System.FilePath.mk root) (strParam p "rev" "HEAD") (strParam p "path" "")
+      let snap := (headSnapshot sv).getD Snapshot.empty
+      let src ← GitDir.openRepo t.root
+      let digests ← IO.mkRef ({} : Std.HashMap String (Option String))
+      let validate ← Computation.validationEnabled
+      let env : RunEnv := { tools, cs, formats, es, snap, validate, digests }
+      let hid := headId t.repo t.path
+      let tr ← ingestTree env 64 t src (headRootRec snap hid)
+      let rid := tr.rid
+      let treeKey := tr.treeKey
+      let mut puts := tr.puts
+      let mut changed := tr.changed
+      let stats : List (String × J) := [("files", .num tr.files), ("stepsRun", .num tr.stepsRun),
+        ("stepsReused", .num tr.stepsReused), ("newSources", .num tr.newSources), ("census", .str tr.census),
+        ("submodules", .num tr.gitlinks), ("gaps", .num tr.gaps)]
       if snap.get? hid != some (headValue rid) then
         puts := puts.push (hid, headValue rid)
         if (snap.get? hid).isSome then changed := changed.push hid
@@ -500,9 +743,15 @@ def censusSummary (c : CensusDecl) : J :=
   .obj [("repo", .str c.repo), ("tree", .str c.tree), ("files", .num c.entries.length),
         ("levels", pairs lv), ("reasons", pairs rs)]
 
-def censusEntries (c : CensusDecl) : J :=
-  .arr (c.entries.map fun e => .obj [("path", .str e.path), ("source", .str e.source),
-    ("level", .str e.level), ("reason", .str e.reason)])
+/-- The census entries as JSON. A gitlink entry (a submodule) also lists its mode, its pinned commit and the root of
+the submodule's own ingest (`null` for a gap) (WG-7309). -/
+def censusEntries (snap : Snapshot) (c : CensusDecl) : J :=
+  .arr (c.entries.map fun e =>
+    let base := [("path", J.str e.path), ("source", .str e.source), ("level", .str e.level), ("reason", .str e.reason)]
+    match (snap.get? e.source).bind GitlinkRec.ofObject with
+    | some g => .obj (base ++ [("gitlink", .obj [("mode", .str g.mode), ("commit", .str g.commit),
+        ("root", if g.child.isEmpty then .null else .str g.child)])])
+    | none => .obj base)
 
 /-- The tree key a request names: `commit` resolved with the git reader when `root` (a repository directory) is
 given, else `commit` taken as a tree key or a prefix of one. -/
@@ -527,7 +776,7 @@ def statusH (sv : Server) (p : J) : IO (Except (Int × String × J) J) := do
     ioErr do
       match withCensus snap (rootsOfKey snap (← keyOf p k)) with
       | [] => throw (IO.userError s!"no census for '{k}'")
-      | [(_, c)] => pure (.obj [("census", censusSummary c), ("entries", censusEntries c)])
+      | [(_, c)] => pure (.obj [("census", censusSummary c), ("entries", censusEntries snap c)])
       | _ => throw (IO.userError s!"'{k}' names more than one census")
 
 abbrev RegisteredWriters := List WriterSpec
@@ -574,6 +823,66 @@ def staleSteps (snap : Snapshot) (r : RootRec) : List String :=
     | some s => s.outputs.filterMap fun (i, c) => match snap.get? i with
       | some o => if contentHex o == c then none else some s!"'{s.path}': output '{i}' of step {s.name} is stale"
       | none => some s!"'{s.path}': output '{i}' of step {s.name} is not stored"
+
+/-- The (path, mode, Git id) a census entry records: a source's blob, or a gitlink's pinned commit (WG-7309). -/
+def entryIdentity (get : ObjId → Option SemObject) (e : CensusEntry) : Option (String × String × String) :=
+  match get e.source with
+  | some (.source s) => some (e.path, s.mode, s.gitBlob)
+  | some o => (GitlinkRec.ofObject o).map fun g => (e.path, g.mode, g.commit)
+  | none => none
+
+/-- What verification finds wrong with a stored census without git: `verifyStored` for its files, and for each gitlink
+the record's path, mode and identity. -/
+def verifyCensus (get : ObjId → Option SemObject) (c : CensusDecl) : List String :=
+  let isGitlink := fun (e : CensusEntry) => ((get e.source).bind GitlinkRec.ofObject).isSome
+  verifyStored get { c with entries := c.entries.filter (!isGitlink ·) } ++
+    (c.entries.filter isGitlink).filterMap fun e => match (get e.source).bind GitlinkRec.ofObject with
+      | some g =>
+        if g.path != e.path then some s!"'{e.path}': gitlink names path '{g.path}'"
+        else if g.mode != "160000" then some s!"'{e.path}': gitlink has mode '{g.mode}'"
+        else if e.source != gitlinkId c.repo g.commit g.path g.child then some s!"'{e.path}': gitlink record is misnamed"
+        else none
+      | none => none
+
+/-- The submodules of a stored census, for verification: each one listed (with its pin, and its root or its gap), and
+for each one ingested, what is wrong with its stored census and steps and which of its entries (nested submodules
+included) lie below the requested depth. A gap is an entry at level `reference` of the census that holds it. -/
+structure SubReport where
+  problems : List String := []
+  below : List J := []
+  submodules : List J := []
+
+def submoduleReport (snap : Snapshot) (levels : List String) (required : Nat) (exempt : List String) :
+    Nat → String → CensusDecl → SubReport
+  | 0, _, _ => { problems := ["submodules nest deeper than the limit"] }
+  | fuel + 1, base, c => Id.run do
+    let get := fun (i : ObjId) => snap.get? i
+    let mut out : SubReport := {}
+    for e in c.entries do
+      let some g := (get e.source).bind GitlinkRec.ofObject | continue
+      let path := base ++ e.path
+      out := { out with submodules := out.submodules ++ [.obj [("path", .str path), ("mode", .str g.mode),
+        ("commit", .str g.commit), ("root", if g.child.isEmpty then .null else .str g.child),
+        ("gap", .bool g.child.isEmpty), ("reason", .str e.reason)]] }
+      if g.child.isEmpty then continue
+      match (get g.child).bind RootRec.ofObject with
+      | none => out := { out with problems := out.problems ++ [s!"'{path}': submodule root '{g.child}' is not stored"] }
+      | some r =>
+        match get r.census with
+        | some (.census cc) =>
+          let sub := path ++ "/"
+          let ingested := fun (x : CensusEntry) => ((get x.source).bind GitlinkRec.ofObject).any (!·.child.isEmpty)
+          let below := (cc.entries.filter fun x =>
+            !ingested x && !exempt.any (fun dir => (sub ++ x.path).startsWith dir) &&
+              !(levels.idxOf? x.level).any (· ≥ required)).map fun x =>
+            J.obj [("path", .str (sub ++ x.path)), ("level", .str x.level), ("exactWrite", .bool false),
+              ("reason", .str x.reason)]
+          let inner := submoduleReport snap levels required exempt fuel sub cc
+          out := { out with
+            problems := out.problems ++ ((verifyCensus get cc ++ staleSteps snap r).map (s!"'{path}': " ++ ·)) ++ inner.problems,
+            below := out.below ++ below ++ inner.below, submodules := out.submodules ++ inner.submodules }
+        | _ => out := { out with problems := out.problems ++ [s!"'{path}': submodule census '{r.census}' is not stored"] }
+    return out
 
 private def inventoryRead : Read → J
   | .blob path mode blob => .obj [("kind", .str "blob"), ("path", .str path),
@@ -722,10 +1031,12 @@ def verifyH (tools : List IngestTool) (writers : RegisteredWriters) (cs : List C
       let git ← GitDir.openRepo t.root
       let key ← treeKeyOf git t
       let listed ← GitDir.run (selected git t)
+      -- a gitlink is listed with mode 160000 and its pinned commit in `gitBlob`
       let files ← listed.toList.mapM fun e => do
-        unless e.kind == "blob" do throw (IO.userError s!"'{e.path}' is a {e.kind}, expected a Git blob")
+        unless e.kind == "blob" || e.kind == "commit" do
+          throw (IO.userError s!"'{e.path}' is a {e.kind}, expected a Git blob or a submodule")
         pure ({path := e.path, mode := e.mode, gitBlob := e.id, bytes := []} : FileIn)
-      let (tool,_,toolHashes) ← identifyTools tools t.path (files.map (·.path))
+      let (tool,_,toolHashes) ← toolOf tools t git listed
       let rid := rootId t.repo key tool
       let found : Option RootRec := match (snap.get? rid).bind RootRec.ofObject with
         | some r => some r
@@ -734,13 +1045,24 @@ def verifyH (tools : List IngestTool) (writers : RegisteredWriters) (cs : List C
       match found, found.bind (fun (r : RootRec) => snap.get? r.census) with
       | some r, some (.census c) =>
         let get : ObjId → Option SemObject := fun i => snap.get? i
-        let mut problems := verifyStored get c ++ staleSteps snap r
-        -- the census lists exactly the tree's files, with the same modes and blobs
+        if inventory then
+          if let some g := files.find? (·.mode == "160000") then
+            throw (IO.userError s!"inventory does not cover the submodule '{g.path}' (pinned at {g.gitBlob})")
+        let mut problems := verifyCensus get c ++ staleSteps snap r
+        -- the census lists exactly the tree's files and gitlinks, with the same modes and blobs or pinned commits
         let want := files.map fun f => (f.path, f.mode, f.gitBlob)
-        let got := c.entries.filterMap fun e => match get e.source with
-          | some (.source s) => some (e.path, s.mode, s.gitBlob)
-          | _ => none
+        let got := c.entries.filterMap (entryIdentity get)
         if want != got then problems := problems ++ ["census entries do not match the tree at this commit"]
+        -- each submodule: its record, whether this machine has its commit, and the ingest of it the store holds
+        let present ← files.filterM fun f => do
+          if f.mode != "160000" then return false
+          return (← submoduleAt t.root (if t.path.isEmpty then f.path else t.path ++ "/" ++ f.path) f.gitBlob).isSome
+        for e in c.entries do
+          if let some g := (get e.source).bind GitlinkRec.ofObject then
+            if g.child.isEmpty && present.any (·.path == e.path) then
+              problems := problems ++ [s!"'{e.path}': submodule commit {g.commit} is present locally but was ingested as a gap"]
+            if !g.child.isEmpty && !present.any (·.path == e.path) then
+              problems := problems ++ [s!"'{e.path}': submodule commit {g.commit} was ingested but is not present locally"]
         let writer ← if inventory then do
           let calls ← IO.ofExcept (projectWriters genesisSnap snap writers rid tool Lean.versionString r c)
           pure (fun (_ : Snapshot) (path _ : String) => calls[path]?.map fun call => (call.name, call.render))
@@ -750,6 +1072,7 @@ def verifyH (tools : List IngestTool) (writers : RegisteredWriters) (cs : List C
         -- lists. Retaining a second list of every byte scales with the tree.
         let cache ← IO.mkRef ({} : Noema.Git.Cache)
         for f in files do
+          if f.mode == "160000" then continue
           let bytes := (← GitDir.runIn cache (readObj git chainFuel f.gitBlob)).content
           match get (sourceId t.repo f.mode f.gitBlob f.path) with
           | some (.source s) =>
@@ -769,9 +1092,16 @@ def verifyH (tools : List IngestTool) (writers : RegisteredWriters) (cs : List C
           if e.level == "bytes" && exact.contains e.path then
             {e with level := "syntax", reason := e.reason ++ "; verified exact writer from stored source model"}
           else e
-        let requiredEntries := measured.filter fun e => !exempt.any (fun dir => (base ++ e.path).startsWith dir)
+        -- a submodule ingested below this tree is not itself a file: its own entries carry the levels (`submoduleReport`)
+        let ingestedGitlink := fun (e : CensusEntry) =>
+          ((get e.source).bind GitlinkRec.ofObject).any fun g => !g.child.isEmpty
+        let requiredEntries := measured.filter fun e =>
+          !ingestedGitlink e && !exempt.any (fun dir => (base ++ e.path).startsWith dir)
         let unmet := requiredEntries.filter fun e =>
           !(levels.idxOf? e.level).any (· ≥ required) || (requested == "meaning" && !exact.contains e.path)
+        -- the submodules ingested below this tree: their stored consistency, and their entries below the depth
+        let subs := submoduleReport snap levels required exempt 64 base c
+        problems := problems ++ subs.problems
         let extra ← if inventory then do
           unless problems.isEmpty do throw (IO.userError ("; ".intercalate problems))
           let fields ← IO.ofExcept (inventoryFields sv cs formats es t key tool r c files measured exact)
@@ -781,9 +1111,10 @@ def verifyH (tools : List IngestTool) (writers : RegisteredWriters) (cs : List C
           ("exclusions",exclusions t), ("requiredFiles", .num requiredEntries.length),
           ("levels", .obj (levels.map fun l => (l, .num (requiredEntries.filter (·.level == l)).length))),
           ("exactWrites", .num (requiredEntries.filter fun e => exact.contains e.path).length),
-          ("ok", .bool (problems.isEmpty && unmet.isEmpty)),
-          ("belowDepth", .arr (unmet.map fun e => .obj [("path", .str (base ++ e.path)), ("level", .str e.level),
-            ("exactWrite", .bool (exact.contains e.path)), ("reason", .str e.reason)])), ("problems", .arr (problems.map .str))] ++ extra))
+          ("ok", .bool (problems.isEmpty && unmet.isEmpty && subs.below.isEmpty)),
+          ("belowDepth", .arr (unmet.map (fun e => .obj [("path", .str (base ++ e.path)), ("level", .str e.level),
+            ("exactWrite", .bool (exact.contains e.path)), ("reason", .str e.reason)]) ++ subs.below)),
+          ("submodules", .arr subs.submodules), ("problems", .arr (problems.map .str))] ++ extra))
       | _, _ =>
         if inventory then throw (IO.userError s!"no census for current tool root '{rid}': ingest it first")
         throw (IO.userError s!"no census for {t.key}: ingest it first")
@@ -837,11 +1168,12 @@ private structure CheckoutPlan where
 /-- Compare all fold and normalization aliases in one namespace per parent.
 After that check, index nodes by exact spelling. A shared directory has to
 be spelled identically, and a file can never be a parent. -/
-private def pathPlan (paths : List String) : Except (String × String) CheckoutPlan := do
+private def pathPlan (paths : List (String × Bool)) : Except (String × String) CheckoutPlan := do
   let mut seen : Std.HashMap (Nat × String) (String × Option Nat) := {}
   let mut spellings : Std.HashMap (Nat × String) String := {}
   let mut plan : CheckoutPlan := {}
-  for path in paths do
+  -- a path marked as a directory (a gitlink, WG-7309) is an empty directory unless files lie below it
+  for (path, isDir) in paths do
     let mut parent := 0
     let parts := path.splitOn "/"
     for name in parts, i in [:parts.length] do
@@ -851,7 +1183,7 @@ private def pathPlan (paths : List String) : Except (String × String) CheckoutP
           if old != name then throw (old, path)
         else spellings := spellings.insert alias name
       let key := (parent, name)
-      let file := i + 1 == parts.length
+      let file := i + 1 == parts.length && !isDir
       if let some (old, child) := seen[key]? then
         let some index := child | throw (old, path)
         if file || old != name then throw (old, path)
@@ -866,7 +1198,7 @@ private def pathPlan (paths : List String) : Except (String × String) CheckoutP
   return plan
 
 def caseCollision (c : CensusDecl) : Option (String × String) :=
-  match pathPlan (c.entries.map (·.path)) with
+  match pathPlan (c.entries.map fun e => (e.path, false)) with
   | .ok _ => none
   | .error pair => some pair
 
@@ -889,10 +1221,15 @@ private def destination (dir : System.FilePath) : IO String := do
 
 /-- Every writer has succeeded and every path and mode has been checked
 before the first filesystem mutation. Keep the rendered bytes packed. -/
-def writeCheckout (dir : System.FilePath) (files : List (String × String × ByteArray)) : IO Unit := do
+def writeCheckout (dir : System.FilePath) (files : List (String × String × ByteArray))
+    (gitlinks : List String := []) : IO Unit := do
   let target ← destination dir
-  let plan ← IO.ofExcept ((pathPlan (files.map Prod.fst)).mapError fun (a,b) =>
+  -- a gitlink is written as a directory: the pointer to its submodule, empty unless the submodule is materialised
+  let plan ← IO.ofExcept ((pathPlan (gitlinks.map (·, true) ++ files.map fun (p, _) => (p, false))).mapError fun (a,b) =>
     s!"checkout: path collision between '{a}' and '{b}'")
+  for path in gitlinks do
+    unless safePath path && (path.splitOn "/").all safeComponent do
+      throw (IO.userError s!"unsafe checkout path: {path}")
   let mut modes := ByteArray.empty
   let mut payloads := #[]
   for (path, mode, bytes) in files do
@@ -1024,6 +1361,52 @@ private def printCalls (dir : String) (calls : List WriterCall) : IO J := do
   return .obj [("dir", .str dir), ("files", .num rendered.length),
     ("modesCertified", .bool (!System.Platform.isWindows))]
 
+/-- What a checkout of a stored tree prints: its files (paths from the checkout directory) and its gitlinks, each with
+its pinned commit and whether its submodule's files are printed below it (WG-7309). -/
+structure CheckoutTree where
+  files : Array (String × String × ByteArray) := #[]
+  gitlinks : Array (String × String × Bool) := #[]
+
+/-- The toolchain extras of a stored root: what its census says about each submodule, as `submoduleExtras` computes
+them from git when it is ingested. -/
+private def storedExtras (snap : Snapshot) (c : CensusDecl) : IO (List String) := do
+  let mut out : List String := []
+  for e in c.entries do
+    if let some g := (snap.get? e.source).bind GitlinkRec.ofObject then
+      if g.child.isEmpty then out := out ++ [s!"submodule {e.path} absent"]
+      else
+        let some cr := (snap.get? g.child).bind RootRec.ofObject
+          | throw (IO.userError s!"checkout: the root of submodule '{e.path}' is not stored")
+        out := out ++ [s!"submodule {e.path} {(cr.tool.drop "ingest.tool:".length).toString}"]
+  return out
+
+/-- Render a stored tree for checkout: every file through its writer, every gitlink as a pointer, and with
+`materialize` the files of each submodule that was ingested, below its gitlink path (recursively). -/
+private def renderRoot (tools : List IngestTool) (writers : RegisteredWriters) (snap : Snapshot)
+    (materialize : Bool) : Nat → String → ObjId → RootRec → IO CheckoutTree
+  | 0, above, _, _ => throw (IO.userError s!"checkout: submodules nest deeper than the limit at '{above}'")
+  | fuel + 1, above, rid, r => do
+    let some (.census c) := snap.get? r.census | throw (IO.userError s!"checkout: missing census for '{rid}'")
+    if let some (a, b) := caseCollision c then
+      throw (IO.userError s!"checkout: path collision between '{a}' and '{b}'")
+    let tool ← toolSha tools r.path (c.entries.map (·.path)) (← storedExtras snap c)
+    let projected ← IO.ofExcept (projectWriters genesisSnap snap writers rid tool Lean.versionString r c)
+    let mut out : CheckoutTree := {}
+    for entry in c.entries do
+      if let some g := (snap.get? entry.source).bind GitlinkRec.ofObject then
+        let path := above ++ entry.path
+        if materialize && !g.child.isEmpty then
+          let some cr := (snap.get? g.child).bind RootRec.ofObject
+            | throw (IO.userError s!"checkout: the root of submodule '{entry.path}' is not stored")
+          let sub ← renderRoot tools writers snap materialize fuel (path ++ "/") g.child cr
+          out := { files := out.files ++ sub.files, gitlinks := (out.gitlinks.push (path, g.commit, true)) ++ sub.gitlinks }
+        else out := { out with gitlinks := out.gitlinks.push (path, g.commit, false) }
+      else
+        let some call := projected[entry.path]? | throw (IO.userError s!"{entry.path}: missing exact source writer")
+        let bytes ← IO.ofExcept (call.render.mapError fun why => s!"{entry.path}: {why}")
+        out := { out with files := out.files.push (above ++ entry.path, call.subject.mode, bytes) }
+    return out
+
 def hasSelection (p : J) : Bool :=
   (p.get? "selection").isSome || (p.get? "selectionSha256").isSome
 
@@ -1032,10 +1415,18 @@ def checkoutH (tools : List IngestTool) (writers : RegisteredWriters) (source : 
   let .obj fields := p | throw (IO.userError "checkout expects an object")
   let names := fields.map Prod.fst
   unless names.eraseDups == names do throw (IO.userError "duplicate checkout parameter")
-  unless names.all (["commit","dir","root","path","writersOnly","selection","selectionSha256","certifyModes"].contains ·) do
+  unless names.all (["commit","dir","root","path","writersOnly","selection","selectionSha256","certifyModes",
+      "submodules"].contains ·) do
     throw (IO.userError "unknown checkout parameter")
   let k ← IO.ofExcept (requiredString p "commit")
   let dir ← IO.ofExcept (requiredString p "dir")
+  -- `submodules`: also print the files of each submodule that was ingested, below its gitlink (default: pointers only)
+  let materialize ← match p.get? "submodules" with
+    | none => pure false
+    | some (.bool b) => pure b
+    | _ => throw (IO.userError "submodules must be a boolean")
+  if materialize && hasSelection p then
+    throw (IO.userError "checkout: a selection has no submodules to print")
   if let some value := p.get? "writersOnly" then
     let .bool _ := value | throw (IO.userError "writersOnly must be a boolean")
   if let some value := p.get? "certifyModes" then
@@ -1062,15 +1453,14 @@ def checkoutH (tools : List IngestTool) (writers : RegisteredWriters) (source : 
   match selected with
   | [(rid, r)] =>
     let some (.census c) := snap.get? r.census | throw (IO.userError s!"missing census for '{k}'")
-    if let some (a, b) := caseCollision c then
-      throw (IO.userError s!"checkout: path collision between '{a}' and '{b}'")
-    let tool ← toolSha tools r.path (c.entries.map (·.path))
-    let projected ← IO.ofExcept (projectWriters genesisSnap snap writers rid tool Lean.versionString r c)
-    let calls ← c.entries.mapM fun entry => do
-      let some call := projected[entry.path]? | throw (IO.userError s!"{entry.path}: missing exact source writer")
-      return call
-    let .obj receipt ← printCalls dir calls | throw (IO.userError "invalid checkout receipt")
-    return .obj (("tree", .str c.tree) :: receipt)
+    let tree ← renderRoot tools writers snap materialize 64 "" rid r
+    writeCheckout (System.FilePath.mk dir) tree.files.toList (tree.gitlinks.toList.map (·.1))
+    -- a gitlink is a pointer: its path, mode 160000 and pinned commit are in the receipt, since an empty directory
+    -- cannot carry them
+    return .obj [("tree", .str c.tree), ("dir", .str dir), ("files", .num tree.files.size),
+      ("gitlinks", .arr (tree.gitlinks.toList.map fun (path, commit, mat) =>
+        .obj [("path", .str path), ("mode", .str "160000"), ("commit", .str commit), ("materialized", .bool mat)])),
+      ("modesCertified", .bool (!System.Platform.isWindows))]
   | [] => throw (IO.userError s!"no census for '{k}': ingest it first")
   | _ => throw (IO.userError s!"'{k}' names more than one ingest root")
 
@@ -1094,7 +1484,7 @@ def methods (cs : List Claimer) (extraWriters : List IndependentWriter := []) (f
     fun sv p => statusH sv p),
   ("ingest.verify", "Check the census, modes, blobs and stored bytes against the repository. Params: root, rev, path, depth (bytes, syntax, semantics, meaning), allowShallow (directories exempt from the depth check). With inventory=true, require the full repository and current tools and return each source, writer, reader trace and output. No path or allowShallow permitted. Levels summarize stored reader claims. Verification reruns writers but does not rerun elaborators or certify formal coverage.",
     fun sv p => verifyH tools writers cs formats es sv p),
-  ("checkout.print", "Publish exact writer output to an absent or empty directory under an existing parent. Params: commit (a tree key or prefix; with root, a revision), root, path, dir, writersOnly (always enforced), certifyModes. For a subset use an exact tree key, selection (JSON text) and an independent selectionSha256 pin.",
+  ("checkout.print", "Publish exact writer output to an absent or empty directory under an existing parent. Params: commit (a tree key or prefix; with root, a revision), root, path, dir, writersOnly (always enforced), certifyModes, submodules (also print the files of each ingested submodule below its gitlink; otherwise a gitlink is an empty directory and the receipt lists its pinned commit). For a subset use an exact tree key, selection (JSON text) and an independent selectionSha256 pin.",
     fun sv p => checkoutH tools writers (.session sv) p)]
 
 /-- Run one method through the RPC loop and print its result (`--json`: the whole response line). -/
@@ -1201,7 +1591,7 @@ private def checkoutFlags : List String → List String → List (String × Stri
   | arg :: rest, pos, opts => do
     if !arg.startsWith "--" then return ← checkoutFlags rest (arg :: pos) opts
     if (opts.lookup arg).isSome then throw s!"duplicate checkout flag {arg}"
-    if ["--writers-only", "--certify-modes", "--json"].contains arg then
+    if ["--writers-only", "--certify-modes", "--submodules", "--json"].contains arg then
       return ← checkoutFlags rest pos ((arg, "") :: opts)
     unless ["--root", "--path", "--selection", "--selection-sha256"].contains arg do
       throw s!"unknown checkout option {arg}"
@@ -1216,6 +1606,7 @@ def cliCheckout (h : Rpc.Hooks) (sv : Server) (args : List String) : IO UInt32 :
   | .ok ([rev, dir], opts) =>
     let mut fields : List (String × J) := [("commit", .str rev), ("dir", .str dir),
       ("writersOnly", .bool true), ("certifyModes", .bool (opts.lookup "--certify-modes").isSome)]
+    if (opts.lookup "--submodules").isSome then fields := fields ++ [("submodules", .bool true)]
     for (flag, name) in [("--root","root"), ("--path","path"), ("--selection-sha256","selectionSha256")] do
       if let some value := opts.lookup flag then fields := (name, .str value) :: fields
     if let some file := opts.lookup "--selection" then
@@ -1224,7 +1615,7 @@ def cliCheckout (h : Rpc.Hooks) (sv : Server) (args : List String) : IO UInt32 :
       fields := ("selection", .str raw) :: fields
     cliCall h sv "checkout.print" (.obj fields) (opts.lookup "--json").isSome
   | _ => do
-    IO.eprintln "usage: noema checkout <tree-or-rev> <dir> [--root REPO [--path P] | --selection FILE --selection-sha256 HEX] [--writers-only] [--certify-modes] [--json]"
+    IO.eprintln "usage: noema checkout <tree-or-rev> <dir> [--root REPO [--path P] | --selection FILE --selection-sha256 HEX] [--writers-only] [--certify-modes] [--submodules] [--json]"
     pure 2
 
 /-- `noema census [--commit C] [--json]`. -/

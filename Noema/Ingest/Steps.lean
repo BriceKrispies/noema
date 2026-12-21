@@ -61,6 +61,23 @@ def stepTyId := "ingest.Step"
 def rootTyId := "ingest.Root"
 def headTyId := "ingest.Head"
 def toolTyId := "ingest.Tool"
+def gitlinkTyId := "ingest.Gitlink"
+
+/-- A gitlink (submodule) entry of a tree (WG-7309). It is the census source of the entry: `path` and `mode` (`160000`)
+name it, `commit` is the pinned commit, and `child` is the root of the submodule ingested at that commit, or `""` when the
+commit is not present locally (a named gap, census level `reference`). -/
+structure GitlinkRec where
+  path : String
+  mode : String
+  commit : String
+  child : ObjId
+  deriving Inhabited, BEq
+
+/-- The id of a gitlink record: the repository, the gitlink mode, the pinned commit, the path (as a source id) and the
+root of the submodule's ingest (`""` for a gap). The child is in the id so that ingesting the same pin with another
+toolchain, or once the submodule is present, adds a record instead of rewriting one. -/
+def gitlinkId (repo commit path child : String) : ObjId :=
+  s!"ingest.gitlink:{repo}:160000:{commit}:{path}:{child}"
 
 private def seqTy (t : Ty) : Ty := SourceSeq.ty t
 
@@ -73,7 +90,8 @@ def recordTypes : List (ObjId × SemObject) :=
       seqTy (.adt outTyId []), .str, .str]⟩]⟩),
    (rootTyId, .type ⟨0, [⟨"Root", [.str, .str, .str, .str, .str, seqTy .str]⟩]⟩),
    (headTyId, .type ⟨0, [⟨"Head", [.str]⟩]⟩),
-   (toolTyId, .type ⟨0, [⟨"Tool", [.str, .str]⟩]⟩)]
+   (toolTyId, .type ⟨0, [⟨"Tool", [.str, .str]⟩]⟩),
+   (gitlinkTyId, .type ⟨0, [⟨"Gitlink", [.str, .str, .str, .str]⟩]⟩)]
 
 def Read.enc : Read → DataVal
   | .blob p m i => .con readTyId 0 [strD p, strD m, strD i]
@@ -114,6 +132,15 @@ def RootRec.ofObject : SemObject → Option RootRec
       .lit (.str census), .lit (.str tool), steps]⟩ => do
     guard (t == rootTyId)
     return { repo, path, tree, census, tool, steps := ← unstrs steps }
+  | _ => none
+
+def GitlinkRec.toValue (g : GitlinkRec) : SemObject :=
+  .value ⟨.adt gitlinkTyId [], .con gitlinkTyId 0 [strD g.path, strD g.mode, strD g.commit, strD g.child]⟩
+
+def GitlinkRec.ofObject : SemObject → Option GitlinkRec
+  | .value ⟨_, .con t 0 [.lit (.str path), .lit (.str mode), .lit (.str commit), .lit (.str child)]⟩ => do
+    guard (t == gitlinkTyId)
+    return { path, mode, commit, child }
   | _ => none
 
 def headValue (root : ObjId) : SemObject := .value ⟨.adt headTyId [], .con headTyId 0 [strD root]⟩
@@ -170,6 +197,19 @@ def headId (repo path : String) : ObjId :=
 /-- The census's id: its own content hash, so equal trees with equal levels give the same census. -/
 def censusIdOf (c : CensusDecl) : ObjId :=
   s!"census:{c.repo}:{(Hash.contentIdOfBA (.census c)).hex}"
+
+/-- The reads a step records first when it reads `path` through submodules (WG-7309): every gitlink above `path`,
+outermost first, as a `blob` read of the gitlink's path at mode `160000` with its pinned commit as the id. Followed by the
+step's own `blob` read of `path`, the trace holds (child commit, path, blob), and a moved pin stops it from holding. -/
+def pinReads (gitlinks : List (String × String)) (path : String) : List Read :=
+  let above := gitlinks.filter fun (g, _) => path.startsWith (g ++ "/")
+  (above.toArray.qsort fun a b => a.1.length < b.1.length).toList.map fun (g, c) => .blob g "160000" c
+
+/-- Why a read of `path` fails when it lies under a submodule whose commit is not present (`unavailable`: gitlink path
+and pinned commit): the failure names the gitlink path and the commit. `none` when the read is possible. -/
+def absentRead (unavailable : List (String × String)) (path : String) : Option String :=
+  (unavailable.find? fun (g, _) => path.startsWith (g ++ "/")).map fun (g, c) =>
+    s!"'{path}' lies in submodule '{g}' at commit {c}, which is not present locally"
 
 /-- The paths under `pre` that a walk filter matches. Only `"**"` (every file) is defined so far; another filter is a
 new read kind's work, and matches nothing until then. -/
@@ -300,6 +340,8 @@ def projectWriters (foundation snap : Snapshot) (writers : List WriterSpec)
   for e in c.entries do
     let full := base ++ e.path
     if subjects.contains full then throw s!"duplicate writer path '{full}'"
+    -- A gitlink names a submodule: its pointer has no source file and no writer (checkout writes it as a directory)
+    if ((snap.get? e.source).bind GitlinkRec.ofObject).isSome then continue
     let subject ← writerSubject snap c.repo e
     subjects := subjects.insert full subject
     if subject.mode == "100644" || subject.mode == "100755" then
@@ -357,7 +399,7 @@ def projectWriters (foundation snap : Snapshot) (writers : List WriterSpec)
   return calls
 
 /-- The ids an object reaches: its kernel dependencies, and the ingest's links (root to census, tool and steps;
-head to root; step to outputs; census to sources). -/
+head to root; step to outputs; census to sources; gitlink to the root of its submodule, when it has one). -/
 def reaches (o : SemObject) : List ObjId :=
   o.deps ++ match o with
     | .census c => c.entries.map (·.source)
@@ -365,7 +407,9 @@ def reaches (o : SemObject) : List ObjId :=
       | some r => r.census :: r.tool :: r.steps
       | none => match StepRec.ofObject o with
         | some s => s.outputs.map (·.1)
-        | none => (headRoot? o).toList
+        | none => match GitlinkRec.ofObject o with
+          | some g => if g.child.isEmpty then [] else [g.child]
+          | none => (headRoot? o).toList
 
 /-- Every id reachable from `roots` (the roots included; ids not stored are kept, so a dangling link shows).
 Expanded frontier by frontier: each round adds at least one id or stops, so `fuel` (the store's size plus the
