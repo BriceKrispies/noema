@@ -6754,6 +6754,33 @@ def clockEffE (_fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k 
             let body ← k ((dest, Sh.val) :: envR)
             return .letE conv body
 
+/-- Host argument evaluation, including spread at its source position.
+Expand into an array *value* before later arguments can change the source.
+The shallow copy keeps object and callback references live. The built-in
+iteration path needs the same runtime evidence as destructuring. -/
+def hostArgsEff (fuel : Nat) (c : Ctx) (env : Env) (items : List (NodeRec × Bool))
+    (k : Env → TM Expr) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 =>
+    match items with
+    | [] => k env
+    | (a, spread) :: rest =>
+      let slot := preSlot a.id
+      effExpr fuel c env a.id slot fun envA => do
+        if !spread then hostArgsEff fuel c envA rest k
+        else
+          let value ← slotE envA slot a.id
+          let expanded ← if c.heap then do
+              let h ← heapVar envA
+              let kind := (collKind c a).getD 1
+              let source := libAppN "js.heap.patternSource" [value, intLit kind, strLitE #[], h]
+              pure (libApp3 "js.heap.arrSpreadValue" emptyArr source h)
+            else pure (libApp2 "js.lib.arrSpread" emptyArr value)
+          let body ← hostArgsEff fuel c ((slot, Sh.val) :: envA) rest k
+          return .letE expanded body
+  termination_by structural fuel
+
 /-- An access across the host boundary (WG-6643, `TypeScriptPlugin.JsHost`): the read of a host global variable, a member
 read, a call or a construction on a hostish operand. The operands are evaluated in order and bound, then the request is
 made through the dispatching library definition (`js.host.<op>V`, or `<op>H` with the heap), and its thrown completion is
@@ -6793,14 +6820,11 @@ def hostEffE (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : 
               | [x] => pure (x, true)
               | _ => refuse "js.refused.spread-element" a.id
             else pure (a, false)
-          effList fuel c env0 (items.map fun (a, _) => (a, preSlot a.id)) fun envA => do
+          hostArgsEff fuel c env0 items fun envA => do
             let mut acc : Expr := emptyArr
             for (a, sp) in items do
               let e ← slotE envA (preSlot a.id) n.id
-              if sp then
-                let ev ← if c.heap then do pure (libApp3 "js.heap.demote" e (← heapVar envA) (intLit 64)) else pure e
-                acc := libApp2 "js.lib.arrSpread" acc ev
-              else acc := libApp2 "js.lib.push" acc e
+              acc := libApp2 (if sp then "js.lib.arrSpread" else "js.lib.push") acc e
             kk envA acc
         if moduleUrlRead t n then
           let file := t.fileName n.file
