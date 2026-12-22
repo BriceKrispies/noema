@@ -470,6 +470,76 @@ def Tree.mayBeObject (t : Tree) (n : NodeRec) : Bool :=
 /-- The value of a literal node (its `TEXT` record's value). -/
 def Tree.literal? (t : Tree) (id : Nat) : Option JsStr := t.texts.get? id
 
+/-- Primitive string, string literal, template literal or string mapping.
+The execution still checks the value tag. A cast alone cannot establish it. -/
+def Tree.primitiveString (t : Tree) (n : NodeRec) : Bool :=
+  (t.typeOf? n).any fun ty =>
+    let strings := 4 ||| 128 ||| 134217728 ||| 268435456
+    ty.flags != 0 && ty.flags &&& strings == ty.flags
+
+def checkedStringNames : List String :=
+  ["toLowerCase", "toUpperCase", "charAt", "at", "lastIndexOf"]
+
+private def erasedView (k : String) : Bool :=
+  ["ParenthesizedExpression", "AsExpression", "TypeAssertionExpression",
+   "SatisfiesExpression", "NonNullExpression"].contains k
+
+private def possiblyString : Nat → Tree → NodeRec → Bool
+  | 0, _, _ => true
+  | fuel + 1, t, r =>
+    if erasedView r.kind then (t.children r.id).head?.all (possiblyString fuel t)
+    else match t.typeOf? r with
+      | none => true
+      | some ty =>
+        t.primitiveString r || unitsStr ty.text == "String" ||
+          ty.flags &&& (1 ||| 2 ||| 262144 ||| 1048576 ||| 2097152 ||| 8388608 ||| 16777216 ||| 33554432) != 0
+
+private def propertyWrite : Nat → Tree → NodeRec → Bool
+  | 0, _, _ => true
+  | fuel + 1, t, n =>
+    match t.node? n.parent with
+    | none => false
+    | some p =>
+      if erasedView p.kind then propertyWrite fuel t p
+      else if p.kind == "BinaryExpression" then
+        match t.children p.id with
+        | [lhs, op, _] => lhs.id == n.id && op.kind.endsWith "EqualsToken" &&
+            !["EqualsEqualsToken", "EqualsEqualsEqualsToken", "ExclamationEqualsToken",
+              "ExclamationEqualsEqualsToken", "LessThanEqualsToken", "GreaterThanEqualsToken"].contains op.kind
+        | _ => true
+      else ["DeleteExpression", "PrefixUnaryExpression", "PostfixUnaryExpression",
+            "ForInStatement", "ForOfStatement"].contains p.kind
+
+/-- Ways to obtain the string prototype without referring to the ambient
+constructor. A reflective function escaping as a value also loses the guard.
+Run once when establishing the realm, before translating any callers. -/
+def Tree.stringPrototypeExposed (t : Tree) : Bool := Id.run do
+  for n in t.nodes do
+    if n.kind == "BindingElement" then
+      if (t.children n.id).head?.any (fun k =>
+          ["getPrototypeOf", "__proto__"].contains ((t.literal? k.id).map unitsStr |>.getD (t.nameOf k))) then return true
+    if n.kind != "PropertyAccessExpression" && n.kind != "ElementAccessExpression" then continue
+    let kids := t.children n.id
+    let some key := kids.getLast? | continue
+    let nm := if n.kind == "PropertyAccessExpression" then t.nameOf key
+      else ((t.literal? key.id).map unitsStr).getD ""
+    if n.kind == "ElementAccessExpression" && (t.literal? key.id).isNone then
+      -- A computed key can expose __proto__ just as a direct read can.
+      -- Preserve numeric indexing, which cannot name a prototype member.
+      let numeric := (t.typeOf? key).any fun ty =>
+        ty.flags != 0 && ty.flags &&& (8 ||| 256) == ty.flags
+      if !numeric && kids.head?.any (possiblyString t.nodes.size t) then return true
+    else if checkedStringNames.contains nm then
+      if propertyWrite t.nodes.size t n then return true
+    else if nm == "__proto__" || nm == "constructor" then
+      if kids.head?.any (possiblyString t.nodes.size t) then return true
+    else if nm == "getPrototypeOf" then
+      let some p := t.node? n.parent | return true
+      let args := t.children p.id
+      if p.kind != "CallExpression" || !args.head?.any (·.id == n.id) then return true
+      if (args.drop 1).head?.all (possiblyString t.nodes.size t) then return true
+  return false
+
 /-- The UTF-16 code unit at a node's start in its file (`none` when the source was not given). -/
 def Tree.startUnit? (t : Tree) (n : NodeRec) : Option UInt16 :=
   match t.srcs[n.file - 1]? with

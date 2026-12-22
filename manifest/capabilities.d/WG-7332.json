@@ -1,0 +1,15 @@
+[
+ {
+  "capability": "Resolve verified string intrinsics on primitive receivers. Execute default Unicode case mappings, contextual final sigma, relative and absolute unit lookup and reverse substring search as native code. (WG-7332)",
+  "status": "partial",
+  "modules": [
+   "TypeScriptPlugin.JsStrings",
+   "TypeScriptPlugin.JsTree",
+   "TypeScriptPlugin.JsTranslate"
+  ],
+  "limitations": [
+   "Unmodified standard string prototypes in the pinned realm. Refuse detected prototype exposures and unsupported dynamic coercions. Locale-specific case conversion is outside this model.",
+   "The Unicode mapping data is reproduced from the pinned Node runtime. Differential comparisons of composed operations are pointwise."
+  ]
+ }
+]

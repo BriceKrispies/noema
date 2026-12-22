@@ -2,6 +2,7 @@ import TypeScriptPlugin.JsLib
 import TypeScriptPlugin.JsBuild
 import TypeScriptPlugin.JsLibStd
 import TypeScriptPlugin.JsBitwise
+import Noema.Persist.HexFast
 /-!
 # String methods and string iteration as modelled builtins (WG-6624)
 
@@ -131,9 +132,105 @@ def replaceAllStr : DefDecl :=
 def fromCharCode1 : DefDecl :=
   def1 .f64 .bytes fun x => unitStr (primB .intMod [JsBitwise.toU32Int x, litB (.int 65536)])
 
+/-- `charAt` and `at` select one UTF-16 unit, including half a surrogate
+pair. Only `at` interprets negative offsets relative to the end. -/
+private def unitAt : DefDecl :=
+  def3 .bytes .f64 .bool vTy fun s x relative =>
+    letB (call1 "js.lib.trunc" (iteB (fnanB x) fZeroB x)) fun t =>
+      letB (fofIntB (ulen s)) fun len =>
+        letB (iteB (band relative (fcmpB .lt t fZeroB)) (fadd len t) t) fun pos =>
+          iteB (bor (fcmpB .lt pos fZeroB) (fcmpB .ge pos len))
+            (iteB relative undefB (strVB emptyBytes))
+            (strVB (usub s (ftoIntB pos) (il 1)))
+
+private def lastMatch : DefDecl :=
+  def3 .bytes .bytes .int .int fun s p i =>
+    iteB (ilt i (il 0)) (il (-1))
+      (iteB (call3 "js.lib.matchAt" s p i) i (call3 "js.lib.lastMatch" s p (isub i (il 1))))
+
+/-- The position defaults to positive infinity, including explicit NaN. -/
+private def lastIndexOf : DefDecl :=
+  def3 .bytes .bytes .f64 .int fun s p x =>
+    letB (call2 "js.lib.posClamp" (iteB (fnanB x) fInf x) (ulen s)) fun limit =>
+      letB (isub (ulen s) (ulen p)) fun bound =>
+        call3 "js.lib.lastMatch" s p (iteB (ilt limit bound) limit bound)
+
+/-! ### Default case conversion (WG-7332)
+
+The pinned Node's Unicode 17.0 mappings are data, decoded once into a kernel
+bytes literal. Reproduce every code point with agreement/unicode-case.mjs.
+The map is indexed by code point, not code unit. Lone surrogates map to
+themselves. Final_Sigma depends on both sides of the *original* input. -/
+
+private def unicodeCaseData : ByteArray :=
+  (Noema.Persist.unhexBA (include_str "UnicodeCase.hex").trimAscii.toString).getD ByteArray.empty
+
+#guard unicodeCaseData.size == 50448
+
+private def caseTable : DefDecl :=
+  { params := 0, ty := .bytes, body := .lit (.bytes unicodeCaseData) }
+
+/-- A three-level trie with 16-bit word offsets for the two 6-bit page
+indices. Each descriptor is 4 * payload offset + category. Category 2
+(case-ignorable) wins over 1 (cased) for the context rule. -/
+private def caseInfo : DefDecl :=
+  def3 .bytes .int .int .int fun s i w =>
+    letB (uget s i) fun u =>
+      letB (iteB (ieq w (il 1)) u
+        (iadd (il 0x10000) (iadd (imul (isub u (il 0xD800)) (il 1024))
+          (isub (uget s (iadd i (il 1))) (il 0xDC00))))) fun cp =>
+        letB (refB "js.lib.caseTable") fun t =>
+          letB (uget t (iadd (il 1) (idiv cp (il 4096)))) fun block =>
+            letB (uget t (iadd block (imod (idiv cp (il 64)) (il 64)))) fun page =>
+              uget t (iadd page (imod cp (il 64)))
+
+/-- Is the next non-ignorable code point cased? -/
+private def caseFollowing : DefDecl :=
+  def2 .bytes .int .bool fun s i =>
+    iteB (ile (ulen s) i) bFalse
+      (letB (cpWidth s i) fun w =>
+        letB (imod (call3 "js.lib.caseInfo" s i w) (il 4)) fun cat =>
+          iteB (ieq cat (il 2)) (call2 "js.lib.caseFollowing" s (iadd i w)) (ieq cat (il 1)))
+
+/-- Zero offset or zero length means identity. Otherwise the low and high
+bytes of the header give the lower and upper replacement lengths in UTF-16. -/
+private def mappedCase : DefDecl :=
+  def3 .int .bool .bytes .bytes fun off upper original =>
+    iteB (ieq off (il 0)) original
+      (letB (refB "js.lib.caseTable") fun t =>
+        letB (iadd (uget t (il 0)) off) fun pos =>
+          letB (uget t pos) fun header =>
+            letB (imod header (il 256)) fun lo =>
+              letB (iteB upper (idiv header (il 256)) lo) fun size =>
+                iteB (ieq size (il 0)) original
+                  (usub t (iadd (iadd pos (il 1)) (iteB upper lo (il 0))) size))
+
+/-- Carry the preceding non-ignorable category through the input. A capital
+sigma after a cased character is final unless followed by a cased character. -/
+private def caseFrom : DefDecl :=
+  def4 .bytes .int .bool .bool .bytes fun s i before upper =>
+    iteB (ile (ulen s) i) emptyBytes
+      (letB (cpWidth s i) fun w =>
+        letB (call3 "js.lib.caseInfo" s i w) fun info =>
+          letB (imod info (il 4)) fun cat =>
+            letB (iadd i w) fun next =>
+              let sigma := band (bnot upper) (band before
+                (band (ieq (uget s i) (il 0x03A3)) (bnot (call2 "js.lib.caseFollowing" s next))))
+              let out := iteB sigma (unitStr (il 0x03C2))
+                (call3 "js.lib.mappedCase" (idiv info (il 4)) upper (usub s i w))
+              bcat out (call4 "js.lib.caseFrom" s next
+                (iteB (ieq cat (il 2)) before (ieq cat (il 1))) upper))
+
+private def defaultCase : DefDecl :=
+  def2 .bytes .bool .bytes fun s upper => call4 "js.lib.caseFrom" s (il 0) bFalse upper
+
 /-- The library definitions of this module, by identifier. -/
 def defs : List (DefId × DefDecl) :=
-  [ ("js.lib.fromCharCode1", fromCharCode1), ("js.lib.strCodePointsFrom", strCodePointsFrom), ("js.lib.strCodePoints", strCodePoints),
+  [ ("js.lib.unitAt", unitAt), ("js.lib.lastMatch", lastMatch), ("js.lib.lastIndexOf", lastIndexOf),
+    ("js.lib.caseTable", caseTable), ("js.lib.caseInfo", caseInfo),
+    ("js.lib.caseFollowing", caseFollowing), ("js.lib.mappedCase", mappedCase),
+    ("js.lib.caseFrom", caseFrom), ("js.lib.defaultCase", defaultCase),
+    ("js.lib.fromCharCode1", fromCharCode1), ("js.lib.strCodePointsFrom", strCodePointsFrom), ("js.lib.strCodePoints", strCodePoints),
     ("js.lib.codePointAtStr", codePointAtStr), ("js.lib.trimStartStr", trimStartStr),
     ("js.lib.trimEndStr", trimEndStr), ("js.lib.strRepeat", strRepeat),
     ("js.lib.posClamp", posClamp), ("js.lib.substring", substringStr), ("js.lib.indexOfFrom", indexOfFromStr),

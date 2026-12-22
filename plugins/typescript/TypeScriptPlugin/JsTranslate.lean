@@ -1384,17 +1384,28 @@ def recvIsString (c : Ctx) (o : NodeRec) : Bool :=
   | none => false
   | some ty => unitsStr ty.text == "string"
 
-/-- A call `s.m(...)` of a modelled string method that takes a regular expression (`replace`, `search`, `match`,
+/-- Require an actual standard library method on a primitive, before any
+type assertion around the receiver. A user-defined method with the same
+name must retain the ordinary object dispatch. -/
+def checkedStringMethod (c : Ctx) (o m : NodeRec) : Bool :=
+  let t := c.t
+  checkedStringNames.contains (t.nameOf m) &&
+    t.primitiveString (castFreeF 64 t o) &&
+    (t.symbol? m.sym).any (fun sym => sym.declFile == 0 && sym.flags &&& 8192 != 0) &&
+    (t.origins.get? m.sym).any JsHost.ecmaOrigin
+
+/-- A call `s.m(...)` of a checked string method or one taking a regular expression (`replace`, `search`, `match`,
 `split`) on a string receiver (WG-6981): the receiver may be a host read (`location.hash`), so the call is sequenced
 by `genCall` (the receiver evaluated, then the modelled matcher of `methodCall`) and never sent whole to the host,
 whose generic argument evaluation has no regular-expression value to send. -/
-def modelledRegexCall (c : Ctx) (n : NodeRec) : Bool :=
+def modelledStringCall (c : Ctx) (n : NodeRec) : Bool :=
   n.kind == "CallExpression" &&
     (match valueKids c.t n.id with
      | callee :: _ =>
        callee.kind == "PropertyAccessExpression" &&
          (match c.t.children callee.id with
-          | [o, m] => ["replace", "search", "match", "split"].contains (c.t.nameOf m) && recvIsString c o
+          | [o, m] => checkedStringMethod c o m ||
+              (["replace", "search", "match", "split"].contains (c.t.nameOf m) && recvIsString c o)
           | _ => false)
      | [] => false)
 
@@ -4145,7 +4156,7 @@ def callExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM CallRes :=
                 return { e := appChain (.ref ce.defId []) es2, sh := .val, needsCheck := ce.throws }
           | none =>
             -- a call across the host boundary is made only where its request is sequenced (`hostEffE`, WG-6643)
-            if hostish c env callee && !modelledRegexCall c n then refuse "js.refused.host-access-position" n.id else
+            if hostish c env callee && !modelledStringCall c n then refuse "js.refused.host-access-position" n.id else
             match callee.kind with
             | "Identifier" => globalCall fuel c env n callee args
             | "PropertyAccessExpression" =>
@@ -4524,6 +4535,30 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
                 let s ← asStr re rsh o.id
                 done (libAppN "js.lib.regex.split" [s, rx.node.encode]) .val
             else do done (libApp2 "js.lib.split" (← asStr re rsh o.id) (← strArg a)) .val
+          | "toLowerCase", _ | "toUpperCase", _ | "charAt", _ | "at", _ | "lastIndexOf", _ => do
+            unless checkedStringMethod c o m do refuse ("js.refused.method-" ++ kebab name) n.id
+            if c.hostB.unstable.contains "String" then refuse "js.refused.string-prototype" n.id
+            let s ← asStr re rsh o.id
+            -- Generic ToNumber can execute a user hook or reject a BigInt.
+            -- Only a numeric index has the side-effect-free conversion here.
+            let indexArg (a : NodeRec) : TM Expr := do
+              let (ae, ash) ← expr fuel c env a.id
+              match ash with
+              | .num => pure ae
+              | .val => pure (libApp1 "js.lib.unNum" ae)
+              | _ => refuse "js.refused.string-index" a.id
+            match name, args with
+            | "toLowerCase", [] | "toUpperCase", [] =>
+              done (libApp2 "js.lib.defaultCase" s (boolLit (name == "toUpperCase"))) .str
+            | "charAt", [] | "at", [] =>
+              done (libApp3 "js.lib.unitAt" s fZero (boolLit (name == "at"))) .val
+            | "charAt", [a] | "at", [a] => do
+              done (libApp3 "js.lib.unitAt" s (← indexArg a) (boolLit (name == "at"))) .val
+            | "lastIndexOf", [p] => do
+              done (ofInt (libApp3 "js.lib.lastIndexOf" s (← strArg p) fPosInf)) .num
+            | "lastIndexOf", [p, a] => do
+              done (ofInt (libApp3 "js.lib.lastIndexOf" s (← strArg p) (← indexArg a))) .num
+            | _, _ => refuse "js.refused.call-arity" n.id
           | "trim", [] => do done (libApp1 "js.lib.trim" (← asStr re rsh o.id)) .str
           | "trimStart", [] => do done (libApp1 "js.lib.trimStartStr" (← asStr re rsh o.id)) .str
           | "trimEnd", [] => do done (libApp1 "js.lib.trimEndStr" (← asStr re rsh o.id)) .str
@@ -4659,8 +4694,8 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
           | "toString", [] => done (libApp1 "js.date.toStringOr" (toVal re rsh)) .str
           | "push", _ => refuse "js.refused.mutation-in-expression" n.id
           | "forEach", _ | "some", _ | "every", _ | "indexOf", _ | "concat", _ | "sort", _
-          | "reverse", _ | "toLowerCase", _ | "toUpperCase", _ | "replace", _ | "replaceAll", _ | "match", _ | "charAt", _
-          | "charCodeAt", _ | "substring", _ | "substr", _ | "lastIndexOf", _ | "at", _ | "toFixed", _ | "toISOString", _
+          | "reverse", _ | "replace", _ | "replaceAll", _ | "match", _
+          | "charCodeAt", _ | "substring", _ | "substr", _ | "toFixed", _ | "toISOString", _
           | "getTime", _ | "getDay", _ | "get", _ | "set", _ | "add", _ | "delete", _ =>
             refuse ("js.refused.method-" ++ kebab name) n.id
           | _, _ =>
@@ -6603,7 +6638,7 @@ def effExprPlain (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k :
           withCellRead c env cell fun env1 value => do
             let body ← k ((dest, Sh.val) :: env1)
             return .letE value body
-        else if isHostNode c env n && !modelledRegexCall c n then hostEffE fuel c env n dest k
+        else if isHostNode c env n && !modelledStringCall c n then hostEffE fuel c env n dest k
         else if !needsEff c env id && n.kind == "CallExpression" then do
           -- a call whose completion is checked (it may throw) in a position its value is bound (WG-6643: the value of a
           -- host write, an argument of a request): checked here, then bound
@@ -6709,7 +6744,7 @@ def effExprPlain (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k :
               | _ => refuse "js.refused.await-expression" id
           | "YieldExpression" => yieldEff fuel c env n dest k
           | "CallExpression" =>
-            if modelledRegexCall c n then genCall fuel c env n dest k
+            if modelledStringCall c n then genCall fuel c env n dest k
             else if builtinCallAny c.t n then builtinCallEff fuel c env n dest k
             else if jsonCallAny c n then jsonEff fuel c env n dest k
             else if objStaticAny c objEffNames n then objStaticEff fuel c env n dest k

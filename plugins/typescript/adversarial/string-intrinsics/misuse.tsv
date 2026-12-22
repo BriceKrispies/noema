@@ -1,0 +1,3 @@
+number	src/strings.ts:lower	num:3ff0000000000000
+record	src/strings.ts:upper	rec:{}
+coercion	src/strings.ts:unit	str:0061	rec:{}

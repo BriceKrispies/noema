@@ -1,0 +1,33 @@
+zero	src/strings.ts:lower	str:
+ascii	src/strings.ts:lower	str:0041007a03a9
+expand	src/strings.ts:upper	str:005300740072006100df0065fb03
+dotted	src/strings.ts:lower	str:0130
+deseret	src/strings.ts:upper	str:d801dc28
+deseretLower	src/strings.ts:lower	str:d801dc00
+lone	src/strings.ts:lower	str:d8000041dc00
+sigmaAlone	src/strings.ts:lower	str:03a3
+sigmaFinal	src/strings.ts:lower	str:039f03a3
+sigmaMid	src/strings.ts:lower	str:039f03a30391
+sigmaBoth	src/strings.ts:lower	str:0041034503a303450042
+sigmaBreak	src/strings.ts:lower	str:004103a3002700210042
+sigmaIgnorable	src/strings.ts:lower	str:0041030003a30301
+sigmaMulti	src/strings.ts:lower	str:004103a303a3
+sigmaAstral	src/strings.ts:lower	str:d801dc0003a3
+sigmaAfterAstral	src/strings.ts:lower	str:004103a3d801dc00
+nested	src/strings.ts:nested	str:00df0130
+caught	src/strings.ts:abrupt	str:
+returned	src/strings.ts:abrupt	str:004f004b
+shadow	src/strings.ts:shadow	str:00410062
+ordered	src/strings.ts:ordered	str:00430041
+unit	src/strings.ts:unit	str:d83dde00	num:0000000000000000
+negative	src/strings.ts:unit	str:006100620063	num:bff0000000000000
+empty	src/strings.ts:relative	str:	num:0000000000000000
+lastUnit	src/strings.ts:relative	str:d83dde00	num:bff0000000000000
+nan	src/strings.ts:unit	str:006100620063	num:nan
+frac	src/strings.ts:relative	str:006100620063	num:bff8000000000000
+inf	src/strings.ts:relative	str:006100620063	num:7ff0000000000000
+overlap	src/strings.ts:last	str:00610062006100620061	str:006100620061	num:3ff0000000000000
+tail	src/strings.ts:tail	str:00610062006100620061	str:006100620061
+nanEnd	src/strings.ts:last	str:006100620063	str:	num:nan
+floor	src/strings.ts:last	str:0061006200630061	str:0061	num:fff0000000000000
+long	src/strings.ts:tail	str:0078	str:00780078
