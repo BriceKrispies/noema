@@ -127,6 +127,37 @@ tamper("decoy-with-same-basename", (lines, id, request) => {
   const i = request("src/client/live.ts", "../provider/state.js");
   lines[i] = lines[i].replace(/ F\d+$/, " F" + id("src/decoy/state.ts"));
 });
+// Keep all source hashes, request edges and compiler headers intact. Change
+// one checked fact in the consumer's copy of a separately owned provider.
+function perturb(label, edit) {
+  tamper("provider-" + label, (lines, id) => {
+    const file = id("src/provider/state.ts");
+    const rows = lines.map(line => line.split(" "));
+    const find = (tag, key) => rows.find(r => r[0] === tag && r[1] === key);
+    const nodes = rows.filter(r => r[0] === "NODE" && r[1] === file);
+    const node = kind => nodes.find(r => r[4] === kind);
+    const literal = node("NumericLiteral");
+    const name = nodes.find(r => r[4] === "Identifier" && find("SYM", r[10])[2] === hex("count"));
+    const symbol = find("SYM", name[10]);
+    assert.equal(symbol[4], file);
+    assert.equal(find("TEXT", literal[2])[2], hex("1"));
+    edit({node, name, literal, symbol, type: find("TYPE", literal[11]),
+      text: find("TEXT", literal[2]), decoyFile: id("src/decoy/state.ts")});
+    rows.forEach((row, i) => { lines[i] = row.join(" "); });
+  });
+}
+perturb("parent", ({node, name}) => { name[3] = node("SourceFile")[2]; });
+perturb("kind", ({node}) => { node("PostfixUnaryExpression")[4] = "PrefixUnaryExpression"; });
+perturb("flags", ({node}) => {
+  const declaration = node("VariableDeclarationList");
+  declaration[9] = String(Number(declaration[9]) ^ 3); // let to const
+});
+perturb("literal", ({text}) => { text[2] = text[3] = hex("2"); });
+perturb("type-text", ({type}) => { type[2] = hex("2"); });
+perturb("type-flags", ({type}) => { type[3] = String(Number(type[3]) ^ 1); });
+perturb("symbol-name", ({symbol}) => { symbol[2] = hex("other"); });
+perturb("symbol-declaration", ({symbol}) => { symbol[5] = String(Number(symbol[5]) + 1); });
+perturb("symbol-path", ({symbol, decoyFile}) => { symbol[4] = decoyFile; });
 tamper("checker-alias-becomes-runtime-provider", (lines, id, request) => {
   const i = request("src/client/unmapped.ts", "fixture-runtime-no-loader");
   lines[i] = lines[i].replace(/ \S+$/, " F" + id("src/provider/state.ts"));
