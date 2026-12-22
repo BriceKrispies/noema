@@ -126,6 +126,18 @@ tamper("checker-alias-becomes-runtime-provider", (lines, id, request) => {
   const i = request("src/client/unmapped.ts", "fixture-runtime-no-loader");
   lines[i] = lines[i].replace(/ \S+$/, " F" + id("src/provider/state.ts"));
 });
+// Both requests have a known local target but no executable implementation.
+// Reclassifying either as an unresolved named host import loses its link barrier.
+for (const [name, spec] of [
+  ["unmapped", "fixture-runtime-no-loader"],
+  ["absent-mjs", "../provider/absent.mjs"],
+]) {
+  tamper(name + "-as-host", (lines, id, request) => {
+    const i = request("src/client/" + name + ".ts", spec);
+    assert(/ E[0-9a-f]+$/.test(lines[i]), "expected a checked project request");
+    lines[i] = lines[i].replace(/ E[0-9a-f]+$/, " U" + hex(spec));
+  });
+}
 for (const [from, to, name, spec] of [
   ["kept", "erased", "src/client/live.ts", "../provider/seed.js"],
   ["erased", "kept", "src/client/erased.ts", "../provider/absent.mjs"],
