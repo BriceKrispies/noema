@@ -1,0 +1,9 @@
+lazy-copied-cursor	src/lazy.ts:copiedCursor
+lazy-empty-advance	src/lazy.ts:emptyAdvance
+lazy-direct-once	src/lazy.ts:directOnce
+lazy-sticky-cursor	src/lazy.ts:stickyCursor
+lazy-live-flags	src/lazy.ts:liveFlags
+lazy-deferred-exec	src/lazy.ts:deferredExec
+lazy-retry-after-throw	src/lazy.ts:retryAfterThrow
+lazy-observable-result	src/lazy.ts:observableResult
+lazy-receiver-brand	src/lazy.ts:receiverBrand

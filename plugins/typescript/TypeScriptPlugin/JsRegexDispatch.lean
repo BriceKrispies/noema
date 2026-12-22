@@ -158,6 +158,20 @@ private def advance (s i unicode : B) : B :=
     (band (inRange (uget s i) (il 55296) (il 56319)) (inRange (uget s j) (il 56320) (il 57343)))))
     (iadd j (il 1)) j
 
+/-- A global match, replacement, and string iterator all read and coerce
+the matched text once here. Only an empty match observes the live cursor
+after that coercion, which may itself mutate the matcher or throw. -/
+private def globalWordDef : DefDecl :=
+  defN [vTy, vTy, .bool, vTy, heapTy] resTy (args5 fun rx s unicode r h =>
+    step (read r (strLit "0") h) fun whole h1 =>
+    step (toText whole h1) fun word h2 =>
+    iteB (ieq (ulen (textOf word)) (il 0))
+      (step (read rx (strLit "lastIndex") h2) fun current h3 =>
+        withLength current h3 fun i h4 =>
+        step (writeIndex rx (intV (advance (textOf s) i unicode)) h4) fun _ h5 =>
+        resB word h5)
+      (resB word h2))
+
 /-- Global matching consumes live exec results one at a time. For
 replacement, keep references until the second pass, so earlier callbacks
 can change the properties read from a later result. -/
@@ -167,14 +181,9 @@ private def collectDef : DefDecl :=
     let finish := iteB replace (resB (arrVB acc) h1)
       (iteB (ieq (arrLenB vTy acc) (il 0)) (resB nullB h1) (call2 "js.heap.arrayFrom" acc h1))
     iteB (tag r 1) finish <|
-    step (read r (strLit "0") h1) fun whole h2 =>
-    step (toText whole h2) fun word h3 =>
+    step (callN "js.regex.globalWord" [rx, s, unicode, r, h1]) fun word h2 =>
     letB (arrPushB vTy acc (iteB replace r word)) fun vals =>
-    let advanceIndex := step (read rx (strLit "lastIndex") h3) fun current h4 =>
-      withLength current h4 fun i h4 =>
-      writeIndex rx (intV (advance (textOf s) i unicode)) h4
-    step (iteB (ieq (ulen (textOf word)) (il 0)) advanceIndex (resB undefB h3)) fun _ h5 =>
-    callN "js.regex.collect" [rx, s, unicode, replace, vals, h5])
+    callN "js.regex.collect" [rx, s, unicode, replace, vals, h2])
 
 private def matchesDef : DefDecl :=
   def4 vTy vTy .bool heapTy resTy fun rx s replace h =>
@@ -305,9 +314,8 @@ private def splitLoopDef : DefDecl :=
 /-- Only the intrinsic species has native construction here. Cloning an
 existing compiled matcher is correct if the public flags describe the
 same matching semantics. Accessors are observed before this test. -/
-private def splitDef : DefDecl :=
-  def4 vTy vTy vTy heapTy resTy fun rx input limit h =>
-    step (toText input h) fun s h1 =>
+private def cloneDef : DefDecl :=
+  def3 vTy .bool heapTy resTy fun rx sticky h1 =>
     step (read rx (strLit "constructor") h1) fun ctor h2 =>
     iteB (band (bnot (tag ctor 0)) (primitive ctor h2))
       (typeError "The .constructor property is not an object" h2) <|
@@ -318,10 +326,23 @@ private def splitDef : DefDecl :=
     -- The constructor calls IsRegExp, including the observable Get.
     step (read rx (wkBytes "match") h4) fun _ h5 =>
     withMatcher rx h5 fun ms =>
-      let flag (i : Nat) (c : String) := iteB (fld ms i) (strLit c) emptyBytes
-      let expected := bcat (bcat (flag 1 "g") (flag 4 "m")) (bcat (flag 5 "s") (flag 2 "y"))
+      -- g and y are execution state, independent of the compiled nodes.
+      -- m and s affect the compiled pattern and must still agree.
+      letB (hasFlag flags 103) fun isGlobal =>
+      letB (hasFlag flags 121) fun requestedSticky =>
+      let flag (enabled : B) (c : String) := iteB enabled (strLit c) emptyBytes
+      let expected := bcat (bcat (flag isGlobal "g") (flag (fld ms 4) "m"))
+        (bcat (flag (fld ms 5) "s") (flag requestedSticky "y"))
       iteB (bnot (call2 "js.lib.bytesEq" flags expected)) (refusal "clone-flags") <|
-      step (callN "js.regex.alloc" [fld ms 0, fld ms 1, bTrue, fld ms 3, fld ms 4, fld ms 5, fld ms 6, h5]) fun clone h6 =>
+      step (callN "js.regex.alloc" [fld ms 0, isGlobal, bor sticky requestedSticky, fld ms 3,
+        fld ms 4, fld ms 5, fld ms 6, h5]) fun clone h6 =>
+      resB (pack2 clone (strVB flags)) h6
+
+private def splitDef : DefDecl :=
+  def4 vTy vTy vTy heapTy resTy fun rx input limit h =>
+    step (toText input h) fun s h1 =>
+    step (call3 "js.regex.clone" rx bTrue h1) fun pair h6 =>
+    letB (arg pair 0) fun clone =>
       step (iteB (tag limit 0) (resB (intV (il 4294967295)) h6)
         (call2 "js.realm.toUint32" limit h6)) fun lv h6 =>
       letB (ftoIntB (call1 "js.lib.toNumber" lv)) fun bound =>
@@ -331,6 +352,64 @@ private def splitDef : DefDecl :=
           let empty := arrEmptyB vTy
           call2 "js.heap.arrayFrom" (iteB (tag r 1) (arrPushB vTy empty s) empty) h7)
         (callN "js.regex.splitLoop" [clone, s, il 0, il 0, arrEmptyB vTy, bound, h6])
+
+/-- The four captured slots live in the same unforgeable, non-enumerated
+heap entry as a matcher payload. An undefined entry denotes [[Done]]. -/
+private def iteratorSlot (state : B) :=
+  slotB collectionEntryKey (dataPd state bFalse bFalse bFalse)
+
+/-- @@matchAll copies the original cursor *after* species construction.
+No exec property is read until the iterator is advanced. -/
+private def matchAllDef : DefDecl :=
+  def3 vTy vTy heapTy resTy fun rx input h =>
+    step (toText input h) fun s h1 =>
+    step (call3 "js.regex.clone" rx bFalse h1) fun pair h2 =>
+    letB (arg pair 0) fun clone =>
+    letB (textOf (arg pair 1)) fun flags =>
+    step (read rx (strLit "lastIndex") h2) fun cursor h3 =>
+    withLength cursor h3 fun i h4 =>
+    step (writeIndex clone (intV i) h4) fun _ h5 =>
+    let unicode := bor (hasFlag flags 117) (hasFlag flags 118)
+    let state := packArgs [clone, s, boolVB (hasFlag flags 103), boolVB unicode]
+    let it := objB (il regexpIteratorClass) (refVB (il regexpIteratorProtoIndex)) bTrue (slotsB [iteratorSlot state])
+    call2 "js.heap.alloc" it h5
+
+/-- Render only the receiver diagnostics known without invoking user
+code. Objects with custom prototypes or fields can carry a custom tag. -/
+private def wrongIterator (recv h : B) : B :=
+  let plain := refCase recv (fun i =>
+    letB (objAt i h) fun obj =>
+      band (ieq (classOf obj) (il 0))
+        (band (isRef (protoOf obj) objectProtoIndex) (ieq (arrLenB slotTy (slotsOf obj)) (il 0)))) bFalse
+  let shown := iteB plain (strLit "#<Object>") (call1 "js.lib.toStr" recv)
+  let msg := bcat (strLit "Method %RegExpStringIterator%.prototype.next called on incompatible receiver ") shown
+  iteB (bor plain (tag recv 3))
+    (call2 "js.heap.materializeError" (throwVB (errVB (strLit "TypeError") msg)) h)
+    (refusal "iterator-receiver")
+
+/-- End the iteration on the *current* heap, preserving public writes
+and any nested iteration performed by exec. Throws do not close it. -/
+private def markDone (i h : B) :=
+  letB (objAt i h) fun obj =>
+    let slots := primB (.arrSet slotTy) [slotsOf obj, il 0, iteratorSlot undefB]
+    setObjAt i (withSlots obj slots) h
+
+private def iteratorNextDef : DefDecl :=
+  def2 vTy heapTy resTy fun it h =>
+    let result (done value heap : B) := call2 "js.heap.itResult" (pack2 (boolVB done) value) heap
+    let branded := refCase it (fun i => ieq (classOf (objAt i h)) (il regexpIteratorClass)) bFalse
+    iteB (bnot branded) (wrongIterator it h) <|
+    letB (refIndex it) fun i =>
+    letB (pdField (slotPd (slotsOf (objAt i h)) (il 0)) 1) fun state =>
+    iteB (tag state 0) (result bTrue undefB h) <|
+    letB (arg state 0) fun clone =>
+    letB (arg state 1) fun s =>
+    step (exec clone s h) fun r h1 =>
+    iteB (tag r 1) (result bTrue undefB (markDone i h1)) <|
+    iteB (bnot (call1 "js.lib.truthyVal" (arg state 2))) (result bFalse r (markDone i h1)) <|
+    let unicode := call1 "js.lib.truthyVal" (arg state 3)
+    step (callN "js.regex.globalWord" [clone, s, unicode, r, h1]) fun _ h2 =>
+    result bFalse r h2
 
 /-- String.prototype.matchAll performs IsRegExp and validates flags
 before GetMethod(@@matchAll). This is required even for overrides. -/
@@ -348,6 +427,26 @@ private def checkMatchAllDef : DefDecl :=
             (typeError "String.prototype.matchAll called with a non-global RegExp argument" h2))
         (resB undefB h1)
 
+/-- GetMethod rejects a present non-callable before invoking exec.
+Diagnostic rendering must not itself call any user code. -/
+private def invalidMethodDef : DefDecl :=
+  def4 .int vTy vTy heapTy resTy fun op rx method h =>
+    let unavailable := refusal "protocol-fallback"
+    let text := call1 "js.lib.toStr" method
+    let formatted := valueCase method [
+      (2, 1, fun _ => bcat (strLit "boolean ") text),
+      (3, 1, fun _ => bcat (strLit "number ") text),
+      (4, 1, fun _ => bcat (strLit "string \"") (bcat text (strLit "\"")))] text
+    let abrupt (message : B) := call2 "js.heap.materializeError" (throwVB (errVB (strLit "TypeError") message)) h
+    let symbolic := bor (ieq op (il 21)) (ieq op (il 22))
+    iteB (band (ile (il 2) (call1 "js.lib.tag" method)) (ile (call1 "js.lib.tag" method) (il 4)))
+      (iteB symbolic
+        (iteB (ieq (classOf (objAt (refIndex rx) h)) (il regexpClass))
+          (abrupt (bcat (strLit "'") (bcat text (bcat (strLit "' returned for property 'Symbol(Symbol.")
+            (bcat (iteB (ieq op (il 21)) (strLit "match") (strLit "search"))
+              (strLit ")' of object '[object RegExp]' is not a function")))))) unavailable)
+        (abrupt (bcat formatted (strLit " is not a function")))) unavailable
+
 /-- String methods delegate to a live symbol-keyed method on the
 argument. A user override receives the original receiver, even when an
 intrinsic implementation would subsequently coerce it to a string. -/
@@ -363,7 +462,7 @@ private def stringMethodDef : DefDecl :=
     step (read rx key h1) fun method h2 =>
       let passExtra := bor (ieq op (il 23)) (ieq op (il 24))
       let vs := iteB passExtra (packArgs [recv, arg args 1]) (packArgs [recv])
-      iteB (callable method h2) (invoke method rx vs h2) (refusal "protocol-fallback")
+      iteB (callable method h2) (invoke method rx vs h2) (call4 "js.regex.invalidMethod" op rx method h2)
 
 /-- The method value was fetched *before* argument evaluation. No
 property is fetched a second time to select an intrinsic fast path. -/
@@ -385,13 +484,15 @@ private def invokeDef : DefDecl :=
     iteB (is 17) (call3 "js.regex.protocolSearch" recv input h) <|
     iteB (is 18) (call4 "js.regex.protocolReplace" recv input (arg args 1) h) <|
     iteB (is 19) (call4 "js.regex.protocolSplit" recv input (arg args 1) h) <|
-    refusal "match-all-iterator"
+    call3 "js.regex.protocolMatchAll" recv input h
 
 def defs : List (DefId × DefDecl) :=
-  [("js.regex.alloc", allocDef), ("js.regex.invoke", invokeDef), ("js.regex.source", sourceDef),
+  [("js.regex.invalidMethod", invalidMethodDef), ("js.regex.alloc", allocDef), ("js.regex.invoke", invokeDef), ("js.regex.source", sourceDef),
    ("js.regex.result", resultDef), ("js.regex.builtinExec", execDef), ("js.regex.protocolExec", protocolExecDef),
    ("js.regex.flag", flagDef), ("js.regex.flags", flagsDef), ("js.regex.bitGetter", bitGetterDef),
    ("js.regex.stringMethod", stringMethodDef), ("js.regex.checkMatchAll", checkMatchAllDef),
+   ("js.regex.clone", cloneDef), ("js.regex.globalWord", globalWordDef),
+   ("js.regex.protocolMatchAll", matchAllDef), ("js.regex.iteratorNext", iteratorNextDef),
    ("js.regex.matches", matchesDef), ("js.regex.collect", collectDef), ("js.regex.protocolSearch", searchDef),
    ("js.regex.captures", capturesDef), ("js.regex.substitute", substituteDef),
    ("js.regex.substituteOne", substituteOneDef), ("js.regex.replaceLoop", replaceLoopDef),
