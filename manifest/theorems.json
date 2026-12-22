@@ -26299,4 +26299,24 @@
   "id": "TypeScriptPlugin.JsRealmDispatch.stepStartsWithAction",
   "depends_on": [],
   "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (P : Noema.Program) (callee rest : Noema.Expr) (v : Noema.Value) (fuel : Nat) (env : List Noema.Value) (k : List Noema.Frame), (Noema.run P (fuel + 1) (Noema.Config.eval (TypeScriptPlugin.JsTranslate.PreparedInvocation.capture callee rest) env k)).fst = (Noema.run P fuel (Noema.Config.eval callee env (Noema.Frame.letBody env rest :: k))).fst ∧ (Noema.run P (fuel + 1) (Noema.Config.ret v (Noema.Frame.letBody env rest :: k))).fst = (Noema.run P fuel (Noema.Config.eval rest (v :: env) k)).fst",
+  "module": "TypeScriptPlugin.JsTranslate",
+  "intent":
+  "The production constructor capture evaluates the callee before its continuation, then passes the very same value into the saved environment. This proves the two machine transitions and does not assert successful termination or constructor eligibility.",
+  "id": "TypeScriptPlugin.JsTranslate.preparedCaptureOrder",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (P : Noema.Program) (p : TypeScriptPlugin.JsTranslate.PreparedInvocation) (t : TypeScriptPlugin.JsTree.Tree) (args : List TypeScriptPlugin.Export.NodeRec) (fuel : Nat) (env : List Noema.Value) (k : List Noema.Frame),\n  (Noema.run P (fuel + 1) (Noema.Config.eval (p.dispatch t args) env k)).fst =\n    (Noema.run P fuel\n        (Noema.Config.eval (p.selected TypeScriptPlugin.JsHeap.regexpCtorIndex) env\n          (Noema.Frame.iteBranch env\n              (match TypeScriptPlugin.JsTranslate.compiledPattern t args with\n              | Except.ok rx => TypeScriptPlugin.JsTranslate.allocateMatcher rx p.heap\n              | Except.error why => Noema.Expr.fail TypeScriptPlugin.JsHeap.resTy why)\n              p.general ::\n            k))).fst",
+  "module": "TypeScriptPlugin.JsTranslate",
+  "intent":
+  "The first Noema transition of prepared dispatch evaluates the captured identity predicate before either the literal matcher or the ordinary invocation. Does not prove the result of the predicate or equivalence of matcher implementations.",
+  "id": "TypeScriptPlugin.JsTranslate.preparedDispatchStartsWithIdentity",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
   "assumptions": []}]
