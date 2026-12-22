@@ -26259,4 +26259,24 @@
   "id": "TypeScriptPlugin.JsRealmDispatch.capturedGuard",
   "depends_on": [],
   "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (P : Noema.Program) (next : TypeScriptPlugin.JsBuild.B → TypeScriptPlugin.JsBuild.B → TypeScriptPlugin.JsBuild.B) (d fuel : Nat) (env : List Noema.Value) (k : List Noema.Frame) (v h : Noema.Value), (Noema.run P (fuel + 1) (Noema.Config.ret (Noema.Value.con TypeScriptPlugin.JsHeap.resId 0 [v, h]) (Noema.Frame.caseAlts env [TypeScriptPlugin.JsRealmDispatch.stepBody next d] :: k))).fst = (Noema.run P fuel (Noema.Config.eval (TypeScriptPlugin.JsRealmDispatch.stepBody next d) (h :: v :: env) k)).fst",
+  "module": "TypeScriptPlugin.JsRealmDispatch",
+  "intent":
+  "The result continuation supplies the actual returned heap and value in the expected order while preserving the prior environment and continuation.",
+  "id": "TypeScriptPlugin.JsRealmDispatch.stepBindsResult",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (P : Noema.Program) (action : TypeScriptPlugin.JsBuild.B) (next : TypeScriptPlugin.JsBuild.B → TypeScriptPlugin.JsBuild.B → TypeScriptPlugin.JsBuild.B) (d fuel : Nat) (env : List Noema.Value) (k : List Noema.Frame), (Noema.run P (fuel + 1) (Noema.Config.eval (TypeScriptPlugin.JsRealmDispatch.step action next d) env k)).fst = (Noema.run P fuel (Noema.Config.eval (action d) env (Noema.Frame.caseAlts env [TypeScriptPlugin.JsRealmDispatch.stepBody next d] :: k))).fst",
+  "module": "TypeScriptPlugin.JsRealmDispatch",
+  "intent":
+  "The realm sequencing operation starts with its action under exactly one result continuation, before either completion branch.",
+  "id": "TypeScriptPlugin.JsRealmDispatch.stepStartsWithAction",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
   "assumptions": []}]

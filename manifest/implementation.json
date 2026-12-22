@@ -5129,9 +5129,20 @@
    ["Unmodified standard string prototypes in the pinned realm. Refuse detected prototype exposures and unsupported dynamic coercions. Locale-specific case conversion is outside this model.",
     "The Unicode mapping data is reproduced from the pinned Node runtime. Differential comparisons of composed operations are pointwise."],
    "capability":
-   "Resolve verified string intrinsics on primitive receivers. Execute default Unicode case mappings, contextual final sigma, relative and absolute unit lookup and reverse substring search as native code. (WG-7332)"}],
+   "Resolve verified string intrinsics on primitive receivers. Execute default Unicode case mappings, contextual final sigma, relative and absolute unit lookup and reverse substring search as native code. (WG-7332)"},
+  {"status": "partial",
+   "source": "WG-7343.json",
+   "modules":
+   ["TypeScriptPlugin.JsHeap",
+    "TypeScriptPlugin.JsRealmDispatch",
+    "TypeScriptPlugin.JsClasses",
+    "TypeScriptPlugin.JsTranslate"],
+   "limitations":
+   ["Custom species construction and unsupported exotic traps may require missing capabilities.",
+    "The sequencing theorems cover CEK transitions, not full ECMAScript behavioral equivalence."],
+   "capability": "Live array flattening and own enumerable value collection"}],
  "audit":
  {"violation_count": 0,
   "modules_audited": 538,
-  "exported_theorems": 2599,
-  "constants_audited": 74037}}
+  "exported_theorems": 2601,
+  "constants_audited": 74059}}

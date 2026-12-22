@@ -196,13 +196,6 @@ def emptySlots : B := arrEmptyB slotTy
 def emptyObject (proto : B) : B := objB (il 0) proto bTrue emptySlots
 def emptyArrayObject : B := objB (il 1) (refVB (il arrayProtoIndex)) bTrue (arrPushB slotTy emptySlots (lengthSlot fZeroB))
 
-/-- Only the identity, name and length of this intrinsic are represented.
-Its unrepresented builtins are guarded by missingFunctionMember. -/
-def functionPrototype : B :=
-  let slots := arrPushB slotTy emptySlots (slotB lengthKey (dataPd (numVB fZeroB) bFalse bFalse bTrue))
-  objB (il 2) (refVB (il objectProtoIndex)) bTrue
-    (arrPushB slotTy slots (slotB (strLit "name") (dataPd (strVB (strLit "")) bFalse bFalse bTrue)))
-
 /-- UTF-16 property names have even byte lengths, symbol keys start with
 byte 2. No JavaScript property key can address these private slots. -/
 def codeKey : B := litB (.bytes (ByteArray.mk #[1]))
@@ -290,12 +283,12 @@ def definePropertyIndex : Int := objectCtorIndex + 1
 def getDescriptorIndex : Int := objectCtorIndex + 2
 def hasOwnIndex : Int := objectCtorIndex + 3
 
-private def descriptorIntrinsics : List B :=
+private def descriptorIntrinsics (valuesIndex : Int) : List B :=
   let methodSlot (name : String) (id : Int) := slotB (strLit name) (dataPd (refVB (il id)) bTrue bFalse bTrue)
   [builtinFn "keyFor" 1,
    builtinFn "Object" 1 [slotB (strLit "prototype") (dataPd (refVB (il objectProtoIndex)) bFalse bFalse bFalse),
      methodSlot "defineProperty" definePropertyIndex, methodSlot "getOwnPropertyDescriptor" getDescriptorIndex,
-     methodSlot "hasOwn" hasOwnIndex],
+     methodSlot "hasOwn" hasOwnIndex, methodSlot "values" valuesIndex],
    builtinFn "defineProperty" 3, builtinFn "getOwnPropertyDescriptor" 2, builtinFn "hasOwn" 2]
 
 private def wellKnownObjects : List B := wellKnownNames.map fun nm =>
@@ -303,13 +296,14 @@ private def wellKnownObjects : List B := wellKnownNames.map fun nm =>
     slotB symbolDescriptionKey (dataPd (strVB (strLit ("Symbol." ++ nm))) bFalse bFalse bFalse),
     slotB wellKnownKey (dataPd (strVB (strLit nm)) bFalse bFalse bFalse)])
 
-private def realmObjects (stringConstructor : Int) : List B :=
+private def realmObjects (stringConstructor arrayConstructor : Int) : List B :=
   let methodSlot := fun (name : String) (id : Int) =>
     slotB (strLit name) (dataPd (refVB (il id)) bTrue bFalse bTrue)
   let symbols := wellKnownNames.zipIdx.map fun (nm, i) =>
     slotB (strLit nm) (dataPd (refVB (il (Int.ofNat (firstWellKnown + i)))) bFalse bFalse bFalse)
   [objB (il 0) (refVB (il objectProtoIndex)) bTrue
-      (slotsB [methodSlot "globalThis" realmIndex, methodSlot "Symbol" symbolFnIndex, methodSlot "RegExp" regexpCtorIndex, methodSlot "Object" objectCtorIndex, methodSlot "String" stringConstructor]),
+      (slotsB [methodSlot "globalThis" realmIndex, methodSlot "Symbol" symbolFnIndex, methodSlot "RegExp" regexpCtorIndex,
+        methodSlot "Object" objectCtorIndex, methodSlot "String" stringConstructor, methodSlot "Array" arrayConstructor]),
    builtinFn "Symbol" 0 ([slotB (strLit "prototype") (dataPd (refVB (il symbolProtoIndex)) bFalse bFalse bFalse),
       methodSlot "for" symbolForIndex, methodSlot "keyFor" symbolKeyForIndex] ++ symbols),
    builtinFn "for" 1,
@@ -368,24 +362,47 @@ def regexpIteratorClass : Int := 28
 def regexpIteratorProtoIndex : Int := regexpSourceGetterIndex + 1
 def regexpIteratorNextIndex : Int := regexpIteratorProtoIndex + 1
 def stringCtorIndex : Int := regexpIteratorNextIndex + 1
+def arrayFlatIndex : Int := stringCtorIndex + 1
+def arrayCtorIndex : Int := arrayFlatIndex + 1
+def arraySpeciesGetterIndex : Int := arrayCtorIndex + 1
+def objectValuesIndex : Int := arraySpeciesGetterIndex + 1
+def arrayIsArrayIndex : Int := objectValuesIndex + 1
+def hasInstanceIndex : Int := arrayIsArrayIndex + 1
 def regexIntrinsics : List B := regexIntrinsicsAt regexpSourceGetterIndex
+
+/-- The inherited @@hasInstance is non-writable and non-configurable.
+Other unrepresented methods are guarded by missingFunctionMember. -/
+def functionPrototype : B :=
+  objB (il 2) (refVB (il objectProtoIndex)) bTrue (slotsB [
+    slotB lengthKey (dataPd (numVB fZeroB) bFalse bFalse bTrue),
+    slotB (strLit "name") (dataPd (strVB (strLit "")) bFalse bFalse bTrue),
+    slotB (wkBytes "hasInstance") (dataPd (refVB (il hasInstanceIndex)) bFalse bFalse bFalse)])
 
 def intrinsicPrototypes : List B :=
   [ objB (il 0) nullB bTrue (slotsB [
       slotB (strLit "constructor") (dataPd (refVB (il objectCtorIndex)) bTrue bFalse bTrue)]),
-    objB (il 1) (refVB (il objectProtoIndex)) bTrue (arrPushB slotTy emptySlots (lengthSlot fZeroB)),
+    objB (il 1) (refVB (il objectProtoIndex)) bTrue (slotsB [lengthSlot fZeroB,
+      slotB (strLit "constructor") (dataPd (refVB (il arrayCtorIndex)) bTrue bFalse bTrue),
+      slotB (strLit "flat") (dataPd (refVB (il arrayFlatIndex)) bTrue bFalse bTrue)]),
     functionPrototype,
     emptyObject (refVB (il objectProtoIndex)), emptyObject (refVB (il objectProtoIndex)),
     emptyObject (refVB (il objectProtoIndex)), emptyObject (refVB (il objectProtoIndex)) ] ++
-    realmObjects stringCtorIndex ++ regexIntrinsics ++ wellKnownObjects ++ [builtinFn "get [Symbol.species]" 0, builtinFn "get description" 0] ++ descriptorIntrinsics ++ errorIntrinsics ++
+    realmObjects stringCtorIndex arrayCtorIndex ++ regexIntrinsics ++ wellKnownObjects ++
+    [builtinFn "get [Symbol.species]" 0, builtinFn "get description" 0] ++ descriptorIntrinsics objectValuesIndex ++ errorIntrinsics ++
     [builtinFn "get source" 0,
       objB (il 0) (refVB (il objectProtoIndex)) bTrue (slotsB [
         slotB (strLit "next") (dataPd (refVB (il regexpIteratorNextIndex)) bTrue bFalse bTrue)]),
       builtinFn "next" 0,
-      builtinFn "String" 1 [slotB (strLit "prototype") (dataPd (refVB (il stringProtoIndex)) bFalse bFalse bFalse)]]
+      builtinFn "String" 1 [slotB (strLit "prototype") (dataPd (refVB (il stringProtoIndex)) bFalse bFalse bFalse)],
+      builtinFn "flat" 0,
+      builtinFn "Array" 1 [slotB (strLit "prototype") (dataPd (refVB (il arrayProtoIndex)) bFalse bFalse bFalse),
+        slotB (strLit "isArray") (dataPd (refVB (il arrayIsArrayIndex)) bTrue bFalse bTrue),
+        slotB (wkBytes "species") (accPd (refVB (il arraySpeciesGetterIndex)) undefB bFalse bTrue)],
+      builtinFn "get [Symbol.species]" 0, builtinFn "values" 1, builtinFn "isArray" 1,
+      builtinFn "[Symbol.hasInstance]" 1]
 
 #guard regexIntrinsics.length == firstWellKnown - 11
-#guard intrinsicPrototypes.length == stringCtorIndex.toNat + 1
+#guard intrinsicPrototypes.length == hasInstanceIndex.toNat + 1
 
 def startDef : DefDecl :=
   { params := 0, ty := heapTy
@@ -459,6 +476,18 @@ def intrinsicInstanceDef : DefDecl :=
 def newArrayDef : DefDecl :=
   def1 heapTy resTy fun h => callN "js.heap.alloc" [emptyArrayObject, h]
 
+/-- An elision in a fresh array literal advances its length without
+defining an own index or consulting an inherited setter. -/
+private def elideDef : DefDecl :=
+  def2 vTy heapTy resTy fun src h =>
+    let invalid := failB resTy "js.refused.array-elision"
+    refCase src (fun id =>
+      iteB (ieq (classOf (objAt id h)) (il 1))
+        (letB (iadd (call2 "js.heap.arrLength" id h) (il 1)) fun n =>
+          resCase (call3 "js.heap.arrSetLength" id (valuePd (numVB (fofIntB n))) h) fun ok h1 =>
+            iteB (bor (isTrueV ok) (call1 "js.lib.isThrown" ok)) (resB ok h1) invalid)
+        invalid) invalid
+
 /-- The own data properties of a fresh dense array. Keep the numeric names
 and the exotic length descriptor common to literals and built-in results. -/
 def arraySlots (vals : B) : B :=
@@ -530,15 +559,15 @@ private def objectMemberDef : DefDecl :=
   def1 .bytes .bool fun key =>
     objectProtoNames.foldr (fun name rest => bor (call2 "js.lib.bytesEq" key (strLit name)) rest) bFalse
 
-/-- The realm's Array.prototype stores its own length explicitly. The
+/-- Array.prototype stores length, constructor and flat explicitly. The
 remaining ECMA-262 methods and well-known symbols are implicit descriptors.
 Use the same private key encoding as the symbol heap. -/
 private def arrayMemberDef : DefDecl :=
   def1 .bytes .bool fun key =>
-    let names := ["constructor", "at", "concat", "copyWithin", "fill", "find", "findIndex",
+    let names := ["at", "concat", "copyWithin", "fill", "find", "findIndex",
       "findLast", "findLastIndex", "lastIndexOf", "pop", "push", "reverse", "shift", "unshift",
       "slice", "sort", "splice", "includes", "indexOf", "join", "keys", "entries", "values",
-      "forEach", "filter", "flat", "flatMap", "map", "every", "some", "reduce", "reduceRight",
+      "forEach", "filter", "flatMap", "map", "every", "some", "reduce", "reduceRight",
       "toReversed", "toSorted", "toSpliced", "with", "toLocaleString", "toString"]
     let symbol (name : String) :=
       call2 "js.lib.bytesEq" key (bcat (primB .bytesMake [il 1, litB (.u8 2)]) (strLit name))
@@ -570,11 +599,13 @@ the exposed realm view to the bindings and surfaces implemented here. -/
 private def realmMemberDef : DefDecl :=
   def2 .int .bytes .bool fun id key =>
     let named (xs : List String) := xs.foldr (fun n r => bor (call2 "js.lib.bytesEq" key (strLit n)) r) bFalse
-    iteB (ieq id (il realmIndex)) (named ["globalThis", "Symbol", "RegExp", "Object", "String"]) <|
+    iteB (ieq id (il realmIndex)) (named ["globalThis", "Symbol", "RegExp", "Object", "String", "Array"]) <|
     iteB (ieq id (il symbolFnIndex)) (named (["for","keyFor","prototype","name","length"] ++ wellKnownNames)) <|
     iteB (ieq id (il regexpIteratorProtoIndex)) (named ["next"]) <|
     iteB (ieq id (il stringCtorIndex)) (named ["prototype","name","length"]) <|
-    iteB (ieq id (il objectCtorIndex)) (named ["defineProperty","getOwnPropertyDescriptor","hasOwn","prototype","name","length"]) <|
+    iteB (ieq id (il arrayCtorIndex)) (bor (named ["prototype","name","length","isArray"])
+        (bor (call2 "js.lib.bytesEq" key (wkBytes "species")) (call2 "js.lib.bytesEq" key (wkBytes "hasInstance")))) <|
+    iteB (ieq id (il objectCtorIndex)) (named ["defineProperty","getOwnPropertyDescriptor","hasOwn","values","prototype","name","length"]) <|
     iteB (ieq id (il symbolProtoIndex)) (bnot (bor (named ["valueOf","toString"])
       (bor (call2 "js.lib.bytesEq" key (wkBytes "toPrimitive")) (call2 "js.lib.bytesEq" key (wkBytes "toStringTag"))))) <|
     iteB (ieq id (il regexpCtorIndex)) (bor (named ["prototype","name","length"])
@@ -583,7 +614,7 @@ private def realmMemberDef : DefDecl :=
     iteB (ieq id (il stringProtoIndex)) (named regexpProtocols) bTrue
 
 private def checkRealmMember (id key : B) (ty : Ty) (body : B) : B :=
-  iteB (bor (bor (ieq id (il stringCtorIndex)) (ieq id (il regexpIteratorProtoIndex)))
+  iteB (bor (bor (bor (ieq id (il stringCtorIndex)) (ieq id (il arrayCtorIndex))) (ieq id (il regexpIteratorProtoIndex)))
     (bor (ieq id (il objectCtorIndex)) (band (ile (il realmIndex) id) (ile id (il stringProtoIndex)))))
     (iteB (call2 "js.heap.realmMember" id key) body (failB ty "js.refused.incomplete-intrinsic-property")) body
 
@@ -926,11 +957,13 @@ def deleteDef : DefDecl :=
   defN [.int, .bytes, heapTy] resTy (args3 fun id key h =>
     checkPrototype id resTy <|
     checkObjectMember id key h resTy <|
-    -- Intrinsic methods are implicit. Deleting one via a prototype alias
-    -- cannot leave its later dispatch enabled merely because no slot exists.
+    -- Only the named prototype descriptors represented as live slots
+    -- may be deleted. Unknown intrinsic members remain fail-closed.
+    let explicitKey := bor (call2 "js.lib.bytesEq" key lengthKey)
+      (bor (call2 "js.lib.bytesEq" key (strLit "constructor")) (call2 "js.lib.bytesEq" key (strLit "flat")))
     iteB (band (ieq id (il arrayProtoIndex))
       (band (bor (bnot (ieq (imod (primB .bytesLen [key]) (il 2)) (il 0))) (ilt (call1 "js.heap.indexOf" key) (il 0)))
-        (bnot (call2 "js.lib.bytesEq" key lengthKey))))
+        (bnot explicitKey)))
       (failB resTy "js.refused.array-prototype-property") <|
     letB (objAt id h) fun o =>
       letB (call3 "js.heap.find" (slotsOf o) key (il 0)) fun idx =>
@@ -1266,8 +1299,10 @@ private def appendArray (id items h : B) : B :=
     inherits obj arrayProtoIndex, inherits ap objectProtoIndex,
     valueCase (protoOf op) [(1, 0, fun _ => bTrue)] bFalse,
     ieq (arrLenB slotTy (slotsOf op)) (il 0),
-    ieq (arrLenB slotTy (slotsOf ap)) (il 1),
+    ieq (arrLenB slotTy (slotsOf ap)) (il 3),
     ieq (call3 "js.heap.find" (slotsOf ap) lengthKey (il 0)) (il 0),
+    ieq (call3 "js.heap.find" (slotsOf ap) (strLit "constructor") (il 0)) (il 1),
+    ieq (call3 "js.heap.find" (slotsOf ap) (strLit "flat") (il 0)) (il 2),
     ieq (call3 "js.heap.find" slots lengthKey (il 0)) (il 0),
     pdField (slotPd slots (il 0)) 3].foldr band bTrue
   iteB plain
@@ -1289,42 +1324,21 @@ private def appendArgsDef : DefDecl :=
         (failB resTy "js.refused.internal-arity"))
       (failB resTy "js.refused.alias-mutation"))
 
-/-- The common loop of `map`, `filter` and `forEach`. Only the upper bound is
-fixed at entry. Read a present element before calling the callback, propagate
-its completion, and pass the resulting heap to the next HasProperty check. -/
-def hofLoop (name : String) (elem : Ty) (step : B → B → B → B → B) (fin : B → B → B) : DefDecl :=
-  defN [vTy, vTy, .int, .int, heapTy, .array elem] resTy (fun
-    | [src, f, i, n, h, acc] =>
-      let next (h' acc' : B) := callN name [src, f, iadd i (il 1), n, h', acc']
-      iteB (ile n i) (fin acc h)
-        (iteB (indexPresent src i h)
-          (letB (call3 "js.heap.iterAt" src (fofIntB i) h) fun el =>
-            resCase (callN "js.heap.invoke" [f, undefB, pack3 el (numVB (fofIntB i)) src, h]) fun v h2 =>
-              iteB (call1 "js.lib.isThrown" v) (resB v h2) (next h2 (step acc i el v)))
-          (next h acc))
-    | _ => failB resTy "js.refused.internal-arity")
+/-- ForEach has no species or output array. Map and filter live with
+the species-producing operations in JsRealmDispatch. -/
+def forEachGoDef : DefDecl :=
+  defN [vTy, vTy, .int, .int, heapTy] resTy (args5 fun src f i n h =>
+    let next (heap : B) := callN "js.heap.forEachGo" [src, f, iadd i (il 1), n, heap]
+    iteB (ile n i) (resB undefB h) <|
+    iteB (bnot (indexPresent src i h)) (next h) <|
+    letB (call3 "js.heap.iterAt" src (fofIntB i) h) fun el =>
+    resCase (callN "js.heap.invoke" [f, undefB, pack3 el (numVB (fofIntB i)) src, h]) fun v h2 =>
+      iteB (call1 "js.lib.isThrown" v) (resB v h2) (next h2))
 
-/-- Map keeps the original length and keys. Its private slot array can omit a
-deleted index without fabricating a property whose value is undefined. -/
-def mapGoDef : DefDecl :=
-  hofLoop "js.heap.mapGo" slotTy
-    (fun acc i _ v => arrPushB slotTy acc
-      (slotB (call1 "js.lib.numToStr" (fofIntB i)) (dataPd v bTrue bTrue bTrue)))
-    (fun slots h => call2 "js.heap.alloc" (objB (il 1) (refVB (il arrayProtoIndex)) bTrue slots) h)
-def filterGoDef : DefDecl :=
-  hofLoop "js.heap.filterGo" vTy (fun acc _ el v => iteB (call1 "js.lib.truthyVal" v) (arrPushB vTy acc el) acc)
-    (fun acc h => call2 "js.heap.arrayFrom" acc h)
-def forEachGoDef : DefDecl := hofLoop "js.heap.forEachGo" vTy (fun acc _ _ _ => acc) (fun _ h => resB undefB h)
-
-/-- Snapshot the length once. The accumulator belongs to the method. -/
-def hofEntry (go : String) (start : B → B) : DefDecl :=
-  defN [vTy, vTy, heapTy] resTy (args3 fun src f h =>
+def forEachFDef : DefDecl :=
+  def3 vTy vTy heapTy resTy fun src f h =>
     letB (call2 "js.heap.iterLen" src h) fun len =>
-      withCallback f h (callN go [src, f, il 0, ftoIntB len, h, start len]))
-
-def mapFDef : DefDecl := hofEntry "js.heap.mapGo" fun len => arrPushB slotTy emptySlots (lengthSlot len)
-def filterFDef : DefDecl := hofEntry "js.heap.filterGo" fun _ => arrEmptyB vTy
-def forEachFDef : DefDecl := hofEntry "js.heap.forEachGo" fun _ => arrEmptyB vTy
+      withCallback f h (callN "js.heap.forEachGo" [src, f, il 0, ftoIntB len, h])
 
 /-- With no initial value, the first present element seeds the accumulator.
 An explicit undefined is an initial value. The callback's fourth argument
@@ -1544,21 +1558,6 @@ def revGoDef : DefDecl :=
       iteB (ilt i (il 0)) acc (callN "js.heap.revGo" [es, isub i (il 1), arrPushB vTy acc (arrGetB vTy es i)])
     | _ => failB (.array vTy) "js.refused.internal-arity")
 
-def sliceFDef : DefDecl :=
-  defN [vTy, vTy, vTy, heapTy] resTy (args4 fun src a b h =>
-    letB (rawElems src h) fun es =>
-      letB (arrLenB vTy es) fun len =>
-        callN "js.heap.promote" [arrVB (callN "js.heap.rangeGo"
-          [es, callN "js.heap.relIdx" [a, len, il 0], callN "js.heap.relIdx" [b, len, len], arrEmptyB vTy]), h])
-
-/-- `a.concat(x)`: an array `x` contributes its elements, any other value itself. -/
-def concatFDef : DefDecl :=
-  defN [vTy, vTy, heapTy] resTy (args3 fun src x h =>
-    letB (rawElems src h) fun es =>
-      letB (iteB (refCase x (fun id => ieq (classOf (objAt id h)) (il 1)) (valueCase x [(5, 1, fun _ => bTrue)] bFalse))
-              (rawElems x h) (arrPushB vTy (arrEmptyB vTy) x)) fun xs =>
-        callN "js.heap.promote" [arrVB (callN "js.heap.rangeGo" [xs, il 0, arrLenB vTy xs, es]), h])
-
 def reverseFDef : DefDecl :=
   defN [vTy, heapTy] resTy (args2 fun src h =>
     refCase src
@@ -1716,6 +1715,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.heap.sameValue", sameValue), ("js.heap.start", startDef), ("js.heap.alloc", allocDef),
     ("js.heap.realmMember", realmMemberDef), ("js.heap.materializeError", materializeErrorDef),
     ("js.heap.newObject", newObjectDef), ("js.heap.newArray", newArrayDef), ("js.heap.arrayFrom", arrayFromDef),
+    ("js.heap.elide", elideDef),
     ("js.heap.objectCreate", objectCreateDef), ("js.heap.intrinsicInstance", intrinsicInstanceDef),
     ("js.heap.objectMember", objectMemberDef),
     ("js.heap.arrayMember", arrayMemberDef),
@@ -1732,7 +1732,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.heap.nextIndex", nextIndexDef), ("js.heap.idxKeys", idxKeysDef), ("js.heap.ownKeysOrd", ownKeysDef),
     ("js.heap.nextRef", nextRefDef), ("js.heap.allocObject", allocObjectDef), ("js.heap.allocArray", allocArrayDef),
     ("js.heap.initProto", initProtoDef), ("js.heap.initProp", initPropDef), ("js.heap.initGetter", initGetterDef), ("js.heap.initSetter", initSetterDef), ("js.heap.noCall", noCallDef), ("js.heap.invoke", noCallDef), ("js.heap.toKey", toKeyDef),
-    ("js.heap.symKey", symKeyDef), ("js.heap.toKeyH", toKeyHDef), ("js.heap.typeOfH", typeOfHDef), ("js.heap.getV", getVDef), ("js.heap.getElem", getElemDef), ("js.heap.promote", promoteDef), ("js.heap.spreadSlots", spreadSlotsDef), ("js.heap.spreadProps", spreadPropsDef), ("js.heap.spreadObj", spreadObjDef), ("js.heap.relIdx", relIdxDef), ("js.heap.rangeGo", rangeGoDef), ("js.heap.revGo", revGoDef), ("js.heap.sliceF", sliceFDef), ("js.heap.concatF", concatFDef), ("js.heap.reverseF", reverseFDef), ("js.heap.spliceF", spliceFDef), ("js.heap.demoteElems", demoteElemsDef), ("js.heap.demote", demoteDef), ("js.heap.promoteRecGo", promoteRecGoDef), ("js.heap.promoteArrGo", promoteArrGoDef), ("js.heap.promoteDeep", promoteDeepDef), ("js.heap.sortAfter", sortAfterDef), ("js.heap.sortPos", sortPosDef), ("js.heap.insertAt", insertAtDef), ("js.heap.sortGo", sortGoDef), ("js.heap.sortBack", sortBackDef), ("js.heap.sortF", sortFDef), ("js.heap.mapGo", mapGoDef), ("js.heap.filterGo", filterGoDef), ("js.heap.forEachGo", forEachGoDef), ("js.heap.mapF", mapFDef), ("js.heap.filterF", filterFDef), ("js.heap.forEachF", forEachFDef), ("js.heap.reduceGo", reduceGoDef), ("js.heap.reduceF", reduceFDef), ("js.heap.findGo", findGoDef), ("js.heap.findF", findFDef), ("js.heap.allocClosure", allocClosureDef), ("js.heap.closureCode", closureCodeDef), ("js.heap.closureEnv", closureEnvDef), ("js.heap.newCell", newCellDef), ("js.heap.toArr", toArrDef), ("js.heap.toArrGo", toArrGoDef), ("js.heap.iterSrc", iterSrcDef), ("js.heap.iterLen", iterLenDef), ("js.heap.iterAt", iterAtDef), ("js.heap.putV", putVDef), ("js.heap.popF", popFDef), ("js.heap.shiftF", shiftFDef), ("js.heap.unshiftF", unshiftFDef), ("js.heap.cellHas", cellHasDef),
+    ("js.heap.symKey", symKeyDef), ("js.heap.toKeyH", toKeyHDef), ("js.heap.typeOfH", typeOfHDef), ("js.heap.getV", getVDef), ("js.heap.getElem", getElemDef), ("js.heap.promote", promoteDef), ("js.heap.spreadSlots", spreadSlotsDef), ("js.heap.spreadProps", spreadPropsDef), ("js.heap.spreadObj", spreadObjDef), ("js.heap.relIdx", relIdxDef), ("js.heap.rangeGo", rangeGoDef), ("js.heap.revGo", revGoDef), ("js.heap.reverseF", reverseFDef), ("js.heap.spliceF", spliceFDef), ("js.heap.demoteElems", demoteElemsDef), ("js.heap.demote", demoteDef), ("js.heap.promoteRecGo", promoteRecGoDef), ("js.heap.promoteArrGo", promoteArrGoDef), ("js.heap.promoteDeep", promoteDeepDef), ("js.heap.sortAfter", sortAfterDef), ("js.heap.sortPos", sortPosDef), ("js.heap.insertAt", insertAtDef), ("js.heap.sortGo", sortGoDef), ("js.heap.sortBack", sortBackDef), ("js.heap.sortF", sortFDef), ("js.heap.forEachGo", forEachGoDef), ("js.heap.forEachF", forEachFDef), ("js.heap.reduceGo", reduceGoDef), ("js.heap.reduceF", reduceFDef), ("js.heap.findGo", findGoDef), ("js.heap.findF", findFDef), ("js.heap.allocClosure", allocClosureDef), ("js.heap.closureCode", closureCodeDef), ("js.heap.closureEnv", closureEnvDef), ("js.heap.newCell", newCellDef), ("js.heap.toArr", toArrDef), ("js.heap.toArrGo", toArrGoDef), ("js.heap.iterSrc", iterSrcDef), ("js.heap.iterLen", iterLenDef), ("js.heap.iterAt", iterAtDef), ("js.heap.putV", putVDef), ("js.heap.popF", popFDef), ("js.heap.shiftF", shiftFDef), ("js.heap.unshiftF", unshiftFDef), ("js.heap.cellHas", cellHasDef),
     ("js.heap.putElem", putElemDef) ]
 
 end TypeScriptPlugin.JsHeap

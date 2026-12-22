@@ -119,12 +119,6 @@ def flatAppend : DefDecl :=
         (lam2 (.array vTy) vTy (.array vTy) fun a x => arrPushB vTy a x))]
       (arrPushB vTy acc el)
 
-/-- `a.flat()`: the elements of `a`, with each array element spread one level (`Array.prototype.flat`, depth 1). -/
-def arrFlat1 : DefDecl :=
-  def1 vTy vTy fun a =>
-    arrVB (arrFoldB vTy (.array vTy) (call1 "js.lib.arrElems" a) (arrEmptyB vTy)
-      (lam2 (.array vTy) vTy (.array vTy) fun acc el => call2 "js.lib.flatAppend" acc el))
-
 /-- `a.flatMap(f)` for a callback of one argument: `flat` of the results (`Array.prototype.flatMap`). -/
 def arrFlatMap1 : DefDecl :=
   def2 vTy (.arrow vTy [] vTy) vTy fun a f =>
@@ -136,6 +130,6 @@ def defs : List (DefId × DefDecl) :=
   [ ("js.lib.arrReduce", arrReduce), ("js.lib.arrReduce1", arrReduce1), ("js.lib.arrReduceI", arrReduceI), ("js.lib.arrReduce1I", arrReduce1I), ("js.lib.arrFindLast1", arrFindLast1),
     ("js.lib.arrFind1", arrFind1), ("js.lib.arrFind2", arrFind2), ("js.lib.arrFind3", arrFind3),
     ("js.lib.flatAppend", flatAppend),
-    ("js.lib.arrFlat1", arrFlat1), ("js.lib.arrFlatMap1", arrFlatMap1), ("js.lib.isArrayV", isArrayV) ]
+    ("js.lib.arrFlatMap1", arrFlatMap1), ("js.lib.isArrayV", isArrayV) ]
 
 end TypeScriptPlugin.JsArrays

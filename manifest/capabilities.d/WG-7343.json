@@ -1,0 +1,16 @@
+[
+  {
+    "capability": "Live array flattening and own enumerable value collection",
+    "status": "partial",
+    "modules": [
+      "TypeScriptPlugin.JsHeap",
+      "TypeScriptPlugin.JsRealmDispatch",
+      "TypeScriptPlugin.JsClasses",
+      "TypeScriptPlugin.JsTranslate"
+    ],
+    "limitations": [
+      "Custom species construction and unsupported exotic traps may require missing capabilities.",
+      "The sequencing theorems cover CEK transitions, not full ECMAScript behavioral equivalence."
+    ]
+  }
+]

@@ -1435,7 +1435,7 @@ def realmName? (t : Tree) (n : NodeRec) : Option String :=
   -- from the receiver object used for string protocol lookups.
   if name == "String" && (t.node? n.parent).any (fun p =>
       p.kind == "CallExpression" && (valueKids t p.id).head?.any (·.id == n.id)) then none
-  else if ["Object","Symbol","RegExp","String"].contains name && JsHost.intrinsic t n name then some name else none
+  else if ["Object","Symbol","RegExp","String","Array"].contains name && JsHost.intrinsic t n name then some name else none
 
 /-- A syntactic hint routes constructor candidates to identity dispatch.
 It never grants permission to invoke the original constructor. -/
@@ -1459,12 +1459,18 @@ def protocolCall (t : Tree) (n : NodeRec) : Bool := Id.run do
   if n.kind != "CallExpression" then return false
   let callee :: args := valueKids t n.id | return false
   let some (r, o, m) := calleeMember? t callee | return false
-  if r.kind == "ElementAccessExpression" then return regexReceiver t o || (realmName? t o).isSome
+  if r.kind == "ElementAccessExpression" then
+    return regexReceiver t o || (realmName? t o).isSome ||
+      (t.literal? m.id).any (fun text => unitsStr text == "flat")
   let key := t.nameOf m
+  -- These are routes to Get and Call. Neither a property name nor a
+  -- static array type grants the identity of the selected implementation.
+  if key == "flat" then return true
+  if realmName? t o == some "Array" then return key == "isArray"
   if (t.typeOf? o).any (fun ty => unitsStr ty.text == "SymbolConstructor") then return true
   if key == "next" && (t.typeOf? o).any (fun ty => (unitsStr ty.text).startsWith "RegExpStringIterator") then return true
   if realmName? t o == some "String" then return false
-  if realmName? t o == some "Object" then return ["defineProperty","getOwnPropertyDescriptor","hasOwn"].contains key
+  if realmName? t o == some "Object" then return ["defineProperty","getOwnPropertyDescriptor","hasOwn","values"].contains key
   if (realmName? t o).isSome then return true
   if ["test", "exec"].contains key then return regexReceiver t o
   return JsHeap.regexpProtocols.contains key && args.head?.any (regexReceiver t)
@@ -2445,7 +2451,7 @@ def touchesClasses (c : Ctx) (id : Nat) : Bool :=
       | _ => false
     | "BinaryExpression" =>
       match c.t.children n.id with
-      | [_, op, r] => op.kind == "InstanceOfKeyword" && ((classOfIdent c [] r).isSome || isErrCtor c [] r)
+      | [_, op, r] => op.kind == "InstanceOfKeyword" && ((classOfIdent c [] r).isSome || isErrCtor c [] r || realmName? c.t r == some "Array")
       | _ => false
     | _ => false
 
@@ -2736,9 +2742,6 @@ def instanceOfE (c : Ctx) (env : Env) (le : Expr) (r : NodeRec) : TM (Expr × Sh
         !JsHost.stableIntrinsic c.hostB c.t r name then refuse "js.refused.instance-of" r.id
     let proto := if name == "Object" then JsHeap.objectProtoIndex else JsHeap.functionProtoIndex
     return (libApp3 "js.heap.intrinsicInstance" le (intLit proto) (← heapVar env), .bool)
-  else if ambientNamed c.t r ["Array"] && (lookupVar env r.sym).isNone then do
-    if c.heap || c.readHeap then return (libApp3 "js.heap.arrayTest" le (boolLit true) (← heapVar env), .bool)
-    else return (libApp1 "js.lib.isArrayV" le, .bool)
   else if isErrCtor c env r then do
     let nm := strLitE (asciiUnits (c.t.symName r.sym))
     if c.heap then
@@ -4563,14 +4566,7 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
             match parts with
             | p :: ps => done (ps.foldl (fun acc q => .prim .bytesConcat [acc, q]) p) .str
             | [] => done (strLitE #[]) .str
-        else if ambientName == "Array" && name == "isArray" then
-          match args with
-          | [a] =>
-            let (ae, ash) ← expr fuel c env a.id
-            if c.heap || c.readHeap then done (libApp3 "js.heap.arrayTest" (toVal ae ash) (boolLit false) (← heapVar env)) .bool
-            else done (libApp1 "js.lib.isArrayV" (toVal ae ash)) .bool
-          | _ => refuse "js.refused.call-arity" n.id
-        else if ambientName == "Object" && ["keys", "values", "entries"].contains name then
+        else if ambientName == "Object" && ["keys", "entries"].contains name then
           -- the enumerable own string keys (and their values, or pairs) of an object on the heap
           match args with
           | [a] =>
@@ -4578,7 +4574,7 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
             else do
               let (ae, ash) ← expr fuel c env a.id
               let hv ← heapVar env
-              let fn := match name with | "keys" => "js.forIn.keysOwn" | "values" => "js.forIn.valuesOwn" | _ => "js.forIn.entriesOwn"
+              let fn := if name == "keys" then "js.forIn.keysOwn" else "js.forIn.entriesOwn"
               done (libApp2 fn (toVal ae ash) hv) .val
           | _ => refuse "js.refused.call-arity" n.id
         else if ambientName == "Promise" && name == "resolve" && args.length ≤ 1 && !args.any (·.kind == "SpreadElement") then
@@ -4627,7 +4623,7 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
         else if o.kind == "RegularExpressionLiteral" then refuse "js.refused.regexp-effect-context" n.id
         else
           let (re0, rsh) ← expr fuel c env o.id
-          let re ← if c.heap && rsh == .val && ["map", "filter", "reduce", "join", "includes", "flat", "flatMap", "findLast", "find"].contains name
+          let re ← if c.heap && rsh == .val && ["map", "filter", "reduce", "join", "includes", "flatMap", "findLast", "find"].contains name
             then do pure (libApp2 "js.heap.toArr" re0 (← heapVar env)) else pure re0
           let strArg (a : NodeRec) : TM Expr := do
             let (ae, ash) ← expr fuel c env a.id
@@ -4732,7 +4728,6 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
               let lib := if ar == 3 then "js.lib.arrReduce1I" else "js.lib.arrReduce1"
               return { e := libApp2 lib (toVal re rsh) cb, sh := .val, needsCheck := true }
             else refuse "js.refused.function-value" f.id
-          | "flat", [] => done (libApp1 "js.lib.arrFlat1" (toVal re rsh)) .val
           | "findLast", [f] =>
             if f.kind == "ArrowFunction" || f.kind == "FunctionExpression" then
               let cb ← callback fuel c env f 1
@@ -5074,7 +5069,14 @@ def fillLit (fuel : Nat) (c : Ctx) (env : Env) (tmp : Nat) (isArr : Bool) (ms : 
                   let bodyN ← fillLit fuel c envN tmp isArr rest dynIdx k
                   return .letE (libApp4 "js.heap.spreadInto" (.var ri) srcE (intLit mode) hv) bodyN
               | _ => refuse "js.refused.spread-element" m.id
-            else if m.kind == "OmittedExpression" then refuse "js.refused.omitted-expression" m.id
+            else if m.kind == "OmittedExpression" then
+              -- Elision advances the length without creating an own
+              -- property. HasProperty must still visit the prototype.
+              let some (ri, _) := lookupVar env tmp | refuse "js.refused.internal-literal" m.id
+              markHeap
+              markThrows
+              checkThenRes c env (libApp2 "js.heap.elide" (.var ri) (← heapVar env)) m.id fun envN =>
+                fillLit fuel c envN tmp isArr rest (if dynIdx ≤ idx then idx else idx + 1) k
             else step (strLitE (asciiUnits (toString idx))) (nodeValue m) (decide (dynIdx ≤ idx))
           else
             match m.kind with
@@ -6683,7 +6685,16 @@ def calleeRefEff (fuel : Nat) (c : Ctx) (env : Env) (callee : NodeRec) (k : Env 
         effExpr fuel c env o.id osym fun envO =>
           hostEffE fuel c envO r fsym k
     else
-      effExpr fuel c env o.id osym fun envO => do
+      -- Some derived array operations still return packed, fresh results.
+      -- Materialize that result once, before reading the method. Already
+      -- allocated arrays retain their identity across argument effects.
+      let receiver (next : Env → TM Expr) : TM Expr :=
+        effExpr fuel c env o.id osym fun envO => do
+          if freshArrayCallF 16 t o.id then
+            let raw := libApp2 "js.heap.promote" (← slotE envO osym r.id) (← heapVar envO)
+            checkThenRes c envO raw r.id fun e => next ((osym, Sh.val) :: e.tail)
+          else next envO
+      receiver fun envO => do
         markHeap
         markThrows
         let read (envK : Env) (key : Expr) : TM Expr := do
@@ -7748,12 +7759,13 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                     -- syntax. Resolve the method before creating the callback
                     -- and evaluating any subsequent arguments.
                     let operands (envO : Env) (go : Cont) : TM Expr := do
-                      unless ["map", "filter", "forEach", "reduce", "find"].contains key do
+                      unless ["map", "filter", "forEach", "reduce", "find", "slice", "concat"].contains key do
                         return ← effList fuel c envO pairs go
                       let src ← slotE envO osym n.id
                       let method := libApp3 "js.heap.hofReceiver" src (strLitE (asciiUnits key)) (← heapVar envO)
                       markThrows
                       checkThen c envO method n.id fun envM =>
+                        if key == "slice" || key == "concat" then effList fuel c envM pairs go else
                         match pairs with
                         | (f, s) :: tail =>
                           if isClosureNode f && (lookupVar envM (preSlot f.id)).isNone then
@@ -8135,6 +8147,16 @@ def binEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : En
                 let hv ← heapVar env2
                 let body ← k ((dest, Sh.val) :: env2)
                 return .letE (libApp3 "js.delOp.inV" le re hv) body
+          else if op.kind == "InstanceOfKeyword" && realmName? c.t r == some "Array" &&
+              (lookupVar env r.sym).isNone then
+            effExpr fuel c env l.id sl fun envL =>
+              effExpr fuel c envL r.id sr fun envR => do
+                markHeap
+                markThrows
+                let lhs ← slotE envR sl n.id
+                let rhs ← slotE envR sr n.id
+                let raw := libApp3 "js.classes.instanceOperator" rhs lhs (← heapVar envR)
+                checkThenRes c envR raw n.id fun e => k ((dest, Sh.val) :: e.tail)
           else if op.kind == "InstanceOfKeyword" then
             effExpr fuel c env l.id sl fun env1 => do
               let le ← slotE env1 sl n.id

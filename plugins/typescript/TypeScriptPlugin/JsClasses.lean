@@ -3,6 +3,7 @@ import Noema.Layer2.Replay
 import TypeScriptPlugin.JsModules
 import TypeScriptPlugin.JsNum
 import TypeScriptPlugin.JsHeap
+import TypeScriptPlugin.JsRealmDispatch
 import TypeScriptPlugin.JsIter
 import TypeScriptPlugin.JsHost
 import TypeScriptPlugin.JsPromise
@@ -721,6 +722,11 @@ def invokeWith (tb : Table) (ok : String → Except String (DefId × Nat × Bool
         -- Inspect the captured function identity, never the binding or
         -- property again. Argument evaluation may have replaced either.
         let atArg (i : Int) := call2 "js.lib.idxGet" arg (numVB (fofIntB (il i)))
+        iteB (ieq id (il arrayIsArrayIndex)) (resB (boolVB (call3 "js.heap.arrayTest" (atArg 0) bFalse h)) h) <|
+        iteB (ieq id (il hasInstanceIndex)) (call3 "js.classes.ordinaryHasInstance" recv (atArg 0) h) <|
+        iteB (ieq id (il arrayFlatIndex)) (call3 "js.realm.flat" recv (atArg 0) h) <|
+        iteB (ieq id (il arraySpeciesGetterIndex)) (resB recv h) <|
+        iteB (ieq id (il objectValuesIndex)) (call2 "js.realm.objectValues" (atArg 0) h) <|
         iteB (ieq id (il definePropertyIndex)) (callN "js.realm.defineProperty" [atArg 0, atArg 1, atArg 2, h]) <|
         iteB (ieq id (il getDescriptorIndex)) (call3 "js.realm.getDescriptor" (atArg 0) (atArg 1) h) <|
         iteB (ieq id (il hasOwnIndex)) (call3 "js.realm.hasOwn" (atArg 0) (atArg 1) h) <|
@@ -769,6 +775,34 @@ def constructWith (t : Tree) (tb : Table) (ok : String → Bool) : DefDecl :=
           (callN ("js.def:" ++ c.key) ((if c.isLocal then [f] else []) ++ (List.range (ctorArity t tb 64 c)).map (fun j => call2 "js.lib.idxGet" arg (numVB (fl (f64Of j)))) ++ [h]))
           acc) (failB resTy "js.refused.not-a-constructor"))
       (failB resTy "js.refused.not-a-constructor"))
+
+open JsRealmDispatch in
+/-- OrdinaryHasInstance for modeled, unbound functions. The prototype
+read can run user code. A primitive argument returns before that read. -/
+def ordinaryHasInstanceDef : DefDecl :=
+  defN [vTy, vTy, heapTy] resTy (args3 fun ctor v h =>
+    iteB (bnot (callable ctor h)) (resB (boolVB bFalse) h) <|
+    iteB (primitive v h) (resB (boolVB bFalse) h) <|
+    step (read ctor (strLit "prototype") h) fun proto h1 =>
+      iteB (primitive proto h1) (typeError "Function has non-object prototype" h1) <|
+      refCase proto (fun target =>
+        step (call2 "js.heap.promote" v h1) fun obj h2 =>
+          resB (boolVB (call3 "js.heap.intrinsicInstance" obj target h2)) h2)
+        (failB resTy "js.refused.instance-prototype"))
+
+open JsRealmDispatch in
+/-- InstanceofOperator captures the live @@hasInstance method before
+invocation. It need not be inherited, and its receiver need not be callable. -/
+def instanceOperatorDef : DefDecl :=
+  defN [vTy, vTy, heapTy] resTy (args3 fun ctor v h =>
+    iteB (primitive ctor h) (typeError "Right-hand side of instanceof is not an object" h) <|
+    step (read ctor (wkBytes "hasInstance") h) fun fn h1 =>
+      iteB (call1 "js.lib.isNullish" fn)
+        (iteB (callable ctor h1) (call3 "js.classes.ordinaryHasInstance" ctor v h1)
+          (typeError "Right-hand side of instanceof is not callable" h1)) <|
+      iteB (bnot (callable fn h1)) (typeError "Invalid @@hasInstance" h1) <|
+      step (invoke fn ctor (packArgs [v]) h1) fun answer h2 =>
+        resB (boolVB (call1 "js.lib.truthyVal" answer)) h2)
 
 /-- `x instanceof C` for a class prototype index: whether the object's prototype chain holds the prototype of `C`. -/
 def instanceOfDef : DefDecl :=
@@ -1049,6 +1083,8 @@ def libDefs : List (DefId × DefDecl) :=
     ("js.classes.intrinsicCallBase", intrinsicCallBaseDef),
     ("js.classes.localPair", localPairDef), ("js.classes.index", localIndexDef),
     ("js.classes.localMember", localMemberDef), ("js.classes.localFunction", localFunctionDef),
+    ("js.classes.instanceOperator", instanceOperatorDef),
+    ("js.classes.ordinaryHasInstance", ordinaryHasInstanceDef),
     ("js.heap.instanceOf", instanceOfDef), ("js.heap.getVH", getVHDef), ("js.heap.putVI", putVIDef),
     ("js.heap.defineField", defineFieldDef), ("js.classes.constructorResult", constructorResultDef),
     ("js.lib.errIs", errIsDef),

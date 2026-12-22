@@ -1,0 +1,16 @@
+speciesRed00	src/speciesRed.ts:mapLengthBeforeSpecies
+speciesRed01	src/speciesRed.ts:filterNestedSpecies
+speciesRed02	src/speciesRed.ts:callbackEligibility
+speciesRed03	src/speciesRed.ts:sliceConversion
+speciesRed04	src/speciesRed.ts:concatSpreadOrder
+speciesRed05	src/speciesRed.ts:concatPreservesIdentity
+speciesRed06	src/speciesRed.ts:invalidSpecies
+speciesRed07	src/speciesRed.ts:constructorNull
+speciesRed08	src/speciesRed.ts:flatNotConstructible
+speciesRed09	src/speciesRed.ts:mapInheritedSetter
+speciesRed10	src/speciesRed.ts:observedElisions
+speciesRed11	src/speciesRed.ts:aliasBrandOrder
+speciesRed12	src/speciesRed.ts:instanceofTruthiness
+speciesRed13	src/speciesRed.ts:separateBrandFromChain
+speciesRed14	src/speciesRed.ts:brandDoesNotReadPrototype
+speciesRed15	src/speciesRed.ts:nonArraySpeciesIgnored

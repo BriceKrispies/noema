@@ -77,23 +77,6 @@ def keysOwnDef : DefDecl :=
     | [v, h] => refCase v (fun oid => arrVB (enumKeysOf oid h)) (failB vTy "js.refused.object-keys-value")
     | _ => failB vTy "js.refused.internal-arity")
 
-/-- The values of the keys `keys` from index `i` of the object `v`, read with `[[Get]]` and appended to `acc`. A getter is a
-named runtime refusal (`js.refused.accessor-call`, from `js.heap.getV`). -/
-def valuesGoDef : DefDecl :=
-  defN [vTy, .array vTy, .int, heapTy, .array vTy] (.array vTy) (fun
-    | [v, keys, i, h, acc] =>
-      iteB (ile (arrLenB vTy keys) i) acc
-        (letB (valueCase (arrGetB vTy keys i) [(4, 1, fun f => fst f)] (failB .bytes "js.refused.internal-key")) fun key =>
-          callN "js.forIn.valuesGo" [v, keys, iadd i (il 1), h, arrPushB vTy acc (call3 "js.heap.getV" v key h)])
-    | _ => failB (.array vTy) "js.refused.internal-arity")
-
-/-- `Object.values(o)` for a value (see `valuesGoDef`). -/
-def valuesOwnDef : DefDecl :=
-  defN [vTy, heapTy] vTy (fun
-    | [v, h] => refCase v (fun oid => arrVB (callN "js.forIn.valuesGo" [v, enumKeysOf oid h, il 0, h, arrEmptyB vTy]))
-        (failB vTy "js.refused.object-keys-value")
-    | _ => failB vTy "js.refused.internal-arity")
-
 /-- The `[key, value]` pairs of the keys `keys` from index `i` of the object `v`, appended to `acc`. -/
 def entriesGoDef : DefDecl :=
   defN [vTy, .array vTy, .int, heapTy, .array vTy] (.array vTy) (fun
@@ -177,7 +160,7 @@ def keysDef : DefDecl :=
 def defs : List (DefId × DefDecl) :=
   [ ("js.forIn.ownKeysArr", ownKeysArrDef), ("js.forIn.shadowed", shadowedDef), ("js.forIn.own", ownDef),
     ("js.forIn.chain", chainDef), ("js.forIn.keys", keysDef), ("js.forIn.keysOwn", keysOwnDef),
-    ("js.forIn.valuesGo", valuesGoDef), ("js.forIn.valuesOwn", valuesOwnDef), ("js.forIn.entriesGo", entriesGoDef),
+    ("js.forIn.entriesGo", entriesGoDef),
     ("js.forIn.entriesOwn", entriesOwnDef), ("js.forIn.assignGo", assignGoDef), ("js.forIn.assign1", assign1Def),
     ("js.forIn.fillEntries", fillEntriesDef), ("js.forIn.fromEntries", fromEntriesDef) ]
 

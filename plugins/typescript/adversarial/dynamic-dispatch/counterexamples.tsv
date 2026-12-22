@@ -1,0 +1,4 @@
+prior-replacement	src/counterexamples.ts:replacement
+prior-flatten	src/counterexamples.ts:flatten
+prior-callback	src/counterexamples.ts:callback
+prior-interference	src/counterexamples.ts:interference

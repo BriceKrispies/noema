@@ -21,17 +21,22 @@ native() {
   bash plugins/syntax/scripts/sandboxed.sh noema-ts --ro "$wo" --ro "$wp" --rw "$wo" -- "$@" | tr -d '\r'
 }
 node "$TSLIB/tsc.js" -v > "$out/version.txt"
+grep -Eq '^EXIT 0 timedOut=false mem=false cpu=false ' "$out/version.txt"
 grep -Fx 'Version 6.0.3' "$out/version.txt"
 node "$(win plugins/typescript/export/tsexport.cjs)" --tslib "$TSLIB" --project "$wp/tsconfig.json" --out "$wo/export.tsx1" > "$out/export.txt"
+grep -Eq '^EXIT 0 timedOut=false mem=false cpu=false ' "$out/export.txt"
 node "$TSLIB/tsc.js" -p "$wp/tsconfig.json" --outDir "$wo/dist" > "$out/tsc.txt"
 grep -E '^EXIT 0 timedOut=false mem=false cpu=false' "$out/tsc.txt"
+test -s "$out/export.tsx1"
 test ! -s "$out/export.tsx1.refused.tsv"
 echo '{"type":"module"}' > "$out/dist/package.json"
 node "$wp/reference.mjs" "$wo/cases.tsv" "$wo/dist" > "$out/ordinary.log"
 grep -E '^EXIT 0 timedOut=false mem=false cpu=false' "$out/ordinary.log"
 grep -v '^EXIT ' "$out/ordinary.log" > "$out/oracle.tsv"
 native js-census "$wo/export.tsx1" "$wp" "$wo/up.tsv" > "$out/census.txt"
+grep -Eq '^EXIT 0 timedOut=false mem=false cpu=false ' "$out/census.txt"
 native js-observe "$wo/export.tsx1" "$wp" "$wo/cases.tsv" > "$out/observed.jsonl"
+grep -Eq '^EXIT 0 timedOut=false mem=false cpu=false ' "$out/observed.jsonl"
 python - "$out" "$project" <<'PY'
 from pathlib import Path
 import sys,json,collections

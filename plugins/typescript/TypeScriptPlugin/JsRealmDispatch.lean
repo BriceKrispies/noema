@@ -28,6 +28,30 @@ theorem capturedGuard (P : Program) (fuel : Nat) (env : List Value) (k : List Fr
 def step (action : B) (next : B → B → B) : B :=
   resCase action fun v h => iteB (call1 "js.lib.isThrown" v) (resB v h) (next v h)
 
+/-- This is the continuation emitted by step, using the two fields
+of the actual js.Res. The second field is the post-operation heap. -/
+def stepBody (next : B → B → B) (d : Nat) : Expr :=
+  let v := vB d
+  let h := vB (d + 1)
+  iteB (call1 "js.lib.isThrown" v) (resB v h) (next v h) (d + 2)
+
+/-- Sequencing starts by evaluating the action once. Neither branch
+is evaluated before the action has produced its completion and heap. -/
+theorem stepStartsWithAction (P : Program) (action : B) (next : B → B → B)
+    (d fuel : Nat) (env : List Value) (k : List Frame) :
+    (Noema.run P (fuel+1) (.eval (step action next d) env k)).1 =
+    (Noema.run P fuel (.eval (action d) env (.caseAlts env [stepBody next d] :: k))).1 := by
+  rfl
+
+/-- On return from the action the completion test and both branches
+share its exact value and post-heap, with the caller's continuation.
+This also covers exhaustion or requests at the next machine step. -/
+theorem stepBindsResult (P : Program) (next : B → B → B) (d fuel : Nat)
+    (env : List Value) (k : List Frame) (v h : Value) :
+    (Noema.run P (fuel+1) (.ret (.con resId 0 [v, h]) (.caseAlts env [stepBody next d] :: k))).1 =
+    (Noema.run P fuel (.eval (stepBody next d) (h :: v :: env) k)).1 := by
+  rfl
+
 def typeError (text : String) (h : B) :=
   call2 "js.heap.materializeError" (throwVB (errVB (strLit "TypeError") (strLit text))) h
 def tag (v : B) (n : Int) := ieq (call1 "js.lib.tag" v) (il n)
@@ -114,10 +138,205 @@ def withLength (v h : B) (next : B → B → B) :=
   step (call2 "js.realm.toLength" v h) fun len h1 =>
     letB (ftoIntB (call1 "js.lib.toNumber" len)) fun n => next n h1
 
+/-- EnumerableOwnProperties for values. Snapshot the keys once, then
+check each current descriptor before reading the property. A getter can
+delete or hide a later key, change its value, or throw. -/
+private def enumerableValuesDef : DefDecl :=
+  defN [vTy, .array vTy, .int, .array vTy, heapTy] resTy (args5 fun obj keys i acc h =>
+    let next (out heap : B) := callN "js.realm.enumerableValues" [obj, keys, iadd i (il 1), out, heap]
+    iteB (ile (arrLenB vTy keys) i) (call2 "js.heap.arrayFrom" acc h) <|
+    valueCase (arrGetB vTy keys i) [
+      (4, 1, fun fields =>
+        let key := fst fields
+        letB (call3 "js.heap.getOwn" (refIndex obj) key h) fun pd =>
+          iteB (pdField pd 9)
+            (step (read obj key h) fun v h1 => next (arrPushB vTy acc v) h1)
+            (next acc h)),
+      (13, 1, fun _ => next acc h)]
+      (failB resTy "js.refused.internal-key"))
+
+private def stringValuesDef : DefDecl :=
+  def4 .bytes .int (.array vTy) heapTy resTy fun s i acc h =>
+    iteB (ile (ulen s) i) (call2 "js.heap.arrayFrom" acc h)
+      (call4 "js.realm.stringValues" s (iadd i (il 1)) (arrPushB vTy acc (strVB (usub s i (il 1)))) h)
+
+private def objectValuesDef : DefDecl :=
+  def2 vTy heapTy resTy fun v h =>
+    iteB (call1 "js.lib.isNullish" v) (typeError "Cannot convert undefined or null to object" h) <|
+    iteB (tag v 4) (call4 "js.realm.stringValues" (call1 "js.lib.unStr" v) (il 0) (arrEmptyB vTy) h) <|
+    iteB (primitive v h) (call1 "js.heap.newArray" h) <|
+    step (call2 "js.heap.promoteDeep" v h) fun obj h1 =>
+      refCase obj (fun id =>
+        valueCase (call2 "js.heap.ownKeys" id h1)
+          [(5, 1, fun fields => callN "js.realm.enumerableValues" [obj, fst fields, il 0, arrEmptyB vTy, h1])]
+          (failB resTy "js.refused.internal-keys"))
+        (failB resTy "js.refused.object-values-receiver")
+
+/-- ArraySpeciesCreate. The length and the point at which this call is
+made are supplied by the calling algorithm. The constructor and species
+getters see the live heap, even when the result uses the default Array.
+A selected foreign constructor remains an explicit capability boundary. -/
+private def arraySpeciesDef : DefDecl :=
+  def3 vTy .int heapTy resTy fun src len h =>
+    let fresh (heap : B) :=
+      iteB (ilt (il 4294967295) len)
+        (call2 "js.heap.materializeError" (throwVB (errVB (strLit "RangeError") (strLit "Invalid array length"))) heap)
+        (call2 "js.heap.alloc" (objB (il 1) (refVB (il arrayProtoIndex)) bTrue
+          (arrPushB slotTy emptySlots (lengthSlot (fofIntB len)))) heap)
+    let invalid (heap : B) := typeError "object.constructor[Symbol.species] is not a constructor" heap
+    let create (ctor heap : B) :=
+      iteB (bor (call1 "js.lib.isNullish" ctor) (isRef ctor arrayCtorIndex)) (fresh heap) <|
+      iteB (bor (primitive ctor heap) (band (tag ctor 13) (bnot (callable ctor heap))))
+        (invalid heap) (failB resTy "js.refused.array-species-constructor")
+    iteB (bnot (call3 "js.heap.arrayTest" src bFalse h)) (fresh h) <|
+    step (read src (strLit "constructor") h) fun ctor h1 =>
+      iteB (tag ctor 0) (fresh h1) <|
+      iteB (primitive ctor h1) (invalid h1) <|
+      step (read ctor (wkBytes "species") h1) create
+
+private def arraySpecies (src len h : B) := call3 "js.realm.arraySpecies" src len h
+
+private def withArraySource (v h : B) (k : B → B → B) :=
+  step (call2 "js.heap.promoteDeep" v h) fun src h1 =>
+    iteB (tag src 13) (k src h1) (failB resTy "js.refused.array-method-receiver")
+
+private def arrayLikeLength (src h : B) (k : B → B → B) :=
+  step (read src lengthKey h) fun size h1 => withLength size h1 k
+
+private def dataAt (dst i v h : B) (k : B → B) :=
+  let key := call1 "js.lib.numToStr" (fofIntB i)
+  step (call4 "js.heap.createDataProperty" (refIndex dst) key v h) fun ok h1 =>
+    iteB (isTrueV ok) (k h1) (typeError "Cannot define array element" h1)
+
+private def finishLength (dst n h : B) :=
+  step (callN "js.heap.put" [refIndex dst, lengthKey, intV n, refB "js.heap.invoke", h]) fun _ h1 =>
+    resB dst h1
+
+/-- Map preserves source indices and holes. Filter advances the output
+index only on selected elements. ArraySpeciesCreate runs once after the
+callback check. A getter or callback can affect all subsequent reads. -/
+private def transformGoDef : DefDecl :=
+  defN [vTy, vTy, vTy, .bool, .int, .int, .int, heapTy] resTy (fun
+    | [src, dst, f, filtering, i, n, pos, h] =>
+      let next (p heap : B) :=
+        callN "js.realm.transformGo" [src, dst, f, filtering, iadd i (il 1), n, p, heap]
+      iteB (ile n i) (resB dst h) <|
+      letB (call1 "js.lib.numToStr" (fofIntB i)) fun key =>
+      iteB (bnot (call3 "js.heap.hasProperty" (refIndex src) key h)) (next pos h) <|
+      step (read src key h) fun item h1 =>
+      step (invoke f undefB (pack3 item (intV i) src) h1) fun value h2 =>
+        iteB (band filtering (bnot (call1 "js.lib.truthyVal" value))) (next pos h2) <|
+        dataAt dst (iteB filtering pos i) (iteB filtering item value) h2 (next (iadd pos (il 1)))
+    | _ => failB resTy "js.refused.internal-arity")
+
+private def transformDef (filtering : Bool) : DefDecl :=
+  def3 vTy vTy heapTy resTy fun v f h =>
+    withArraySource v h fun src h1 =>
+    arrayLikeLength src h1 fun len h2 =>
+    iteB (bnot (callable f h2)) (typeError "Callback is not a function" h2) <|
+    step (arraySpecies src (if filtering then il 0 else len) h2) fun dst h3 =>
+      callN "js.realm.transformGo" [src, dst, f, litB (.bool filtering), il 0, len, il 0, h3]
+
+/-- Both Slice and Concat preserve missing indices while observing live
+inherited indices. Every present index is read once with its receiver. -/
+private def copyIndicesDef : DefDecl :=
+  defN [vTy, vTy, .int, .int, .int, heapTy] resTy (args6 fun src dst i stop pos h =>
+    let next (heap : B) := callN "js.realm.copyIndices" [src, dst, iadd i (il 1), stop, iadd pos (il 1), heap]
+    iteB (ile stop i) (resB (intV pos) h) <|
+    letB (call1 "js.lib.numToStr" (fofIntB i)) fun key =>
+    iteB (bnot (call3 "js.heap.hasProperty" (refIndex src) key h)) (next h) <|
+    step (read src key h) fun item h1 => dataAt dst pos item h1 next)
+
+private def relativeIndex (v len dflt h : B) (k : B → B → B) :=
+  step (iteB (tag v 0) (resB undefB h) (call2 "js.realm.toNumber" v h)) fun num h1 =>
+    letB (call3 "js.heap.relIdx" num len dflt) fun i => k i h1
+
+private def sliceDef : DefDecl :=
+  def4 vTy vTy vTy heapTy resTy fun v start stop h =>
+    withArraySource v h fun src h1 =>
+    arrayLikeLength src h1 fun len h2 =>
+    relativeIndex start len (il 0) h2 fun first h3 =>
+    relativeIndex stop len len h3 fun last h4 =>
+    letB (iteB (ilt first last) (isub last first) (il 0)) fun count =>
+    step (arraySpecies src count h4) fun dst h5 =>
+    step (callN "js.realm.copyIndices" [src, dst, first, last, il 0, h5]) fun _ h6 =>
+      finishLength dst count h6
+
+/-- IsConcatSpreadable precedes LengthOfArrayLike. A non-spread
+object contributes its existing reference, with no length access. -/
+private def concatItemDef : DefDecl :=
+  def4 vTy vTy .int heapTy resTy fun dst value pos h =>
+    let limit (heap : B) := typeError "Invalid array length" heap
+    let one (item heap : B) :=
+      iteB (ile (il 9007199254740991) pos) (limit heap) <|
+      dataAt dst pos item heap fun h1 => resB (intV (iadd pos (il 1))) h1
+    iteB (primitive value h) (one value h) <|
+    withArraySource value h fun item h1 =>
+    step (read item (wkBytes "isConcatSpreadable") h1) fun flag h2 =>
+      let spread := iteB (tag flag 0) (call3 "js.heap.arrayTest" item bFalse h2) (call1 "js.lib.truthyVal" flag)
+      iteB (bnot spread) (one item h2) <|
+      arrayLikeLength item h2 fun len h3 =>
+        iteB (ilt (il 9007199254740991) (iadd pos len)) (limit h3)
+          (callN "js.realm.copyIndices" [item, dst, il 0, len, pos, h3])
+
+private def concatDef : DefDecl :=
+  def3 vTy vTy heapTy resTy fun v arg h =>
+    withArraySource v h fun src h1 =>
+    step (arraySpecies src (il 0) h1) fun dst h2 =>
+    step (call4 "js.realm.concatItem" dst src (il 0) h2) fun index h3 =>
+    step (call4 "js.realm.concatItem" dst arg (ftoIntB (call1 "js.lib.toNumber" index)) h3) fun endPos h4 =>
+      finishLength dst (ftoIntB (call1 "js.lib.toNumber" endPos)) h4
+
+/-- FlattenIntoArray. The source length belongs to this level, while
+HasProperty and Get see every intervening mutation. The returned index
+is independent of the target's array length. Depth -1 denotes infinity. -/
+private def flattenDef : DefDecl :=
+  defN [vTy, vTy, .int, .int, .int, .int, heapTy] resTy (fun
+    | [dst, src, n, i, pos, depth, h] =>
+      let next (index heap : B) :=
+        callN "js.realm.flattenInto" [dst, src, n, iadd i (il 1), index, depth, heap]
+      iteB (ile n i) (resB (intV pos) h) <|
+      letB (call1 "js.lib.numToStr" (fofIntB i)) fun key =>
+      iteB (bnot (call3 "js.heap.hasProperty" (refIndex src) key h)) (next pos h) <|
+      step (read src key h) fun item h1 =>
+        let descend :=
+          step (call2 "js.heap.promote" item h1) fun nested h2 =>
+          step (read nested lengthKey h2) fun size h3 =>
+          withLength size h3 fun len h4 =>
+            let d := iteB (ilt depth (il 0)) depth (isub depth (il 1))
+            step (callN "js.realm.flattenInto" [dst, nested, len, il 0, pos, d, h4]) fun index h5 =>
+              next (ftoIntB (call1 "js.lib.toNumber" index)) h5
+        iteB (band (bnot (ieq depth (il 0))) (call3 "js.heap.arrayTest" item bFalse h1)) descend <|
+        iteB (ile (il 9007199254740991) pos) (typeError "Flattened array exceeds supported length" h1) <|
+        let name := call1 "js.lib.numToStr" (fofIntB pos)
+        step (call4 "js.heap.createDataProperty" (refIndex dst) name item h1) fun ok h2 =>
+          iteB (isTrueV ok) (next (iadd pos (il 1)) h2) (typeError "Cannot define array element" h2)
+    | _ => failB resTy "js.refused.internal-arity")
+
+private def flatDef : DefDecl :=
+  def3 vTy vTy heapTy resTy fun recv depthArg h =>
+    iteB (call1 "js.lib.isNullish" recv) (typeError "Cannot convert undefined or null to object" h) <|
+    step (call2 "js.heap.promoteDeep" recv h) fun src h1 =>
+    iteB (bor (bnot (tag src 13)) (symbolPrimitive src h1)) (failB resTy "js.refused.array-like-receiver") <|
+    step (read src lengthKey h1) fun size h2 =>
+    withLength size h2 fun n h3 =>
+    step (iteB (tag depthArg 0) (resB (intV (il 1)) h3) (call2 "js.realm.toNumber" depthArg h3)) fun v h4 =>
+    letB (call1 "js.lib.toNumber" v) fun num =>
+    letB (iteB (fcmpB .eq num fInf) (il (-1))
+      (iteB (fcmpB .lt fZeroB num) (ftoIntB (call1 "js.lib.trunc" num)) (il 0))) fun depth =>
+    step (arraySpecies src (il 0) h4) fun dst h5 =>
+    step (callN "js.realm.flattenInto" [dst, src, n, il 0, il 0, depth, h5]) fun _ h6 => resB dst h6
+
 def defs : List (DefId × DefDecl) :=
   [("js.realm.primitive", def2 vTy heapTy .bool primitive), ("js.realm.getMethodValue", lookupDef),
    ("js.realm.toNumber", numberDef), ("js.realm.toUint32", uint32Def),
    ("js.realm.toLength", lengthDef), ("js.realm.ordinaryPrimitive", ordinaryPrimitiveDef),
-   ("js.realm.toPrimitive", primitiveDef), ("js.realm.toText", toTextDef)]
+   ("js.realm.toPrimitive", primitiveDef), ("js.realm.toText", toTextDef),
+   ("js.realm.enumerableValues", enumerableValuesDef), ("js.realm.stringValues", stringValuesDef),
+   ("js.realm.objectValues", objectValuesDef), ("js.realm.arraySpecies", arraySpeciesDef),
+   ("js.realm.transformGo", transformGoDef), ("js.heap.mapF", transformDef false), ("js.heap.filterF", transformDef true),
+   ("js.realm.copyIndices", copyIndicesDef), ("js.heap.sliceF", sliceDef),
+   ("js.realm.concatItem", concatItemDef), ("js.heap.concatF", concatDef),
+   ("js.realm.flattenInto", flattenDef), ("js.realm.flat", flatDef)]
 
 end TypeScriptPlugin.JsRealmDispatch
