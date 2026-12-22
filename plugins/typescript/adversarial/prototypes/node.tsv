@@ -2,6 +2,7 @@ fresh	bool:1
 null	bool:1
 identity	bool:1
 chain	bool:1
+builtin	bool:1
 function	bool:1
 array	bool:1
 classes	bool:1

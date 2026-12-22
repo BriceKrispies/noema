@@ -1050,10 +1050,8 @@ value of a host-declared type (a local bound from one included). -/
 def mayHostColl (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
   isHostNode c env n || hostish c env n || hostTyped c n
 
-/-- Property names that every object inherits: reading one is not the absence of the property. -/
-def protoNames : List String :=
-  ["toString", "valueOf", "constructor", "hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable", "toLocaleString",
-   "__proto__", "__defineGetter__", "__defineSetter__", "__lookupGetter__", "__lookupSetter__"]
+/-- Keep static and dynamic checks of intrinsic descriptors in agreement. -/
+def protoNames : List String := JsHeap.objectProtoNames
 
 /-- The node of a name of a call's callee `a.b` or an identifier. -/
 def isNamed (t : Tree) (n : NodeRec) (name : String) : Bool := n.kind == "Identifier" && t.symName n.sym == name

@@ -26,34 +26,25 @@ def deleteVDef : DefDecl :=
           iteB (isTrueV r) (resB tV h2) (failB resTy "js.refused.delete-failure"))
       (failB resTy "js.refused.delete-non-object"))
 
-/-- The names of the own properties of `Object.prototype` (ECMA-262 20.1.3, 21.1 for `__proto__`). The model's object 0 has
-no slots, so a key with one of these names is found in the chain of the JavaScript object and not in the model's. -/
-def objectProtoNames : List String :=
-  ["constructor", "__defineGetter__", "__defineSetter__", "hasOwnProperty", "__lookupGetter__", "__lookupSetter__",
-   "isPrototypeOf", "propertyIsEnumerable", "toString", "valueOf", "__proto__", "toLocaleString"]
-
 /-- Whether the chain from object `id` reaches `Array.prototype` (object 1), whose members the model does not hold. -/
 def reachesArrayProtoDef : DefDecl :=
   defN [.int, heapTy] .bool (args2 fun id h =>
     iteB (ieq id (il arrayProtoIndex)) bTrue
       (refCase (protoOf (objAt id h)) (fun p => callN "js.delOp.reachesArrayProto" [p, h]) bFalse))
 
-/-- `key in v` for an object `v`: `HasProperty` on the property key of `key`. A `false` answer is given only where the model
-is complete: a key that names a property of the built-in `Object.prototype`, or a non-index key on a chain reaching
-`Array.prototype`, is refused by name. Neither intrinsic supplies numeric
-indices. The preceding HasProperty lookup includes explicitly installed indices. -/
+/-- The heap knows which chains reach Object.prototype, including the
+absence of its properties on null-prototype objects. Keep refusing unknown
+non-index keys on Array.prototype after the ordinary lookup. -/
 def inVDef : DefDecl :=
   defN [vTy, vTy, heapTy] vTy (args3 fun key v h =>
     refCase v (fun id =>
         letB (callN "js.heap.toKeyH" [key, h]) fun kb =>
           iteB (callN "js.heap.hasProperty" [id, kb, h]) (boolVB bTrue)
-            (iteB (objectProtoNames.foldl (fun (acc : B) (nm : String) => bor acc (call2 "js.lib.bytesEq" kb (strLit nm))) bFalse)
-              (failB vTy "js.refused.in-builtin-member")
-              (iteB (band (callN "js.delOp.reachesArrayProto" [id, h])
+            (iteB (band (callN "js.delOp.reachesArrayProto" [id, h])
                   (bor (ieq (imod (primB .bytesLen [kb]) (il 2)) (il 1))
                     (ilt (call1 "js.heap.indexOf" kb) (il 0))))
                 (failB vTy "js.refused.in-builtin-member")
-                (boolVB bFalse))))
+                (boolVB bFalse)))
       (failB vTy "js.refused.in-non-object"))
 
 /-- The object rest of a destructuring pattern (ECMA-262 14.3.3.5, `CopyDataProperties` with the excluded keys): a record

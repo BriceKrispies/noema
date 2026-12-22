@@ -369,10 +369,27 @@ private def checkPrototype (id : B) (ty : Ty) (body : B) : B :=
   iteB (bor (ieq id (il setProtoIndex)) (ieq id (il mapProtoIndex)))
     (failB ty "js.refused.collection-prototype-property") body
 
+/-- Object.prototype owns these non-enumerable properties. Their presence
+is known even when the descriptor and function value are not represented. -/
+def objectProtoNames : List String :=
+  ["constructor", "__defineGetter__", "__defineSetter__", "hasOwnProperty", "__lookupGetter__", "__lookupSetter__",
+   "isPrototypeOf", "propertyIsEnumerable", "toString", "valueOf", "__proto__", "toLocaleString"]
+
+private def objectMemberDef : DefDecl :=
+  def1 .bytes .bool fun key =>
+    objectProtoNames.foldr (fun name rest => bor (call2 "js.lib.bytesEq" key (strLit name)) rest) bFalse
+
+private def implicitMember (id key : B) : B :=
+  band (ieq id (il objectProtoIndex)) (call1 "js.heap.objectMember" key)
+
+private def checkObjectMember (id key : B) (ty : Ty) (body : B) : B :=
+  iteB (implicitMember id key) (failB ty "js.refused.object-prototype-property") body
+
 /-- `[[GetOwnProperty]]`: the complete descriptor, or the empty descriptor when the property is absent. -/
 def getOwnDef : DefDecl :=
   defN [.int, .bytes, heapTy] pdTy (args3 fun id key h =>
     checkPrototype id pdTy <|
+    checkObjectMember id key pdTy <|
     letB (slotsOf (objAt id h)) fun slots =>
       letB (call3 "js.heap.find" slots key (il 0)) fun idx =>
         iteB (ilt idx (il 0))
@@ -505,6 +522,7 @@ def arrDefineDef : DefDecl :=
 def defineOwnDef : DefDecl :=
   defN [.int, .bytes, pdTy, heapTy] resTy (args4 fun id key pd h =>
     checkPrototype id resTy <|
+    checkObjectMember id key resTy <|
     letB (classOf (objAt id h)) fun cls =>
     -- The collection's slots are exclusively private entries. Reject own
     -- property definitions through any alias, including a Reflect receiver.
@@ -563,6 +581,7 @@ def hasOwnDef : DefDecl :=
 def hasPropertyDef : DefDecl :=
   defN [.int, .bytes, heapTy] .bool (args3 fun id key h =>
     checkPrototype id .bool <|
+    iteB (implicitMember id key) bTrue <|
     letB (objAt id h) fun o =>
       iteB (ile (il 0) (findOwnSlot o key)) bTrue
         (missingFunctionMember o key .bool
@@ -572,6 +591,7 @@ def hasPropertyDef : DefDecl :=
 def getDef : DefDecl :=
   defN [.int, .bytes, vTy, callTy, heapTy] resTy (args5 fun id key rcv call h =>
     checkPrototype id resTy <|
+    checkObjectMember id key resTy <|
     letB (objAt id h) fun o =>
       letB (slotsOf o) fun slots =>
         letB (findOwnSlot o key) fun idx =>
@@ -601,6 +621,7 @@ def setOnReceiverDef : DefDecl :=
 def setDef : DefDecl :=
   defN [.int, .bytes, vTy, vTy, callTy, heapTy] resTy (args6 fun id key v rcv call h =>
     checkPrototype id resTy <|
+    checkObjectMember id key resTy <|
     letB (objAt id h) fun o =>
       letB (slotsOf o) fun slots =>
         letB (call3 "js.heap.find" slots key (il 0)) fun idx =>
@@ -673,6 +694,7 @@ def freezeDef : DefDecl :=
 def deleteDef : DefDecl :=
   defN [.int, .bytes, heapTy] resTy (args3 fun id key h =>
     checkPrototype id resTy <|
+    checkObjectMember id key resTy <|
     -- Intrinsic methods are implicit. Deleting one via a prototype alias
     -- cannot leave its later dispatch enabled merely because no slot exists.
     iteB (band (ieq id (il arrayProtoIndex))
@@ -713,6 +735,7 @@ def ownKeysDef : DefDecl :=
   def2 .int heapTy vTy fun id h =>
     -- Never expose internal slots or an incomplete descriptor list.
     checkPrototype id vTy <|
+    iteB (ieq id (il objectProtoIndex)) (failB vTy "js.refused.object-prototype-property") <|
     iteB (ieq (classOf (objAt id h)) (il 2)) (failB vTy "js.refused.function-property") <|
     letB (slotsOf (objAt id h)) fun slots =>
       arrVB (arrFoldB slotTy (.array vTy) slots (call3 "js.heap.idxKeys" slots (il (-1)) (arrEmptyB vTy))
@@ -1429,6 +1452,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.heap.sameValue", sameValue), ("js.heap.start", startDef), ("js.heap.alloc", allocDef),
     ("js.heap.newObject", newObjectDef), ("js.heap.newArray", newArrayDef), ("js.heap.arrayFrom", arrayFromDef),
     ("js.heap.objectCreate", objectCreateDef), ("js.heap.intrinsicInstance", intrinsicInstanceDef),
+    ("js.heap.objectMember", objectMemberDef),
     ("js.heap.getPrototypeOfOrd", getPrototypeOfDef), ("js.heap.protoHasOrd", protoHasDef),
     ("js.heap.setPrototypeOfOrd", setPrototypeOfDef), ("js.heap.rejectedWrite", rejectedWriteDef), ("js.heap.freezeGo", freezeGoDef), ("js.heap.freeze", freezeDef), ("js.heap.preventExtensionsOrd", preventExtensionsDef), ("js.heap.getOwnOrd", getOwnDef),
     ("js.heap.pdAllowed", pdAllowedDef), ("js.heap.pdApply", pdApplyDef), ("js.heap.ordDefine", ordDefineDef),

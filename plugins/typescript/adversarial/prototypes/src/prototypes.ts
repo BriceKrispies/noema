@@ -25,6 +25,13 @@ export function noImplicitObject() {
   return child !== base && !(child instanceof Object) && Reflect.getPrototypeOf(child) === base;
 }
 
+export function inheritedBuiltin() {
+  const normal = Object.create({});
+  const bare = Object.create(null);
+  const key = 'toString';
+  return key in normal && !(key in bare) && Reflect.has(normal, key) && !Reflect.has(bare, key);
+}
+
 export function functionAncestry() {
   const fn = () => 42;
   const child = Object.create(fn);
