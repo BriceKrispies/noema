@@ -2,7 +2,7 @@
 // A checked project and a CLI unit share the complete TSX1 encoding. Only the CLI
 // reads source bytes from disk or resolves modules through the ambient filesystem.
 module.exports = ({crypto, path, fs, tel, T}) => function writeExport({u16, ts, program, checker, options, files, relPath, prog, toolchain, out,
-                      bytesOf, resolve, diagnostics, compact = true}) {
+                      bytesOf, resolve, diagnostics, compact = true, runtime}) {
   const fileIndex = new Map();
   files.forEach((sf, i) => fileIndex.set(sf, i + 1));
   const lines = ["TSX1", `TOOL typescript ${u16(ts.version)}`];
@@ -39,6 +39,7 @@ module.exports = ({crypto, path, fs, tel, T}) => function writeExport({u16, ts, 
   for (const sf of files) {
     const bytes = bytesOf(sf);
     const sha = crypto.createHash("sha256").update(bytes).digest("hex");
+    runtime?.file(sf, sha);
     lines.push(`FILE ${fileIndex.get(sf)} ${u16(relPath(sf.fileName))} ${sha} ${bytes.length}`);
   }
 
@@ -220,7 +221,7 @@ module.exports = ({crypto, path, fs, tel, T}) => function writeExport({u16, ts, 
       let target = "-";
       if (r && !r.isExternalLibraryImport && r.resolvedFileName) {
         const tf = program.getSourceFile(r.resolvedFileName);
-        const ti = tf ? fileIndex.get(tf) : undefined;
+        const ti = tf && (!runtime || runtime.allow(sf, literal, tf)) ? fileIndex.get(tf) : undefined;
         target = ti !== undefined ? `F${ti}` : `E${u16(path.basename(r.resolvedFileName))}`;
       } else if (r && r.isExternalLibraryImport) {
         target = `X${u16(spec)}`;
@@ -316,6 +317,7 @@ module.exports = ({crypto, path, fs, tel, T}) => function writeExport({u16, ts, 
                 ts.getOriginalNode(s.moduleSpecifier) !== source.moduleSpecifier)
               throw new Error("unsupported emitted module request provenance");
             kept.add(source);
+            runtime?.request(sf, source, s);
           }
         }
       } finally { result.dispose(); }
@@ -346,13 +348,14 @@ module.exports = ({crypto, path, fs, tel, T}) => function writeExport({u16, ts, 
     tel.attr("files", files.length);
     if (out === undefined) return lines.join("\n") + "\n";
     const fd = fs.openSync(out, "w");
+    const write = chunk => { fs.writeSync(fd, chunk); runtime?.hash.update(chunk); };
     try {
       let buf = [], size = 0;
       for (const l of lines) {
         buf.push(l); size += l.length + 1;
-        if (size > 1 << 24) { fs.writeSync(fd, buf.join("\n") + "\n"); buf = []; size = 0; }
+        if (size > 1 << 24) { write(buf.join("\n") + "\n"); buf = []; size = 0; }
       }
-      if (buf.length) fs.writeSync(fd, buf.join("\n") + "\n");
+      if (buf.length) write(buf.join("\n") + "\n");
     } finally { fs.closeSync(fd); }
   });
   return {text, nodeCount, types:typeLines.length, symbols:symLines.length};

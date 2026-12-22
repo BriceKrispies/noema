@@ -59,7 +59,7 @@ structure TreeSource where
   runtimeRequests : Std.HashMap Nat Bool := {}
   /-- The import or export declarations whose module is a source file of the project that this program does not export
   (WG-6752): a file of another program of the same ingest, by the node of the declaration (the hex of its file name). A
-  declaration file (`.d.ts`) is not one: it declares, it has no code to translate. -/
+  declaration-only target cannot provide an implementation either. -/
   otherProgOf : Std.HashMap Nat String := {}
   /-- The declaration file of each symbol declared outside the project's files (`ORIGIN`, WG-6643), by symbol index. -/
   origins : Std.HashMap Nat String := {}
@@ -317,9 +317,10 @@ private def TreeSource.ofDoc (d : Doc) (srcs : Array (Array UInt16)) : TreeSourc
       | some f => m.insert im.node f
       | none => m
     else m) {}
-  -- `E<hex of the file name>`: resolved to a project file outside the export; `.d.ts` in hex is 002e0064002e00740073
+  -- A checked project request needs a runtime provider. Never convert an
+  -- out-of-unit declaration into an implicit host implementation.
   let otherProgOf := d.imports.foldl (fun (m : Std.HashMap Nat String) (im : ImportRec) =>
-    if im.target.startsWith "E" && !im.target.endsWith "002e0064002e00740073" then m.insert im.node (im.target.drop 1).toString
+    if im.target.startsWith "E" then m.insert im.node (im.target.drop 1).toString
     else m) {}
   let origins := d.origins.foldl (fun (m : Std.HashMap Nat String) (o : Nat × JsStr) => m.insert o.1 (unitsStr o.2)) {}
   let opts := classOptions d

@@ -29,8 +29,13 @@ const admitted = result => result.admissions.find(a => a.index === client);
 const valid = admitted(original);
 assert(valid, "original client must have a checked runtime view");
 assert(valid.edges.some(e => e.target === "src/provider/state.ts" && e.file === "src/client/live.ts"));
-assert(!valid.edges.some(e => e.file === "src/client/erased.ts" || e.file === "src/client/unmapped.ts" ||
-  e.file.startsWith("src/client/absent-")));
+assert(!valid.edges.some(e => e.file === "src/client/erased.ts"));
+// The earlier sibling is a valid edge. Its body must not run when the
+// subsequent alias or declaration has no runtime provider.
+for (const file of ["unmapped", "absent-js", "absent-mjs", "absent-cjs"]) {
+  assert.deepEqual(valid.edges.filter(e=>e.file==="src/client/"+file+".ts").map(e=>e.target),
+    ["src/provider/earlier.ts"]);
+}
 const copy = (label, omit = []) => {
   const dir = path.join(tmp, label);
   fs.mkdirSync(dir);

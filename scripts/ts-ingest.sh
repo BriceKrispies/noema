@@ -131,7 +131,7 @@ stage() {
     "EXIT 0 "*) ;;
     *) echo "stage $name did not succeed (see $OUT/$nn-$name.out, .err)" | tee -a "$OUT/stages.tsv"
        # No census or commit may consume outputs from a failed input batch.
-       if [[ "$name" == export-b* || "$name" == l2-batch ]]; then exit 1; fi;;
+       if [[ "$name" == export-b* || "$name" == l2-batch || "$name" == runtime-* ]]; then exit 1; fi;;
   esac
 }
 # The follower has read-only access. Keep its stop signal outside the
@@ -258,7 +258,7 @@ node_export() {
     --grant-tree-r "$(w "$ROOT")" --grant-r "$(w "$PWD/plugins/typescript/export")" --grant-r "$(w "$PWD/runtime/telemetry")" --grant-r "$(w "$PWD/runtime/compute")" --grant-r "$(w "$PWD/runtime/inputs")" --grant-r "${tsl%\\lib}" --grant-w "$(w "$OUT")" \
     "${trace_node[@]}" --mem "$export_mem" --cpu 1800000 --wall "$NOEMA_WALL_MS" -- "$(heap_for "$export_mem")" --expose-gc --preserve-symlinks --preserve-symlinks-main \
     "$(w "$PWD/plugins/typescript/export/tsexport.cjs")" --tslib "$tsl" --project "$(w "$PROJECT/tsconfig.json")" \
-    --plan "$(w "$OUT/plan.json")" --unit "$units" --out-dir "$(w "$OUT")" --toolchain-dir "$(w "$OUT")" $([ "${NOEMA_COMPUTE:-on}" = off ] && echo --no-compute) \
+    --plan "$(w "$OUT/plan.json")" --runtime-links --unit "$units" --out-dir "$(w "$OUT")" --toolchain-dir "$(w "$OUT")" $([ "${NOEMA_COMPUTE:-on}" = off ] && echo --no-compute) \
     "${reuse_args[@]}" "--telemetry=$(trace_file "02-export-$BATCH")" "--telemetry-run=$RUN"
 }
 # the programs of unit $1, from the plan
@@ -347,6 +347,23 @@ if [ -s "$OUT/l2-list.tsv" ]; then
       ' "$OUT/04-both-$i.out" || exit 1
     done < "$OUT/l2-list.tsv"
   fi
+  # Ownership, diagnostics and the complete unlinked facts remain intact.
+  # Admit a separate shared-heap image only after every owning export is
+  # available. Apply the same decoder, source checks and native typecheck.
+  runtime_links() {
+    .lake/build/bin/noema-sandbox-demo.exe "$NODE" --telemetry="$NOEMA_LAUNCHER_TELEMETRY" \
+      --grant-r "$(w "$PWD/plugins/typescript/export")" --grant-w "$(w "$OUT")" \
+      "${trace_node[@]}" --mem 4000000000 --cpu 300000 --wall "$NOEMA_WALL_MS" -- \
+      --preserve-symlinks --preserve-symlinks-main "$(w "$PWD/plugins/typescript/export/link.cjs")" "$(w "$OUT")"
+  }
+  stage 07 runtime-links runtime_links
+  while read -r label i edges; do
+    [ "$label" = LINKED ] || continue
+    [[ "$i" =~ ^[0-9]+$ ]] || exit 1
+    stage 08 "runtime-$i" bash "$S" noema-ts --ro "$OUT" --ro-tree "$PROJECT" --rw "$OUT" "${trace_stage[@]}" -- \
+      census-both "$(m "$OUT/candidate-$i.tsx1")" "$(m "$PROJECT")" "$(m "$OUT/linked-$i.tsv")" "${reuse_args[@]}" \
+      "--telemetry=$(trace_file "08-runtime-$i")" "--telemetry-run=$RUN"
+  done < "$OUT/07-runtime-links.out"
 fi
 
 finish

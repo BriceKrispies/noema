@@ -1,3 +1,5 @@
+import Std.Data.HashSet.Basic
+
 /-!
 # The TypeScript checker export, `TSX1` (WG-6541)
 
@@ -439,6 +441,15 @@ private def checkRequests (d : Doc) (ns : List NodeRec) (imports : List ImportRe
   if counts.isEmpty && rows.isEmpty then return []
   unless counts == [rows.length] && !rows.isEmpty do return ["REQUESTS invalid section length"]
   let nodes := ns.toArray
+  -- Validate against the tree as well as IMPORT. Removing both an import
+  -- row and its request must not erase a side effect from a checked graph.
+  let sourceRequests := ns.foldl (fun (ids : Std.HashSet Nat) n => Id.run do
+    if n.kind != "StringLiteral" then return ids
+    let some decl := nodes[n.parent - 1]? | return ids
+    if (decl.kind == "ImportDeclaration" || decl.kind == "ExportDeclaration") &&
+        (nodes[decl.parent - 1]?).any (·.kind == "SourceFile") then return ids.insert decl.id
+    return ids) {}
+  let mut missing := sourceRequests
   let mut pending := rows
   let mut prior := 0
   for im in imports do
@@ -449,7 +460,9 @@ private def checkRequests (d : Doc) (ns : List NodeRec) (imports : List ImportRe
         unless prior < im.node && pending.head?.map Prod.fst == some im.node do
           return [s!"REQUEST missing or unordered at {im.node}"]
         prior := im.node
+        missing := missing.erase im.node
         pending := pending.drop 1
+  if !missing.isEmpty then return ["REQUEST missing static declaration"]
   if !pending.isEmpty then return ["REQUEST without a corresponding static import or re-export"]
   return []
 
@@ -492,6 +505,10 @@ def Doc.check (d : Doc) : List String := Id.run do
   for im in imports do
     if im.node == 0 || im.node > ns.length then errs := errs ++ [s!"IMPORT for unknown node {im.node}"]
     if im.file == 0 || im.file > nFiles then errs := errs ++ [s!"IMPORT in unknown file {im.file}"]
+    if im.target.startsWith "F" then
+      let target := parseNat (im.target.drop 1).toString
+      unless target.any (fun f => f > 0 && f ≤ nFiles) do
+        errs := errs ++ [s!"IMPORT invalid file target {im.target}"]
   for dg in d.diags do
     if dg.file > nFiles then errs := errs ++ [s!"DIAG in unknown file {dg.file}"]
   pure (errs ++ checkRequests d ns imports ++ checkMetadata ns d.decoratorGuards d.metadata)

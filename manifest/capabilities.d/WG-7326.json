@@ -1,0 +1,14 @@
+[
+ {
+  "capability": "Evaluate optional host calls with one receiver and getter observation, ordered argument expansion and a live heap across callback replies. Preserve skipped effects and abrupt completion. (WG-7326)",
+  "status": "partial",
+  "modules": [
+   "TypeScriptPlugin.JsHost",
+   "TypeScriptPlugin.JsTranslate"
+  ],
+  "limitations": [
+   "Host observations depend on the supplied trace. A missing reply or an unsupported callback, iterator, member reference or diagnostic can still refuse.",
+   "Executable comparisons are pointwise."
+  ]
+ }
+]

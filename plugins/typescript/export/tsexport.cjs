@@ -63,8 +63,10 @@ const inBase = (abs) => abs.startsWith(baseDir + path.sep) && !abs.includes(`${p
 
 // ---- the programs of a project (WG-6725) ---------------------------------------------------------------------
 const fatal = (d) => { throw new Error("tsconfig: " + ts.flattenDiagnosticMessageText(d.messageText, "\n")); };
-// nothing is emitted, so the emit layout of a project-reference build (rootDir, composite) must not make errors
-const effectiveOptions = (parsed) => ({ ...parsed.options, rootDir: undefined, composite: false, incremental: false, tsBuildInfoFile: undefined });
+// Disable project-reference build bookkeeping. Keep an explicit source
+// root: removing it can change the compiler's cross-unit layout and reject
+// real dependencies even though they are inside the declared root.
+const effectiveOptions = (parsed) => ({ ...parsed.options, composite: false, incremental: false, tsBuildInfoFile: undefined });
 // a referenced project's sources are checked here, not its built .d.ts, so its ambient declarations
 // (e.g. `declare module "*.css?inline"`) must be in the program as a `tsc -b` build has them
 function referencedAmbients(cmd, seen, system) {
@@ -310,7 +312,11 @@ const diagLine = (d, fi) => {
 };
 // Checker-local types can acquire new information during traversal.
 // Render at the point of observation. Only string encoding is shared.
+const runtimeJobs = [];
 runs.forEach(R => T("ts.export.program", () => emitProgram(R)));
+// Checking extra providers may refine checker-local types. Complete all
+// original exports and diagnostics before doing any supplemental work.
+for (const job of runtimeJobs) T("ts.export.runtime", job, true);
 
 function emitProgram(R) {
   const { prog, priorRows, out, exportsFile } = R;
@@ -386,8 +392,11 @@ function emitProgram(R) {
       toolchain = tc;
     }
   }
-  const {nodeCount, types, symbols} = writeExport({
-    ts, program, checker, options, files, relPath, prog, toolchain, out, u16, compact:enabled,
+  const runtime = prog && process.argv.includes("--runtime-links") ?
+    require("./runtime.cjs").capture({ts, program, checker, options, files, relPath, inBase, toolchain,
+      index:R.idx, errors:entriesAll.some(e => e.file === null)}) : undefined;
+  const config = {
+    ts, program, checker, options, files, relPath, prog, toolchain, out, u16, compact:enabled, runtime,
     bytesOf: sf => inputs ? inputs.fresh(sf.fileName) : fs.readFileSync(sf.fileName),
     resolve: (sf, literal) => load(()=>ts.resolveModuleName(literal.text, sf.fileName, options, system)).resolvedModule,
     diagnostics(fileIndex) {
@@ -395,7 +404,9 @@ function emitProgram(R) {
       return diags.filter(d => !d.file || fileIndex.has(d.file) || !inBase(path.resolve(d.file.fileName)))
         .map(d => diagLine(d, d.file ? fileIndex.get(d.file) || 0 : 0));
     },
-  });
+  };
+  const {nodeCount, types, symbols} = writeExport(config);
+  if (runtime) runtimeJobs.push(() => load(() => runtime.finish(config, writeExport, output)));
   if (!reference) process.stdout.write(`${prog ? "program " + R.idx + ": " : ""}exported ${files.length} files, ${nodeCount} nodes, ${types} types, ${symbols} symbols\n`);
 }
 }

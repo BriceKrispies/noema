@@ -1,0 +1,16 @@
+[
+ {
+  "capability": "Check static module requests and admit cross-unit ESM views with one compiler graph and live module state. Reconcile provider ownership, source bytes, compiler options and emitted imports before evaluating the view. (WG-7327)",
+  "status": "partial",
+  "modules": [
+   "TypeScriptPlugin.Export",
+   "TypeScriptPlugin.JsTree",
+   "TypeScriptPlugin.JsModules",
+   "TypeScriptPlugin.JsCensus"
+  ],
+  "limitations": [
+   "Linked views require compatible checked source owners and explicit relative ESM output paths. Package resolution, path mappings, declaration-only targets and incompatible units do not establish a runtime provider.",
+   "Original per-program evidence is retained. A linked view is a separate execution context, and translated functions may still be blocked during entry evaluation."
+  ]
+ }
+]

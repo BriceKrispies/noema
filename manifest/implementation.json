@@ -5068,9 +5068,29 @@
    ["Unsupported iterators, overrides, complex binding patterns and writes to restricted array properties can refuse.",
     "Error properties outside the represented name and message can refuse. Executable comparisons are pointwise."],
    "capability":
-   "Sequence discarded conditional effects and array appends. Track writes through wrappers and destructuring, and bind flat lexical patterns during iteration. (WG-7324)"}],
+   "Sequence discarded conditional effects and array appends. Track writes through wrappers and destructuring, and bind flat lexical patterns during iteration. (WG-7324)"},
+  {"status": "partial",
+   "source": "WG-7326.json",
+   "modules": ["TypeScriptPlugin.JsHost", "TypeScriptPlugin.JsTranslate"],
+   "limitations":
+   ["Host observations depend on the supplied trace. A missing reply or an unsupported callback, iterator, member reference or diagnostic can still refuse.",
+    "Executable comparisons are pointwise."],
+   "capability":
+   "Evaluate optional host calls with one receiver and getter observation, ordered argument expansion and a live heap across callback replies. Preserve skipped effects and abrupt completion. (WG-7326)"},
+  {"status": "partial",
+   "source": "WG-7327.json",
+   "modules":
+   ["TypeScriptPlugin.Export",
+    "TypeScriptPlugin.JsTree",
+    "TypeScriptPlugin.JsModules",
+    "TypeScriptPlugin.JsCensus"],
+   "limitations":
+   ["Linked views require compatible checked source owners and explicit relative ESM output paths. Package resolution, path mappings, declaration-only targets and incompatible units do not establish a runtime provider.",
+    "Original per-program evidence is retained. A linked view is a separate execution context, and translated functions may still be blocked during entry evaluation."],
+   "capability":
+   "Check static module requests and admit cross-unit ESM views with one compiler graph and live module state. Reconcile provider ownership, source bytes, compiler options and emitted imports before evaluating the view. (WG-7327)"}],
  "audit":
  {"violation_count": 0,
   "modules_audited": 535,
   "exported_theorems": 2598,
-  "constants_audited": 73717}}
+  "constants_audited": 73730}}
