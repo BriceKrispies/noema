@@ -170,10 +170,14 @@ def parseArg (s : String) : Option Value := (parseV (s.length + 1) s.toList).bin
 
 /-- A later-turn event names a function by its order in the host log. Its heap reference is determined during replay. -/
 inductive HostAnswer where
+  /-- The supplied globalThis binding aliases the program's realm. This
+  does not grant arbitrary heap references to the provider. -/
+  | realm
   | value (v : Value)
   | event (index : Nat) (args : Array Value)
 
 def parseHostAnswer (s : String) : Option HostAnswer := do
+  if s == "realm" then return .realm
   if s.startsWith "event:" then
     let chars := (dropStr s 6).toList
     let (name, tail) := chars.span (· != '(')
@@ -425,6 +429,11 @@ def HostAnswer.toValue (answer : HostAnswer) (request : Value) (fns : List Int) 
       | _ => false
     | _ => false
   match answer with
+  | .realm =>
+    let .con _ 5 [.arr es] := request | none
+    let [.con _ 4 [.lit (.bytes op)], .con _ 4 [.lit (.bytes name)]] := es.toList | none
+    guard (keyChars op == "global".toList && keyChars name == "globalThis".toList)
+    return mkV 13 [.lit (.int JsHeap.realmIndex)]
   | .value v => if waits then none else some v
   | .event index args =>
     guard waits

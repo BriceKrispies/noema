@@ -97,7 +97,7 @@ def intrinsic (t : Tree) (n : NodeRec) (name : String) : Bool :=
 
 /-- The checker synthesizes this module symbol, with no file or origin.
 Unresolved identifiers and a local variable of the same name do not qualify. -/
-private def globalObject (t : Tree) (n : NodeRec) : Bool :=
+def globalObject (t : Tree) (n : NodeRec) : Bool :=
   n.kind == "Identifier" && n.sym != 0 && t.symName n.sym == "globalThis" &&
     (t.symbol? n.sym).any (fun s => s.declFile == 0 && s.declPos == 0 && s.flags == 1536) &&
     (t.origins.get? n.sym).isNone
@@ -770,7 +770,10 @@ def hostKeyB : B := bcat (primB .bytesMake [il 1, litB (.u8 2)]) (strLit "noema.
 def linkOfDef : DefDecl := defN [vTy, heapTy] vTy fun xs => match xs with
   | [v, h] =>
     refCase v (fun id =>
-      withPd (callN "js.heap.getOwnOrd" [id, hostKeyB, h]) fun ps => iteB (fld ps 0) (fld ps 1) undefB) undefB
+      -- This is an internal association, never an ECMAScript [[Get]].
+      letB (slotsOf (objAt id h)) fun slots =>
+        letB (call3 "js.heap.find" slots hostKeyB (il 0)) fun ix =>
+          iteB (ilt ix (il 0)) undefB (pdField (slotPd slots ix) 1)) undefB
   | _ => failB vTy "js.refused.internal-arity"
 
 /-- The instance `this` holds the handle `hd` the host's constructor answered. -/
@@ -848,8 +851,17 @@ def applyHDef : DefDecl := defE [vTy, vTy, vTy, heapTy] resTy fun xs => match xs
 
 def noArgsB : B := arrVB (arrEmptyB vTy)
 
+/-- A provider returning the realm aliases its own global object. Reading
+the same externally supplied binding through that reference performs a
+new request. A replacement property or accessor takes the ordinary path. -/
 def getHDef : DefDecl := defE [vTy, .bytes, heapTy] resTy fun xs => match xs with
   | [o, key, h] =>
+    let realm := refVB (il realmIndex)
+    let ambient := band (call2 "js.heap.sameValue" o realm) (call2 "js.lib.bytesEq" key (strLit "globalThis"))
+    let provider := iteB ambient
+      (withPd (call3 "js.heap.getOwnOrd" (il realmIndex) key h) fun fields =>
+        band (fld fields 0) (call2 "js.heap.sameValue" (fld fields 1) realm)) bFalse
+    iteB provider (callN "js.host.globalH" [key, h]) <|
     letB (hostRecvB o h) fun r =>
       iteB (bnot (call2 "js.lib.seq" r undefB)) (callN "js.host.reqH" [reqB "get" [r, strVB key], noArgsB, h])
         -- A program receiver can have a getter. Preserve its effects

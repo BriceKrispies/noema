@@ -41,7 +41,7 @@ def kontKey : B := strLit "%k"
 def stKey : B := strLit "%st"
 def srcKey : B := strLit "%src"
 def posKey : B := strLit "%i"
-def wkSlotKey : B := strLit "%wk"
+def wkSlotKey : B := wellKnownKey
 
 /-- The property key of the well-known symbol `Symbol.<name>`: the byte `2`, then the name. -/
 def wkKeyOf (name : B) : B := bcat (primB .bytesMake [il 1, litB (.u8 2)]) name
@@ -89,24 +89,15 @@ def packVal (p : B) : B :=
 /-- The key of the hidden property of `Object.prototype` that holds the well-known symbol of a name. -/
 def wkRegKey (nameBytes : B) : B := bcat (primB .bytesMake [il 1, litB (.u8 3)]) nameBytes
 
-/-- `Symbol.<name>`: the symbol object, made on first use. Answers its reference. -/
+/-- The intrinsic and the language protocol share the same permanent
+identity even when the global Symbol binding has been replaced. -/
 def wkSymDef : DefDecl :=
   defN [vTy, heapTy] resTy (args2 fun nm h =>
-    letB (call1 "js.lib.toStr" nm) fun nb =>
-    letB (slotsOf (objAt (il 0) h)) fun slots =>
-    letB (call3 "js.heap.find" slots (wkRegKey nb) (il 0)) fun ix =>
-      iteB (ilt ix (il 0))
-        (resCase (callN "js.heap.alloc"
-            [ objB (il 5) (refVB (il objectProtoIndex)) bTrue
-                (arrPushB slotTy
-                  (arrPushB slotTy emptySlots
-                    (slotB (strLit "description") (dataPd (strVB (bcat (strLit "Symbol.") nb)) bFalse bFalse bFalse)))
-                  (slotB wkSlotKey (dataPd (strVB nb) bFalse bFalse bFalse))),
-              h ]) fun r h1 =>
-          letB (objAt (il 0) h1) fun o =>
-            resB r (setObjAt (il 0)
-              (withSlots o (arrPushB slotTy (slotsOf o) (slotB (wkRegKey nb) (dataPd r bFalse bFalse bFalse)))) h1))
-        (resB (pdField (slotPd slots ix) 1) h))
+    letB (call1 "js.lib.toStr" nm) fun name =>
+      wellKnownNames.zipIdx.foldr (fun (s, i) rest =>
+        iteB (call2 "js.lib.bytesEq" name (strLit s))
+          (resB (refVB (il (Int.ofNat (firstWellKnown+i)))) h) rest)
+        (failB resTy "js.refused.well-known-symbol"))
 
 /-! ### Generator objects -/
 

@@ -343,7 +343,7 @@ private def weakKeyDef : DefDecl :=
       letB (objAt id h) fun obj =>
       iteB (ieq (classOf obj) (il JsSymbols.symbolClass))
         (letB (slotsOf obj) fun slots =>
-         letB (call3 "js.heap.find" slots (strLit "description") (il 0)) fun ix =>
+         letB (call3 "js.heap.find" slots symbolDescriptionKey (il 0)) fun ix =>
          iteB (ilt ix (il 0)) (failB .bool "js.refused.weak-key-identity")
            (valueCase (pdField (slotPd slots ix) 1)
              [(0, 0, fun _ => bTrue),

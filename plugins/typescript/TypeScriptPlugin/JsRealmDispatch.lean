@@ -1,4 +1,5 @@
 import TypeScriptPlugin.JsHeap
+import Noema.Core.Machine
 
 /-!
 # Operations over live JavaScript references
@@ -12,6 +13,17 @@ accessors or methods.
 namespace TypeScriptPlugin.JsRealmDispatch
 open Noema TypeScriptPlugin.JsLib TypeScriptPlugin.JsBuild TypeScriptPlugin.JsLibStd
 open TypeScriptPlugin.JsHeap
+
+/-- At the identity guard, the machine has already evaluated the
+receiver, property and arguments. The selected arm starts with their
+exact environment and continuation, even when execution subsequently
+throws, makes an external request, fails or runs out of fuel. This proves
+branch selection, not the implementation of any ECMAScript intrinsic. -/
+theorem capturedGuard (P : Program) (fuel : Nat) (env : List Value) (k : List Frame)
+    (selected : Bool) (special general : Expr) :
+    (Noema.run P (fuel+1) (.ret (.lit (.bool selected)) (.iteBranch env special general :: k))).1 =
+    (Noema.run P fuel (.eval (if selected then special else general) env k)).1 := by
+  cases selected <;> rfl
 
 def step (action : B) (next : B → B → B) : B :=
   resCase action fun v h => iteB (call1 "js.lib.isThrown" v) (resB v h) (next v h)
@@ -103,7 +115,7 @@ def withLength (v h : B) (next : B → B → B) :=
     letB (ftoIntB (call1 "js.lib.toNumber" len)) fun n => next n h1
 
 def defs : List (DefId × DefDecl) :=
-  [("js.realm.getMethodValue", lookupDef),
+  [("js.realm.primitive", def2 vTy heapTy .bool primitive), ("js.realm.getMethodValue", lookupDef),
    ("js.realm.toNumber", numberDef), ("js.realm.toUint32", uint32Def),
    ("js.realm.toLength", lengthDef), ("js.realm.ordinaryPrimitive", ordinaryPrimitiveDef),
    ("js.realm.toPrimitive", primitiveDef), ("js.realm.toText", toTextDef)]

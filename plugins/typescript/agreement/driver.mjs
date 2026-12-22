@@ -732,7 +732,8 @@ if (mode === "closed") {
       let s = hostField.slice(5);
       let i = 0;
       while (i < s.length) {
-        const [v, k] = parseAt(s, i);
+        // An external globalThis provider may return the original realm.
+        const [v, k] = /^realm(?:\||$)/.test(s.slice(i)) ? [nativeGlobal, i + 5] : parseAt(s, i);
         as.push(v);
         i = k + (s[k] === "|" ? 1 : 0);
         if (k >= s.length) break;

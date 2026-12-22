@@ -475,7 +475,7 @@ def isBuffer : DefDecl :=
 
 /-! ### Reflect -/
 
-def nonObj (nm : String) (h : B) : B := resB (typeErr (strLit ("Reflect." ++ nm ++ " called on non-object"))) h
+def nonObj (nm : String) (h : B) : B := call2 "js.heap.materializeError" (typeErr (strLit ("Reflect." ++ nm ++ " called on non-object"))) h
 
 /-- `o[k]` with the getters and traps run: the value and the heap. -/
 def getElemH : DefDecl :=
@@ -483,29 +483,33 @@ def getElemH : DefDecl :=
     refCase v (fun id => callN "js.heap.get" [id, callN "js.heap.toKeyH" [k, h], v, invokeB, h])
       (resB (call2 "js.lib.idxGet" v k) h))
 
+/-- A symbol is a primitive even though its identity lives in the heap. -/
+private def reflectTarget (t h : B) (k : B → B) (no : B) : B :=
+  refCase t (fun id => iteB (ieq (classOf (objAt id h)) (il 5)) no (k id)) no
+
 def reflGet : DefDecl :=
   defN [vTy, vTy, vTy, .bool, heapTy] resTy (args5 fun t k rcv has h =>
-    refCase t (fun id => callN "js.heap.get" [id, callN "js.heap.toKeyH" [k, h], iteB has rcv t, invokeB, h]) (nonObj "get" h))
+    reflectTarget t h (fun id => callN "js.heap.get" [id, callN "js.heap.toKeyH" [k, h], iteB has rcv t, invokeB, h]) (nonObj "get" h))
 
 def reflSet : DefDecl :=
   defN [vTy, vTy, vTy, vTy, .bool, heapTy] resTy (args6 fun t k v rcv has h =>
-    refCase t (fun id => callN "js.heap.set" [id, callN "js.heap.toKeyH" [k, h], v, iteB has rcv t, invokeB, h]) (nonObj "set" h))
+    reflectTarget t h (fun id => callN "js.heap.set" [id, callN "js.heap.toKeyH" [k, h], v, iteB has rcv t, invokeB, h]) (nonObj "set" h))
 
 def reflHas : DefDecl :=
   defN [vTy, vTy, heapTy] resTy (args3 fun t k h =>
-    refCase t (fun id => callN "js.exotic.hasH" [id, callN "js.heap.toKeyH" [k, h], h]) (nonObj "has" h))
+    reflectTarget t h (fun id => callN "js.exotic.hasH" [id, callN "js.heap.toKeyH" [k, h], h]) (nonObj "has" h))
 
 def reflDelete : DefDecl :=
   defN [vTy, vTy, heapTy] resTy (args3 fun t k h =>
-    refCase t (fun id => callN "js.heap.delete" [id, callN "js.heap.toKeyH" [k, h], h]) (nonObj "deleteProperty" h))
+    reflectTarget t h (fun id => callN "js.heap.delete" [id, callN "js.heap.toKeyH" [k, h], h]) (nonObj "deleteProperty" h))
 
 def reflOwnKeys : DefDecl :=
   defN [vTy, heapTy] resTy (args2 fun t h =>
-    refCase t (fun id => callN "js.heap.promote" [callN "js.heap.ownKeys" [id, h], h]) (nonObj "ownKeys" h))
+    reflectTarget t h (fun id => callN "js.heap.promote" [callN "js.heap.ownKeys" [id, h], h]) (nonObj "ownKeys" h))
 
 def reflGetProto : DefDecl :=
   defN [vTy, heapTy] resTy (args2 fun t h =>
-    refCase t (fun id => resB (callN "js.heap.getPrototypeOf" [id, h]) h) (nonObj "getPrototypeOf" h))
+    reflectTarget t h (fun id => resB (callN "js.heap.getPrototypeOf" [id, h]) h) (nonObj "getPrototypeOf" h))
 
 /-- Preserve the boolean completion and the live heap, including a rejected
 cycle or a non-extensible receiver. Symbols are primitive despite their heap

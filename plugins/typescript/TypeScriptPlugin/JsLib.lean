@@ -59,7 +59,9 @@ def valueDecl : TypeDecl :=
        ⟨"hostevent", [valueTy, .array valueTy]⟩,
        ⟨"resume", [.arrow valueTy [] (.arrow (.adt "js.Heap" []) [] (.adt "js.Res" []))]⟩,
        ⟨"resumeHost", [.arrow valueTy ["js.host"] (.arrow (.adt "js.Heap" []) ["js.host"] (.adt "js.Res" []))]⟩,
-       ⟨"suspend", [valueTy, valueTy]⟩]⟩
+       ⟨"suspend", [valueTy, valueTy]⟩,
+       -- Private matcher slot of a branded RegExp. It is never a JS value accessible by a property key.
+       ⟨"regexMatcher", [.adt "regex.Node" [], .bool, .bool, .int, .bool, .bool, .bytes]⟩]⟩
 
 def propDecl : TypeDecl := ⟨0, [⟨"prop", [.bytes, valueTy]⟩]⟩
 

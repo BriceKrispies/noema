@@ -260,12 +260,132 @@ def sameValue : DefDecl :=
 
 /-- Shared by the standalone heap and every class table. Collection
 prototypes have distinct identities even though all inherit from Object. -/
+def realmIndex : Int := 7
+def symbolFnIndex : Int := 8
+def symbolForIndex : Int := 9
+def symbolProtoIndex : Int := 10
+def regexpCtorIndex : Int := 11
+def regexpProtoIndex : Int := 12
+def stringProtoIndex : Int := 13
+def firstWellKnown : Nat := 35
+
+def slotsB (xs : List B) : B := xs.foldl (arrPushB slotTy) emptySlots
+def wkBytes (name : String) : B := bcat (primB .bytesMake [il 1, litB (.u8 2)]) (strLit name)
+
+def builtinFn (name : String) (arity : Nat) (extra : List B := []) : B :=
+  objB (il 2) (refVB (il functionProtoIndex)) bTrue (slotsB (
+    [slotB lengthKey (dataPd (numVB (fofIntB (il (Int.ofNat arity)))) bFalse bFalse bTrue),
+     slotB (strLit "name") (dataPd (strVB (strLit name)) bFalse bFalse bTrue)] ++ extra))
+
+def wellKnownNames := ["iterator", "match", "matchAll", "replace", "search", "split", "toPrimitive",
+  "toStringTag", "hasInstance", "isConcatSpreadable", "species", "unscopables", "asyncIterator"]
+
+def symbolDescriptionKey : B := litB (.bytes (ByteArray.mk #[8]))
+def wellKnownKey : B := litB (.bytes (ByteArray.mk #[9]))
+def symbolDescriptionGetterIndex : Int := Int.ofNat (firstWellKnown + wellKnownNames.length + 1)
+
+def symbolKeyForIndex : Int := symbolDescriptionGetterIndex + 1
+def objectCtorIndex : Int := symbolKeyForIndex + 1
+def definePropertyIndex : Int := objectCtorIndex + 1
+def getDescriptorIndex : Int := objectCtorIndex + 2
+def hasOwnIndex : Int := objectCtorIndex + 3
+
+private def descriptorIntrinsics : List B :=
+  let methodSlot (name : String) (id : Int) := slotB (strLit name) (dataPd (refVB (il id)) bTrue bFalse bTrue)
+  [builtinFn "keyFor" 1,
+   builtinFn "Object" 1 [slotB (strLit "prototype") (dataPd (refVB (il objectProtoIndex)) bFalse bFalse bFalse),
+     methodSlot "defineProperty" definePropertyIndex, methodSlot "getOwnPropertyDescriptor" getDescriptorIndex,
+     methodSlot "hasOwn" hasOwnIndex],
+   builtinFn "defineProperty" 3, builtinFn "getOwnPropertyDescriptor" 2, builtinFn "hasOwn" 2]
+
+private def wellKnownObjects : List B := wellKnownNames.map fun nm =>
+  objB (il 5) (refVB (il symbolProtoIndex)) bTrue (slotsB [
+    slotB symbolDescriptionKey (dataPd (strVB (strLit ("Symbol." ++ nm))) bFalse bFalse bFalse),
+    slotB wellKnownKey (dataPd (strVB (strLit nm)) bFalse bFalse bFalse)])
+
+private def realmObjects (stringConstructor : Int) : List B :=
+  let methodSlot := fun (name : String) (id : Int) =>
+    slotB (strLit name) (dataPd (refVB (il id)) bTrue bFalse bTrue)
+  let symbols := wellKnownNames.zipIdx.map fun (nm, i) =>
+    slotB (strLit nm) (dataPd (refVB (il (Int.ofNat (firstWellKnown + i)))) bFalse bFalse bFalse)
+  [objB (il 0) (refVB (il objectProtoIndex)) bTrue
+      (slotsB [methodSlot "globalThis" realmIndex, methodSlot "Symbol" symbolFnIndex, methodSlot "RegExp" regexpCtorIndex, methodSlot "Object" objectCtorIndex, methodSlot "String" stringConstructor]),
+   builtinFn "Symbol" 0 ([slotB (strLit "prototype") (dataPd (refVB (il symbolProtoIndex)) bFalse bFalse bFalse),
+      methodSlot "for" symbolForIndex, methodSlot "keyFor" symbolKeyForIndex] ++ symbols),
+   builtinFn "for" 1,
+   objB (il 0) (refVB (il objectProtoIndex)) bTrue (slotsB [methodSlot "constructor" symbolFnIndex,
+     slotB (strLit "description") (accPd (refVB (il symbolDescriptionGetterIndex)) undefB bFalse bTrue)])]
+
+def regexpSpeciesGetterIndex : Int := Int.ofNat (firstWellKnown + wellKnownNames.length)
+def regexpFnFirst : Int := 14
+def regexpFnLast : Int := 34
+def regexpClass : Int := 16
+
+/-- Accessors read the receiver's actual internal slots on every lookup.
+Flags are asked for in the order specified by RegExp.prototype.flags. -/
+def regexpFlags : List (String × String) :=
+  [("hasIndices","d"), ("global","g"), ("ignoreCase","i"), ("multiline","m"),
+   ("dotAll","s"), ("unicode","u"), ("unicodeSets","v"), ("sticky","y")]
+
+def regexpProtocols : List String := ["match", "search", "replace", "split", "matchAll"]
+
+private def regexIntrinsicsAt (sourceGetter : Int) : List B :=
+  let data (key : B) (id : Int) := slotB key (dataPd (refVB (il id)) bTrue bFalse bTrue)
+  let access (name : String) (id : Int) := slotB (strLit name) (accPd (refVB (il id)) undefB bFalse bTrue)
+  let names := "flags" :: regexpFlags.map Prod.fst
+  let rx := [data (strLit "constructor") regexpCtorIndex, data (strLit "exec") 14, data (strLit "test") 15] ++
+    (names.zipIdx.map fun entry => access entry.1 (26 + Int.ofNat entry.2)) ++ [access "source" sourceGetter] ++
+    (regexpProtocols.zipIdx.map fun entry => data (wkBytes entry.1) (16 + Int.ofNat entry.2))
+  let strings := regexpProtocols.zipIdx.map fun entry => data (strLit entry.1) (21 + Int.ofNat entry.2)
+  let methods (symbol : Bool) := regexpProtocols.map fun name =>
+    builtinFn (if symbol then "[Symbol." ++ name ++ "]" else name) (if name == "replace" || name == "split" then 2 else 1)
+  [builtinFn "RegExp" 2 [slotB (strLit "prototype") (dataPd (refVB (il regexpProtoIndex)) bFalse bFalse bFalse),
+      slotB (wkBytes "species") (accPd (refVB (il regexpSpeciesGetterIndex)) undefB bFalse bTrue)],
+   objB (il 0) (refVB (il objectProtoIndex)) bTrue (slotsB rx),
+   objB (il 0) (refVB (il objectProtoIndex)) bTrue (slotsB strings),
+   builtinFn "exec" 1, builtinFn "test" 1] ++
+  methods true ++ methods false ++ (names.map fun name => builtinFn ("get " ++ name) 0)
+
+
+def errorProtoStart : Nat := firstWellKnown + wellKnownNames.length + 7
+def errorClass : Int := 27
+def errorPrototypeNames : List String := ["Error", "RangeError", "TypeError"]
+
+/-- Error objects inherit their name. User code can change the name without
+changing the object's identity or its `instanceof` result. -/
+def errorIntrinsics : List B := errorPrototypeNames.map fun name =>
+  let parent := if name == "Error" then objectProtoIndex else Int.ofNat errorProtoStart
+  objB (il 0) (refVB (il parent)) bTrue (slotsB [
+    slotB (strLit "name") (dataPd (strVB (strLit name)) bTrue bFalse bTrue),
+    slotB (strLit "message") (dataPd (strVB (strLit "")) bTrue bFalse bTrue)])
+
+def errorPrototype (name : B) : B :=
+  errorPrototypeNames.zipIdx.foldr (fun (s, i) rest =>
+    iteB (call2 "js.lib.bytesEq" name (strLit s)) (il (Int.ofNat (errorProtoStart + i))) rest) (il (-1))
+
+def regexpSourceGetterIndex : Int := Int.ofNat (errorProtoStart + errorIntrinsics.length)
+def regexpIteratorClass : Int := 28
+def regexpIteratorProtoIndex : Int := regexpSourceGetterIndex + 1
+def regexpIteratorNextIndex : Int := regexpIteratorProtoIndex + 1
+def stringCtorIndex : Int := regexpIteratorNextIndex + 1
+def regexIntrinsics : List B := regexIntrinsicsAt regexpSourceGetterIndex
+
 def intrinsicPrototypes : List B :=
-  [ emptyObject nullB,
+  [ objB (il 0) nullB bTrue (slotsB [
+      slotB (strLit "constructor") (dataPd (refVB (il objectCtorIndex)) bTrue bFalse bTrue)]),
     objB (il 1) (refVB (il objectProtoIndex)) bTrue (arrPushB slotTy emptySlots (lengthSlot fZeroB)),
     functionPrototype,
     emptyObject (refVB (il objectProtoIndex)), emptyObject (refVB (il objectProtoIndex)),
-    emptyObject (refVB (il objectProtoIndex)), emptyObject (refVB (il objectProtoIndex)) ]
+    emptyObject (refVB (il objectProtoIndex)), emptyObject (refVB (il objectProtoIndex)) ] ++
+    realmObjects stringCtorIndex ++ regexIntrinsics ++ wellKnownObjects ++ [builtinFn "get [Symbol.species]" 0, builtinFn "get description" 0] ++ descriptorIntrinsics ++ errorIntrinsics ++
+    [builtinFn "get source" 0,
+      objB (il 0) (refVB (il objectProtoIndex)) bTrue (slotsB [
+        slotB (strLit "next") (dataPd (refVB (il regexpIteratorNextIndex)) bTrue bFalse bTrue)]),
+      builtinFn "next" 0,
+      builtinFn "String" 1 [slotB (strLit "prototype") (dataPd (refVB (il stringProtoIndex)) bFalse bFalse bFalse)]]
+
+#guard regexIntrinsics.length == firstWellKnown - 11
+#guard intrinsicPrototypes.length == stringCtorIndex.toNat + 1
 
 def startDef : DefDecl :=
   { params := 0, ty := heapTy
@@ -275,6 +395,21 @@ def startDef : DefDecl :=
 def allocDef : DefDecl :=
   def2 objTy heapTy resTy fun o h =>
     caseB h [(1, fun fs => resB (refVB (arrLenB objTy (fld fs 0))) (heapB (arrPushB objTy (fld fs 0) o)))]
+
+/-- Attach identity at the creation of a fresh native error with a message.
+An existing reference (including a rethrow), normal result or non-error
+throw passes through unchanged. Only fresh completions may enter this
+adapter. Catching a value can never itself allocate a new exception. -/
+def materializeErrorDef : DefDecl :=
+  def2 vTy heapTy resTy fun result h =>
+    let same := resB result h
+    valueCase result [(9, 1, fun marker =>
+      valueCase (fst marker) [(8, 2, fun fields =>
+        letB (errorPrototype (fst fields)) fun proto =>
+          iteB (ilt proto (il 0)) (failB resTy "js.refused.error-prototype") <|
+          let own := slotB (strLit "message") (dataPd (strVB (fld fields 1)) bTrue bFalse bTrue)
+          let obj := objB (il errorClass) (refVB proto) bTrue (slotsB [own])
+          resCase (call2 "js.heap.alloc" obj h) fun ref next => resB (throwVB ref) next)] same)] same
 
 /-- `OrdinaryObjectCreate(proto)`: an empty ordinary object whose prototype is `proto` (`null` or a `ref`). -/
 def newObjectDef : DefDecl :=
@@ -388,7 +523,7 @@ private def checkPrototype (id : B) (ty : Ty) (body : B) : B :=
 /-- Object.prototype owns these non-enumerable properties. Their presence
 is known even when the descriptor and function value are not represented. -/
 def objectProtoNames : List String :=
-  ["constructor", "__defineGetter__", "__defineSetter__", "hasOwnProperty", "__lookupGetter__", "__lookupSetter__",
+  ["__defineGetter__", "__defineSetter__", "hasOwnProperty", "__lookupGetter__", "__lookupSetter__",
    "isPrototypeOf", "propertyIsEnumerable", "toString", "valueOf", "__proto__", "toLocaleString"]
 
 private def objectMemberDef : DefDecl :=
@@ -417,7 +552,44 @@ private def implicitArrayMember (id key : B) : B :=
 private def implicitMember (id key : B) : B :=
   band (ieq id (il objectProtoIndex)) (call1 "js.heap.objectMember" key)
 
-private def checkObjectMember (id key : B) (ty : Ty) (body : B) : B :=
+private def isErrorPrototype (id : B) : B :=
+  band (ile (il (Int.ofNat errorProtoStart)) id)
+    (ilt id (il (Int.ofNat (errorProtoStart + errorIntrinsics.length))))
+
+/-- The standard name/message descriptors are represented. The stack and
+the functions on Error prototypes cannot be observed as absent. -/
+private def checkErrorMember (id key h : B) (ty : Ty) (body : B) : B :=
+  let gap := iteB (isErrorPrototype id)
+    (bor (call2 "js.lib.bytesEq" key (strLit "constructor"))
+         (call2 "js.lib.bytesEq" key (strLit "toString")))
+    (iteB (call2 "js.lib.bytesEq" key (strLit "stack")) (ieq (classOf (objAt id h)) (il errorClass)) bFalse)
+  iteB gap (failB ty "js.refused.error-property") body
+
+/-- Incomplete intrinsic descriptors are not evidence of absence. Limit
+the exposed realm view to the bindings and surfaces implemented here. -/
+private def realmMemberDef : DefDecl :=
+  def2 .int .bytes .bool fun id key =>
+    let named (xs : List String) := xs.foldr (fun n r => bor (call2 "js.lib.bytesEq" key (strLit n)) r) bFalse
+    iteB (ieq id (il realmIndex)) (named ["globalThis", "Symbol", "RegExp", "Object", "String"]) <|
+    iteB (ieq id (il symbolFnIndex)) (named (["for","keyFor","prototype","name","length"] ++ wellKnownNames)) <|
+    iteB (ieq id (il regexpIteratorProtoIndex)) (named ["next"]) <|
+    iteB (ieq id (il stringCtorIndex)) (named ["prototype","name","length"]) <|
+    iteB (ieq id (il objectCtorIndex)) (named ["defineProperty","getOwnPropertyDescriptor","hasOwn","prototype","name","length"]) <|
+    iteB (ieq id (il symbolProtoIndex)) (bnot (bor (named ["valueOf","toString"])
+      (bor (call2 "js.lib.bytesEq" key (wkBytes "toPrimitive")) (call2 "js.lib.bytesEq" key (wkBytes "toStringTag"))))) <|
+    iteB (ieq id (il regexpCtorIndex)) (bor (named ["prototype","name","length"])
+        (call2 "js.lib.bytesEq" key (wkBytes "species"))) <|
+    iteB (ieq id (il regexpProtoIndex)) (bnot (named ["toString","compile"])) <|
+    iteB (ieq id (il stringProtoIndex)) (named regexpProtocols) bTrue
+
+private def checkRealmMember (id key : B) (ty : Ty) (body : B) : B :=
+  iteB (bor (bor (ieq id (il stringCtorIndex)) (ieq id (il regexpIteratorProtoIndex)))
+    (bor (ieq id (il objectCtorIndex)) (band (ile (il realmIndex) id) (ile id (il stringProtoIndex)))))
+    (iteB (call2 "js.heap.realmMember" id key) body (failB ty "js.refused.incomplete-intrinsic-property")) body
+
+private def checkObjectMember (id key h : B) (ty : Ty) (body : B) : B :=
+  checkRealmMember id key ty <|
+  checkErrorMember id key h ty <|
   iteB (implicitMember id key) (failB ty "js.refused.object-prototype-property")
     (iteB (implicitArrayMember id key) (failB ty "js.refused.array-prototype-property") body)
 
@@ -425,7 +597,7 @@ private def checkObjectMember (id key : B) (ty : Ty) (body : B) : B :=
 def getOwnDef : DefDecl :=
   defN [.int, .bytes, heapTy] pdTy (args3 fun id key h =>
     checkPrototype id pdTy <|
-    checkObjectMember id key pdTy <|
+    checkObjectMember id key h pdTy <|
     letB (slotsOf (objAt id h)) fun slots =>
       letB (call3 "js.heap.find" slots key (il 0)) fun idx =>
         iteB (ilt idx (il 0))
@@ -558,7 +730,7 @@ def arrDefineDef : DefDecl :=
 def defineOwnDef : DefDecl :=
   defN [.int, .bytes, pdTy, heapTy] resTy (args4 fun id key pd h =>
     checkPrototype id resTy <|
-    checkObjectMember id key resTy <|
+    checkObjectMember id key h resTy <|
     letB (classOf (objAt id h)) fun cls =>
     -- The collection's slots are exclusively private entries. Reject own
     -- property definitions through any alias, including a Reflect receiver.
@@ -606,7 +778,11 @@ def hasOwnDef : DefDecl :=
           (13, 1, fun f =>
             let id := fst f
             letB (objAt id h) fun obj =>
-              iteB (bor (ile id (il weakMapProtoIndex)) (ilt (il 2) (classOf obj))) refused
+              checkRealmMember id key vTy <|
+              checkErrorMember id key h vTy <|
+              iteB (ieq (classOf obj) (il 5)) fV <|
+              iteB (bor (ile id (il weakMapProtoIndex))
+                (band (ilt (il 2) (classOf obj)) (bnot (ieq (classOf obj) (il errorClass))))) refused
                 (iteB (ile (il 0) (findOwnSlot obj key)) tV
                   (iteB (band (ieq (classOf obj) (il 2))
                     (bor (call2 "js.lib.bytesEq" key lengthKey)
@@ -617,6 +793,8 @@ def hasOwnDef : DefDecl :=
 def hasPropertyDef : DefDecl :=
   defN [.int, .bytes, heapTy] .bool (args3 fun id key h =>
     checkPrototype id .bool <|
+    checkRealmMember id key .bool <|
+    checkErrorMember id key h .bool <|
     iteB (bor (implicitMember id key) (implicitArrayMember id key)) bTrue <|
     letB (objAt id h) fun o =>
       iteB (ile (il 0) (findOwnSlot o key)) bTrue
@@ -627,7 +805,7 @@ def hasPropertyDef : DefDecl :=
 def getDef : DefDecl :=
   defN [.int, .bytes, vTy, callTy, heapTy] resTy (args5 fun id key rcv call h =>
     checkPrototype id resTy <|
-    checkObjectMember id key resTy <|
+    checkObjectMember id key h resTy <|
     letB (objAt id h) fun o =>
       letB (slotsOf o) fun slots =>
         letB (findOwnSlot o key) fun idx =>
@@ -664,7 +842,7 @@ def setDef : DefDecl :=
           (bnot (call2 "js.lib.bytesEq" key (bcat (primB .bytesMake [il 1, litB (.u8 2)]) (strLit "unscopables")))))
         (callN "js.heap.setOnReceiver" [key, v, rcv, h])
         (failB resTy "js.refused.array-prototype-property")) <|
-    checkObjectMember id key resTy <|
+    checkObjectMember id key h resTy <|
     letB (objAt id h) fun o =>
       letB (slotsOf o) fun slots =>
         letB (call3 "js.heap.find" slots key (il 0)) fun idx =>
@@ -686,6 +864,16 @@ def rejectedWriteDef : DefDecl :=
     letB (objAt id h) fun o =>
       letB (call3 "js.heap.find" (slotsOf o) key (il 0)) fun ix =>
         let typeErr (msg : B) : B := conB valueId 9 [conB valueId 8 [strLit "TypeError", msg]]
+        let inheritedGetter := band (ilt ix (il 0))
+          (band (ieq (classOf o) (il regexpClass)) (call2 "js.heap.sameValue" (protoOf o) (refVB (il regexpProtoIndex))))
+        iteB inheritedGetter
+          (letB (call3 "js.heap.getOwnOrd" (il regexpProtoIndex) key h) fun pd =>
+            iteB (band (pdField pd 4) (call2 "js.lib.seq" (pdField pd 7) undefB))
+              (call2 "js.heap.materializeError" (typeErr (bcat (strLit "Cannot set property ")
+                (bcat key (strLit " of [object Object] which has only a getter")))) h)
+              (failB resTy "js.refused.assignment-failure")) <|
+        iteB (band (ieq (classOf o) (il regexpClass)) (call2 "js.lib.bytesEq" key (strLit "lastIndex")))
+          (call2 "js.heap.materializeError" (typeErr (strLit "Cannot assign to read only property 'lastIndex' of object '[object RegExp]'")) h) <|
         iteB (ieq (classOf o) (il 0))
           (iteB (ilt ix (il 0))
             (iteB (extOf o) (failB resTy "js.refused.assignment-failure")
@@ -737,7 +925,7 @@ def freezeDef : DefDecl :=
 def deleteDef : DefDecl :=
   defN [.int, .bytes, heapTy] resTy (args3 fun id key h =>
     checkPrototype id resTy <|
-    checkObjectMember id key resTy <|
+    checkObjectMember id key h resTy <|
     -- Intrinsic methods are implicit. Deleting one via a prototype alias
     -- cannot leave its later dispatch enabled merely because no slot exists.
     iteB (band (ieq id (il arrayProtoIndex))
@@ -772,21 +960,45 @@ def idxKeysDef : DefDecl :=
       iteB (ilt m (il 0)) acc
         (call3 "js.heap.idxKeys" slots m (arrPushB vTy acc (strVB (call1 "js.lib.numToStr" (fofIntB m)))))
 
-/-- `[[OwnPropertyKeys]]`: an array value of strings, the array indices ascending, then the other keys in the order the
-properties were created. -/
+/-- A symbol key is an unforgeable internal encoding. Resolve it to
+the original value, never to the description or a new symbol. Metadata
+has no matching symbol, so it cannot appear in the result. -/
+def decodedKeyDef : DefDecl :=
+  def3 .bytes .int heapTy vTy fun key i h =>
+    letB (caseB h [(1, fun fs => arrLenB objTy (fld fs 0))]) fun n =>
+      iteB (ile n i) undefB <|
+      let next := call3 "js.heap.decodedKey" key (iadd i (il 1)) h
+      iteB (ieq (classOf (objAt i h)) (il 5))
+        (iteB (call2 "js.lib.bytesEq" key (call2 "js.heap.toKeyH" (refVB i) h)) (refVB i) next) next
+
+/-- [[OwnPropertyKeys]] orders indices, then strings, then symbols.
+String and symbol insertion orders are independent. -/
 def ownKeysDef : DefDecl :=
   def2 .int heapTy vTy fun id h =>
     -- Never expose internal slots or an incomplete descriptor list.
+    iteB (bor (band (ile (il realmIndex) id) (ile id (il stringProtoIndex))) (ieq (classOf (objAt id h)) (il 5)))
+      (failB vTy "js.refused.incomplete-intrinsic-keys") <|
     checkPrototype id vTy <|
+    iteB (bor (isErrorPrototype id) (ieq (classOf (objAt id h)) (il errorClass)))
+      (failB vTy "js.refused.error-property") <|
     iteB (ieq id (il objectProtoIndex)) (failB vTy "js.refused.object-prototype-property") <|
     iteB (ieq id (il arrayProtoIndex)) (failB vTy "js.refused.array-prototype-property") <|
     iteB (ieq (classOf (objAt id h)) (il 2)) (failB vTy "js.refused.function-property") <|
     letB (slotsOf (objAt id h)) fun slots =>
-      arrVB (arrFoldB slotTy (.array vTy) slots (call3 "js.heap.idxKeys" slots (il (-1)) (arrEmptyB vTy))
+      let stringKey (key : B) := ieq (imod (primB .bytesLen [key]) (il 2)) (il 0)
+      letB (arrFoldB slotTy (.array vTy) slots (call3 "js.heap.idxKeys" slots (il (-1)) (arrEmptyB vTy))
         (lam2 (.array vTy) slotTy (.array vTy) fun acc s =>
           caseB s [(2, fun fs =>
-            iteB (call2 "js.lib.bytesEq" (fld fs 0) collectionEntryKey) acc
-              (iteB (ilt (call1 "js.heap.indexOf" (fld fs 0)) (il 0)) (arrPushB vTy acc (strVB (fld fs 0))) acc))]))
+            let key := fld fs 0
+            iteB (band (stringKey key) (ilt (call1 "js.heap.indexOf" key) (il 0)))
+              (arrPushB vTy acc (strVB key)) acc)])) fun strings =>
+      arrVB (arrFoldB slotTy (.array vTy) slots strings
+        (lam2 (.array vTy) slotTy (.array vTy) fun acc s =>
+          caseB s [(2, fun fs =>
+            let key := fld fs 0
+            iteB (bor (stringKey key) (ile (primB .bytesLen [key]) (il 1))) acc <|
+            letB (call3 "js.heap.decodedKey" key (il (Int.ofNat firstWellKnown)) h) fun v =>
+              iteB (call2 "js.lib.seq" v undefB) acc (arrPushB vTy acc v))]))
 
 /-! ### Reads, writes and literals for the translation -/
 
@@ -869,7 +1081,7 @@ def toKeyHDef : DefDecl :=
     refCase k
       (fun id => iteB (ieq (classOf (objAt id h)) (il 5))
         -- a well-known symbol (`Symbol.iterator`, WG-6638) is keyed by its name: the byte `2`, then the name
-        (letB (call3 "js.heap.find" (slotsOf (objAt id h)) (strLit "%wk") (il 0)) fun wi =>
+        (letB (call3 "js.heap.find" (slotsOf (objAt id h)) wellKnownKey (il 0)) fun wi =>
           iteB (ilt wi (il 0)) (callN "js.heap.symKey" [id])
             (valueCase (pdField (slotPd (slotsOf (objAt id h)) wi) 1)
               [(4, 1, fun f => bcat (primB .bytesMake [il 1, litB (.u8 2)]) (fst f))] (failB .bytes "js.refused.property-key")))
@@ -1489,7 +1701,7 @@ def dispatchDefs : List (DefId × DefDecl) :=
     ("js.heap.get", dispatchDef "get" [.int, .bytes, vTy, callTy, heapTy] resTy 0),
     ("js.heap.set", dispatchDef "set" [.int, .bytes, vTy, vTy, callTy, heapTy] resTy 0),
     ("js.heap.delete", dispatchDef "delete" [.int, .bytes, heapTy] resTy 0),
-    ("js.heap.ownKeys", dispatchDef "ownKeys" [.int, heapTy] vTy 0),
+    ("js.heap.decodedKey", decodedKeyDef), ("js.heap.ownKeys", dispatchDef "ownKeys" [.int, heapTy] vTy 0),
     ("js.heap.getPrototypeOf", dispatchDef "getPrototypeOf" [.int, heapTy] vTy 0),
     ("js.heap.setPrototypeOf", dispatchDef "setPrototypeOf" [.int, vTy, heapTy] resTy 0),
     ("js.heap.preventExtensions", dispatchDef "preventExtensions" [.int, heapTy] heapTy 0),
@@ -1502,6 +1714,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.heap.appendGo", appendGoDef), ("js.heap.appendArgs", appendArgsDef),
     ("js.heap.hofReceiver", hofReceiverDef), ("js.heap.arrayTest", arrayTestDef),
     ("js.heap.sameValue", sameValue), ("js.heap.start", startDef), ("js.heap.alloc", allocDef),
+    ("js.heap.realmMember", realmMemberDef), ("js.heap.materializeError", materializeErrorDef),
     ("js.heap.newObject", newObjectDef), ("js.heap.newArray", newArrayDef), ("js.heap.arrayFrom", arrayFromDef),
     ("js.heap.objectCreate", objectCreateDef), ("js.heap.intrinsicInstance", intrinsicInstanceDef),
     ("js.heap.objectMember", objectMemberDef),

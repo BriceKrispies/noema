@@ -166,8 +166,8 @@ structure Table where
   evaluation : Option (Noema.Layer2.EvaluationIndex Nat) := none
   /-- The property keys of the members of the usable classes: a property access with one of these names may touch a class. -/
   keys : List String := []
-  /-- The heap index of the `Error.prototype` object (`0`: no class extends `Error`, and the heap has none). -/
-  errProto : Nat := 0
+  /-- Error subclasses and errors produced by language operations share the same prototype. -/
+  errProto : Nat := errorProtoStart
   /-- The indexes of the final table (`withIndex`); without them the lookups scan the arrays (same answers). -/
   ix : Option TableIx := none
 
@@ -540,9 +540,7 @@ def build (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (cs : List (String �
     (reach : Std.HashMap Nat (List Nat) := {}) : Table :=
   let raw := buildRaw t decls cs hostSyms reach
   let marked := raw.classes.map fun c => { c with usable := !badDeep t raw 64 c }
-  -- Error.prototype follows the intrinsic prototypes in both heap layouts.
   let first := intrinsicPrototypes.length
-  let hasErr := marked.any fun c => c.usable && c.extendsError
   -- After the intrinsics come each class's prototype and the function
   -- object of each of its instance methods and accessors
   let (laid, top) := marked.foldl (fun (acc : Array ClassInfo × Nat) (c : ClassInfo) =>
@@ -553,8 +551,8 @@ def build (t : Tree) (decls : Std.HashMap (Nat × Nat) Nat) (cs : List (String �
         if m.kind == .block || m.kind == .field then (a.1.push m, a.2)
         else (a.1.push { m with fnIdx := a.2 }, a.2 + 1)) (#[], cursor + 1)
       (acc.1.push { c with protoIdx := cursor, members := ms.toList, classObjIdx := next },
-        next + 1)) (#[], if hasErr then first + 1 else first)
-  let tb : Table := { classes := laid, top := top, errProto := if hasErr then first else 0 }
+        next + 1)) (#[], first)
+  let tb : Table := { classes := laid, top := top }
   { tb with keys := (tb.classes.toList.filter (·.usable)).flatMap fun c => (c.members.map (·.key)).filter (· != "") }
 
 /-- Whether the program has a class that the translation carries. -/
@@ -591,10 +589,6 @@ def ordinaryCallable (t : Tree) (n : NodeRec) : Bool :=
 indices of JsHeap.startDef. -/
 def startWith (t : Tree) (tb : Table) (lengthOf : NodeRec → Nat) : DefDecl :=
   let intr := intrinsicPrototypes
-  let intr : List B := if tb.errProto == 0 then intr else intr ++
-    [ objB (il 0) (refVB (il objectProtoIndex)) bTrue
-        (arrPushB slotTy (arrPushB slotTy emptySlots (slotB (strLit "name") (dataPd (strVB (strLit "Error")) bTrue bFalse bTrue)))
-          (slotB (strLit "message") (dataPd (strVB (strLit "")) bTrue bFalse bTrue))) ]
   let objs : List B := (tb.classes.toList.filter (fun c => c.usable && !c.isLocal)).flatMap fun c =>
     let parent : B := match c.super?.bind tb.get? with
       | some s => refVB (il s.protoIdx)
@@ -723,7 +717,23 @@ def invokeWith (tb : Table) (ok : String → Except String (DefId × Nat × Bool
             callN d ([recv] ++ argList n rest false ++ [h])
         (m.fnIdx, body)
     refCase fn
-      (fun id => entries.foldr (fun (e : Nat × B) (acc : B) => iteB (ieq id (il e.1)) e.2 acc)
+      (fun id =>
+        -- Inspect the captured function identity, never the binding or
+        -- property again. Argument evaluation may have replaced either.
+        let atArg (i : Int) := call2 "js.lib.idxGet" arg (numVB (fofIntB (il i)))
+        iteB (ieq id (il definePropertyIndex)) (callN "js.realm.defineProperty" [atArg 0, atArg 1, atArg 2, h]) <|
+        iteB (ieq id (il getDescriptorIndex)) (call3 "js.realm.getDescriptor" (atArg 0) (atArg 1) h) <|
+        iteB (ieq id (il hasOwnIndex)) (call3 "js.realm.hasOwn" (atArg 0) (atArg 1) h) <|
+        iteB (ieq id (il symbolKeyForIndex)) (call2 "js.realm.keyFor" (atArg 0) h) <|
+        iteB (ieq id (il regexpIteratorNextIndex)) (call2 "js.regex.iteratorNext" recv h) <|
+        iteB (ieq id (il regexpSourceGetterIndex)) (call2 "js.regex.source" recv h) <|
+        iteB (ieq id (il symbolDescriptionGetterIndex)) (call2 "js.realm.description" recv h) <|
+        iteB (ieq id (il symbolFnIndex)) (callN "js.realm.symbolCall" [arg, h]) <|
+        iteB (ieq id (il symbolForIndex)) (callN "js.realm.registryCall" [arg, h]) <|
+        iteB (ieq id (il regexpSpeciesGetterIndex)) (resB recv h) <|
+        iteB (band (ile (il regexpFnFirst) id) (ile id (il regexpFnLast)))
+          (callN "js.regex.invoke" [fn, recv, arg, h]) <|
+        entries.foldr (fun (e : Nat × B) (acc : B) => iteB (ieq id (il e.1)) e.2 acc)
         (iteB (ieq (classOf (objAt id h)) (il 2))
         (letB (call2 "js.heap.closureCode" id h) fun code =>
           cl.foldr (fun (e : Nat × Except String (DefId × Nat × Nat × Bool)) (acc : B) =>
@@ -820,14 +830,15 @@ def errIsDef : DefDecl :=
       [ (8, 2, fun f => iteB (call2 "js.lib.bytesEq" nm (strLit "Error")) bTrue (call2 "js.lib.bytesEq" (fst f) nm)) ]
       bFalse
 
-/-- `v instanceof E` with the heap: an error value as `errIs`; an object holds for `Error` when `Error.prototype` (the heap
-object `proto`, `0` when the program has none) is on its prototype chain. -/
+/-- `v instanceof E` with the heap. An object follows its current prototype
+chain even after changing its name or rethrowing it. -/
 def instanceOfErrDef : DefDecl :=
   defN [vTy, .bytes, .int, heapTy] .bool (args4 fun v nm proto h =>
     iteB (call2 "js.lib.errIs" v nm) bTrue
       (refCase v
-        (fun id => band (band (ilt (il 0) proto) (call2 "js.lib.bytesEq" nm (strLit "Error")))
-          (callN "js.heap.protoHas" [proto, id, h]))
+        (fun id =>
+          letB (iteB (call2 "js.lib.bytesEq" nm (strLit "Error")) proto (errorPrototype nm)) fun target =>
+            iteB (ilt (il 0) target) (callN "js.heap.protoHas" [target, id, h]) bFalse)
         bFalse))
 
 /-- The `Error(message)` initialisation of an instance of a class that extends `Error`: the own non-enumerable property
