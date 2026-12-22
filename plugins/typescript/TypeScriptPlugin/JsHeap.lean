@@ -373,6 +373,10 @@ private def builtinCtor (name : String) (arity : Nat) (extra : List B) : B :=
 def wellKnownNames := ["iterator", "match", "matchAll", "replace", "search", "split", "toPrimitive",
   "toStringTag", "hasInstance", "isConcatSpreadable", "species", "unscopables", "asyncIterator"]
 
+/-- A wrapper is an object with a private [[SymbolData]] slot. It is
+never the class-5 carrier used to represent a symbol primitive. -/
+def symbolBoxClass : Int := 29
+def symbolDataKey : B := litB (.bytes (ByteArray.mk #[29]))
 def symbolDescriptionKey : B := litB (.bytes (ByteArray.mk #[8]))
 def wellKnownKey : B := litB (.bytes (ByteArray.mk #[9]))
 def symbolDescriptionGetterIndex : Int := Int.ofNat (firstWellKnown + wellKnownNames.length + 1)
@@ -1465,64 +1469,6 @@ def hofReceiverDef : DefDecl :=
       (valueCase src [(5, 1, fun _ => src)]
         (iteB (call1 "js.lib.isNullish" src) (call2 "js.lib.checkNullish" src key) no)))
 
-/-- Append the evaluated arguments in order, then perform the final
-length write even for zero arguments. A setter or failed write must never
-be silently converted into an ordinary data-property append. -/
-private def appendGoDef : DefDecl :=
-  defN [.int, .array vTy, .int, .int, heapTy] resTy (args5 fun id items i len h =>
-    let done := numVB (fofIntB len)
-    let put (key v : B) := callN "js.heap.put" [id, key, v, refB "js.heap.invoke", h]
-    iteB (ile (arrLenB vTy items) i)
-      (resCase (put lengthKey done) fun result h' =>
-        resB (iteB (call1 "js.lib.isThrown" result) result done) h')
-      (resCase (put (call1 "js.lib.numToStr" (fofIntB len)) (arrGetB vTy items i)) fun result h' =>
-        iteB (call1 "js.lib.isThrown" result) (resB result h')
-          (callN "js.heap.appendGo" [id, items, iadd i (il 1), iadd len (il 1), h'])))
-
-/-- ArraySetLength maintains the invariant that every own array index is
-below length. Fresh indices can be defined together iff the live
-length is writable, the array is extensible, the result fits, and neither
-prototype can intercept any indexed write. Otherwise use the stepwise
-descriptor operations (including their partial writes and exceptions). -/
-private def appendArray (id items h : B) : B :=
-  letB (call2 "js.heap.arrLength" id h) fun len =>
-  letB (iadd len (arrLenB vTy items)) fun finish =>
-  letB (objAt id h) fun obj =>
-  letB (slotsOf obj) fun slots =>
-  letB (objAt (il arrayProtoIndex) h) fun ap =>
-  letB (objAt (il objectProtoIndex) h) fun op =>
-  let inherits (o : B) (idx : Int) := refCase (protoOf o) (fun p => ieq p (il idx)) bFalse
-  let plain := [ieq (classOf obj) (il 1), extOf obj, ile finish (il 4294967295),
-    inherits obj arrayProtoIndex, inherits ap objectProtoIndex,
-    valueCase (protoOf op) [(1, 0, fun _ => bTrue)] bFalse,
-    -- Only inherited numeric keys at or above len can intercept a fresh
-    -- write. Never depend on a particular list or order of built-ins.
-    -- ArraySetLength bounds all live indexed properties of the array
-    -- prototype. Object.prototype is ordinary, so inspect its own keys.
-    ieq (classOf ap) (il 1), ieq (classOf op) (il 0),
-    ile (call2 "js.heap.arrLength" (il arrayProtoIndex) h) len,
-    ilt (call2 "js.heap.maxIndex" (slotsOf op) len) (il 0),
-    ieq (call3 "js.heap.find" slots lengthKey (il 0)) (il 0),
-    pdField (slotPd slots (il 0)) 3].foldr band bTrue
-  iteB plain
-    (letB (primB (.arrSet slotTy) [slots, il 0, lengthSlot (fofIntB finish)]) fun start =>
-     letB (arrFoldB vTy (.array slotTy) items start
-       (lam2 (.array slotTy) vTy (.array slotTy) fun acc v =>
-         let i := iadd len (isub (arrLenB slotTy acc) (arrLenB slotTy slots))
-         arrPushB slotTy acc (slotB (call1 "js.lib.numToStr" (fofIntB i)) (dataPd v bTrue bTrue bTrue)))) fun out =>
-       resB (numVB (fofIntB finish)) (setObjAt id (withSlots obj out) h))
-    (callN "js.heap.appendGo" [id, items, il 0, len, h])
-
-/-- An array method is resolved before argument evaluation. Use its
-original receiver and current length, never a rebound local or a copy. -/
-private def appendArgsDef : DefDecl :=
-  defN [vTy, vTy, heapTy] resTy (args3 fun src items h =>
-    refCase src (fun id =>
-      valueCase items [(5, 1, fun fs =>
-        appendArray id (fst fs) h)]
-        (failB resTy "js.refused.internal-arity"))
-      (failB resTy "js.refused.alias-mutation"))
-
 /-- ForEach has no species or output array. Map and filter live with
 the species-producing operations in JsRealmDispatch. -/
 def forEachGoDef : DefDecl :=
@@ -1856,7 +1802,6 @@ def dispatchDefs : List (DefId × DefDecl) :=
 def defs : List (DefId × DefDecl) :=
   dispatchDefs ++
   [ ("js.heap.idxAcc", idxAcc), ("js.heap.indexOf", indexOfKey), ("js.heap.find", findSlot),
-    ("js.heap.appendGo", appendGoDef), ("js.heap.appendArgs", appendArgsDef),
     ("js.heap.hofReceiver", hofReceiverDef), ("js.heap.arrayTest", arrayTestDef),
     ("js.heap.isCallable", isCallableDef), ("js.heap.constructKind", constructKindDef), ("js.heap.isConstructor", isConstructorDef),
     ("js.heap.sameValue", sameValue), ("js.heap.start", startDef), ("js.heap.alloc", allocDef),

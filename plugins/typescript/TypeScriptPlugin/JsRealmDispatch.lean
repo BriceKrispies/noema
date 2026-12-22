@@ -275,6 +275,17 @@ private def writeKey (src key v h : B) :=
   checkedMutation (callN "js.heap.set" [refIndex src, key, v, src, refB "js.heap.invoke", h])
     "Cannot assign to property"
 
+/-- ToObject for represented references. The hidden carrier of a symbol
+is never itself a JavaScript object. Allocate a fresh wrapper on every
+conversion, retaining the primitive and the realm's original prototype. -/
+private def objectReceiverDef : DefDecl :=
+  def2 vTy heapTy resTy fun v h =>
+    iteB (call1 "js.lib.isNullish" v) (typeError "Cannot convert undefined or null to object" h) <|
+    iteB (symbolPrimitive v h)
+      (call2 "js.heap.alloc" (objB (il symbolBoxClass) (refVB (il symbolProtoIndex)) bTrue
+        (arrPushB slotTy emptySlots (slotB symbolDataKey (dataPd v bFalse bFalse bFalse)))) h) <|
+    refCase v (fun _ => resB v h) (failB resTy "js.refused.primitive-box")
+
 /-- Snapshot keys, including symbols, but re-check each descriptor on
 the current heap. An earlier getter or setter can remove or hide a key. -/
 private def assignKeysDef : DefDecl :=
@@ -293,7 +304,8 @@ private def assignSourcesDef : DefDecl :=
     iteB (ile (arrLenB vTy items) i) (resB target h) <|
     letB (arrGetB vTy items i) fun src =>
     iteB (call1 "js.lib.isNullish" src) (next h) <|
-    step (call2 "js.heap.promoteDeep" src h) fun obj h1 =>
+    step (call2 "js.heap.promoteDeep" src h) fun promoted h0 =>
+    step (call2 "js.realm.objectReceiver" promoted h0) fun obj h1 =>
     refCase obj (fun id =>
       letB (call2 "js.heap.ownKeys" id h1) fun keys =>
       step (callN "js.realm.assignKeys" [target, obj, call1 "js.lib.arrElems" keys, il 0, h1])
@@ -303,17 +315,15 @@ private def assignSourcesDef : DefDecl :=
 private def assignDef : DefDecl :=
   def2 vTy heapTy resTy fun pack h =>
     letB (call2 "js.lib.idxGet" pack (intV (il 0))) fun target =>
-    iteB (call1 "js.lib.isNullish" target) (typeError "Cannot convert undefined or null to object" h) <|
-    refCase target (fun _ =>
-      call4 "js.realm.assignSources" target (call1 "js.lib.arrElems" pack) (il 1) h)
-      (failB resTy "js.refused.assign-target")
+    step (call2 "js.realm.objectReceiver" target h) fun obj h1 =>
+    call4 "js.realm.assignSources" obj (call1 "js.lib.arrElems" pack) (il 1) h1
 
 private def deleteIndex (src i h : B) :=
   checkedMutation (call3 "js.heap.delete" (refIndex src) (keyAt i) h) "Cannot delete property"
 
-private def withMutableLength (src h : B) (k : B → B → B) :=
-  iteB (call1 "js.lib.isNullish" src) (typeError "Cannot convert undefined or null to object" h) <|
-  refCase src (fun _ => arrayLikeLength src h k) (failB resTy "js.refused.primitive-array-mutation")
+private def withMutableLength (value h : B) (k : B → B → B → B) :=
+  step (call2 "js.realm.objectReceiver" value h) fun src h1 =>
+  arrayLikeLength src h1 (k src)
 
 /-- Move only present entries, consulting the current heap on each step.
 The absent case deletes the destination, preserving holes. Descending
@@ -332,7 +342,7 @@ private def moveIndicesDef : DefDecl :=
 write, so a rejected length write cannot undo an observable deletion. -/
 private def removeEndDef (front : Bool) : DefDecl :=
   def2 vTy heapTy resTy fun src h =>
-    withMutableLength src h fun n h1 =>
+    withMutableLength src h fun src n h1 =>
     let finish (v len heap : B) :=
       step (writeKey src lengthKey (intV len) heap) fun _ h2 => resB v h2
     iteB (ieq n (il 0)) (finish undefB (il 0) h1) <|
@@ -349,9 +359,62 @@ private def writeItemsDef : DefDecl :=
     step (writeKey src (keyAt (iadd start i)) (arrGetB vTy items i) h) fun _ h1 =>
     callN "js.realm.writeItems" [src, items, start, iadd i (il 1), h1])
 
+/-- Generic tail of push after the length read. Indexed setters may
+change extensibility or length before the next write. -/
+private def appendAtDef : DefDecl :=
+  def4 vTy (.array vTy) .int heapTy resTy fun src items start h =>
+    letB (iadd start (arrLenB vTy items)) fun size =>
+    iteB (ilt (il 9007199254740991) size) (typeError "Invalid array length" h) <|
+    step (callN "js.realm.writeItems" [src, items, start, il 0, h]) fun _ h1 =>
+    step (writeKey src lengthKey (intV size) h1) fun _ h2 => resB (intV size) h2
+
+/-- ArraySetLength maintains the invariant that every own array index is
+below length. Fresh indices can be defined together iff the live
+length is writable, the array is extensible, the result fits, and neither
+prototype can intercept any indexed write. Otherwise use the stepwise
+descriptor operations (including their partial writes and exceptions). -/
+private def appendArray (id items h : B) : B :=
+  letB (call2 "js.heap.arrLength" id h) fun len =>
+  letB (iadd len (arrLenB vTy items)) fun finish =>
+  letB (objAt id h) fun obj =>
+  letB (slotsOf obj) fun slots =>
+  letB (objAt (il arrayProtoIndex) h) fun ap =>
+  letB (objAt (il objectProtoIndex) h) fun op =>
+  let inherits (o : B) (idx : Int) := refCase (protoOf o) (fun p => ieq p (il idx)) bFalse
+  let plain := [ieq (classOf obj) (il 1), extOf obj, ile finish (il 4294967295),
+    inherits obj arrayProtoIndex, inherits ap objectProtoIndex,
+    valueCase (protoOf op) [(1, 0, fun _ => bTrue)] bFalse,
+    -- Only inherited numeric keys at or above len can intercept a fresh
+    -- write. Never depend on a particular list or order of built-ins.
+    -- ArraySetLength bounds all live indexed properties of the array
+    -- prototype. Object.prototype is ordinary, so inspect its own keys.
+    ieq (classOf ap) (il 1), ieq (classOf op) (il 0),
+    ile (call2 "js.heap.arrLength" (il arrayProtoIndex) h) len,
+    ilt (call2 "js.heap.maxIndex" (slotsOf op) len) (il 0),
+    ieq (call3 "js.heap.find" slots lengthKey (il 0)) (il 0),
+    pdField (slotPd slots (il 0)) 3].foldr band bTrue
+  iteB plain
+    (letB (primB (.arrSet slotTy) [slots, il 0, lengthSlot (fofIntB finish)]) fun start =>
+     letB (arrFoldB vTy (.array slotTy) items start
+       (lam2 (.array slotTy) vTy (.array slotTy) fun acc v =>
+         let i := iadd len (isub (arrLenB slotTy acc) (arrLenB slotTy slots))
+         arrPushB slotTy acc (slotB (call1 "js.lib.numToStr" (fofIntB i)) (dataPd v bTrue bTrue bTrue)))) fun out =>
+       resB (numVB (fofIntB finish)) (setObjAt id (withSlots obj out) h))
+    (callN "js.realm.appendAt" [refVB id, items, len, h])
+
+/-- An array method is resolved before argument evaluation. Use its
+original receiver and current length, never a rebound local or a copy. -/
+private def appendArgsDef : DefDecl :=
+  defN [vTy, vTy, heapTy] resTy (args3 fun src items h =>
+    refCase src (fun id =>
+      valueCase items [(5, 1, fun fs =>
+        appendArray id (fst fs) h)]
+        (failB resTy "js.refused.internal-arity"))
+      (failB resTy "js.refused.alias-mutation"))
+
 private def unshiftDef : DefDecl :=
   def3 vTy vTy heapTy resTy fun src pack h =>
-    withMutableLength src h fun n h1 =>
+    withMutableLength src h fun src n h1 =>
     letB (call1 "js.lib.arrElems" pack) fun items =>
     letB (arrLenB vTy items) fun count =>
     letB (iadd n count) fun size =>
@@ -487,7 +550,7 @@ Capture the original length before coercion. Only after the size check
 may species construction and the first removed-element read occur. -/
 private def spliceDef : DefDecl :=
   def3 vTy vTy heapTy resTy fun src pack h =>
-    withMutableLength src h fun len h1 =>
+    withMutableLength src h fun src len h1 =>
     letB (arrLenB vTy (call1 "js.lib.arrElems" pack)) fun argc =>
     let arg (i : Int) := call2 "js.lib.idxGet" pack (intV (il i))
     relativeIndex (arg 0) len (il 0) h1 fun first h2 =>
@@ -593,9 +656,9 @@ def defs : List (DefId × DefDecl) :=
    ("js.realm.enumerableValues", enumerableValuesDef), ("js.realm.stringValues", stringValuesDef),
    ("js.realm.objectValues", objectValuesDef), ("js.realm.arraySpecies", arraySpeciesDef),
    ("js.realm.max", extremaDef true), ("js.realm.min", extremaDef false),
-   ("js.realm.assign", assignDef), ("js.realm.assignSources", assignSourcesDef),
+   ("js.realm.objectReceiver", objectReceiverDef), ("js.realm.assign", assignDef), ("js.realm.assignSources", assignSourcesDef),
    ("js.realm.assignKeys", assignKeysDef), ("js.realm.deleteSuffix", deleteSuffixDef), ("js.realm.resizeRange", resizeRangeDef),
-   ("js.realm.splice", spliceDef), ("js.realm.moveIndices", moveIndicesDef), ("js.realm.writeItems", writeItemsDef),
+   ("js.realm.splice", spliceDef), ("js.realm.moveIndices", moveIndicesDef), ("js.heap.appendArgs", appendArgsDef), ("js.realm.appendAt", appendAtDef), ("js.realm.writeItems", writeItemsDef),
    ("js.heap.popF", removeEndDef false), ("js.heap.shiftF", removeEndDef true), ("js.heap.unshiftF", unshiftDef),
    ("js.realm.includes", includesDef), ("js.realm.includesGo", includesGoDef),
    ("js.realm.listFromArrayLikeGo", listFromArrayLikeGoDef),

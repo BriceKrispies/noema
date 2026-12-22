@@ -1,0 +1,5 @@
+boxedAssignTarget	src/liveMutation.ts:boxedAssignTarget
+assignLiveKeys	src/liveMutation.ts:assignLiveKeys
+splicePartialSuffix	src/liveMutation.ts:splicePartialSuffix
+pushLivePrototype	src/liveMutation.ts:pushLivePrototype
+wrapperIdentity	src/liveMutation.ts:wrapperIdentity

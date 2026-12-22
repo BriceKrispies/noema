@@ -107,8 +107,11 @@ def descriptionDef : DefDecl :=
     let no := failB resTy "js.refused.symbol-description-receiver"
     refCase recv (fun id =>
       letB (objAt id h) fun obj =>
-        iteB (ieq (classOf obj) (il symbolClass))
-          (resB (pdField (slotPd (slotsOf obj) (il 0)) 1) h) no) no
+        let payload (o : B) := pdField (slotPd (slotsOf o) (il 0)) 1
+        iteB (ieq (classOf obj) (il symbolClass)) (resB (payload obj) h) <|
+        iteB (ieq (classOf obj) (il symbolBoxClass))
+          (refCase (payload obj) (fun token => resB (payload (objAt token h)) h) no)
+          no) no
 
 open TypeScriptPlugin.JsRealmDispatch
 
