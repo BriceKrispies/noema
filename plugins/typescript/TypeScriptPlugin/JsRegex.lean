@@ -3,6 +3,7 @@ import TypeScriptPlugin.JsLib
 import TypeScriptPlugin.JsLibStd
 import TypeScriptPlugin.JsNum
 import TypeScriptPlugin.JsHeap
+import TypeScriptPlugin.JsRegexDispatch
 /-!
 # JavaScript RegExp over the shared matcher, and the String methods that take one (WG-6621)
 
@@ -54,6 +55,8 @@ structure Parsed where
   named : Bool
   global : Bool
   sticky : Bool
+  multiline : Bool
+  dotAll : Bool
 
 /-- The parser's state: the capturing groups of the whole pattern, the index of the next one, and the flags the nodes
 resolve (`s` and `m`). -/
@@ -428,7 +431,7 @@ where
     if !rest.isEmpty then .error "js.refused.regexp-syntax"
     else
       let _ ← Params.validate params
-      return { node := node, groups := st1.next - 1, named := named, global := g, sticky := y }
+      return { node := node, groups := st1.next - 1, named := named, global := g, sticky := y, multiline := m, dotAll := s }
 
 /-! ## Replacement patterns -/
 
@@ -739,7 +742,8 @@ def mutantPre : String := "js.mut"
 the mutant engine (greedy and lazy exchanged) under `js.mut` with wrappers under `js.lib.mut`, which the mutation fixture
 runs against the same expectations. -/
 def defs : List (DefId × DefDecl) :=
-  loopDefs pre false ++ wrapperDefs pre "js.lib.regex" ++ loopDefs mutantPre true ++ wrapperDefs mutantPre "js.lib.mut"
+  loopDefs pre false ++ wrapperDefs pre "js.lib.regex" ++ loopDefs mutantPre true ++ wrapperDefs mutantPre "js.lib.mut" ++
+    JsRegexDispatch.defs
 
 /-- The kernel types of the dialect: the shared form's types and the replacement part. -/
 def types : List (TypeId × TypeDecl) := Noema.Regex.types ++ [(tplId, tplDecl)]
