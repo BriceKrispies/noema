@@ -211,6 +211,51 @@ def reference_summary(records, closure, stats):
                 stats["host-row-no-external-witness"] += 1
 
 
+def account_route(row, path, nodes, definitions, edges, states, closure, candidate, program):
+    """Distinguish reachability from a cleared state prerequisite.
+
+    A rejected initializer can be a conservative interference witness for
+    a *different* binding. It is incorrect to insert a call edge between
+    them. Require every ordinary link up to the reader, a live reference
+    to the actual cell and a matching native operation in the previously
+    rejected initializer. Also allow a literal moved into a closure only
+    when a unique referenced closure contains its original source span.
+    """
+    category, witness = row["result"], ""
+    if category != "admitted-route-unverified":
+        return dict(row, category=category, witness=witness)
+    first, last = path[0], path[-1]
+    family = FAMILIES[nodes[last].reason]
+
+    def reaches(n, end):
+        return ("terminal", end) in closure[n]
+
+    if "incomplete" in closure[first] or not all(n in definitions and definitions[n].status in ADMITTED for n in path):
+        return dict(row, category=category, witness="incomplete chain")
+    for i, n in enumerate(path[:-1]):
+        if n not in states or last not in states[n][1] or i + 2 != len(path):
+            continue
+        read = states[n][0]
+        if (family in definitions[last].dispatch and reaches(first, n) and reaches(n, read)
+                and all(reaches(p, q) for p, q in zip(path[:i], path[1:i + 1]))):
+            category = "cleared-state-prerequisite"
+            witness = f"reader={n} live-cell={read} potential-effect={last}"
+    if first == last and family == "regexp":
+        kids = [k for k in edges[first] if {"regexp", "regexp-literal"} <= definitions[k].dispatch
+                and definitions[k].key.startswith("closure:")]
+        if len(kids) == 1:
+            code = kids[0]
+            _, loc = inventory(candidate, program, {first, code, nodes[last].site})
+
+            def includes(x, y):
+                return loc[x][0] == loc[y][0] and loc[x][3] <= loc[y][3] and loc[x][4] >= loc[y][4]
+
+            if includes(first, code) and includes(code, nodes[last].site):
+                category = "nested-closure-reference"
+                witness = f"{first} -> {code} owns {nodes[last].site}"
+    return dict(row, category=category, witness=witness)
+
+
 def inventory(directory, program, wanted):
     """Pin every source file, compiler option and node coordinate.
 
@@ -267,7 +312,7 @@ def compare(args):
     for name in ("plan.json", "units.tsv", "toolchain.json", "files.txt"):
         obj = (args.baseline / name).read_bytes()
         check(all((d / name).read_bytes() == obj for d in directories), f"baseline input differs: {name}")
-    ledger, changes, connections = [], [], {}
+    ledger, changes, connections, attribution = [], [], {}, []
     stats = defaultdict(Counter)
     identities = {}
     for u in sorted(programs, key=int):
@@ -295,7 +340,9 @@ def compare(args):
         check(all(v == snapshots[0] for v in snapshots), f"checked input or node positions changed in {u}")
         signature, sites = snapshots[0]
         identities[u] = signature
-        closure = reference_closure(definitions, edges, {chain[-1] for chain in cohort.values()})
+        targets = {node for chain in cohort.values() for node in chain}
+        targets.update(states[n][0] for n in list(targets) if n in states)
+        closure = reference_closure(definitions, edges, targets)
         if args.candidate:
             reference_summary(new, closure, stats["candidate_references"])
         for key, path in cohort.items():
@@ -347,6 +394,10 @@ def compare(args):
                                candidate=outcome(after) if args.candidate else "", candidate_endpoint=endpoint if args.candidate else "",
                                candidate_barrier="|".join(after_gate) if args.candidate and after_gate[0] else "",
                                references=",".join(sorted(kinds)), result=result if args.candidate else ""))
+            if args.candidate:
+                accounted = account_route(ledger[-1], path, nodes, definitions, edges, states, closure, args.candidate, u)
+                attribution.append(accounted)
+                stats[family + "_attribution"][accounted["category"]] += 1
             for n in path:
                 decl, effects = states.get(n, ("", []))
                 row = nodes[n]
@@ -377,6 +428,9 @@ def compare(args):
     args.out.mkdir(parents=True, exist_ok=False)
     write_table(args.out / "losses.tsv", ledger)
     write_table(args.out / "prerequisites.tsv", list(connections.values()))
+    if args.candidate:
+        check(len(attribution) == len(ledger), "incomplete attribution")
+        write_table(args.out / "attribution.tsv", attribution)
     if changes:
         write_table(args.out / "changes.tsv", changes)
     summary = json.dumps(stats, sort_keys=True, indent=2)
