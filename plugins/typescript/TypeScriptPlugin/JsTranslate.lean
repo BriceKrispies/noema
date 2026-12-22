@@ -1452,7 +1452,7 @@ def realmName? (t : Tree) (n : NodeRec) : Option String :=
   if name == "Reflect" && n.sym != 0 &&
       (t.symbol? n.sym).any (fun s => s.declFile == 0 && s.flags &&& 512 != 0) &&
       (t.origins.get? n.sym).any JsHost.ecmaOrigin then some name
-  else if ["Object","Symbol","RegExp","String","Array","Function"].contains name && JsHost.intrinsic t n name then some name else none
+  else if ["Object","Symbol","RegExp","String","Array","Function","Math"].contains name && JsHost.intrinsic t n name then some name else none
 
 /-- A syntactic hint routes constructor candidates to identity dispatch.
 It never grants permission to invoke the original constructor. -/
@@ -1472,15 +1472,6 @@ def realmCtor? (c : Ctx) (callee : NodeRec) : Option String := do
 def regexReceiver (t : Tree) (r : NodeRec) : Bool :=
   r.kind == "RegularExpressionLiteral" || (t.typeOf? r).any (fun ty => unitsStr ty.text == "RegExp")
 
-/-- `Math.min.apply(null, xs)` and `Math.max.apply(null, xs)` use the same ordered
-numeric fold as spreading an array into the corresponding intrinsic. -/
-def appliedExtremum (t : Tree) (env : Env) (o : NodeRec) : Option String := do
-  guard (o.kind == "PropertyAccessExpression")
-  let [math, fn] := t.children o.id | none
-  guard (isAmbient t math && t.symName math.sym == "Math" && (lookupVar env math.sym).isNone)
-  guard (["min", "max"].contains (t.nameOf fn))
-  return t.nameOf fn
-
 def protocolCall (t : Tree) (n : NodeRec) : Bool := Id.run do
   if n.kind != "CallExpression" then return false
   let callee :: args := valueKids t n.id | return false
@@ -1492,13 +1483,14 @@ def protocolCall (t : Tree) (n : NodeRec) : Bool := Id.run do
   -- These are routes to Get and Call. Neither a property name nor a
   -- static array type grants the identity of the selected implementation.
   if key == "flat" || key == "bind" || ["pop", "shift", "unshift"].contains key then return true
-  if key == "apply" && (appliedExtremum t [] o).isNone then return true
+  if key == "apply" then return true
   if realmName? t o == some "Reflect" || (t.typeOf? o).any (fun ty => unitsStr ty.text == "typeof Reflect") then
     return JsHeap.reflectMethodNames.contains key
-  if key == "values" && (t.typeOf? o).any (fun ty =>
+  if ["values", "includes"].contains key && (t.typeOf? o).any (fun ty =>
       let txt := unitsStr ty.text
       txt.endsWith "[]" || txt.startsWith "Array<" || txt.startsWith "ReadonlyArray<") then return true
   if key == "next" && (t.typeOf? o).any (fun ty => (unitsStr ty.text).startsWith "ArrayIterator<") then return true
+  if realmName? t o == some "Math" then return JsHeap.mathMethods.contains key
   if realmName? t o == some "Array" then return key == "isArray"
   if (t.typeOf? o).any (fun ty => unitsStr ty.text == "SymbolConstructor") then return true
   if key == "next" && (t.typeOf? o).any (fun ty => (unitsStr ty.text).startsWith "RegExpStringIterator") then return true
@@ -1920,11 +1912,24 @@ def usesCalleeRef (t : Tree) (env : Env) (n callee : NodeRec) : Bool :=
   needsCalleeRef t n callee ||
     ((lookupVar env (preSlot callee.id)).isSome && (calleeMember? t callee).isSome)
 
-/-- The explicit conversion models take an ambient function with no heap object. -/
+/-- Only value-model conversions without a realm identity can use this
+adapter. String is a live binding. Resolve it once as an ordinary argument
+after method lookup, even if there will be no callback invocations. -/
 def conversionFold (t : Tree) (env : Env) (key : String) (f : NodeRec) : Bool :=
   isAmbient t f && (lookupVar env f.sym).isNone &&
     ((key == "filter" && t.symName f.sym == "Boolean") ||
-     (key == "map" && ["String", "Number", "Boolean"].contains (t.symName f.sym)))
+     (key == "map" && ["Number", "Boolean"].contains (t.symName f.sym)))
+
+/-- A realm property can hold an effectful program callback without any
+lexical assignment to the ambient symbol (for instance via Reflect.set).
+Use the existing lifted transform when such a callback is possible. -/
+def transformName (c : Ctx) (args : List NodeRec) (nm : String) : TM String := do
+  if !c.pure && args.head?.any (fun a => (realmName? c.t (castFreeF 64 c.t a)).isSome) then
+    modifyThe Reads (·.push .anyHostNode)
+    if !c.reach.nodes.isEmpty then
+      markHost
+      return JsHost.liftedName nm
+  hofName c args nm
 
 /-- A heap fold must see the live source, including holes. Inline eligibility
 only permits a value fold when the source is itself a value. -/
@@ -2000,7 +2005,10 @@ def isEffNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
     match t.children n.id with
     | [o, m] => (c.heap && !c.pure && o.kind == "Identifier" && (lookupVar env o.sym).isSome &&
         m.kind == "Identifier" && !(isHostNode c env n) &&
-        !(t.nameOf m == "size" && (collKind c o).isSome)) ||
+        !(t.nameOf m == "size" && (collKind c o).isSome) &&
+        -- The callee reference is prepared by the enclosing call.
+        !(t.node? n.parent).any (fun p => p.kind == "CallExpression" &&
+          (t.childIds p.id)[0]? == some n.id)) ||
         t.nameOf m == "constructor" || (realmName? t o).isSome || regexReceiver t o || (funRefDecl c n).isSome ||
         (memberKey? c m).any fun k => c.cls.hasMember .getter k
     | _ => false
@@ -3525,7 +3533,7 @@ def bigIntLitValue (s : String) : Option Int :=
 
 /-- `super(args)` in a class that extends a host class (WG-6643): the host constructs its base (`[new,<base>,args...]`, the
 class the new target) and answers a handle, which the instance `this` holds; then `k` (the field initialisers). -/
-def hostSuperK (c : Ctx) (env : Env) (cur : JsClasses.ClassInfo) (args : List Expr) (node : Nat) (k : Cont) : TM Expr := do
+def hostSuperK (c : Ctx) (env : Env) (cur : JsClasses.ClassInfo) (arr : Expr) (node : Nat) (k : Cont) : TM Expr := do
   let some base := cur.hostBase | refuse "js.refused.host-subclass" node
   if c.pure then refuse "js.refused.callback-effect" node
   else
@@ -3533,7 +3541,6 @@ def hostSuperK (c : Ctx) (env : Env) (cur : JsClasses.ClassInfo) (args : List Ex
   markThrows
   markHeap
   let hv ← heapVar env
-  let arr := args.foldl (fun acc a => libApp2 "js.lib.push" acc a) emptyArr
   let s := 9540000 + node
   checkThenRes c env (libAppN "js.host.newH" [hostfnV (strLitE (utf16Units base)), arr, hv]) node fun envB => do
     let envV := (s, Sh.val) :: envB
@@ -4578,50 +4585,9 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
         let ambientName := if o.kind == "Identifier" && (lookupVar env o.sym).isNone && isAmbient t o then t.symName o.sym else ""
         -- a member of a namespace import that is not a translated function (a call of a function that did not translate)
         if isNamespaceRef c env o then unavailableCall c m n.id
-        else if name == "apply" && (appliedExtremum t env o).isSome then
-          -- Math.min/max have no first-class identity in this realm. The
-          -- fold cannot stand in for a possibly replaced apply method.
-          if c.hostB.unstableAt n.file "Function" then refuse "js.refused.method-apply" n.id
-          let [th, xs] := args | refuse "js.refused.call-arity" n.id
-          if th.kind != "NullKeyword" then refuse "js.refused.method-apply" th.id
-          let (xe, xsh) ← expr fuel c env xs.id
-          let arr ← if c.heap then do pure (libApp2 "js.heap.toArr" (toVal xe xsh) (← heapVar env)) else pure (toVal xe xsh)
-          let mx := appliedExtremum t env o == some "max"
-          done (libApp2 (if mx then "js.lib.maxSpread" else "js.lib.minSpread") (if mx then fNeg fPosInf else fPosInf) arr) .num
-        else if ambientName == "Math" && (name == "max" || name == "min") && args.any (·.kind == "SpreadElement") then
-          -- the running extremum from -Infinity (or +Infinity for min): each plain argument is ToNumber, each spread
-          -- argument folds its array's elements in order (`js.lib.maxSpread`, `js.lib.minSpread`)
-          let mut acc : Expr := if name == "max" then fNeg fPosInf else fPosInf
-          for a in args do
-            if a.kind == "SpreadElement" then
-              match valueKids t a.id with
-              | [x] =>
-                let (xe, xsh) ← expr fuel c env x.id
-                acc := libApp2 (if name == "max" then "js.lib.maxSpread" else "js.lib.minSpread") acc (toVal xe xsh)
-              | _ => refuse "js.refused.spread-element" a.id
-            else
-              acc := libApp2 (if name == "max" then "js.lib.max" else "js.lib.min") acc (← numArg a)
-          done acc .num
         else if ambientName == "Math" then
-          match name, args with
-          | "floor", [a] => do done (libApp1 "js.lib.floor" (← numArg a)) .num
-          | "ceil", [a] => do done (libApp1 "js.lib.ceil" (← numArg a)) .num
-          | "round", [a] => do done (libApp1 "js.lib.round" (← numArg a)) .num
-          | "trunc", [a] => do done (libApp1 "js.lib.trunc" (← numArg a)) .num
-          | "abs", [a] => do done (fAbs (← numArg a)) .num
-          | "sqrt", [a] => do done (.prim (.fUn .sqrt .f64) [← numArg a]) .num
-          | "sign", [a] => do done (libApp1 "js.lib.sign" (← numArg a)) .num
-          | "min", [] => done fPosInf .num
-          | "max", [] => done (fNeg fPosInf) .num
-          | "min", a :: rest => do
-            let mut acc ← numArg a
-            for r in rest do acc := libApp2 "js.lib.min" acc (← numArg r)
-            done acc .num
-          | "max", a :: rest => do
-            let mut acc ← numArg a
-            for r in rest do acc := libApp2 "js.lib.max" acc (← numArg r)
-            done acc .num
-          | _, _ => refuse "js.refused.math-builtin" n.id
+          -- A context without heap access cannot assume an intact namespace.
+          refuse "js.refused.math-builtin" n.id
         else if ambientName == "Number" then
           match name, args with
           | "isInteger", [a] =>
@@ -4797,7 +4763,6 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
             if conversionFold t env name f then do
               let body : Expr := match t.symName f.sym with
                 | "Number" => numV (libApp1 "js.lib.toNumber" (.var 0))
-                | "String" => strV (toStrOf (.var 0) .val)
                 | _ => boolV (libApp1 "js.lib.truthyVal" (.var 0))
               done (libApp2 "js.lib.arrMap1" (toVal re rsh) (fnChain [valueTy] [] valueTy body)) .val
             else if f.kind == "ArrowFunction" || f.kind == "FunctionExpression" then
@@ -5512,7 +5477,10 @@ def varAssignChain (fuel : Nat) (c : Ctx) (env : Env) (t : Tree) (ds : List Node
       | [nm, ini] =>
         match lookupVar env nm.sym with
         | some (_, .cell) =>
-          if c.pure || needsEff c env ini.id then refuse "js.refused.var-hoisting" d.id
+          if c.pure then refuse "js.refused.var-hoisting" d.id
+          else if needsEff c env ini.id then
+            effVal fuel c env ini.id fun e v =>
+              cellWrite c e nm.sym v d.id (fun e' => varAssignChain fuel c e' t rest k)
           else do
             let (ve, vsh) ← expr fuel c env ini.id
             cellWrite c env nm.sym (toVal ve vsh) d.id (fun env2 => varAssignChain fuel c env2 t rest k)
@@ -6795,7 +6763,18 @@ def calleeRefEff (fuel : Nat) (c : Ctx) (env : Env) (callee : NodeRec) (k : Env 
               "js.heap.iteratorMethod"
             else if (t.node? r.parent).any (protocolCall t) &&
               (realmName? t o).isNone then "js.realm.getMethodValue" else "js.heap.getVH"
-          let raw := libApp3 lookup (← slotE envK osym r.id) key (← heapVar envK)
+          let base ← slotE envK osym r.id
+          let h ← heapVar envK
+          let hint := match realmName? t o with
+            | some "Math" => some (JsHeap.mathIndex, JsHeap.mathMethods)
+            | some "Reflect" => some (JsHeap.reflectIndex, JsHeap.reflectMethodNames)
+            | _ => none
+          let raw := match hint with
+            | some (expected, names) =>
+              if r.kind == "PropertyAccessExpression" && lookup == "js.heap.getVH" then
+                libAppN "js.realm.namespaceAt" [base, key, intLit expected, intLit (names.idxOf (t.nameOf m)), h]
+              else libApp3 lookup base key h
+            | none => libApp3 lookup base key h
           checkThenRes c envK raw r.id fun envF => do
             return .letE (.var 0) (← k ((fsym, Sh.val) :: envF))
         if r.kind == "ElementAccessExpression" then
@@ -6872,12 +6851,14 @@ def effExprPlain (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k :
           let name := t.symName n.sym
           markThrows
           markHeap
-          checkThenRes c env (libApp2 "js.realm.binding" (strLitE (asciiUnits name)) (← heapVar env)) id fun envB =>
+          checkThenRes c env (libApp3 "js.realm.bindingAt" (strLitE (asciiUnits name))
+            (intLit (JsHeap.realmNames.idxOf name)) (← heapVar env)) id fun envB =>
             k ((dest, Sh.val) :: envB.tail)
         else if c.heap && JsHost.globalObject t n && (hostGlobal? c env n).isNone then
           markHeap
           markThrows
-          checkThenRes c env (libApp2 "js.realm.binding" (strLitE (asciiUnits "globalThis")) (← heapVar env)) id fun envB =>
+          checkThenRes c env (libApp3 "js.realm.bindingAt" (strLitE (asciiUnits "globalThis"))
+            (intLit (JsHeap.realmNames.idxOf "globalThis")) (← heapVar env)) id fun envB =>
             k ((dest, Sh.val) :: envB.tail)
         else if c.heap && protocolCall t n then callEff fuel c env n dest k
         else if c.heap && (allocNode t id).isSome then
@@ -7692,7 +7673,13 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                 let fn ← slotE envA fsym n.id
                 let hv ← heapVar envA
                 let prepared : PreparedInvocation := ⟨fn, .call undefV (← invokerFor c mayHost), pack, hv⟩
-                finishCall envA (checkCall fn hv (prepared.dispatch t args))
+                let general := checkCall fn hv (prepared.dispatch t args)
+                -- A direct String call with a captured intrinsic can
+                -- enter precisely the same definition as invokeWith.
+                let raw := if realmName? t target == some "String" then
+                    Expr.ite (prepared.selected JsHeap.stringCtorIndex) (libApp2 "js.realm.stringCall" pack hv) general
+                  else general
+                finishCall envA raw
           -- Read a method before evaluating arguments, including inherited
           -- members and shadows installed on a derived object.
           let dynamicMethod (start : JsClasses.ClassInfo) (key : String) (onClass viaSuper : Bool)
@@ -7864,8 +7851,8 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                         match key, es with
                         | "find", [f] => finishCall envA (libApp4 (← hofName c args "js.heap.findF") oE f undefV hv)
                         | "find", [f, th] => finishCall envA (libApp4 (← hofName c args "js.heap.findF") oE f th hv)
-                        | "map", [f] => finishCall envA (libApp3 (← hofName c args "js.heap.mapF") oE f hv)
-                        | "filter", [f] => finishCall envA (libApp3 (← hofName c args "js.heap.filterF") oE f hv)
+                        | "map", f :: rest => finishCall envA (libApp4 (← transformName c args "js.heap.mapF") oE f (rest.headD undefV) hv)
+                        | "filter", f :: rest => finishCall envA (libApp4 (← transformName c args "js.heap.filterF") oE f (rest.headD undefV) hv)
                         | "forEach", [f] => finishCall envA (libApp3 (← hofName c args "js.heap.forEachF") oE f hv)
                         | "reduce", [f] => finishCall envA (libAppN (← hofName c args "js.heap.reduceF") [oE, f, undefV, boolLit false, hv])
                         | "reduce", [f, i] => finishCall envA (libAppN (← hofName c args "js.heap.reduceF") [oE, f, i, boolLit true, hv])
@@ -8326,16 +8313,21 @@ def condEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
         | _ => refuse "js.refused.conditional-shape" n.id
   termination_by structural fuel
 
-/-- The constructor chain of a class run on `this`: the constructor's definition, or for an implicit constructor the
-superclass chain and then the field initialisers. `argSyms` are the slots of the arguments. -/
-def initChainK (fuel : Nat) (c : Ctx) (env : Env) (target : JsClasses.ClassInfo) (argSyms : List Nat) (node : Nat)
-    (allowReplacement : Bool) (k : Cont) : TM Expr :=
+/-- Class entry receives the complete evaluated list. Only the selected
+initializer projects its fixed arguments and packs its rest parameter. -/
+def initChainK (fuel : Nat) (c : Ctx) (env : Env) (target : JsClasses.ClassInfo) (node : Nat)
+    (k : Cont) : TM Expr :=
   match fuel with
   | 0 => refuse "js.refused.depth" 0
   | fuel + 1 => do
+        let pack ← slotE env forwardedArgsSym node
+        let atArg (j : Nat) := libApp2 "js.lib.idxGet" pack (numV (f64 (JsClasses.f64Of j)))
         match target.ctor with
         | some ct =>
-          let es ← argSyms.mapM fun s => slotE env s node
+          let rest := hasRestParam c.t ct
+          let n := paramCount c.t ct - (if rest then 1 else 0)
+          let es := (List.range n).map atArg ++
+            (if rest then [libApp2 "js.lib.arrRestRaw" pack (intLit n)] else [])
           let thisE ← slotE env thisSymV node
           let hv ← heapVar env
           markHeap
@@ -8346,14 +8338,14 @@ def initChainK (fuel : Nat) (c : Ctx) (env : Env) (target : JsClasses.ClassInfo)
           if ce.host then
             if c.pure then refuse "js.refused.callback-effect" node
             markHost
-          let raw := appChain (.ref (defId (target.key ++ "#init")) []) ((← classArgs c env target) ++ [← slotE env newTargetSym node, thisE] ++ padArgs es (paramCount c.t ct) ++ [hv])
+          let raw := appChain (.ref (defId (target.key ++ "#init")) []) ((← classArgs c env target) ++ [← slotE env newTargetSym node, thisE] ++ es ++ [hv])
           checkThenRes c env raw node fun envB => do
             let derived := target.super?.isSome || target.extendsError || target.hostBase.isSome
             let self ← slotE envB thisSymV node
             let hv ← heapVar envB
             let receiver := if target.super?.isSome then libApp3 "js.heap.getV" self (strLitE (asciiUnits "v")) hv else self
             let selected := libAppN "js.classes.constructorResult"
-              [.var 0, receiver, boolLit derived, boolLit allowReplacement, hv]
+              [.var 0, receiver, boolLit derived, boolLit true, hv]
             checkArithmetic c envB selected node fun next => k ((thisSymV, Sh.val) :: next.tail)
         | none =>
           match target.super?.bind c.cls.get? with
@@ -8361,21 +8353,17 @@ def initChainK (fuel : Nat) (c : Ctx) (env : Env) (target : JsClasses.ClassInfo)
           | none =>
             if target.hostBase.isSome then do
               -- an implicit constructor passes its arguments on to the host's constructor
-              let es ← argSyms.mapM fun s => slotE env s node
-              hostSuperK c env target es node (fun envB => fieldInitK fuel c envB target k)
+              hostSuperK c env target pack node (fun envB => fieldInitK fuel c envB target k)
             else if target.extendsError then do
               -- an implicit constructor passes its arguments on to `Error`
               let thisE ← slotE env thisSymV node
-              let msgE ← match argSyms.head? with | some s => slotE env s node | none => pure undefV
+              let msgE := atArg 0
               let hv ← heapVar env
               markHeap
               let body ← fieldInitK fuel c ((heapSym, Sh.heap) :: env) target k
               let init := Expr.letE (libApp3 "js.heap.errorInit" thisE msgE hv) body
-              match argSyms[1]? with
-              | none => return init
-              | some opt =>
-                return .ite (libApp2 "js.lib.seq" (← slotE env opt node) undefV) init
-                  (.fail (retTy c) "js.refused.error-options")
+              return .ite (libApp2 "js.lib.seq" (atArg 1) undefV) init
+                (.fail (retTy c) "js.refused.error-options")
             else fieldInitK fuel c env target k
 
 /-- The field initialisers of a class (and its parameter properties) run on `this`. -/
@@ -8450,10 +8438,8 @@ def superCallStmt (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (args : List 
         match cur.super?.bind c.cls.get? with
         | none =>
           if cur.hostBase.isSome then
-            let syms := args.map fun a => 8200000 + a.id
-            effList fuel c env (args.zip syms) fun envA => do
-              let es ← syms.mapM fun s => slotE envA s n.id
-              hostSuperK c envA cur es n.id (fun envB => fieldInitK fuel c envB cur k)
+            argumentsEff fuel c env args fun envA pack =>
+              hostSuperK c envA cur pack n.id (fun envB => fieldInitK fuel c envB cur k)
           else if cur.extendsError then
             if args.length > 1 then refuse "js.refused.error-options" n.id
             else
@@ -8511,8 +8497,15 @@ def prologue (fuel : Nat) (c : Ctx) (env : Env) (ps : List NodeRec) (k : Cont) :
       if isRestParam t p then do
         let sym ← restSym t p
         let some (si, _) := lookupVar env sym | refuse "js.refused.internal-param" p.id
-        let body ← prologue fuel c ((sym, Sh.val) :: env) rest k
-        return .letE (arrV (.var si)) body
+        if c.heap then
+          -- Rest creates a fresh mutable array, retaining every element's
+          -- original identity. The raw argument list is never exposed.
+          markHeap
+          checkThenRes c env (libApp2 "js.heap.arrayFrom" (.var si) (← heapVar env)) p.id fun envA =>
+            prologue fuel c ((sym, Sh.val) :: envA.tail) rest k
+        else
+          let body ← prologue fuel c ((sym, Sh.val) :: env) rest k
+          return .letE (arrV (.var si)) body
       else if nm.kind == "Identifier" then prologue fuel c env rest k
       else do
         let sym ← paramSym t p
@@ -9146,11 +9139,8 @@ def moduleStmtKinds : List String :=
 the constructor chain, including an explicit replacement object. -/
 def translateClassCtor (c : Ctx) (cls : JsClasses.ClassInfo) : TM DefDecl := do
   let t := c.t
-  let n := JsClasses.ctorArity t c.cls 64 cls
-  let psyms := (List.range n).map fun i => 6500000 + 100 * cls.idx + i
   let forwards := cls.super?.isSome && cls.ctor.isNone
-  let params := (if cls.isLocal then [classSym t cls] else []) ++ [newTargetSym] ++
-    (if forwards then [forwardedArgsSym] else []) ++ psyms
+  let params := (if cls.isLocal then [classSym t cls] else []) ++ [newTargetSym, forwardedArgsSym]
   let env0 : Env := params.foldl (fun (acc : Env) (s : Nat) => (s, Sh.val) :: (0, Sh.val) :: acc) []
   let env : Env := (heapSym, Sh.heap) :: (0, Sh.val) :: env0
   let c' := { c with heap := true }
@@ -9168,7 +9158,7 @@ def translateClassCtor (c : Ctx) (cls : JsClasses.ClassInfo) : TM DefDecl := do
   let body ← checkThenRes c' env raw cls.node.id fun allocated => do
     let envA : Env := (thisSymV, Sh.val) :: allocated.tail
     bindClassCaps c' envA cls fun e =>
-      bindCells c' e cls.node.id fun envA' => initChainK (fuelOf t) c' envA' cls psyms cls.node.id true fun envB => do
+      bindCells c' e cls.node.id fun envA' => initChainK (fuelOf t) c' envA' cls cls.node.id fun envB => do
         let thisE ← slotE envB thisSymV cls.node.id
         let hv ← heapVar envB
         return .con JsHeap.resId [] 0 [thisE, hv]

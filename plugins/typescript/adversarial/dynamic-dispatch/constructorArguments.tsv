@@ -1,0 +1,4 @@
+classRest	src/constructorArguments.ts:classRest
+implicitForwardRest	src/constructorArguments.ts:implicitForwardRest
+reflectRest	src/constructorArguments.ts:reflectRest
+explicitForwardRest	src/constructorArguments.ts:explicitForwardRest

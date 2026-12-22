@@ -64,7 +64,8 @@ private def effects (p : Program) (row : J) : Except String J := do
 
 private def checkEntry (p : Program) (key0 : String) : Except String Unit := do
   let key := if key0.startsWith "new:" then JsAgree.dropStr key0 4 else key0
-  let found := if key.startsWith "lib:" then (p.def? ("js.lib." ++ JsAgree.dropStr key 4)).isSome
+  let found := if key0.startsWith "new:" then (p.def? ("js.class:" ++ key)).isSome && (p.def? (JsTranslate.defId key)).isSome
+    else if key.startsWith "lib:" then (p.def? ("js.lib." ++ JsAgree.dropStr key 4)).isSome
     else (p.def? (JsTranslate.unboundId key)).isSome || (p.def? (JsTranslate.defId key)).isSome
   unless found do throw s!"runtime.unknown-entry {key0}"
 
@@ -136,15 +137,12 @@ def branches (programSnap : Snapshot) (origins : List J) (key : String)
       let some c := JsAgree.parseCase line | throw "runtime.invalid-case"
       if c.id.isEmpty || seen.contains c.id then throw s!"runtime.duplicate-case {c.id}"
       seen := seen.insert c.id
-      let entry := if c.key.startsWith "new:" then JsAgree.dropStr c.key 4 else c.key
-      let found := if entry.startsWith "lib:" then (p.def? ("js.lib." ++ JsAgree.dropStr entry 4)).isSome
-        else (p.def? (JsTranslate.unboundId entry)).isSome || (p.def? (JsTranslate.defId entry)).isSome
-      unless found do throw s!"runtime.unknown-entry {c.key}"
+      checkEntry p c.key
       let (outcome,some trace) := JsAgree.runCallObserved pl.program c.key c.args c.answers (some {})
         | throw "runtime.missing-trace"
       unless outcome == JsAgree.runCall p c.key c.args c.answers do
         throw s!"runtime.trace-divergence {c.id}"
-      let complete := !["fuel","nohost","invalid-host-event","stuck:"].any (outcome.startsWith ·)
+      let complete := !["fuel","nohost","invalid-host-event","stuck:","fail:"].any (outcome.startsWith ·)
       let evidence := Lean.Json.mkObj [("key",.str c.key),("caseDigest",.str (Hash.sha256HexBA line.toUTF8))]
       runs := runs.push (⟨c.id,trace,outcome,evidence,complete⟩ : Noema.Query.Branches.Observation)
     if runs.isEmpty then throw "runtime.empty-cases"

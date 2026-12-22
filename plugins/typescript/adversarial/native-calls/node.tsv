@@ -121,3 +121,6 @@ getterConstructor	num:4014000000000000
 missingPrototype	bool:0
 missingBind	bool:0
 hasPrototype	bool:1
+wireCtor	rec:{006e=num:4008000000000000}
+wireRest	bool:1
+wireWrapped	bool:1

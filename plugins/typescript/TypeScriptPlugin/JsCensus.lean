@@ -1459,9 +1459,9 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
     let selectors := declarations ++
       [("js.heap.invoke", JsClasses.invokeWith tb outcomeOf cl false isHostDef),
        ("js.heap.invokeH", JsClasses.invokeWith tb outcomeOf cl true isHostDef),
-       ("js.heap.construct", JsClasses.constructWith t tb (fun k =>
+       ("js.heap.construct", JsClasses.constructWith tb (fun k =>
          match outcomeOf k with | .ok (d, _, _) => !isHostDef d | _ => false) false),
-       ("js.heap.constructH", JsClasses.constructWith t tb (fun k => (outcomeOf k).toBool) true)]
+       ("js.heap.constructH", JsClasses.constructWith tb (fun k => (outcomeOf k).toBool) true)]
     if !tb.anyUsable && cl.isEmpty && tb.cells.isEmpty && tb.functions.isEmpty && allPieces.isEmpty && t.intrinsics.isEmpty && !t.lockedRealm && unlinked.isEmpty then (selectors, [])
     else
       -- the static initialisers that were translated, in the order the classes are defined and in source order within one
@@ -1914,6 +1914,7 @@ private def observations : Nat → Expr → List Observation → List Observatio
     | .var _ | .lit _ | .fail _ _ => acc
     | .ref id _ => observeRef id acc
     | .fn _ _ _ b => observations fuel b acc
+    | .app (.ref "js.realm.bindingAt" []) (.lit (.bytes key))
     | .app (.ref "js.realm.binding" []) (.lit (.bytes key)) =>
       if key == JsNum.unitsLE (asciiUnits "Symbol") then .operation "symbol" :: acc
       else if key == JsNum.unitsLE (asciiUnits "RegExp") then .operation "regexp-binding" :: acc

@@ -1,0 +1,6 @@
+borrowedPop	src/arrayEnds.ts:borrowedPop
+borrowedShift	src/arrayEnds.ts:borrowedShift
+borrowedUnshift	src/arrayEnds.ts:borrowedUnshift
+throwingPop	src/arrayEnds.ts:throwingPop
+partialPop	src/arrayEnds.ts:partialPop
+orderedPop	src/arrayEnds.ts:orderedPop

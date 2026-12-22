@@ -543,7 +543,7 @@ def withEntryOrders (t : JsTree.Tree) (P : Program) : Program :=
       else P.def? id }
 
 /-- The module marker records identities in execution order. It is never
-authority to run anything. Consult it only after successful entry evaluation. -/
+authority to run anything. Success still requires normal entry evaluation. -/
 private def moduleOrder (P : Program) (file : String) (s : Inputs) : Except DriveResult (List ByteArray) := do
   let invalid := s.failed "fail:js.refused.constructor-module-order"
   let id := "js.mod.ready:" ++ file
@@ -561,7 +561,7 @@ private def moduleOrder (P : Program) (file : String) (s : Inputs) : Except Driv
   | _ => throw invalid
 
 /-- The oracle preloads classes before the entry. Reuse an earlier class
-module only when that exact ordered prefix has already run. Independent
+module only when that exact ordered prefix is guaranteed. Independent
 module evaluation would need a shared module registry and is refused. -/
 private def checkClass (P : Program) (entry key : String) (s : Inputs) : Except DriveResult Unit := do
   let invalid := s.failed "fail:js.refused.constructor-module-order"
@@ -583,14 +583,66 @@ private def classEntry (P : Program) (key : String) (args : List Value) (s : Inp
   let h := Value.con JsHeap.heapId 0 [.arr s.objs]
   driveObserved P (.eval call [pack, h] []) s.answers s.log s.fns s.trace
 
-/-- A constructor marker is never a JavaScript value. Do not leak one
-through a value-only entry or a wire container without object identities. -/
-private def containsNew : Nat → Value → Bool
-  | 0, _ => true
-  | _ + 1, .con _ 15 _ => true
-  | n + 1, .con _ _ xs => xs.any (containsNew n)
-  | n + 1, .arr xs => xs.any (containsNew n)
-  | _, _ => false
+/-- The reference preloads constructor arguments in textual order,
+including outer constructors before their nested arguments. Check that
+the entry can reproduce those imports before *any* module effects. This
+does not run a constructor or bypass the normal module entry barrier.
+Wire records are assigned to a plain object by the reference. Duplicate
+keys and __proto__ need assignment semantics, not raw descriptor slots. -/
+private def checkWire (P : Program) (entry : String) (s : Inputs) :
+    Nat → Value → Bool → Bool → Except DriveResult Unit
+  | 0, _, _, _ => .error (s.failed "fuel")
+  | fuel + 1, v, allowNew, hostReply => do
+    let invalid := s.failed "fail:js.refused.wire-value"
+    let check := fun x => checkWire P entry s fuel x allowNew false
+    let nested := fun x => checkWire P entry s fuel x false false
+    match v with
+    | .con _ 15 [.lit (.bytes bytes), .arr args] =>
+      unless allowNew do throw (s.failed "fail:js.refused.constructor-wire-container")
+      let key := String.ofList (keyChars bytes)
+      unless JsNum.unitsLE (JsTree.utf16Units key) == bytes do
+        throw (s.failed "fail:js.refused.constructor-key")
+      checkClass P entry key s
+      for a in args do check a
+    | .con _ 5 [.arr args] => for a in args do check a
+    | .con _ 6 [.arr fields] =>
+      let mut seen : List ByteArray := []
+      for field in fields do
+        let .con _ 0 [.lit (.bytes key), value] := field | throw invalid
+        if key == keyOfText "__proto__" || seen.contains key then
+          throw (s.failed "fail:js.refused.wire-record-assignment")
+        seen := key :: seen
+        check value
+    | .con _ 7 [.arr args] => for a in args do nested a
+    | .con _ 11 [x] | .con _ 12 [x] => nested x
+    | .con _ 9 [x] =>
+      unless hostReply do throw invalid
+      nested x
+    | .con _ 16 [_, .arr args] | .con _ 17 [_, .arr args] =>
+      unless hostReply do throw invalid
+      for a in args do nested a
+    | .con _ 18 [obj, _, .arr args] =>
+      unless hostReply do throw invalid
+      nested obj
+      for a in args do nested a
+    | .con _ tag _ => unless [0,1,2,3,4,8,10,14].contains tag do throw invalid
+    | _ => throw invalid
+
+private def preflight (P : Program) (entry : String) (args : List Value)
+    (threads lib : Bool) (s : Inputs) : Except DriveResult Unit := do
+  for a in s.answers do
+    match a with
+    | .realm => pure ()
+    | .value v => checkWire P entry s 10000 v false true
+    | .event _ xs => for v in xs do checkWire P entry s 10000 v false false
+  for v in args do
+    -- Direct library probes also supply typed kernel data (regex nodes,
+    -- template arrays and literals). Only js.Value uses the wire grammar.
+    if lib then
+      match v with
+      | .con ty _ _ => if ty != valueId then continue
+      | _ => continue
+    checkWire P entry s 10000 v (threads && !lib) false
 
 mutual
 private def importV (P : Program) (entry : String) : Nat → Value → Inputs → Except DriveResult (Value × Inputs)
@@ -599,9 +651,6 @@ private def importV (P : Program) (entry : String) : Nat → Value → Inputs �
     match v with
     | .con _ 15 [.lit (.bytes k), .arr es] =>
       let key := String.ofList (keyChars k)
-      unless JsNum.unitsLE (JsTree.utf16Units key) == k do
-        throw (s.failed "fail:js.refused.constructor-key")
-      checkClass P entry key s
       let (args, s) ← importAll P entry f es.toList s
       let result := classEntry P key args s true
       match result with
@@ -623,9 +672,7 @@ private def importV (P : Program) (entry : String) : Nat → Value → Inputs �
       let keys := ps.toList.map fun p => match p with | .con _ _ [.lit (.bytes k), _] => k | _ => ByteArray.empty
       let slots := (keys.zip vals).map fun (k, x) => slotV k (dataPdV x true true true)
       return (refTo s.objs.size, { s with objs := s.objs.push (objV 0 (refTo 0) slots.toArray) })
-    | _ =>
-      if containsNew f v then throw (s.failed "fail:js.refused.constructor-wire-container")
-      return (v, s)
+    | _ => return (v, s)
 
 private def importAll (P : Program) (entry : String) : Nat → List Value → Inputs →
     Except DriveResult (List Value × Inputs)
@@ -668,7 +715,11 @@ def completeArgs (P : Program) (dId : DefId) (args : List Value) : List Value :=
     let fixed := args.take k ++ List.replicate (k - args.length) (mkV 0 [])
     match doms.drop k with
     | [.array x] => if Ty.beq x valueTy then fixed ++ [Value.arr (args.drop k).toArray] else args
-    | _ => args ++ List.replicate (k - args.length) (mkV 0 [])
+    | [.array x, h] =>
+      if Ty.beq x valueTy && Ty.beq h JsHeap.heapTy then fixed ++ [Value.arr (args.drop k).toArray] else args
+    | [] => fixed
+    | [h] => if Ty.beq h JsHeap.heapTy then fixed else args
+    | _ => args
 
 /-- The driver renders a synchronous return before the turn checkpoint, but
 observes a promise's settlement after running jobs. -/
@@ -695,7 +746,6 @@ def runCallDetails (P : Program) (key0 : String) (args : List Value) (answers : 
     match P.def? dId with
     | some d => match lastDom d.ty with | some x => Ty.beq x JsHeap.heapTy | none => false
     | none => false
-  let args := if classKey then args else completeArgs P dId args
   -- a run first requires the import closure of its module to have evaluated (ECMA-262 16.2.1.5.3, WG-6642): a refused piece
   -- is the refusal `js.refused.module-evaluation-refused`, a piece that throws is that throw. The evaluation makes its host
   -- requests first, answered from the case's answers in order (WG-6643), as the module's evaluation does under Node.
@@ -703,10 +753,13 @@ def runCallDetails (P : Program) (key0 : String) (args : List Value) (answers : 
   let modId := "js.mod.eval:" ++ file
   let modExpr : Expr := .app (.ref modId []) (.ref "js.heap.start0" [])
   let (modR, ans1, log1, fns1, t1) :=
-    if (P.def? modId).isSome then driveObserved P (.eval modExpr [] []) answers [] [] observe
-    else if (P.def? "js.heap.start0").isSome && !key.startsWith "lib:" then
-      (.error "fail:js.refused.module-evaluation-refused", answers, [], [], observe)
-    else (.ok (Value.con JsHeap.resId 0 [mkV 0 [], Value.con JsHeap.heapId 0 [.arr (startObjs P)]]), answers, [], [], observe)
+    match preflight P file args threads (key.startsWith "lib:") ⟨#[], answers, [], [], observe⟩ with
+    | .error stop => stop
+    | .ok () =>
+      if (P.def? modId).isSome then driveObserved P (.eval modExpr [] []) answers [] [] observe
+      else if (P.def? "js.heap.start0").isSome && !key.startsWith "lib:" then
+        (.error "fail:js.refused.module-evaluation-refused", answers, [], [], observe)
+      else (.ok (Value.con JsHeap.resId 0 [mkV 0 [], Value.con JsHeap.heapId 0 [.arr (startObjs P)]]), answers, [], [], observe)
   match modR with
   | .ok (.con _ 0 [_, .con _ 0 [.arr start]]) =>
     if (match modR with | .ok (.con _ 0 [.con _ 9 _, _]) => true | _ => false) then
@@ -716,13 +769,13 @@ def runCallDetails (P : Program) (key0 : String) (args : List Value) (answers : 
     let prepared : Except DriveResult (List Value × Inputs) := do
       if classKey then checkClass P file key initial
       if threads then return ← importAll P file 10000 args initial
-      if args.any (containsNew 10000) then
-        throw (initial.failed "fail:js.refused.constructor-value-entry")
       return (args, initial)
     let (r, ans2, log2, fns2, t2) := match prepared with
       | .error result => result
       | .ok (values, s) =>
         if classKey then classEntry P key values s constructing else
+        -- Complete the argument ABI only after all argument effects.
+        let values := completeArgs P dId values
         let argsH := if threads then values ++ [Value.con JsHeap.heapId 0 [.arr s.objs]] else values
         let n := argsH.length
         let target : Expr := .ref dId []

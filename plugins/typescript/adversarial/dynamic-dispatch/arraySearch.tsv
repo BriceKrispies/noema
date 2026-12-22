@@ -1,0 +1,3 @@
+includesLive	src/arraySearch.ts:includesLive
+includesEarlyStop	src/arraySearch.ts:includesEarlyStop
+includesConversion	src/arraySearch.ts:includesConversion

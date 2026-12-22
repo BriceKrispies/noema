@@ -136,6 +136,8 @@ private def stringCallDef : DefDecl :=
     valueCase args [(5, 1, fun xs =>
       iteB (ieq (arrLenB vTy (fst xs)) (il 0)) (resB (strVB (strLit "")) h) <|
       letB (call2 "js.lib.idxGet" args (intV (il 0))) fun v =>
+      iteB (bor (ile (call1 "js.lib.tag" v) (il 4)) (tag v 14))
+        (resB (strVB (call1 "js.lib.toStr" v)) h) <|
       iteB (symbolPrimitive v h)
         (step (call2 "js.realm.description" v h) fun desc h1 =>
           let body := iteB (tag desc 0) (strLit "") (call1 "js.lib.toStr" desc)
@@ -157,6 +159,28 @@ private def numberDef : DefDecl :=
     iteB (symbolPrimitive p h1) (typeError "Cannot convert a Symbol value to a number" h1) <|
     iteB (tag p 14) (typeError "Cannot convert a BigInt value to a number" h1) <|
     resB (numVB (call1 "js.lib.toNumber" p)) h1
+
+/-- The argument list already exists. Convert each element even after a
+NaN, stopping only on an abrupt completion. The pure folds implement the
+signed-zero choice. Their result is not exposed between conversions. -/
+private def extremaDef (maximum : Bool) : DefDecl :=
+  let self := if maximum then "js.realm.max" else "js.realm.min"
+  defN [.array vTy, .int, .f64, heapTy] resTy (args4 fun items i acc h =>
+    iteB (ile (arrLenB vTy items) i) (resB (numVB acc) h) <|
+    step (call2 "js.realm.toNumber" (arrGetB vTy items i) h) fun n h1 =>
+      let next := call2 (if maximum then "js.lib.max" else "js.lib.min") acc (call1 "js.lib.toNumber" n)
+      call4 self items (iadd i (il 1)) next h1)
+
+def mathCall (name : String) (pack h : B) : B :=
+  if name == "max" || name == "min" then
+    call4 ("js.realm." ++ name) (call1 "js.lib.arrElems" pack) (il 0)
+      (if name == "max" then fl 0xFFF0000000000000 else fl 0x7FF0000000000000) h
+  else
+    step (call2 "js.realm.toNumber" (call2 "js.lib.idxGet" pack (intV (il 0))) h) fun n h1 =>
+      let x := call1 "js.lib.toNumber" n
+      let answer := if name == "abs" then primB (.fUn .abs .f64) [x]
+        else if name == "sqrt" then primB (.fUn .sqrt .f64) [x] else call1 ("js.lib." ++ name) x
+      resB (numVB answer) h1
 
 private def lengthDef : DefDecl :=
   def2 vTy heapTy resTy fun v h =>
@@ -240,6 +264,90 @@ private def withArraySource (v h : B) (k : B → B → B) :=
 private def arrayLikeLength (src h : B) (k : B → B → B) :=
   step (read src lengthKey h) fun size h1 => withLength size h1 k
 
+private def keyAt (i : B) := call1 "js.lib.numToStr" (fofIntB i)
+
+/-- Set with Throw and DeletePropertyOrThrow on an object. A returning
+false is a language error. An abrupt trap result retains its identity. -/
+private def checkedMutation (act : B) (message : String) : B :=
+  step act fun ok h => iteB (isTrueV ok) (resB ok h) (typeError message h)
+
+private def writeKey (src key v h : B) :=
+  checkedMutation (callN "js.heap.set" [refIndex src, key, v, src, refB "js.heap.invoke", h])
+    "Cannot assign to property"
+
+private def deleteIndex (src i h : B) :=
+  checkedMutation (call3 "js.heap.delete" (refIndex src) (keyAt i) h) "Cannot delete property"
+
+private def withMutableLength (src h : B) (k : B → B → B) :=
+  iteB (call1 "js.lib.isNullish" src) (typeError "Cannot convert undefined or null to object" h) <|
+  refCase src (fun _ => arrayLikeLength src h k) (failB resTy "js.refused.primitive-array-mutation")
+
+/-- Move only present entries, consulting the current heap on each step.
+The absent case deletes the destination, preserving holes. Descending
+order protects unread entries when moving towards larger indices. -/
+private def moveIndicesDef : DefDecl :=
+  defN [vTy, .int, .int, .int, .int, heapTy] resTy (args6 fun src fromIx dest count delta h =>
+    iteB (ieq count (il 0)) (resB undefB h) <|
+    letB (keyAt fromIx) fun key =>
+    step (call3 "js.exotic.hasH" (refIndex src) key h) fun present h1 =>
+    step (iteB (isTrueV present)
+      (step (read src key h1) fun v h2 => writeKey src (keyAt dest) v h2)
+      (deleteIndex src dest h1)) fun _ h3 =>
+    callN "js.realm.moveIndices" [src, iadd fromIx delta, iadd dest delta, isub count (il 1), delta, h3])
+
+/-- Pop and shift read the result first. Deletion precedes the length
+write, so a rejected length write cannot undo an observable deletion. -/
+private def removeEndDef (front : Bool) : DefDecl :=
+  def2 vTy heapTy resTy fun src h =>
+    withMutableLength src h fun n h1 =>
+    let finish (v len heap : B) :=
+      step (writeKey src lengthKey (intV len) heap) fun _ h2 => resB v h2
+    iteB (ieq n (il 0)) (finish undefB (il 0) h1) <|
+    letB (isub n (il 1)) fun last =>
+    step (read src (keyAt (if front then il 0 else last)) h1) fun result h2 =>
+    let remove (heap : B) := step (deleteIndex src last heap) fun _ h3 => finish result last h3
+    if front then
+      step (callN "js.realm.moveIndices" [src, il 1, il 0, last, il 1, h2]) fun _ h3 => remove h3
+    else remove h2
+
+private def writeItemsDef : DefDecl :=
+  def4 vTy (.array vTy) .int heapTy resTy fun src items i h =>
+    iteB (ile (arrLenB vTy items) i) (resB undefB h) <|
+    step (writeKey src (keyAt i) (arrGetB vTy items i) h) fun _ h1 =>
+    call4 "js.realm.writeItems" src items (iadd i (il 1)) h1
+
+private def unshiftDef : DefDecl :=
+  def3 vTy vTy heapTy resTy fun src pack h =>
+    withMutableLength src h fun n h1 =>
+    letB (call1 "js.lib.arrElems" pack) fun items =>
+    letB (arrLenB vTy items) fun count =>
+    letB (iadd n count) fun size =>
+    iteB (ilt (il 9007199254740991) size) (typeError "Invalid array length" h1) <|
+    let finish (heap : B) :=
+      step (writeKey src lengthKey (intV size) heap) fun _ h2 => resB (intV size) h2
+    iteB (ieq count (il 0)) (finish h1) <|
+    step (callN "js.realm.moveIndices" [src, isub n (il 1), isub size (il 1), n, il (-1), h1]) fun _ h2 =>
+    step (call4 "js.realm.writeItems" src items (il 0) h2) fun _ h3 => finish h3
+
+/-- [[Get]] observes inherited entries and holes alike. A successful
+SameValueZero comparison stops before the next getter. -/
+private def includesGoDef : DefDecl :=
+  defN [vTy, vTy, .int, .int, heapTy] resTy (args5 fun src needle i n h =>
+    iteB (ile n i) (resB (boolVB bFalse) h) <|
+    step (read src (call1 "js.lib.numToStr" (fofIntB i)) h) fun item h1 =>
+      iteB (call2 "js.lib.svz" item needle) (resB (boolVB bTrue) h1)
+        (callN "js.realm.includesGo" [src, needle, iadd i (il 1), n, h1]))
+
+/-- Read length before coercing fromIndex. An empty receiver never
+converts that argument, even when its conversion would throw. -/
+private def includesDef : DefDecl :=
+  def4 vTy vTy vTy heapTy resTy fun src needle start h =>
+    iteB (call1 "js.lib.isNullish" src) (typeError "Cannot convert undefined or null to object" h) <|
+    arrayLikeLength src h fun n h1 =>
+      iteB (ieq n (il 0)) (resB (boolVB bFalse) h1) <|
+      step (call2 "js.realm.toNumber" start h1) fun index h2 =>
+        callN "js.realm.includesGo" [src, needle, call3 "js.heap.relIdx" index n (il 0), n, h2]
+
 /-- CreateListFromArrayLike reads each index, including holes, through
 ordinary Get. The length is fixed before index zero. Each getter sees the
 receiver, mutations and completion of every previous read. No iterator or
@@ -277,30 +385,31 @@ private def finishLength (dst n h : B) :=
   step (callN "js.heap.put" [refIndex dst, lengthKey, intV n, refB "js.heap.invoke", h]) fun _ h1 =>
     resB dst h1
 
-/-- Map preserves source indices and holes. Filter advances the output
-index only on selected elements. ArraySpeciesCreate runs once after the
-callback check. A getter or callback can affect all subsequent reads. -/
+/-- The callback and thisArg are already evaluated values. Keep both
+across species construction and every iteration. Map preserves source
+indices and holes. Filter advances the output index only on selection.
+A getter or callback can affect all subsequent reads. -/
 private def transformGoDef : DefDecl :=
-  defN [vTy, vTy, vTy, .bool, .int, .int, .int, heapTy] resTy (fun
-    | [src, dst, f, filtering, i, n, pos, h] =>
+  defN [vTy, vTy, vTy, vTy, .bool, .int, .int, .int, heapTy] resTy (fun
+    | [src, dst, f, thisArg, filtering, i, n, pos, h] =>
       let next (p heap : B) :=
-        callN "js.realm.transformGo" [src, dst, f, filtering, iadd i (il 1), n, p, heap]
+        callN "js.realm.transformGo" [src, dst, f, thisArg, filtering, iadd i (il 1), n, p, heap]
       iteB (ile n i) (resB dst h) <|
       letB (call1 "js.lib.numToStr" (fofIntB i)) fun key =>
       iteB (bnot (call3 "js.heap.hasProperty" (refIndex src) key h)) (next pos h) <|
       step (read src key h) fun item h1 =>
-      step (invoke f undefB (pack3 item (intV i) src) h1) fun value h2 =>
+      step (invoke f thisArg (pack3 item (intV i) src) h1) fun value h2 =>
         iteB (band filtering (bnot (call1 "js.lib.truthyVal" value))) (next pos h2) <|
         dataAt dst (iteB filtering pos i) (iteB filtering item value) h2 (next (iadd pos (il 1)))
     | _ => failB resTy "js.refused.internal-arity")
 
 private def transformDef (filtering : Bool) : DefDecl :=
-  def3 vTy vTy heapTy resTy fun v f h =>
+  def4 vTy vTy vTy heapTy resTy fun v f thisArg h =>
     withArraySource v h fun src h1 =>
     arrayLikeLength src h1 fun len h2 =>
     iteB (bnot (callable f h2)) (typeError "Callback is not a function" h2) <|
     step (arraySpecies src (if filtering then il 0 else len) h2) fun dst h3 =>
-      callN "js.realm.transformGo" [src, dst, f, litB (.bool filtering), il 0, len, il 0, h3]
+      callN "js.realm.transformGo" [src, dst, f, thisArg, litB (.bool filtering), il 0, len, il 0, h3]
 
 /-- Both Slice and Concat preserve missing indices while observing live
 inherited indices. Every present index is read once with its receiver. -/
@@ -400,6 +509,10 @@ def defs : List (DefId × DefDecl) :=
    ("js.realm.stringCall", stringCallDef), ("js.realm.toPrimitive", primitiveDef false), ("js.realm.toText", toTextDef),
    ("js.realm.enumerableValues", enumerableValuesDef), ("js.realm.stringValues", stringValuesDef),
    ("js.realm.objectValues", objectValuesDef), ("js.realm.arraySpecies", arraySpeciesDef),
+   ("js.realm.max", extremaDef true), ("js.realm.min", extremaDef false),
+   ("js.realm.moveIndices", moveIndicesDef), ("js.realm.writeItems", writeItemsDef),
+   ("js.heap.popF", removeEndDef false), ("js.heap.shiftF", removeEndDef true), ("js.heap.unshiftF", unshiftDef),
+   ("js.realm.includes", includesDef), ("js.realm.includesGo", includesGoDef),
    ("js.realm.listFromArrayLikeGo", listFromArrayLikeGoDef),
    ("js.realm.createListFromArrayLike", createListFromArrayLikeDef),
    ("js.realm.transformGo", transformGoDef), ("js.heap.mapF", transformDef false), ("js.heap.filterF", transformDef true),

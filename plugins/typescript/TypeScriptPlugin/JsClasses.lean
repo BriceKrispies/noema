@@ -497,19 +497,6 @@ def findMember (tb : Table) (fuel : Nat) (c : ClassInfo) (kind : MKind) (isStati
       | some s => findMember tb fuel s kind isStatic key
       | none => none
 
-/-- The number of argument slots needed by the first explicit constructor.
-An implicit Error subclass needs both message and options so that unsupported
-options cannot disappear during forwarding. -/
-def ctorArity (t : Tree) (tb : Table) : Nat → ClassInfo → Nat
-  | 0, _ => 0
-  | fuel + 1, c =>
-    match c.ctor with
-    | some k => ((t.children k.id).filter (·.kind == "Parameter")).length
-    | none =>
-      match c.super?.bind tb.get? with
-      | some s => ctorArity t tb fuel s
-      | none => if c.extendsError then 2 else 0
-
 /-- Whether a class is, or inherits from, a class that extends something outside the table. -/
 def extendsOtherDeep (tb : Table) : Nat → ClassInfo → Bool
   | 0, _ => true
@@ -786,6 +773,10 @@ def invokeWith (tb : Table) (ok : String → Except String (DefId × Nat × Bool
         -- and method have already been captured. A shadow follows its own
         -- implementation even if arguments have since removed that shadow.
         let invoker := if host then "js.heap.invokeH" else "js.heap.invoke"
+        iteB (band (ile (il (mathMethodIndex 0)) id) (ilt id (il (mathMethodIndex mathMethods.length))))
+          (mathMethods.zipIdx.foldr (fun (name, i) fallback =>
+            iteB (ieq id (il (mathMethodIndex i))) (JsRealmDispatch.mathCall name arg h) fallback)
+            (failB resTy "js.refused.internal-math-method")) <|
         iteB (ieq id (il functionBindIndex)) (call3 "js.classes.bindFunction" recv arg h) <|
         iteB (ieq id (il functionApplyIndex))
           (JsRealmDispatch.applyWith invoker true recv (atArg 0) (atArg 1) h) <|
@@ -833,6 +824,7 @@ def invokeWith (tb : Table) (ok : String → Except String (DefId × Nat × Bool
         iteB (ieq id (il stringCtorIndex)) (call2 "js.realm.stringCall" arg h) <|
         iteB (ieq id (il objectKeysIndex))
           (call2 "js.heap.promote" (call2 "js.forIn.keysOwn" (atArg 0) h) h) <|
+        iteB (ieq id (il arrayIncludesIndex)) (call4 "js.realm.includes" recv (atArg 0) (atArg 1) h) <|
         iteB (ieq id (il arrayPopIndex)) (call2 "js.heap.popF" recv h) <|
         iteB (ieq id (il arrayShiftIndex)) (call2 "js.heap.shiftF" recv h) <|
         iteB (ieq id (il arrayUnshiftIndex)) (call3 "js.heap.unshiftF" recv arg h) <|
@@ -911,7 +903,7 @@ private def allocateReceiverDef : DefDecl :=
 /-- Construct the captured value after the arguments have completed.
 A class-table miss is evidence about available implementations only.
 A constructible proxy must not skip its handler and invoke the target. -/
-def constructWith (t : Tree) (tb : Table) (ok : String → Bool) (host : Bool) : DefDecl :=
+def constructWith (tb : Table) (ok : String → Bool) (host : Bool) : DefDecl :=
   let self := if host then "js.heap.constructH" else "js.heap.construct"
   let invoke := if host then "js.heap.invokeH" else "js.heap.invoke"
   (if host then JsHost.defE else defN) [vTy, vTy, vTy, heapTy] resTy (args4 fun f arg nt h =>
@@ -938,7 +930,7 @@ def constructWith (t : Tree) (tb : Table) (ok : String → Bool) (host : Bool) :
       ((tb.classes.toList.filter (·.usable)).filter (fun c => ok c.key)).foldr (fun (c : ClassInfo) (acc : B) =>
         iteB (if c.isLocal then ieq (call2 "js.heap.closureCode" id h) (il c.node.id) else ieq id (il c.classObjIdx))
           -- The local constructor receives the captured constructor object as well.
-          (callN ("js.def:" ++ c.key) ((if c.isLocal then [f] else []) ++ [nt] ++ (if c.super?.isSome && c.ctor.isNone then [arg] else []) ++ (List.range (ctorArity t tb 64 c)).map (fun j => call2 "js.lib.idxGet" arg (numVB (fl (f64Of j)))) ++ [h]))
+          (callN ("js.def:" ++ c.key) ((if c.isLocal then [f] else []) ++ [nt, arg, h]))
           acc) missing)
       missing)
 

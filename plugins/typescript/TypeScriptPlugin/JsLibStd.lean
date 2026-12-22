@@ -222,11 +222,28 @@ def isNaNNum : DefDecl := def1 .f64 .bool fun x => fnanB x
 
 /-! ### Strings (UTF-16LE bytes) -/
 
+-- IntWidth.cmp .eq compares the same two toInt values directly. Keep both
+-- reads behind the caller's bounds check and avoid two conversion nodes.
+private def equalWordAt (w : IntWidth) (a b pos : B) : B :=
+  let word (s : B) := primB (.bytesGet (.int w)) [s, pos]
+  primB (.iCmp .eq w) [word a, word b]
+
+/-- On every pair of words returned by successful integer byte reads,
+`equalWordAt`'s comparison has the same kernel result as converting both
+words to unbounded integers first. The read offsets and guards are unchanged. -/
+theorem equalWordAt_prim_eq (w : IntWidth) (a b : Nat) :
+    Prim.eval (.iCmp .eq w) [w.lit a, w.lit b] =
+      (do
+        let x ← Prim.eval (.iToInt w) [w.lit a]
+        let y ← Prim.eval (.iToInt w) [w.lit b]
+        Prim.eval .intEq [x, y]) := by
+  cases w <;> rfl
+
 /-- Equality of two strings, unit by unit from index `i`. -/
 def bytesEqFrom : DefDecl :=
   def3 .bytes .bytes .int .bool fun a b i =>
     iteB (ile (ulen a) i) bTrue
-      (iteB (ieq (uget a i) (uget b i)) (call3 "js.lib.bytesEqFrom" a b (iadd i (il 1))) bFalse)
+      (iteB (equalWordAt .u16 a b (imul i (il 2))) (call3 "js.lib.bytesEqFrom" a b (iadd i (il 1))) bFalse)
 
 /-- String keys have an even width. Internal slots and symbol keys have
 an odd width. Compare their final byte too, including one-byte keys. -/
@@ -235,9 +252,7 @@ def bytesEq : DefDecl :=
     letB (primB .bytesLen [a]) fun n =>
     -- The first and last words cover all bytes for widths w through 2w,
     -- including odd lengths. Equality is independent of byte order.
-    let eqAt (w : IntWidth) (pos : B) :=
-      let word (s : B) := primB (.iToInt w) [primB (.bytesGet (.int w)) [s, pos]]
-      ieq (word a) (word b)
+    let eqAt (w : IntWidth) (pos : B) := equalWordAt w a b pos
     let fits (w : IntWidth) (width : B) :=
       band (eqAt w (il 0)) (bor (ieq n width) (eqAt w (isub n width)))
     band (ieq n (primB .bytesLen [b])) <|
@@ -608,9 +623,17 @@ def idxGet : DefDecl :=
   def2 vTy vTy vTy fun o k =>
     valueCase o
       [ (5, 1, fun fs => valueCase k
-          [ (3, 1, fun ks => iteB (band (fcmpB .eq (call1 "js.lib.trunc" (fst ks)) (fst ks))
-                (band (fcmpB .le fZeroB (fst ks)) (fcmpB .lt (fst ks) (fofIntB (arrLenB vTy (fst fs))))))
-              (arrGetB vTy (fst fs) (ftoIntB (fst ks))) undefB) ]
+          [ (3, 1, fun ks =>
+              let x := fst ks
+              let xs := fst fs
+              -- Both signed zeros name the first element. For other keys,
+              -- exclude nonfinite values before fToInt, then reuse the
+              -- truncated index for the integrality test and the read.
+              iteB (fcmpB .eq x fZeroB)
+                (iteB (ilt (il 0) (arrLenB vTy xs)) (arrGetB vTy xs (il 0)) undefB)
+                (iteB (band (fcmpB .lt fZeroB x) (fcmpB .lt x (fofIntB (arrLenB vTy xs))))
+                  (letB (ftoIntB x) fun i =>
+                    iteB (fcmpB .eq (fofIntB i) x) (arrGetB vTy xs i) undefB) undefB)) ]
           (failB vTy "js.refused.array-key")),
         (6, 1, fun fs => call2 "js.lib.recGet" (fst fs) (call1 "js.lib.propKey" k)) ]
       (failB vTy "js.refused.index-receiver")

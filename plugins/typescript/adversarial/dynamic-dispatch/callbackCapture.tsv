@@ -1,0 +1,9 @@
+callbackSameResult	src/callbackCapture.ts:callbackSameResult
+callbackCapturedOnce	src/callbackCapture.ts:callbackCapturedOnce
+callbackBeforeSpecies	src/callbackCapture.ts:callbackBeforeSpecies
+callbackEmptyRead	src/callbackCapture.ts:callbackEmptyRead
+callbackNonCallableEmpty	src/callbackCapture.ts:callbackNonCallableEmpty
+callbackAbrupt	src/callbackCapture.ts:callbackAbrupt
+callbackReadAbrupt	src/callbackCapture.ts:callbackReadAbrupt
+callbackIntrinsicSymbol	src/callbackCapture.ts:callbackIntrinsicSymbol
+callbackFilterReceiver	src/callbackCapture.ts:callbackFilterReceiver

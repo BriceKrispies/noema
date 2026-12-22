@@ -1,0 +1,3 @@
+shiftedNamespaceSlots	src/slotGuards.ts:shiftedNamespaceSlots
+replacedMathReceiver	src/slotGuards.ts:replacedMathReceiver
+shiftedGlobalSlots	src/slotGuards.ts:shiftedGlobalSlots

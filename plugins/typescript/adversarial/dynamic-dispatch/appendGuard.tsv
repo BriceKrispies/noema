@@ -1,0 +1,3 @@
+interceptAppend	src/appendGuard.ts:interceptAppend
+refreshAppendLength	src/appendGuard.ts:refreshAppendLength
+stopAppend	src/appendGuard.ts:stopAppend

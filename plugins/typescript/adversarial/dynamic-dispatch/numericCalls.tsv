@@ -1,0 +1,4 @@
+orderedNumericArguments	src/numericCalls.ts:orderedNumericArguments
+readBeforeArguments	src/numericCalls.ts:readBeforeArguments
+numericAbrupt	src/numericCalls.ts:numericAbrupt
+signedZero	src/numericCalls.ts:signedZero

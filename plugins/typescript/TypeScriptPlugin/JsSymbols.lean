@@ -54,9 +54,40 @@ A missing binding is a language throw, distinct from reading an absent property.
 def bindingDef : DefDecl :=
   defN [.bytes, heapTy] resTy (args2 fun name h =>
     let id := il realmIndex
-    iteB (callN "js.heap.hasProperty" [id, name, h])
-      (callN "js.heap.get" [id, name, refVB id, refB "js.heap.invoke", h])
-      (resB (throwVB (errVB (strLit "ReferenceError") (bcat name (strLit " is not defined")))) h))
+    -- The realm record is ordinary. A current own data descriptor
+    -- establishes HasProperty and the value of Get in the same heap.
+    -- No intervening operation can run user code. Accessors and inherited
+    -- properties still use the full protocol with the original receiver.
+    withPd (call3 "js.heap.getOwn" id name h) fun fields =>
+      iteB (fld fields 0) (resB (fld fields 1) h) <|
+      iteB (callN "js.heap.hasProperty" [id, name, h])
+        (callN "js.heap.get" [id, name, refVB id, refB "js.heap.invoke", h])
+        (resB (throwVB (errVB (strLit "ReferenceError") (bcat name (strLit " is not defined")))) h))
+
+/-- An offset is a search hint only. No value or descriptor is retained.
+For an ordinary intrinsic object a current matching own data slot is
+exactly the value of Get. A deleted or shifted property, accessor or
+replacement receiver always takes the original path in the same heap. -/
+private def ownDataAt (id key pos h fallback : B) : B :=
+  letB (slotsOf (objAt id h)) fun slots =>
+    iteB (band (ile (il 0) pos) (ilt pos (arrLenB slotTy slots)))
+      (caseB (arrGetB slotTy slots pos) [(2, fun fs =>
+        withPd (fld fs 1) fun ds =>
+          iteB (band (fld ds 0) (call2 "js.lib.bytesEq" key (fld fs 0)))
+            (resB (fld ds 1) h) fallback)]) fallback
+
+def bindingAtDef : DefDecl :=
+  def3 .bytes .int heapTy resTy fun key pos h =>
+    ownDataAt (il realmIndex) key pos h (call2 "js.realm.binding" key h)
+
+def namespaceAtDef : DefDecl :=
+  defN [vTy, .bytes, .int, .int, heapTy] resTy (args5 fun recv key expected pos h =>
+    let fallback := call3 "js.heap.getVH" recv key h
+    -- Only ordinary, fully identified namespace records qualify. Proxies
+    -- and other replacement values must execute their own [[Get]].
+    iteB (band (bor (ieq expected (il mathIndex)) (ieq expected (il reflectIndex)))
+        (refCase recv (fun id => ieq id expected) bFalse))
+      (ownDataAt expected key pos h fallback) fallback)
 
 /-- Both intrinsic calls use the same observable conversion protocol.
 Only bare Symbol(undefined) omits ToString. -/
@@ -106,7 +137,8 @@ def hasOwnDef : DefDecl :=
 
 /-- The definitions of the symbol library, by identifier. -/
 def defs : List (DefId × DefDecl) :=
-  [ ("js.realm.keyFor", keyForDef), ("js.realm.hasOwn", hasOwnDef), ("js.realm.description", descriptionDef), ("js.realm.binding", bindingDef), ("js.realm.symbolCall", creationDef false),
+  [ ("js.realm.keyFor", keyForDef), ("js.realm.hasOwn", hasOwnDef), ("js.realm.description", descriptionDef), ("js.realm.binding", bindingDef),
+    ("js.realm.bindingAt", bindingAtDef), ("js.realm.namespaceAt", namespaceAtDef), ("js.realm.symbolCall", creationDef false),
     ("js.realm.registryCall", creationDef true), ("js.heap.symNew", symNewDef), ("js.heap.symFor", symForDef) ]
 
 end TypeScriptPlugin.JsSymbols

@@ -40,6 +40,5 @@ arrayLikeLengthOnce	fail:js.refused.closure-capture
 reflectNamespaceReplacement	fail:js.refused.closure-capture
 reflectGlobalGetter	fail:js.refused.closure-capture
 replacedLegacyMethodArity	fail:js.refused.method-get
-completeReflectKeys	fail:js.refused.method-name-collision
-mathApplyPrototypeOverride	fail:js.refused.method-apply
+completeReflectKeys	fail:js.refused.incomplete-intrinsic-keys
 shallowTrapArray	fail:js.refused.closure-capture
