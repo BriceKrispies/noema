@@ -7555,7 +7555,7 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                     let weak := weakKind c o
                     if let some cls := weak then
                       let isMap := cls == JsHeap.weakMapClass.toNat
-                      if c.hostB.unstable.contains (if isMap then "WeakMap" else "WeakSet") then
+                      if c.hostB.unstableAt n.file (if isMap then "WeakMap" else "WeakSet") then
                         refuse "js.refused.weak-collection-intrinsic" n.id
                       if !(if isMap then ["get", "set", "has", "delete"] else ["add", "has", "delete"]).contains key ||
                           args.any (·.kind == "SpreadElement") then refuse "js.refused.collection-dispatch" n.id
