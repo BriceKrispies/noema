@@ -69,9 +69,20 @@ function capture({ts,program,checker,options,files,relPath,inBase,toolchain,inde
     return {file:relPath(sf.fileName), offset:node.getStart(sf), spec:literal.text, names,
       target:tf && inBase(path.resolve(tf.fileName)) ? relPath(tf.fileName) : null, reason};
   }
+  // ORIGIN in a standalone export is a display label. In a linked
+  // comparison two different files can share that label. Preserve the
+  // checker's complete relative identity and actual input text instead.
+  const origins = new Map();
+  function origin(id,sf) {
+    if (!origins.has(sf)) origins.set(sf,[relPath(sf.fileName),hash().update(sf.text,"utf16le").digest("hex")]);
+    this.origins[id]=origins.get(sf);
+  }
+  function file(sf,sha) {
+    this.files.push({path:relPath(sf.fileName),sha});
+    this.texts[relPath(sf.fileName)] = hash().update(sf.text,"utf16le").digest("hex");
+  }
   const runtime = {
-    hash:hash(),
-    file(sf,sha) { sources.push({path:relPath(sf.fileName),sha}); },
+    hash:hash(), origins:{}, origin, texts:{}, files:sources, file,
     allow() { return true; },
     request(sf,node,emitted) {
       const edge = describe(sf,node,emitted);
@@ -79,7 +90,8 @@ function capture({ts,program,checker,options,files,relPath,inBase,toolchain,inde
       if (edge.reason === "relative-esm") enqueue(resolution(sf,node.moduleSpecifier));
     },
     finish(config,writeExport,output) {
-      const proof = {index,environment,files:sources,requests,sha:runtime.hash.digest("hex"),errors,esm};
+      const proof = {index,environment,files:sources,requests,origins:runtime.origins,texts:runtime.texts,
+        sha:runtime.hash.digest("hex"),errors,esm};
       const rejected = new Set();
       // One object per compiler source, including alias diamonds and cycles.
       // Walk only the requests that survived TypeScript erasure.
@@ -107,8 +119,7 @@ function capture({ts,program,checker,options,files,relPath,inBase,toolchain,inde
       proof.rejected = [...rejected].map(sf=>relPath(sf.fileName));
       if (!errors && checked.length) {
         const all = files.concat(checked);
-        const linked = {hash:hash(),files:[],requests:[],
-          file(sf,sha) { this.files.push({path:relPath(sf.fileName),sha}); },
+        const linked = {hash:hash(),files:[],requests:[],origins:{},origin,texts:{},file,
           request(sf,n,s) { this.requests.push(describe(sf,n,s)); },
           allow(sf,literal,tf) {
             if (tf.isDeclarationFile) return false;
@@ -119,7 +130,7 @@ function capture({ts,program,checker,options,files,relPath,inBase,toolchain,inde
           }};
         writeExport({...config,files:all,runtime:linked,prog:null,
           out:output("candidate-"+index+".tsx1")});
-        proof.view = {files:linked.files,requests:linked.requests,sha:linked.hash.digest("hex")};
+        proof.view = {files:linked.files,requests:linked.requests,origins:linked.origins,texts:linked.texts,sha:linked.hash.digest("hex")};
       }
       fs.writeFileSync(output("runtime-"+index+".json"),JSON.stringify(proof)+"\n");
     }

@@ -91,6 +91,7 @@ module.exports = ({crypto, path, fs, tel, T}) => function writeExport({u16, ts, 
         const origin = program.isSourceFileDefaultLibrary(sf) ? "lib/" + path.basename(sf.fileName)
           : nm >= 0 ? "pkg/" + abs.slice(nm + "/node_modules/".length)
           : "file/" + path.basename(sf.fileName);
+        if (runtime && !origin.startsWith("lib/")) runtime.origin(id,sf);
         symLines.push(`ORIGIN ${id} ${u16(origin)}`);
       }
     }

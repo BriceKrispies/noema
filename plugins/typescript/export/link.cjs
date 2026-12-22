@@ -6,6 +6,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const assert = require("node:assert/strict");
+const {isDeepStrictEqual} = require("node:util");
+const {compatible,projections} = require("./projection.cjs");
 const digest = b => crypto.createHash("sha256").update(b).digest("hex");
 function decode(h) {
   assert(/^(?:[a-f0-9]{4})+$/.test(h));
@@ -128,7 +130,7 @@ function verify(dir) {
       return m;
     };
     const replay = byFile(view.requests);
-    const contracts = new Map();
+    const contracts = new Map(), providers = new Map();
     for (const f of view.files) {
       assert(!present.has(f.path)); present.add(f.path);
       const owner = owners.get(f.path);
@@ -136,12 +138,27 @@ function verify(dir) {
       const q = owner.proof;
       assert.equal(f.sha,owner.file.sha,"different source snapshot: "+f.path);
       if (q.errors || p.errors || !q.esm || !p.esm || q.environment!==p.environment ||
-          JSON.stringify(q.header)!==JSON.stringify(p.header))
+          !compatible(q.header,p.header,decode))
         reasons.add("incompatible-owner");
+      assert(/^[a-f0-9]{64}$/.test(q.texts[f.path]) && q.texts[f.path]===view.texts[f.path],
+        "different checker source text");
+      if (!providers.has(q)) providers.set(q,new Set());
+      providers.get(q).add(f.path);
       if (!contracts.has(q)) contracts.set(q,byFile(q.requests));
       const expected = contracts.get(q).get(f.path)||[];
       if (JSON.stringify(replay.get(f.path)||[])!==JSON.stringify(expected))
         reasons.add("resolution-disagreement");
+    }
+    if (!reasons.size) {
+      const wanted = new Set([...providers.values()].flatMap(paths=>[...paths]));
+      const candidate = projections(input,view,wanted,decode);
+      for (const [q,paths] of providers) {
+        const bytes = read("export-"+q.index+".tsx1");
+        assert.equal(digest(bytes),q.sha,"owner changed during comparison");
+        const checked = projections(bytes,q,paths,decode);
+        for (const name of paths)
+          if (!isDeepStrictEqual(checked.get(name),candidate.get(name))) reasons.add("provider-facts-disagree");
+      }
     }
     const edges = [];
     for (const r of view.requests) {
