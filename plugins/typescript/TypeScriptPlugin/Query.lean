@@ -1,5 +1,6 @@
 import Noema.Query.Nodes
 import TypeScriptPlugin.Export
+import TypeScriptPlugin.JsModules
 import Std.Data.HashMap
 import Noema.Query.Facts
 /-!
@@ -209,76 +210,41 @@ structure Checker where
   fileIdx : Std.HashMap String Nat := {}
   filePath : Std.HashMap Nat String := {}
   syms : Std.HashMap Nat (String × Nat × Nat) := {}
-  nodes : Std.HashMap Nat Export.NodeRec := {}
-  kids : Std.HashMap Nat (Array Nat) := {}
+  tree : JsTree.Tree
   byStart : Std.HashMap (Nat × Nat) Nat := {}
   calls : Std.HashMap (Nat × Nat × Nat) Nat := {}
-  imports : Std.HashMap (Nat × Nat) String := {}
-  /-- per file, its `export ... from` declarations: `(exported, local)` names, or `none` for `export *`, and the target file -/
-  reexports : Std.HashMap String (Array (Option (String × String) × String)) := {}
 
 def jsStr (u : Export.JsStr) : String := String.ofList (u.toList.map fun x => Char.ofNat x.toNat)
 
-def Checker.ofDoc (d : Export.Doc) (prefix_ : String) : Checker := Id.run do
-  let mut c : Checker := { prefix_ }
+/-- The same declaration and alias graph drives static targets and native
+module linking. A binding here is not evidence of successful entry evaluation. -/
+def Checker.ofDoc (d : Export.Doc) (prefix_ : String) (srcs : Array (Array UInt16)) : Checker := Id.run do
+  let tree := JsModules.withAliasMemo (JsTree.Tree.ofDoc d srcs)
+  let mut c : Checker := { prefix_, tree }
   for f in d.files do
     let p := prefix_ ++ jsStr f.path
     c := { c with fileIdx := c.fileIdx.insert p f.idx, filePath := c.filePath.insert f.idx p }
   for s in d.syms do
     c := { c with syms := c.syms.insert s.idx (jsStr s.name, s.declFile, s.declPos) }
   for n in d.nodes do
-    c := { c with nodes := c.nodes.insert n.id n }
-    c := { c with kids := c.kids.insert n.parent ((c.kids.getD n.parent #[]).push n.id) }
     if !c.byStart.contains (n.file, n.start) then c := { c with byStart := c.byStart.insert (n.file, n.start) n.id }
     if n.kind == "CallExpression" then c := { c with calls := c.calls.insert (n.file, n.start, n.stop) n.id }
-  for i in d.imports do
-    if i.target.startsWith "F" then
-      match (i.target.drop 1).toString.toNat? with
-      | some t => c := { c with imports := c.imports.insert (i.file, i.node) (c.filePath.getD t "") }
-      | none => pure ()
-  let kindOf (i : Nat) : String := (c.nodes.get? i).map (·.kind) |>.getD ""
-  let kidsOf (i : Nat) : Array Nat := c.kids.getD i #[]
-  let symName (i : Nat) : String := ((c.nodes.get? i).bind fun n => c.syms.get? n.sym).map (·.1) |>.getD ""
-  for i in d.imports do
-    let some tp := c.imports.get? (i.file, i.node) | continue
-    let some fp := c.filePath.get? i.file | continue
-    if tp.isEmpty || kindOf i.node != "ExportDeclaration" then continue
-    let entries : Array (Option (String × String) × String) :=
-      match (kidsOf i.node).find? (kindOf · == "NamedExports") with
-      | some ne => (kidsOf ne).filterMap fun s =>
-          match ((kidsOf s).filter (kindOf · == "Identifier")).toList with
-          | [a] => some (some (symName a, symName a), tp)
-          | [a, b] => some (some (symName b, symName a), tp)
-          | _ => none
-      | none => if (kidsOf i.node).any (kindOf · == "NamespaceExport") then #[] else #[(none, tp)]
-    c := { c with reexports := c.reexports.insert fp (c.reexports.getD fp #[] ++ entries) }
   return c
-
-/-- The function construct a file exports under `nm`, following `export ... from` chains (barrel files). -/
-def Checker.exported (c : Checker) (fns : Std.HashMap String Fn) (tp nm : String) : Nat → Option Fn
-  | 0 => none
-  | fuel + 1 =>
-    match fns.get? (tp ++ ":" ++ nm) with
-    | some x => some x
-    | none => (c.reexports.getD tp #[]).findSome? fun (e, t) =>
-        match e with
-        | some (exp, loc) => if exp == nm then c.exported fns t loc fuel else none
-        | none => c.exported fns t nm fuel
 
 /-- What the checker says a call calls. -/
 inductive Res where
   /-- a declaration with this name node (file path, line, column) -/
   | decl (path : String) (nl nc : Nat) (kind : String)
-  /-- an imported name: the file it is imported from and the name -/
+  /-- an imported binding: its declaring file and local declaration name -/
   | imported (path name : String)
   /-- declared in a library (no file of the project) -/
   | library
   /-- no symbol, or no call in the export, with the reason -/
   | unresolved (why : String)
 
-def Checker.kidsOf (c : Checker) (i : Nat) : Array Nat := c.kids.getD i #[]
+def Checker.kidsOf (c : Checker) (i : Nat) : Array Nat := c.tree.childIds i
 
-def Checker.kindOf (c : Checker) (i : Nat) : String := (c.nodes.get? i).map (·.kind) |>.getD ""
+def Checker.kindOf (c : Checker) (i : Nat) : String := (c.tree.node? i).map (·.kind) |>.getD ""
 
 /-- The first child of kind `k`. -/
 def Checker.firstKid (c : Checker) (i : Nat) (k : String) : Option Nat :=
@@ -289,7 +255,7 @@ def Checker.lastKid (c : Checker) (i : Nat) (k : String) : Option Nat :=
 
 /-- What the checker says an identifier node names. -/
 def Checker.resolveSym (c : Checker) (nm : Nat) : Res :=
-  let sym := (c.nodes.get? nm).map (·.sym) |>.getD 0
+  let sym := (c.tree.node? nm).map (·.sym) |>.getD 0
   match c.syms.get? sym with
   | none => .unresolved "the checker has no symbol for the callee"
   | some (sname, df, dpos) =>
@@ -300,22 +266,23 @@ def Checker.resolveSym (c : Checker) (nm : Nat) : Res :=
       | none => .unresolved s!"the declaration of `{sname}` is not a node of the export"
       | some d =>
         let kind := c.kindOf d
-        if kind == "ImportSpecifier" then
-          -- follow the import: its declaration holds the module specifier
-          let decl? := (List.range 6).foldl (fun acc _ => match acc with
-            | some x => if c.kindOf x == "ImportDeclaration" then some x else (c.nodes.get? x).map (·.parent)
-            | none => none) (some d)
-          match decl? with
-          | some idecl =>
-            let spec? := c.firstKid idecl "StringLiteral"
-            match [some idecl, spec?].findSome? fun x => x.bind fun n => c.imports.get? (df, n) with
-            | some tp => if tp.isEmpty then .unresolved "an import of an unknown file" else .imported tp sname
-            | none => .library
-          | none => .unresolved "an import specifier outside an import declaration"
+        if kind == "ImportSpecifier" || kind == "ImportClause" then
+          -- A local spelling can be a decoy in the provider. Resolve the
+          -- original export first, ruling out private and ambiguous stars.
+          match (c.tree.node? d).map (JsModules.resolveAlias256 c.tree) with
+          | some (.decl target) =>
+            match c.tree.node? target, c.tree.nameSym? target with
+            | some decl, some name =>
+              match c.filePath.get? decl.file with
+              | some path => .imported path (c.tree.symName name)
+              | none => .unresolved "missing provider file"
+            | _, _ => .unresolved "the export has no named declaration"
+          | some .external => .library
+          | _ => .unresolved s!"the import of `{sname}` has no unique checked export"
         else
           match c.firstKid d "Identifier" with
           | some idn =>
-            match c.nodes.get? idn with
+            match c.tree.node? idn with
             | some nn => .decl dpath nn.line nn.col kind
             | none => .unresolved "no name node"
           | none => .decl dpath 0 0 kind
@@ -344,7 +311,7 @@ def Checker.resolveAt (c : Checker) (file start : Nat) : Res :=
     let id? := (List.range 8).foldl (fun acc _ => match acc with
       | some (x, false) =>
         if c.kindOf x == "Identifier" then some (x, true)
-        else ((c.kidsOf x).find? fun k => (c.nodes.get? k).any (·.start == start)).map (·, false)
+        else ((c.kidsOf x).find? fun k => (c.tree.node? k).any (·.start == start)).map (·, false)
       | r => r) (some (n0, false))
     match id? with
     | some (x, true) => c.resolveSym x
@@ -669,7 +636,7 @@ def analyse (files0 : List File) (checker : Option Checker := none) : List Spec 
               | some fi => ck.resolve fi (offs.getD n.bs 0) (offs.getD n.be 0)
             let target? : Option Fn := match r with
               | .decl dp nl nc _ => index.byLoc.get? (dp, nl, nc)
-              | .imported tp nm => ck.exported index.byKey tp nm 16
+              | .imported tp nm => index.byKey.get? (tp ++ ":" ++ nm)
               | _ => none
             match r, target? with
             | _, some x => lines := lines.push (edgeLine "calls" src (dialectName ++ ":" ++ x.key) "checker-symbol" f.path n)
@@ -704,7 +671,7 @@ def analyse (files0 : List File) (checker : Option Checker := none) : List Spec 
             | some fi => ck.resolveAt fi (offs.getD (f.node tag).bs 0)
           let target? : Option Fn := match r with
             | .decl dp nl nc _ => index.byLoc.get? (dp, nl, nc)
-            | .imported tp nm => ck.exported index.byKey tp nm 16
+            | .imported tp nm => index.byKey.get? (tp ++ ":" ++ nm)
             | _ => none
           match r, target? with
           | _, some x => lines := lines.push (edgeLine "calls" src (dialectName ++ ":" ++ x.key) "jsx-element" f.path n)

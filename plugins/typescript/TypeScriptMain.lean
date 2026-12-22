@@ -544,11 +544,15 @@ private def process (db repo : String) (items : List Item) (commit : Bool) (out 
             if let e :: _ := problems then throw (IO.userError s!"export: {e}")
             -- Combined reports already compared the very same checked
             -- source bytes with this snapshot before producing any rows.
-            if report.isNone then
-              for f in d.files do
-                let path := unitsStr f.path
-                if let some bytes ← IO.ofExcept (stored path) then checkSource f path bytes
-            Telemetry.stagePure "ts.l2.checker" fun _ => some (TypeScriptPlugin.Query.Checker.ofDoc d item.pre)
+            let mut srcs := #[]
+            for f in d.files do
+              let path := unitsStr f.path
+              if let some bytes ← IO.ofExcept (stored path) then
+                if report.isNone then checkSource f path bytes
+                let some text := String.fromUTF8? bytes | throw (IO.userError s!"invalid UTF-8 source: {path}")
+                srcs := srcs.push (utf16Units text)
+              else srcs := srcs.push #[]
+            Telemetry.stagePure "ts.l2.checker" fun _ => some (TypeScriptPlugin.Query.Checker.ofDoc d item.pre srcs)
           | .error e => throw (IO.userError s!"export: {e}")
       -- Validate every stored tree once. Expand only the checked program's
       -- syntax, in store order, and release it before the next program.
