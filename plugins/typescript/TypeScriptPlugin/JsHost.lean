@@ -87,8 +87,113 @@ def importDeclOf (t : Tree) (a : NodeRec) : Option NodeRec :=
 def specOf (t : Tree) (d : NodeRec) : Option String :=
   ((t.children d.id).find? (·.kind == "StringLiteral")).bind fun s => (t.literal? s.id).map unitsStr
 
+/-- A library name is not sufficient evidence. Check the actual value
+symbol, including the source of the declaration, before using an intrinsic. -/
+def intrinsic (t : Tree) (n : NodeRec) (name : String) : Bool :=
+  n.kind == "Identifier" && n.sym != 0 && t.symName n.sym == name &&
+    (t.symbol? n.sym).any (fun s => s.declFile == 0 && s.flags &&& 3 != 0) &&
+    (t.origins.get? n.sym).any ecmaOrigin
+
+/-- The checker synthesizes this module symbol, with no file or origin.
+Unresolved identifiers and a local variable of the same name do not qualify. -/
+private def globalObject (t : Tree) (n : NodeRec) : Bool :=
+  n.kind == "Identifier" && n.sym != 0 && t.symName n.sym == "globalThis" &&
+    (t.symbol? n.sym).any (fun s => s.declFile == 0 && s.declPos == 0 && s.flags == 1536) &&
+    (t.origins.get? n.sym).isNone
+
+private def realmWrapper (kind : String) : Bool :=
+  ["ParenthesizedExpression", "AsExpression", "TypeAssertionExpression",
+   "SatisfiesExpression", "NonNullExpression"].contains kind
+
+/-- An intrinsic constructor or its prototype cannot safely be folded
+through an alias, write, or unknown reflective operation. Walk outward
+through erased wrappers. A static method read does not expose its owner.
+The refusal applies to the whole checked program, independent of source order. -/
+private def exposed : Nat → Tree → NodeRec → Bool → Bool
+  | 0, _, _, _ => true
+  | fuel + 1, t, n, owner => Id.run do
+    let some p := t.node? n.parent | return true
+    if realmWrapper p.kind then return exposed fuel t p owner
+    let first := (t.children p.id).head?.any (·.id == n.id)
+    match p.kind with
+    | "PropertyAccessExpression" | "ElementAccessExpression" =>
+      if !first then return false
+      if !owner then return false
+      let some key := (t.children p.id).getLast? | return true
+      let nm := if p.kind == "PropertyAccessExpression" then t.nameOf key
+        else ((t.literal? key.id).map unitsStr).getD ""
+      if nm.isEmpty then return true
+      return exposed fuel t p (nm == "prototype")
+    | "CallExpression" | "NewExpression" => return owner && !first
+    | "BinaryExpression" =>
+      let [_, op, _] := t.children p.id | return true
+      if ["EqualsEqualsToken", "EqualsEqualsEqualsToken", "ExclamationEqualsToken",
+          "ExclamationEqualsEqualsToken", "InstanceOfKeyword", "InKeyword"].contains op.kind then return false
+      return owner || (first && op.kind.endsWith "EqualsToken")
+    | "TypeOfExpression" | "TypeQuery" | "TypeReference" | "QualifiedName" => return false
+    | "DeleteExpression" | "PrefixUnaryExpression" | "PostfixUnaryExpression"
+    | "ForInStatement" | "ForOfStatement" => return true
+    | "PropertyAssignment" | "ArrayLiteralExpression" | "ObjectLiteralExpression"
+    | "SpreadElement" | "SpreadAssignment" | "ShorthandPropertyAssignment" =>
+      return owner || exposed fuel t p false
+    | _ => return owner
+
+/-- Look through transparent casts. Do not treat a cast from globalThis to
+an application-specific type as evidence for a different realm. -/
+private def unwrapUse : Nat → Tree → NodeRec → NodeRec
+  | 0, _, n => n
+  | fuel + 1, t, n => match t.node? n.parent with
+    | some p => if realmWrapper p.kind then unwrapUse fuel t p else n
+    | none => n
+
+private def unstableBindings (t : Tree) : Std.HashSet String := Id.run do
+  let names := ["Object", "Function", "String"]
+  let mut unstable : Std.HashSet String := {}
+  let mut roots : Std.HashSet Nat := {}
+  for s in t.syms do
+    if s.declFile == 0 && (t.symName s.idx == "globalThis" || names.contains (t.symName s.idx)) then
+      roots := roots.insert s.idx
+  -- Propagate immutable snapshots by symbol, including uses textually
+  -- before the declaration. Escapes through other forms lack that proof.
+  let mut aliases : Std.HashSet Nat := {}
+  let mut uses : Array NodeRec := #[]
+  for n in t.nodes do
+    if n.kind != "Identifier" || !roots.contains n.sym then continue
+    let name := t.symName n.sym
+    if globalObject t n then uses := uses.push n
+    else if intrinsic t n name && exposed t.nodes.size t n true then unstable := unstable.insert name
+  for _ in [:t.syms.size + 1] do
+    if uses.isEmpty then break
+    let mut fresh : Std.HashSet Nat := {}
+    for n in uses do
+      let base := unwrapUse t.nodes.size t n
+      let some p := t.node? base.parent | continue
+      let kids := t.children p.id
+      if p.kind == "VariableDeclaration" then
+        let some id := kids.head? | continue
+        if id.id == base.id then continue
+        if id.kind == "Identifier" && id.sym != 0 && (kids.getLast?.any (·.id == base.id)) then
+          if !aliases.contains id.sym then fresh := fresh.insert id.sym
+          continue
+      if ["PropertyAccessExpression", "ElementAccessExpression"].contains p.kind then
+        if !kids.head?.any (·.id == base.id) then continue
+        let some m := kids.getLast? | continue
+        let key := if p.kind == "PropertyAccessExpression" then t.nameOf m
+          else ((t.literal? m.id).map unitsStr).getD ""
+        if !key.isEmpty && key != "globalThis" then
+          if names.contains key && exposed t.nodes.size t p true then unstable := unstable.insert key
+          continue
+        if !exposed t.nodes.size t p true then continue
+      else if !exposed t.nodes.size t base true then continue
+      return names.foldl (·.insert ·) unstable
+    if fresh.isEmpty then break
+    for sym in fresh do aliases := aliases.insert sym
+    uses := t.nodes.filter (fun n => n.kind == "Identifier" && fresh.contains n.sym)
+  return unstable
+
 /-- The boundary of a program. -/
 structure Boundary where
+  unstable : Std.HashSet String := {}
   /-- The symbols the host declares. -/
   syms : Std.HashSet Nat := {}
   /-- The imported bindings of host modules, by the alias symbol of the binding: the module and the imported name (`none`
@@ -129,7 +234,10 @@ def Boundary.of (t : Tree) : Boundary :=
               | _, _ => m
         | none => m
       else m) {}
-  { syms := syms, imports := imports }
+  { syms := syms, imports := imports, unstable := unstableBindings t }
+
+def stableIntrinsic (b : Boundary) (t : Tree) (n : NodeRec) (name : String) : Bool :=
+  intrinsic t n name && !b.unstable.contains name
 
 /-- The checker's flags of a symbol. -/
 def flagsOf (t : Tree) (sym : Nat) : Nat := ((t.symbol? sym).map (·.flags)).getD 0
@@ -141,19 +249,23 @@ inductive GlobalKind where
   | const
   deriving BEq, Inhabited
 
-/-- TypeScript synthesizes a module symbol for the global object, with no
-source declaration or origin. Authorize its use as a host receiver only
-for a member the declarations put on the host boundary. A local binding,
-an unresolved name or an ECMAScript intrinsic is not such evidence. -/
+/-- Reading the writable global binding as a value is an observable host
+operation, including an initializer that captures it. An immediate member
+access must still have separate evidence for the member. Never turn a
+library operation into a generic host call just because of its receiver. -/
 private def globalObjectReceiver (t : Tree) (b : Boundary) (n : NodeRec) : Bool := Id.run do
-  let some sym := t.symbol? n.sym | return false
-  -- SymbolFlags.ValueModule | SymbolFlags.NamespaceModule
-  unless sym.declFile == 0 && sym.declPos == 0 && sym.flags == 1536 &&
-      t.symName n.sym == "globalThis" && (t.origins.get? n.sym).isNone do return false
-  let some p := t.node? n.parent | return false
-  unless p.kind == "PropertyAccessExpression" do return false
-  let [base, member] := (t.children p.id).filter (·.kind != "QuestionDotToken") | return false
-  return base.id == n.id && member.sym != 0 && b.syms.contains member.sym
+  unless globalObject t n do return false
+  let mut base := n
+  for _ in [:t.nodes.size] do
+    let some p := t.node? base.parent | return false
+    if realmWrapper p.kind then base := p
+    else if p.kind == "PropertyAccessExpression" then
+      let [o, member] := (t.children p.id).filter (·.kind != "QuestionDotToken") | return false
+      return o.id == base.id && member.sym != 0 && b.syms.contains member.sym
+    else
+      return ["VariableDeclaration", "ReturnStatement", "BinaryExpression",
+        "ConditionalExpression", "TypeOfExpression", "ArrowFunction"].contains p.kind
+  return false
 
 /-- The host global an identifier names, if it names one (the caller has checked it is not a local). -/
 def globalKind? (t : Tree) (b : Boundary) (n : NodeRec) : Option GlobalKind :=

@@ -1,0 +1,12 @@
+own	src/own.ts:own
+absent	src/own.ts:absent
+accessor	src/own.ts:accessor
+nonEnumerable	src/own.ts:nonEnumerable
+keyEffect	src/own.ts:keyEffect
+nullish	src/own.ts:nullish
+shadow	src/own.ts:shadow
+same	src/reads.ts:same	host:hostfn:0041|hostfn:0041
+different	src/reads.ts:same	host:hostfn:0041|hostfn:0042
+capture	src/capture.ts:capture	host:hostfn:0047|hostfn:0047
+replacement	src/capture.ts:capture	host:hostfn:0047|hostfn:0048
+throws	src/reads.ts:abrupt	host:thr:num:401c000000000000

@@ -2189,7 +2189,7 @@ def objStaticCall (c : Ctx) (ns : List String) (n : NodeRec) : Bool :=
     | _ => false)
 
 /-- The `Object` statics that are sequenced as effects (see `objStaticEff`). -/
-def objEffNames : List String := ["freeze", "fromEntries", "assign"]
+def objEffNames : List String := ["freeze", "fromEntries", "assign", "hasOwn"]
 
 /-- A call `Object.m(args)` of the ambient `Object` with any arguments, for one of the names `ns`. -/
 def objStaticAny (c : Ctx) (ns : List String) (n : NodeRec) : Bool :=
@@ -7659,6 +7659,23 @@ def objStaticEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (
           let name := match t.children callee.id with | [_, m] => t.nameOf m | _ => ""
           if name == "assign" then
             effExpr fuel c env tgt.id (8300000 + tgt.id) fun envT => assignChain fuel c envT n (8300000 + tgt.id) srcs dest k
+          else if name == "hasOwn" then
+            let [o, m] := t.children callee.id | refuse "js.refused.object-intrinsic" callee.id
+            unless JsHost.stableIntrinsic c.hostB t o "Object" && (lookupVar env o.sym).isNone &&
+                (t.origins.get? m.sym).any JsHost.ecmaOrigin do
+              refuse "js.refused.object-intrinsic" callee.id
+            let key :: _ := srcs | refuse "js.refused.call-arity" n.id
+            -- Evaluate even the surplus arguments before ToObject and
+            -- ToPropertyKey. Membership observes that final live heap.
+            let slots := (tgt :: srcs).map (fun a => (a, 8300000 + a.id))
+            effList fuel c env slots fun envA => do
+              let v ← slotE envA (8300000 + tgt.id) n.id
+              let prop ← slotE envA (8300000 + key.id) n.id
+              markHeap
+              markThrows
+              checkThen c envA (libApp3 "js.heap.hasOwn" v prop (← heapVar envA)) n.id fun envB => do
+                let body ← k ((dest, Sh.val) :: envB)
+                return .letE (.var 0) body
           else if !srcs.isEmpty then refuse "js.refused.call-arity" n.id
           else
             let fn := if name == "freeze" then "js.heap.freeze" else "js.forIn.fromEntries"
@@ -8932,7 +8949,7 @@ def needsHeapObjKeys (t : Tree) (id : Nat) : Bool :=
   (descendants t id).any fun n =>
     n.kind == "CallExpression" && (match t.children n.id with
       | callee :: _ => callee.kind == "PropertyAccessExpression" && (match t.children callee.id with
-          | [o, m] => o.kind == "Identifier" && t.symName o.sym == "Object" && ["keys", "values", "entries", "freeze", "fromEntries", "assign"].contains (t.nameOf m)
+          | [o, m] => o.kind == "Identifier" && t.symName o.sym == "Object" && (["keys", "values", "entries"] ++ objEffNames).contains (t.nameOf m)
           | _ => false)
       | [] => false)
 

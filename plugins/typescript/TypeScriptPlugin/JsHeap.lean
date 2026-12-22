@@ -491,6 +491,31 @@ private def findOwnSlot (obj key : B) : B :=
             [(2, fun fs => iteB (call2 "js.lib.bytesEq" (fld fs 0) key) hint scan)])
           scan) scan
 
+/-- HasOwnProperty never walks the prototype chain or invokes a getter.
+Only fully represented ordinary descriptors can prove absence. In particular
+an exotic object may run a trap, and shared prototypes omit built-in slots. -/
+def hasOwnDef : DefDecl :=
+  defN [vTy, vTy, heapTy] vTy (args3 fun v k h =>
+    let refused := failB vTy "js.refused.own-descriptor"
+    iteB (call1 "js.lib.isNullish" v)
+      (throwVB (errVB (strLit "TypeError") (strLit "Cannot convert undefined or null to object")))
+      (letB (call2 "js.heap.toKeyH" k h) fun key =>
+        let indexed (len : B) := boolVB <| bor (call2 "js.lib.bytesEq" key lengthKey)
+          (letB (call1 "js.heap.indexOf" key) fun idx => band (ile (il 0) idx) (ilt idx len))
+        valueCase v [
+          (2, 1, fun _ => fV), (3, 1, fun _ => fV),
+          (4, 1, fun f => indexed (ulen (fst f))),
+          (5, 1, fun f => indexed (arrLenB vTy (fst f))),
+          (6, 1, fun f => boolVB (arrFoldB propTy .bool (fst f) bFalse
+            (lam2 .bool propTy .bool fun seen p =>
+              caseB p [(2, fun fields => bor seen (call2 "js.lib.bytesEq" (fst fields) key))]))),
+          (13, 1, fun f =>
+            let id := fst f
+            letB (objAt id h) fun obj =>
+              iteB (bor (ile id (il mapProtoIndex)) (ilt (il 2) (classOf obj))) refused
+                (iteB (ile (il 0) (findOwnSlot obj key)) tV
+                  (missingFunctionMember obj key vTy fV)))] refused))
+
 /-- `[[HasProperty]]`. -/
 def hasPropertyDef : DefDecl :=
   defN [.int, .bytes, heapTy] .bool (args3 fun id key h =>
@@ -1353,6 +1378,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.heap.arrSetLen2", arrSetLen2Def), ("js.heap.arrSetLength", arrSetLengthDef),
     ("js.heap.arrDefine", arrDefineDef), ("js.heap.defineOwnOrd", defineOwnDef),
     ("js.heap.createDataProperty", createDataPropertyDef), ("js.heap.hasPropertyOrd", hasPropertyDef),
+    ("js.heap.hasOwn", hasOwnDef),
     ("js.heap.callWith", callWithDef), ("js.heap.getOrd", getDef), ("js.heap.setOnReceiver", setOnReceiverDef),
     ("js.heap.setOrd", setDef), ("js.heap.put", putDef), ("js.heap.deleteOrd", deleteDef),
     ("js.heap.nextIndex", nextIndexDef), ("js.heap.idxKeys", idxKeysDef), ("js.heap.ownKeysOrd", ownKeysDef),
