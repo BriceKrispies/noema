@@ -1,0 +1,10 @@
+order-symbol-to-string	src/orderAttack.ts:symbolFromToString
+order-ordinary-control	src/orderAttack.ts:ordinaryConversionControl
+order-conversion-throw	src/orderAttack.ts:conversionAbortsLookup
+order-replacement-effects	src/orderAttack.ts:replacementEffects
+order-search-result-throw	src/orderAttack.ts:searchResultThrow
+order-noncallable-protocol	src/orderAttack.ts:nonCallableProtocol
+order-registry-throw	src/orderAttack.ts:registryConversionThrow
+order-abrupt-compound	src/orderAttack.ts:abruptCompound
+order-setter-completion	src/orderAttack.ts:setterAfterDivision
+order-dividend-getter	src/orderAttack.ts:abruptDividend
