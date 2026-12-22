@@ -1478,11 +1478,11 @@ def protocolCall (t : Tree) (n : NodeRec) : Bool := Id.run do
   let some (r, o, m) := calleeMember? t callee | return false
   if r.kind == "ElementAccessExpression" then
     return regexReceiver t o || (realmName? t o).isSome ||
-      (t.literal? m.id).any (fun text => ["flat", "apply", "bind"].contains (unitsStr text))
+      (t.literal? m.id).any (fun text => ["flat", "apply", "bind", "splice", "pop", "shift", "unshift"].contains (unitsStr text))
   let key := t.nameOf m
   -- These are routes to Get and Call. Neither a property name nor a
   -- static array type grants the identity of the selected implementation.
-  if key == "flat" || key == "bind" || ["pop", "shift", "unshift"].contains key then return true
+  if key == "flat" || key == "bind" || ["pop", "shift", "unshift", "splice"].contains key then return true
   if key == "apply" then return true
   if realmName? t o == some "Reflect" || (t.typeOf? o).any (fun ty => unitsStr ty.text == "typeof Reflect") then
     return JsHeap.reflectMethodNames.contains key
@@ -1495,7 +1495,7 @@ def protocolCall (t : Tree) (n : NodeRec) : Bool := Id.run do
   if (t.typeOf? o).any (fun ty => unitsStr ty.text == "SymbolConstructor") then return true
   if key == "next" && (t.typeOf? o).any (fun ty => (unitsStr ty.text).startsWith "RegExpStringIterator") then return true
   if realmName? t o == some "String" then return false
-  if realmName? t o == some "Object" then return ["defineProperty","getOwnPropertyDescriptor","hasOwn","values","keys","getPrototypeOf","setPrototypeOf"].contains key
+  if realmName? t o == some "Object" then return ["defineProperty","getOwnPropertyDescriptor","hasOwn","values","keys","assign","getPrototypeOf","setPrototypeOf"].contains key
   if (realmName? t o).isSome then return true
   if ["test", "exec"].contains key then return regexReceiver t o
   return JsHeap.regexpProtocols.contains key && args.head?.any (regexReceiver t)
@@ -2352,7 +2352,7 @@ def arrayFromCall (t : Tree) (n : NodeRec) : Bool :=
     | _ => false)
 
 /-- The `Object` statics that are sequenced as effects (see `objStaticEff`). -/
-def objEffNames : List String := ["freeze", "fromEntries", "assign", "create", "hasOwn"]
+def objEffNames : List String := ["freeze", "fromEntries", "create", "hasOwn"]
 
 /-- A call `Object.m(args)` of the ambient `Object` with any arguments, for one of the names `ns`. -/
 def objStaticAny (c : Ctx) (ns : List String) (n : NodeRec) : Bool :=
@@ -7822,7 +7822,7 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                         | [a] => strLitE (match t.literal? a.id with | some u => u | none => #[])
                         | _ => strLitE (asciiUnits ",")
                       return .letE (toVal (libApp2 "js.lib.arrJoin" arrE sepE) .str) (← k ((dest, Sh.val) :: envO))
-                  else if ["map", "filter", "forEach", "reduce", "sort", "slice", "concat", "reverse", "splice", "find"].contains key
+                  else if ["map", "filter", "forEach", "reduce", "sort", "slice", "concat", "reverse", "find"].contains key
                       && !recvClassObj c o then
                     let osym := 8300000 + o.id
                     -- Once a call needs the live array, its callback is a
@@ -7861,10 +7861,6 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                           else finishCall envA (libApp4 "js.heap.sliceF" oE (es.headD undefV) ((es.drop 1).headD undefV) hv)
                         | "concat", [x] => finishCall envA (libApp3 "js.heap.concatF" oE x hv)
                         | "reverse", [] => finishCall envA (libApp2 "js.heap.reverseF" oE hv)
-                        | "splice", _ =>
-                          let items := (es.drop 2).foldl (fun acc a => libApp2 "js.lib.push" acc a) emptyArr
-                          finishCall envA (libAppN "js.heap.spliceF"
-                            [oE, es.headD undefV, (es.drop 1).headD undefV, items, boolLit !es.isEmpty, boolLit (es.length ≥ 2), hv])
                         | "sort", [f] => finishCall envA (libApp3 (← hofName c args "js.heap.sortF") oE f hv)
                         | "sort", [] => finishCall envA (libApp3 "js.heap.sortF" oE undefV hv)
                         | _, _ => refuse ("js.refused.method-" ++ kebab key) n.id
@@ -7965,26 +7961,6 @@ def getEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : En
         | _ => refuse "js.refused.property-access-expression" n.id
   termination_by structural fuel
 
-/-- All argument expressions have completed. Copy the saved sources
-in their original order, using the heap produced by the last argument. -/
-def assignChain (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (tsym : Nat) (rest : List NodeRec) (dest : Nat)
-    (k : Env → TM Expr) : TM Expr :=
-  match fuel with
-  | 0 => refuse "js.refused.depth" 0
-  | fuel + 1 => do
-        match rest with
-        | [] => do
-          let tE ← slotE env tsym n.id
-          return .letE tE (← k ((dest, Sh.val) :: env))
-        | s :: more =>
-          let sE ← slotE env (preSlot s.id) n.id
-          let tE ← slotE env tsym n.id
-          let hv ← heapVar env
-          markHeap
-          checkThenRes c env (libApp3 "js.forIn.assign1" tE sE hv) n.id fun envB =>
-            assignChain fuel c envB n tsym more dest k
-  termination_by structural fuel
-
 /-- Array.from of an ordinary iterable. The checker selects a candidate
 brand, never a proof of the receiver. Use the same iterator guard as
 destructuring and retain the source's heap through argument evaluation. -/
@@ -8038,10 +8014,6 @@ def objStaticEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (
               checkThenRes c envA (libApp2 "js.heap.objectCreate" proto (← heapVar envA)) n.id fun envB => do
                 let body ← k ((dest, Sh.val) :: envB)
                 return .letE (.var 0) body
-          else if name == "assign" then
-            if (tgt :: srcs).any (·.kind == "SpreadElement") then refuse "js.refused.spread-element" n.id
-            argumentItemsEff fuel c env ((tgt :: srcs).map fun x => (x, false)) fun envA =>
-              assignChain fuel c envA n (preSlot tgt.id) srcs dest k
           else if name == "hasOwn" then
             if c.pure then refuse "js.refused.callback-effect" n.id
             let [o, m] := t.children callee.id | refuse "js.refused.object-intrinsic" callee.id

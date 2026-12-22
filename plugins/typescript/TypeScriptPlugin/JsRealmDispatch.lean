@@ -275,6 +275,39 @@ private def writeKey (src key v h : B) :=
   checkedMutation (callN "js.heap.set" [refIndex src, key, v, src, refB "js.heap.invoke", h])
     "Cannot assign to property"
 
+/-- Snapshot keys, including symbols, but re-check each descriptor on
+the current heap. An earlier getter or setter can remove or hide a key. -/
+private def assignKeysDef : DefDecl :=
+  defN [vTy, vTy, .array vTy, .int, heapTy] resTy (args5 fun target src keys i h =>
+    let next (heap : B) := callN "js.realm.assignKeys" [target, src, keys, iadd i (il 1), heap]
+    iteB (ile (arrLenB vTy keys) i) (resB target h) <|
+    letB (call2 "js.heap.toKeyH" (arrGetB vTy keys i) h) fun key =>
+    letB (call3 "js.heap.getOwn" (refIndex src) key h) fun pd =>
+    iteB (bnot (pdField pd 9)) (next h) <|
+    step (read src key h) fun v h1 =>
+    step (writeKey target key v h1) fun _ h2 => next h2)
+
+private def assignSourcesDef : DefDecl :=
+  defN [vTy, .array vTy, .int, heapTy] resTy (args4 fun target items i h =>
+    let next (heap : B) := call4 "js.realm.assignSources" target items (iadd i (il 1)) heap
+    iteB (ile (arrLenB vTy items) i) (resB target h) <|
+    letB (arrGetB vTy items i) fun src =>
+    iteB (call1 "js.lib.isNullish" src) (next h) <|
+    step (call2 "js.heap.promoteDeep" src h) fun obj h1 =>
+    refCase obj (fun id =>
+      letB (call2 "js.heap.ownKeys" id h1) fun keys =>
+      step (callN "js.realm.assignKeys" [target, obj, call1 "js.lib.arrElems" keys, il 0, h1])
+        fun _ h2 => next h2)
+      (failB resTy "js.refused.assign-source"))
+
+private def assignDef : DefDecl :=
+  def2 vTy heapTy resTy fun pack h =>
+    letB (call2 "js.lib.idxGet" pack (intV (il 0))) fun target =>
+    iteB (call1 "js.lib.isNullish" target) (typeError "Cannot convert undefined or null to object" h) <|
+    refCase target (fun _ =>
+      call4 "js.realm.assignSources" target (call1 "js.lib.arrElems" pack) (il 1) h)
+      (failB resTy "js.refused.assign-target")
+
 private def deleteIndex (src i h : B) :=
   checkedMutation (call3 "js.heap.delete" (refIndex src) (keyAt i) h) "Cannot delete property"
 
@@ -311,10 +344,10 @@ private def removeEndDef (front : Bool) : DefDecl :=
     else remove h2
 
 private def writeItemsDef : DefDecl :=
-  def4 vTy (.array vTy) .int heapTy resTy fun src items i h =>
+  defN [vTy, .array vTy, .int, .int, heapTy] resTy (args5 fun src items start i h =>
     iteB (ile (arrLenB vTy items) i) (resB undefB h) <|
-    step (writeKey src (keyAt i) (arrGetB vTy items i) h) fun _ h1 =>
-    call4 "js.realm.writeItems" src items (iadd i (il 1)) h1
+    step (writeKey src (keyAt (iadd start i)) (arrGetB vTy items i) h) fun _ h1 =>
+    callN "js.realm.writeItems" [src, items, start, iadd i (il 1), h1])
 
 private def unshiftDef : DefDecl :=
   def3 vTy vTy heapTy resTy fun src pack h =>
@@ -327,7 +360,7 @@ private def unshiftDef : DefDecl :=
       step (writeKey src lengthKey (intV size) heap) fun _ h2 => resB (intV size) h2
     iteB (ieq count (il 0)) (finish h1) <|
     step (callN "js.realm.moveIndices" [src, isub n (il 1), isub size (il 1), n, il (-1), h1]) fun _ h2 =>
-    step (call4 "js.realm.writeItems" src items (il 0) h2) fun _ h3 => finish h3
+    step (callN "js.realm.writeItems" [src, items, il 0, il 0, h2]) fun _ h3 => finish h3
 
 /-- [[Get]] observes inherited entries and holes alike. A successful
 SameValueZero comparison stops before the next getter. -/
@@ -418,12 +451,62 @@ private def copyIndicesDef : DefDecl :=
     let next (heap : B) := callN "js.realm.copyIndices" [src, dst, iadd i (il 1), stop, iadd pos (il 1), heap]
     iteB (ile stop i) (resB (intV pos) h) <|
     letB (call1 "js.lib.numToStr" (fofIntB i)) fun key =>
-    iteB (bnot (call3 "js.heap.hasProperty" (refIndex src) key h)) (next h) <|
-    step (read src key h) fun item h1 => dataAt dst pos item h1 next)
+    step (call3 "js.exotic.hasH" (refIndex src) key h) fun present heap =>
+    iteB (bnot (isTrueV present)) (next heap) <|
+    step (read src key heap) fun item h1 => dataAt dst pos item h1 next)
 
 private def relativeIndex (v len dflt h : B) (k : B → B → B) :=
   step (iteB (tag v 0) (resB undefB h) (call2 "js.realm.toNumber" v h)) fun num h1 =>
     letB (call3 "js.heap.relIdx" num len dflt) fun i => k i h1
+
+/-- Shrinking a range deletes the obsolete suffix right to left.
+No rollback is possible if an earlier delete already succeeded. -/
+private def deleteSuffixDef : DefDecl :=
+  def4 vTy .int .int heapTy resTy fun src stop len h =>
+    iteB (ile len stop) (resB undefB h) <|
+    letB (isub len (il 1)) fun last =>
+    step (deleteIndex src last h) fun _ h1 =>
+    call4 "js.realm.deleteSuffix" src stop last h1
+
+/-- Make room for a replacement range without touching unchanged indices.
+Read and write each element against the heap left by the preceding step. -/
+private def resizeRangeDef : DefDecl :=
+  defN [vTy, .int, .int, .int, .int, heapTy] resTy (args6 fun src start len removed inserted h =>
+    letB (iadd start removed) fun after =>
+    letB (isub len after) fun count =>
+    letB (iadd (isub len removed) inserted) fun size =>
+    iteB (ilt inserted removed)
+      (step (callN "js.realm.moveIndices" [src, after, iadd start inserted, count, il 1, h]) fun _ h1 =>
+        call4 "js.realm.deleteSuffix" src size len h1) <|
+    iteB (ilt removed inserted)
+      (callN "js.realm.moveIndices" [src, isub len (il 1), isub size (il 1), count, il (-1), h])
+      (resB undefB h))
+
+/-- The argument pack distinguishes omitted and explicit undefined.
+Capture the original length before coercion. Only after the size check
+may species construction and the first removed-element read occur. -/
+private def spliceDef : DefDecl :=
+  def3 vTy vTy heapTy resTy fun src pack h =>
+    withMutableLength src h fun len h1 =>
+    letB (arrLenB vTy (call1 "js.lib.arrElems" pack)) fun argc =>
+    let arg (i : Int) := call2 "js.lib.idxGet" pack (intV (il i))
+    relativeIndex (arg 0) len (il 0) h1 fun first h2 =>
+    letB (isub len first) fun remaining =>
+    step (iteB (ieq argc (il 0)) (resB (intV (il 0)) h2) <|
+      iteB (ieq argc (il 1)) (resB (intV remaining) h2)
+        (call2 "js.realm.toLength" (arg 1) h2)) fun dc h3 =>
+    letB (ftoIntB (call1 "js.lib.toNumber" dc)) fun requested =>
+    letB (iteB (ilt remaining requested) remaining requested) fun removed =>
+    letB (call2 "js.lib.arrRestRaw" pack (il 2)) fun items =>
+    letB (arrLenB vTy items) fun inserted =>
+    letB (iadd (isub len removed) inserted) fun size =>
+    iteB (ilt (il 9007199254740991) size) (typeError "Invalid array length" h3) <|
+    step (arraySpecies src removed h3) fun dst h4 =>
+    step (callN "js.realm.copyIndices" [src, dst, first, iadd first removed, il 0, h4]) fun _ h5 =>
+    step (writeKey dst lengthKey (intV removed) h5) fun _ h6 =>
+    step (callN "js.realm.resizeRange" [src, first, len, removed, inserted, h6]) fun _ h7 =>
+    step (callN "js.realm.writeItems" [src, items, first, il 0, h7]) fun _ h8 =>
+    step (writeKey src lengthKey (intV size) h8) fun _ h9 => resB dst h9
 
 private def sliceDef : DefDecl :=
   def4 vTy vTy vTy heapTy resTy fun v start stop h =>
@@ -510,7 +593,9 @@ def defs : List (DefId × DefDecl) :=
    ("js.realm.enumerableValues", enumerableValuesDef), ("js.realm.stringValues", stringValuesDef),
    ("js.realm.objectValues", objectValuesDef), ("js.realm.arraySpecies", arraySpeciesDef),
    ("js.realm.max", extremaDef true), ("js.realm.min", extremaDef false),
-   ("js.realm.moveIndices", moveIndicesDef), ("js.realm.writeItems", writeItemsDef),
+   ("js.realm.assign", assignDef), ("js.realm.assignSources", assignSourcesDef),
+   ("js.realm.assignKeys", assignKeysDef), ("js.realm.deleteSuffix", deleteSuffixDef), ("js.realm.resizeRange", resizeRangeDef),
+   ("js.realm.splice", spliceDef), ("js.realm.moveIndices", moveIndicesDef), ("js.realm.writeItems", writeItemsDef),
    ("js.heap.popF", removeEndDef false), ("js.heap.shiftF", removeEndDef true), ("js.heap.unshiftF", unshiftDef),
    ("js.realm.includes", includesDef), ("js.realm.includesGo", includesGoDef),
    ("js.realm.listFromArrayLikeGo", listFromArrayLikeGoDef),

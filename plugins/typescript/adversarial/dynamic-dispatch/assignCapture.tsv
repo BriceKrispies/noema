@@ -1,0 +1,4 @@
+replacedAssign	src/assignCapture.ts:replacedAssign
+assignTrace	src/assignCapture.ts:assignTrace
+assignKey	src/assignCapture.ts:assignKey
+assignThrow	src/assignCapture.ts:assignThrow

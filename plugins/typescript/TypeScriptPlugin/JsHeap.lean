@@ -383,12 +383,12 @@ def definePropertyIndex : Int := objectCtorIndex + 1
 def getDescriptorIndex : Int := objectCtorIndex + 2
 def hasOwnIndex : Int := objectCtorIndex + 3
 
-private def descriptorIntrinsics (valuesIndex getProtoIndex setProtoIndex keysIndex : Int) : List B :=
+private def descriptorIntrinsics (valuesIndex getProtoIndex setProtoIndex keysIndex assignIndex : Int) : List B :=
   let methodSlot (name : String) (id : Int) := slotB (strLit name) (dataPd (refVB (il id)) bTrue bFalse bTrue)
   [builtinFn "keyFor" 1,
    builtinCtor "Object" 1 [slotB (strLit "prototype") (dataPd (refVB (il objectProtoIndex)) bFalse bFalse bFalse),
      methodSlot "defineProperty" definePropertyIndex, methodSlot "getOwnPropertyDescriptor" getDescriptorIndex,
-     methodSlot "hasOwn" hasOwnIndex, methodSlot "values" valuesIndex, methodSlot "keys" keysIndex,
+     methodSlot "hasOwn" hasOwnIndex, methodSlot "values" valuesIndex, methodSlot "keys" keysIndex, methodSlot "assign" assignIndex,
      methodSlot "getPrototypeOf" getProtoIndex, methodSlot "setPrototypeOf" setProtoIndex],
    builtinFn "defineProperty" 3, builtinFn "getOwnPropertyDescriptor" 2, builtinFn "hasOwn" 2]
 
@@ -501,7 +501,9 @@ def arrayPopIndex : Int := objectKeysIndex + 1
 def arrayShiftIndex : Int := arrayPopIndex + 1
 def arrayUnshiftIndex : Int := arrayShiftIndex + 1
 def arrayIncludesIndex : Int := arrayUnshiftIndex + 1
-def mathIndex : Int := arrayIncludesIndex + 1
+def arraySpliceIndex : Int := arrayIncludesIndex + 1
+def objectAssignIndex : Int := arraySpliceIndex + 1
+def mathIndex : Int := objectAssignIndex + 1
 def mathMethods : List String := ["min", "max", "floor", "ceil", "round", "trunc", "abs", "sqrt", "sign"]
 def mathMethodIndex (i : Nat) : Int := mathIndex + 1 + Int.ofNat i
 private def mathObject : B :=
@@ -535,6 +537,7 @@ def intrinsicPrototypes : List B :=
     objB (il 1) (refVB (il objectProtoIndex)) bTrue (slotsB [lengthSlot fZeroB,
       slotB (strLit "constructor") (dataPd (refVB (il arrayCtorIndex)) bTrue bFalse bTrue),
       slotB (strLit "flat") (dataPd (refVB (il arrayFlatIndex)) bTrue bFalse bTrue),
+      slotB (strLit "splice") (dataPd (refVB (il arraySpliceIndex)) bTrue bFalse bTrue),
       slotB (strLit "includes") (dataPd (refVB (il arrayIncludesIndex)) bTrue bFalse bTrue),
       slotB (strLit "pop") (dataPd (refVB (il arrayPopIndex)) bTrue bFalse bTrue),
       slotB (strLit "shift") (dataPd (refVB (il arrayShiftIndex)) bTrue bFalse bTrue),
@@ -545,7 +548,7 @@ def intrinsicPrototypes : List B :=
     emptyObject (refVB (il objectProtoIndex)), emptyObject (refVB (il objectProtoIndex)),
     emptyObject (refVB (il objectProtoIndex)), emptyObject (refVB (il objectProtoIndex)) ] ++
     realmObjects stringCtorIndex arrayCtorIndex functionCtorIndex reflectIndex mathIndex ++ regexIntrinsics ++ wellKnownObjects ++
-    [builtinFn "get [Symbol.species]" 0, builtinFn "get description" 0] ++ descriptorIntrinsics objectValuesIndex objectGetProtoIndex objectSetProtoIndex objectKeysIndex ++ errorIntrinsics ++
+    [builtinFn "get [Symbol.species]" 0, builtinFn "get description" 0] ++ descriptorIntrinsics objectValuesIndex objectGetProtoIndex objectSetProtoIndex objectKeysIndex objectAssignIndex ++ errorIntrinsics ++
     [builtinFn "get source" 0,
       objB (il 0) (refVB (il objectProtoIndex)) bTrue (slotsB [
         slotB (strLit "next") (dataPd (refVB (il regexpIteratorNextIndex)) bTrue bFalse bTrue)]),
@@ -568,7 +571,7 @@ def intrinsicPrototypes : List B :=
       builtinCtor "Function" 1 [slotB (strLit "prototype") (dataPd (refVB (il functionProtoIndex)) bFalse bFalse bFalse)],
       reflectObject, builtinFn "apply" 3] ++ reflectMethods.map (fun spec => builtinFn spec.1 spec.2) ++
     [builtinFn "bind" 1, builtinFn "construct" 2, builtinFn "getPrototypeOf" 1, builtinFn "setPrototypeOf" 2,
-      builtinFn "keys" 1, builtinFn "pop" 0, builtinFn "shift" 0, builtinFn "unshift" 1, builtinFn "includes" 1, mathObject] ++
+      builtinFn "keys" 1, builtinFn "pop" 0, builtinFn "shift" 0, builtinFn "unshift" 1, builtinFn "includes" 1, builtinFn "splice" 2, builtinFn "assign" 2, mathObject] ++
     mathMethods.map (fun name => builtinFn name (if name == "min" || name == "max" then 2 else 1))
 
 #guard regexIntrinsics.length == firstWellKnown - 11
@@ -741,7 +744,7 @@ private def arrayMemberDef : DefDecl :=
   def1 .bytes .bool fun key =>
     let names := ["at", "concat", "copyWithin", "fill", "find", "findIndex",
       "findLast", "findLastIndex", "lastIndexOf", "push", "reverse",
-      "slice", "sort", "splice", "indexOf", "join", "keys", "entries",
+      "slice", "sort", "indexOf", "join", "keys", "entries",
       "forEach", "filter", "flatMap", "map", "every", "some", "reduce", "reduceRight",
       "toReversed", "toSorted", "toSpliced", "with", "toLocaleString", "toString"]
     let symbol (name : String) :=
@@ -788,7 +791,7 @@ private def realmMemberDef : DefDecl :=
     iteB (ieq id (il stringCtorIndex)) (named ["prototype","name","length"]) <|
     iteB (ieq id (il arrayCtorIndex)) (bor (named ["prototype","name","length","isArray"])
         (bor (call2 "js.lib.bytesEq" key (wkBytes "species")) (call2 "js.lib.bytesEq" key (wkBytes "hasInstance")))) <|
-    iteB (ieq id (il objectCtorIndex)) (named ["defineProperty","getOwnPropertyDescriptor","hasOwn","values","keys","getPrototypeOf","setPrototypeOf","prototype","name","length"]) <|
+    iteB (ieq id (il objectCtorIndex)) (named ["defineProperty","getOwnPropertyDescriptor","hasOwn","values","keys","assign","getPrototypeOf","setPrototypeOf","prototype","name","length"]) <|
     iteB (ieq id (il symbolProtoIndex)) (bnot (bor (named ["valueOf","toString"])
       (bor (call2 "js.lib.bytesEq" key (wkBytes "toPrimitive")) (call2 "js.lib.bytesEq" key (wkBytes "toStringTag"))))) <|
     iteB (ieq id (il regexpCtorIndex)) (bor (named ["prototype","name","length"])
@@ -1144,8 +1147,9 @@ def deleteDef : DefDecl :=
     checkObjectMember id key h resTy <|
     -- Only the named prototype descriptors represented as live slots
     -- may be deleted. Unknown intrinsic members remain fail-closed.
-    let explicitKey := bor (arrayValuesKey key) <| bor (call2 "js.lib.bytesEq" key lengthKey)
-      (bor (call2 "js.lib.bytesEq" key (strLit "constructor")) (call2 "js.lib.bytesEq" key (strLit "flat")))
+    let explicitKey := bor (arrayValuesKey key) <| bor (call2 "js.lib.bytesEq" key lengthKey) <|
+      ["constructor", "flat", "pop", "shift", "unshift", "includes", "splice"].foldr
+        (fun name rest => bor (call2 "js.lib.bytesEq" key (strLit name)) rest) bFalse
     iteB (band (ieq id (il arrayProtoIndex))
       (band (bor (bnot (ieq (imod (primB .bytesLen [key]) (il 2)) (il 0))) (ilt (call1 "js.heap.indexOf" key) (il 0)))
         (bnot explicitKey)))
@@ -1739,13 +1743,6 @@ def relIdxDef : DefDecl :=
             (letB (fadd (fofIntB len) x) fun r => iteB (fcmpB .lt r fZeroB) (il 0) (ftoIntB r))
             (iteB (fcmpB .lt (fofIntB len) x) len (ftoIntB x))))
 
-/-- The elements `i` to `n` of `elems`, appended to `acc`. -/
-def rangeGoDef : DefDecl :=
-  defN [.array vTy, .int, .int, .array vTy] (.array vTy) (fun
-    | [es, i, n, acc] =>
-      iteB (ile n i) acc (callN "js.heap.rangeGo" [es, iadd i (il 1), n, arrPushB vTy acc (arrGetB vTy es i)])
-    | _ => failB (.array vTy) "js.refused.internal-arity")
-
 /-- The elements from the end down to `i`, reversed into `acc`. -/
 def revGoDef : DefDecl :=
   defN [.array vTy, .int, .array vTy] (.array vTy) (fun
@@ -1761,34 +1758,6 @@ def reverseFDef : DefDecl :=
           resCase (callN "js.heap.sortBack" [src, callN "js.heap.revGo" [es, isub (arrLenB vTy es) (il 1), arrEmptyB vTy], il 0, h]) fun _ h2 =>
             resB src h2)
       (failB resTy "js.refused.alias-mutation"))
-
-/-- `a.splice(start, deleteCount, ...items)`; `hasDc` says whether `deleteCount` was given, `hasStart` whether `start` was. -/
-def spliceFDef : DefDecl :=
-  defN [vTy, vTy, vTy, vTy, .bool, .bool, heapTy] resTy (fun
-    | [src, start, dc, items, hasStart, hasDc, h] =>
-      refCase src
-        (fun _ =>
-          letB (rawElems src h) fun es =>
-            letB (arrLenB vTy es) fun len =>
-              letB (callN "js.heap.relIdx" [start, len, il 0]) fun s =>
-                letB (iteB hasStart
-                    (iteB hasDc
-                      (letB (call1 "js.lib.toNumber" dc) fun d0 =>
-                        letB (iteB (fcmpB .eq d0 d0) (call1 "js.lib.trunc" d0) fZeroB) fun d =>
-                          iteB (fcmpB .lt d fZeroB) (il 0)
-                            (iteB (fcmpB .lt (fofIntB (isub len s)) d) (isub len s) (ftoIntB d)))
-                      (isub len s))
-                    (il 0)) fun dcount =>
-                  letB (callN "js.heap.rangeGo" [es, s, iadd s dcount, arrEmptyB vTy]) fun removed =>
-                    letB (callN "js.heap.rangeGo" [es, iadd s dcount, len,
-                      arrFoldB vTy (.array vTy) (valueCase items [(5, 1, fun fs => fst fs)] (arrEmptyB vTy))
-                        (callN "js.heap.rangeGo" [es, il 0, s, arrEmptyB vTy])
-                        (lam2 (.array vTy) vTy (.array vTy) fun acc x => arrPushB vTy acc x)]) fun newEs =>
-                      resCase (callN "js.heap.sortBack" [src, newEs, il 0, h]) fun _ h2 =>
-                        resCase (callN "js.heap.putV" [src, lengthKey, numVB (fofIntB (arrLenB vTy newEs)), h2]) fun _ h3 =>
-                          callN "js.heap.promote" [arrVB removed, h3])
-        (failB resTy "js.refused.alias-mutation")
-    | _ => failB resTy "js.refused.internal-arity")
 
 /-- Whether the cell of a module binding (a reference) holds its value: a `let` or `const` cell has no slot `v` until its
 declaration has run. -/
@@ -1910,7 +1879,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.heap.nextIndex", nextIndexDef), ("js.heap.idxKeys", idxKeysDef), ("js.heap.ownKeysOrd", ownKeysDef),
     ("js.heap.nextRef", nextRefDef), ("js.heap.allocObject", allocObjectDef), ("js.heap.allocArray", allocArrayDef),
     ("js.heap.initProto", initProtoDef), ("js.heap.initProp", initPropDef), ("js.heap.initGetter", initGetterDef), ("js.heap.initSetter", initSetterDef), ("js.heap.noCall", noCallDef), ("js.heap.invoke", noCallDef), ("js.heap.toKey", toKeyDef),
-    ("js.heap.symKey", symKeyDef), ("js.heap.toKeyH", toKeyHDef), ("js.heap.typeOfH", typeOfHDef), ("js.heap.getV", getVDef), ("js.heap.getElem", getElemDef), ("js.heap.promote", promoteDef), ("js.heap.spreadSlots", spreadSlotsDef), ("js.heap.spreadProps", spreadPropsDef), ("js.heap.spreadObj", spreadObjDef), ("js.heap.relIdx", relIdxDef), ("js.heap.rangeGo", rangeGoDef), ("js.heap.revGo", revGoDef), ("js.heap.reverseF", reverseFDef), ("js.heap.spliceF", spliceFDef), ("js.heap.demoteElems", demoteElemsDef), ("js.heap.demote", demoteDef), ("js.heap.promoteRecGo", promoteRecGoDef), ("js.heap.promoteArrGo", promoteArrGoDef), ("js.heap.promoteDeep", promoteDeepDef), ("js.heap.sortAfter", sortAfterDef), ("js.heap.sortPos", sortPosDef), ("js.heap.insertAt", insertAtDef), ("js.heap.sortGo", sortGoDef), ("js.heap.sortBack", sortBackDef), ("js.heap.sortF", sortFDef), ("js.heap.forEachGo", forEachGoDef), ("js.heap.forEachF", forEachFDef), ("js.heap.reduceGo", reduceGoDef), ("js.heap.reduceF", reduceFDef), ("js.heap.findGo", findGoDef), ("js.heap.findF", findFDef), ("js.heap.allocClosure", allocClosureDef), ("js.heap.closureCode", closureCodeDef), ("js.heap.closureEnv", closureEnvDef), ("js.heap.newCell", newCellDef), ("js.heap.toArr", toArrDef), ("js.heap.toArrGo", toArrGoDef), ("js.heap.iterSrc", iterSrcDef), ("js.heap.iterLen", iterLenDef), ("js.heap.iterAt", iterAtDef), ("js.heap.putV", putVDef), ("js.heap.cellHas", cellHasDef),
+    ("js.heap.symKey", symKeyDef), ("js.heap.toKeyH", toKeyHDef), ("js.heap.typeOfH", typeOfHDef), ("js.heap.getV", getVDef), ("js.heap.getElem", getElemDef), ("js.heap.promote", promoteDef), ("js.heap.spreadSlots", spreadSlotsDef), ("js.heap.spreadProps", spreadPropsDef), ("js.heap.spreadObj", spreadObjDef), ("js.heap.relIdx", relIdxDef), ("js.heap.revGo", revGoDef), ("js.heap.reverseF", reverseFDef), ("js.heap.demoteElems", demoteElemsDef), ("js.heap.demote", demoteDef), ("js.heap.promoteRecGo", promoteRecGoDef), ("js.heap.promoteArrGo", promoteArrGoDef), ("js.heap.promoteDeep", promoteDeepDef), ("js.heap.sortAfter", sortAfterDef), ("js.heap.sortPos", sortPosDef), ("js.heap.insertAt", insertAtDef), ("js.heap.sortGo", sortGoDef), ("js.heap.sortBack", sortBackDef), ("js.heap.sortF", sortFDef), ("js.heap.forEachGo", forEachGoDef), ("js.heap.forEachF", forEachFDef), ("js.heap.reduceGo", reduceGoDef), ("js.heap.reduceF", reduceFDef), ("js.heap.findGo", findGoDef), ("js.heap.findF", findFDef), ("js.heap.allocClosure", allocClosureDef), ("js.heap.closureCode", closureCodeDef), ("js.heap.closureEnv", closureEnvDef), ("js.heap.newCell", newCellDef), ("js.heap.toArr", toArrDef), ("js.heap.toArrGo", toArrGoDef), ("js.heap.iterSrc", iterSrcDef), ("js.heap.iterLen", iterLenDef), ("js.heap.iterAt", iterAtDef), ("js.heap.putV", putVDef), ("js.heap.cellHas", cellHasDef),
     ("js.heap.putElem", putElemDef) ]
 
 end TypeScriptPlugin.JsHeap

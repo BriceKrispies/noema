@@ -94,33 +94,6 @@ def entriesOwnDef : DefDecl :=
         (failB vTy "js.refused.object-keys-value")
     | _ => failB vTy "js.refused.internal-arity")
 
-/-- One step of `Object.assign(t, s)`: each enumerable own key of `s` from index `i` of `keys`, its value read with
-`[[Get]]` and written to `t` with the strict `[[Set]]` (a rejected write throws its TypeError, a getter is a runtime
-refusal). Answers the heap and the target. -/
-def assignGoDef : DefDecl :=
-  defN [.int, .int, .array vTy, .int, heapTy] resTy (fun
-    | [tid, sid, keys, i, h] =>
-      let stepK (key : B) : B :=
-        letB (call3 "js.heap.getV" (refVB sid) key h) fun v =>
-          resCase (callN "js.heap.put" [tid, key, v, refB "js.heap.noCall", h]) fun r h2 =>
-            iteB (call1 "js.lib.isThrown" r) (resB r h2)
-              (callN "js.forIn.assignGo" [tid, sid, keys, iadd i (il 1), h2])
-      let keyOf : B := valueCase (arrGetB vTy keys i) [(4, 1, fun f => fst f)] (failB .bytes "js.refused.internal-key")
-      iteB (ile (arrLenB vTy keys) i) (resB (refVB tid) h) (letB keyOf stepK)
-    | _ => failB resTy "js.refused.internal-arity")
-
-/-- `Object.assign(t, s)` for one source (see `assignGoDef`): `undefined` and `null` sources copy nothing; a source that is not
-an object is refused by name. -/
-def assign1Def : DefDecl :=
-  defN [vTy, vTy, heapTy] resTy (fun
-    | [t, s, h] =>
-      refCase t (fun tid =>
-        refCase s (fun sid => callN "js.forIn.assignGo" [tid, sid, enumKeysOf sid h, il 0, h])
-          (iteB (bor (ieq (call1 "js.lib.tag" s) (il 0)) (ieq (call1 "js.lib.tag" s) (il 1))) (resB t h)
-            (failB resTy "js.refused.assign-source")))
-        (failB resTy "js.refused.assign-target")
-    | _ => failB resTy "js.refused.internal-arity")
-
 /-- The pairs of `Object.fromEntries`: each entry of `es` from index `i` is a `[key, value]` array; the key is a string and the
 pair defines a data property of the object `id` (`CreateDataPropertyOrThrow`). -/
 def fillEntriesDef : DefDecl :=
@@ -161,7 +134,7 @@ def defs : List (DefId × DefDecl) :=
   [ ("js.forIn.ownKeysArr", ownKeysArrDef), ("js.forIn.shadowed", shadowedDef), ("js.forIn.own", ownDef),
     ("js.forIn.chain", chainDef), ("js.forIn.keys", keysDef), ("js.forIn.keysOwn", keysOwnDef),
     ("js.forIn.entriesGo", entriesGoDef),
-    ("js.forIn.entriesOwn", entriesOwnDef), ("js.forIn.assignGo", assignGoDef), ("js.forIn.assign1", assign1Def),
+    ("js.forIn.entriesOwn", entriesOwnDef),
     ("js.forIn.fillEntries", fillEntriesDef), ("js.forIn.fromEntries", fromEntriesDef) ]
 
 end TypeScriptPlugin.JsForIn

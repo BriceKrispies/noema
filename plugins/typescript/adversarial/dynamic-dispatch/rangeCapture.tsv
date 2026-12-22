@@ -1,0 +1,6 @@
+selectedBeforeArgument	src/rangeCapture.ts:selectedBeforeArgument
+spliceGrow	src/rangeCapture.ts:spliceGrow
+spliceHoles	src/rangeCapture.ts:spliceHoles
+spliceOmitted	src/rangeCapture.ts:spliceOmitted
+spliceOrder	src/rangeCapture.ts:spliceOrder
+spliceInterrupted	src/rangeCapture.ts:spliceInterrupted
