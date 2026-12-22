@@ -57,6 +57,36 @@ structure Parsed where
   sticky : Bool
   multiline : Bool
   dotAll : Bool
+  /-- The observable value of the standard source getter. Never interpreted. -/
+  source : Array UInt16
+
+/-- EscapeRegExpPattern for the supported non-UnicodeSets grammar.
+Escape unquoted delimiters outside character classes and spell each line
+terminator as an escape. A backslash already quoting a line terminator
+supplies that escape's backslash. Preserve all other UTF-16 code units,
+including surrogate halves, brackets and already escaped delimiters. -/
+def escapedSource (pattern : List Nat) : Array UInt16 :=
+  let units := if pattern.isEmpty then [40, 63, 58, 41] else scan false pattern
+  (units.map UInt16.ofNat).toArray
+where
+  escapeLine : Nat → Option (List Nat)
+    | 10 => some [92, 110]
+    | 13 => some [92, 114]
+    | 0x2028 => some [92, 117, 50, 48, 50, 56]
+    | 0x2029 => some [92, 117, 50, 48, 50, 57]
+    | _ => none
+  scan (inClass : Bool) : List Nat → List Nat
+    | [] => []
+    | 92 :: u :: us => (escapeLine u).getD [92, u] ++ scan inClass us
+    | u :: us =>
+      let quoted := if u == 47 && !inClass then [92, 47] else (escapeLine u).getD [u]
+      quoted ++ scan (u == 91 || (inClass && u != 93)) us
+
+#guard escapedSource [] == #[40, 63, 58, 41]
+#guard escapedSource [47, 91, 47, 93, 92, 47] == #[92, 47, 91, 47, 93, 92, 47]
+#guard escapedSource [92, 10, 13, 0x2028, 0x2029] ==
+  #[92, 110, 92, 114, 92, 117, 50, 48, 50, 56, 92, 117, 50, 48, 50, 57]
+#guard escapedSource [92, 91, 47, 0xD800] == #[92, 91, 92, 47, 0xD800]
 
 /-- The parser's state: the capturing groups of the whole pattern, the index of the next one, and the flags the nodes
 resolve (`s` and `m`). -/
@@ -431,7 +461,9 @@ where
     if !rest.isEmpty then .error "js.refused.regexp-syntax"
     else
       let _ ← Params.validate params
-      return { node := node, groups := st1.next - 1, named := named, global := g, sticky := y, multiline := m, dotAll := s }
+      return {
+        node := node, groups := st1.next - 1, named := named, global := g,
+        sticky := y, multiline := m, dotAll := s, source := escapedSource pat }
 
 /-! ## Replacement patterns -/
 

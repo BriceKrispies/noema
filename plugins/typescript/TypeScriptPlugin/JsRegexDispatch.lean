@@ -4,8 +4,9 @@ import TypeScriptPlugin.JsRealmDispatch
 /-!
 # RegExp and string protocol dispatch over the mutable heap
 
-A literal creates a fresh object. Its private, immutable payload is the
-*compiled matcher*, never source text, a JavaScript AST or a host callback.
+A literal creates a fresh object. Its private, immutable payload pairs the
+compiled matcher with the observable source getter value. Execution uses
+only the matcher. The getter text is never parsed or evaluated at runtime.
 Its prototype and lastIndex are ordinary heap state. The caller gets the
 member before evaluating arguments. Only the invoked function's identity
 chooses an intrinsic definition. The protocols subsequently perform their
@@ -31,10 +32,10 @@ private def writeIndex (rx v h : B) :=
 and is excluded from OwnPropertyKeys. Only a branded object can contain
 this matcher. The public lastIndex is writable and nonconfigurable. -/
 private def allocDef : DefDecl :=
-  defN [Noema.Regex.nodeTy, .bool, .bool, .int, .bool, .bool, heapTy] resTy fun xs =>
+  defN [Noema.Regex.nodeTy, .bool, .bool, .int, .bool, .bool, .bytes, heapTy] resTy fun xs =>
     match xs with
-    | [node, g, y, count, m, s, h] =>
-      let matcher := conB valueId 24 [node, g, y, count, m, s]
+    | [node, g, y, count, m, s, source, h] =>
+      let matcher := conB valueId 24 [node, g, y, count, m, s, source]
       let props := slotsB [
         slotB collectionEntryKey (dataPd matcher bFalse bFalse bFalse),
         slotB (strLit "lastIndex") (dataPd (numVB fZeroB) bTrue bFalse bFalse)]
@@ -45,8 +46,18 @@ private def withMatcher (rx h : B) (next : List B → B) : B :=
   letB (refIndex rx) fun i =>
     iteB (band (ile (il 0) i) (ieq (classOf (objAt i h)) (il regexpClass)))
       (valueCase (pdField (slotPd (slotsOf (objAt i h)) (il 0)) 1)
-        [(24, 6, next)] (refusal "private-slot"))
+        [(24, 7, next)] (refusal "private-slot"))
       (refusal "matcher-receiver")
+
+/-- The prototype is the only unbranded receiver for which this getter
+succeeds. Merely inheriting a matcher does not confer its internal slots.
+Reading an own shadowing property never invokes this accessor. -/
+private def sourceDef : DefDecl :=
+  def2 vTy heapTy resTy fun rx h =>
+    iteB (isRef rx regexpProtoIndex) (resB (strVB (strLit "(?:)")) h) <|
+    let branded := refCase rx (fun i => ieq (classOf (objAt i h)) (il regexpClass)) bFalse
+    iteB branded (withMatcher rx h fun ms => resB (strVB (fld ms 6)) h)
+      (typeError "RegExp.prototype.source getter called on non-RegExp object" h)
 
 private def capAt (caps : B) (i : Nat) := caseB caps [(0, fun _ => il 0), (4, fun fs => fld fs i)]
 
@@ -310,7 +321,7 @@ private def splitDef : DefDecl :=
       let flag (i : Nat) (c : String) := iteB (fld ms i) (strLit c) emptyBytes
       let expected := bcat (bcat (flag 1 "g") (flag 4 "m")) (bcat (flag 5 "s") (flag 2 "y"))
       iteB (bnot (call2 "js.lib.bytesEq" flags expected)) (refusal "clone-flags") <|
-      step (callN "js.regex.alloc" [fld ms 0, fld ms 1, bTrue, fld ms 3, fld ms 4, fld ms 5, h5]) fun clone h6 =>
+      step (callN "js.regex.alloc" [fld ms 0, fld ms 1, bTrue, fld ms 3, fld ms 4, fld ms 5, fld ms 6, h5]) fun clone h6 =>
       step (iteB (tag limit 0) (resB (intV (il 4294967295)) h6)
         (call2 "js.realm.toUint32" limit h6)) fun lv h6 =>
       letB (ftoIntB (call1 "js.lib.toNumber" lv)) fun bound =>
@@ -377,7 +388,7 @@ private def invokeDef : DefDecl :=
     refusal "match-all-iterator"
 
 def defs : List (DefId × DefDecl) :=
-  [("js.regex.alloc", allocDef), ("js.regex.invoke", invokeDef),
+  [("js.regex.alloc", allocDef), ("js.regex.invoke", invokeDef), ("js.regex.source", sourceDef),
    ("js.regex.result", resultDef), ("js.regex.builtinExec", execDef), ("js.regex.protocolExec", protocolExecDef),
    ("js.regex.flag", flagDef), ("js.regex.flags", flagsDef), ("js.regex.bitGetter", bitGetterDef),
    ("js.regex.stringMethod", stringMethodDef), ("js.regex.checkMatchAll", checkMatchAllDef),
