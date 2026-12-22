@@ -266,6 +266,46 @@ def allocDef : DefDecl :=
 def newObjectDef : DefDecl :=
   def2 vTy heapTy resTy fun proto h => callN "js.heap.alloc" [emptyObject proto, h]
 
+/-- Object.create, without a descriptor map. Preserve the prototype reference
+itself, including null. A heap symbol has identity but is still a primitive.
+Never manufacture an identity for a host handle or a value-only record. -/
+def objectCreateDef : DefDecl :=
+  def2 vTy heapTy resTy fun proto h =>
+    let make := call2 "js.heap.newObject" proto h
+    let bad (description : B) := resB (throwVB (errVB (strLit "TypeError")
+      (bcat (strLit "Object prototype may only be an Object or null: ") description))) h
+    let invalid := bad (call1 "js.lib.toStr" proto)
+    valueCase proto [
+      (0, 0, fun _ => invalid), (1, 0, fun _ => make), (2, 1, fun _ => invalid),
+      (3, 1, fun _ => invalid), (4, 1, fun _ => invalid), (14, 1, fun _ => invalid),
+      (13, 1, fun fs =>
+        letB (objAt (fst fs) h) fun o =>
+        iteB (ieq (classOf o) (il 5))
+          (let desc := pdField (slotPd (slotsOf o) (il 0)) 1
+           bad (bcat (strLit "Symbol(") (bcat
+             (valueCase desc [(0, 0, fun _ => strLit ""), (4, 1, fun s => fst s)]
+               (failB .bytes "js.refused.symbol-description")) (strLit ")"))))
+          make)]
+      (failB resTy "js.refused.prototype-identity")
+
+/-- OrdinaryHasInstance for the intrinsic Object and Function constructors.
+Even a non-callable object can inherit from Function.prototype. A null
+prototype, a proxy, or a changed ancestor must be observed on the live heap.
+Only the value model's unescaped objects have a known default ancestry. -/
+def intrinsicInstanceDef : DefDecl :=
+  def3 vTy .int heapTy .bool fun v target h =>
+    let ordinary := ieq target (il objectProtoIndex)
+    valueCase v [
+      (0, 0, fun _ => bFalse), (1, 0, fun _ => bFalse), (2, 1, fun _ => bFalse),
+      (3, 1, fun _ => bFalse), (4, 1, fun _ => bFalse), (14, 1, fun _ => bFalse),
+      (5, 1, fun _ => ordinary), (6, 1, fun _ => ordinary), (7, 1, fun _ => ordinary),
+      (8, 2, fun _ => ordinary), (11, 1, fun _ => ordinary), (12, 1, fun _ => ordinary),
+      (19, 1, fun _ => ordinary),
+      (13, 1, fun fs =>
+        iteB (ieq (classOf (objAt (fst fs) h)) (il 5)) bFalse
+          (call3 "js.heap.protoHas" target (fst fs) h))]
+      (failB .bool "js.refused.host-prototype")
+
 /-- `ArrayCreate(0)`. -/
 def newArrayDef : DefDecl :=
   def1 heapTy resTy fun h => callN "js.heap.alloc" [emptyArrayObject, h]
@@ -1371,6 +1411,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.heap.hofReceiver", hofReceiverDef), ("js.heap.arrayTest", arrayTestDef),
     ("js.heap.sameValue", sameValue), ("js.heap.start", startDef), ("js.heap.alloc", allocDef),
     ("js.heap.newObject", newObjectDef), ("js.heap.newArray", newArrayDef), ("js.heap.arrayFrom", arrayFromDef),
+    ("js.heap.objectCreate", objectCreateDef), ("js.heap.intrinsicInstance", intrinsicInstanceDef),
     ("js.heap.getPrototypeOfOrd", getPrototypeOfDef), ("js.heap.protoHasOrd", protoHasDef),
     ("js.heap.setPrototypeOfOrd", setPrototypeOfDef), ("js.heap.rejectedWrite", rejectedWriteDef), ("js.heap.freezeGo", freezeGoDef), ("js.heap.freeze", freezeDef), ("js.heap.preventExtensionsOrd", preventExtensionsDef), ("js.heap.getOwnOrd", getOwnDef),
     ("js.heap.pdAllowed", pdAllowedDef), ("js.heap.pdApply", pdApplyDef), ("js.heap.ordDefine", ordDefineDef),

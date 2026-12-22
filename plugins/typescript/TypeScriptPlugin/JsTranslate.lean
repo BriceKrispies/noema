@@ -1628,7 +1628,7 @@ def ambientNamed (t : Tree) (r : NodeRec) (names : List String) : Bool :=
 /-- `new Proxy(..)`, `new ArrayBuffer(..)` or `new <TypedArray>(..)` of the ambient constructors (WG-6642): they allocate on the heap. -/
 def builtinNewAny (t : Tree) (n : NodeRec) : Bool :=
   n.kind == "NewExpression" && (match valueKids t n.id with
-    | callee :: _ => ambientNamed t callee (["Proxy", "ArrayBuffer"] ++ typedArrayNames)
+    | callee :: _ => ambientNamed t callee (["Object", "Proxy", "ArrayBuffer"] ++ typedArrayNames)
     | [] => false)
 
 /-- `Reflect.m(..)` and `ArrayBuffer.isView(..)` of the ambient objects (WG-6642): they read and write the heap and may run traps. -/
@@ -2189,7 +2189,7 @@ def objStaticCall (c : Ctx) (ns : List String) (n : NodeRec) : Bool :=
     | _ => false)
 
 /-- The `Object` statics that are sequenced as effects (see `objStaticEff`). -/
-def objEffNames : List String := ["freeze", "fromEntries", "assign", "hasOwn"]
+def objEffNames : List String := ["freeze", "fromEntries", "assign", "create", "hasOwn"]
 
 /-- A call `Object.m(args)` of the ambient `Object` with any arguments, for one of the names `ns`. -/
 def objStaticAny (c : Ctx) (ns : List String) (n : NodeRec) : Bool :=
@@ -2585,7 +2585,13 @@ def fromOtherProgram (c : Ctx) (n : NodeRec) : Bool := Id.run do
 /-- `x instanceof C` for a class of the program: `OrdinaryHasInstance`, the prototype of `C` on the chain of `x`; for a
 built-in error constructor, an error value of that name (or, for `Error`, an object whose chain holds `Error.prototype`). -/
 def instanceOfE (c : Ctx) (env : Env) (le : Expr) (r : NodeRec) : TM (Expr × Sh) :=
-  if ambientNamed c.t r ["Array"] && (lookupVar env r.sym).isNone then do
+  if ambientNamed c.t r ["Object", "Function"] then do
+    let name := c.t.symName r.sym
+    if !(c.heap || c.readHeap) || (lookupVar env r.sym).isSome ||
+        !JsHost.stableIntrinsic c.hostB c.t r name then refuse "js.refused.instance-of" r.id
+    let proto := if name == "Object" then JsHeap.objectProtoIndex else JsHeap.functionProtoIndex
+    return (libApp3 "js.heap.intrinsicInstance" le (intLit proto) (← heapVar env), .bool)
+  else if ambientNamed c.t r ["Array"] && (lookupVar env r.sym).isNone then do
     if c.heap || c.readHeap then return (libApp3 "js.heap.arrayTest" le (boolLit true) (← heapVar env), .bool)
     else return (libApp1 "js.lib.isArrayV" le, .bool)
   else if isErrCtor c env r then do
@@ -7657,7 +7663,19 @@ def objStaticEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (
         match t.children n.id with
         | callee :: tgt :: srcs =>
           let name := match t.children callee.id with | [_, m] => t.nameOf m | _ => ""
-          if name == "assign" then
+          if name == "create" then
+            let [o, _] := t.children callee.id | refuse "js.refused.object-create" n.id
+            if c.pure then refuse "js.refused.callback-effect" n.id
+            if (lookupVar env o.sym).isSome || !JsHost.stableIntrinsic c.hostB t o "Object" then
+              refuse "js.refused.object-create" n.id
+            if !srcs.isEmpty then refuse "js.refused.property-descriptors" n.id
+            effVal fuel c env tgt.id fun envA proto => do
+              markHeap
+              markThrows
+              checkThenRes c envA (libApp2 "js.heap.objectCreate" proto (← heapVar envA)) n.id fun envB => do
+                let body ← k ((dest, Sh.val) :: envB)
+                return .letE (.var 0) body
+          else if name == "assign" then
             effExpr fuel c env tgt.id (8300000 + tgt.id) fun envT => assignChain fuel c envT n (8300000 + tgt.id) srcs dest k
           else if name == "hasOwn" then
             let [o, m] := t.children callee.id | refuse "js.refused.object-intrinsic" callee.id
@@ -7740,6 +7758,8 @@ def builtinNewEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) 
           let syms := args.map fun a => 8200000 + a.id
           if c.pure then refuse "js.refused.callback-effect" n.id
           else if args.any (·.kind == "SpreadElement") then refuse "js.refused.new-expression" n.id
+          else if name == "Object" && (!args.isEmpty || (lookupVar env callee.sym).isSome ||
+              !JsHost.stableIntrinsic c.hostB t callee "Object") then refuse "js.refused.new-expression" n.id
           else if name == "Proxy" && args.length != 2 then refuse "js.refused.call-arity" n.id
           else if name == "ArrayBuffer" && args.length > 1 then refuse "js.refused.new-expression" n.id
           else if args.length > 3 then refuse "js.refused.new-expression" n.id
@@ -7751,7 +7771,8 @@ def builtinNewEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) 
               markThrows
               let a (i : Nat) : Expr := es.getD i undefV
               let raw : Expr :=
-                if name == "Proxy" then libApp3 "js.proxy.new" (a 0) (a 1) hv
+                if name == "Object" then libApp2 "js.heap.newObject" (refV (intLit JsHeap.objectProtoIndex)) hv
+                else if name == "Proxy" then libApp3 "js.proxy.new" (a 0) (a 1) hv
                 else if name == "ArrayBuffer" then libApp2 "js.buf.new" (a 0) hv
                 else libAppN "js.typed.new"
                   [intLit ((typedArrayNames.idxOf name : Nat) : Int), a 0, a 1, a 2, hv]
@@ -8840,7 +8861,7 @@ def needsHeapSyntax (t : Tree) (id : Nat) : Bool :=
     | "BinaryExpression" =>
       match t.children n.id with
       | [l, op, r] =>
-        op.kind == "InKeyword" || (op.kind == "InstanceOfKeyword" && ambientNamed t r ["Array", "Set", "Map"]) ||
+        op.kind == "InKeyword" || (op.kind == "InstanceOfKeyword" && ambientNamed t r ["Array", "Set", "Map", "Object", "Function"]) ||
         assignOps.contains op.kind &&
           -- an assignment to a property that is used as a value is sequenced with the heap
           ((l.kind == "PropertyAccessExpression" && (t.node? n.parent).any (·.kind != "ExpressionStatement")) ||
@@ -8949,7 +8970,8 @@ def needsHeapObjKeys (t : Tree) (id : Nat) : Bool :=
   (descendants t id).any fun n =>
     n.kind == "CallExpression" && (match t.children n.id with
       | callee :: _ => callee.kind == "PropertyAccessExpression" && (match t.children callee.id with
-          | [o, m] => o.kind == "Identifier" && t.symName o.sym == "Object" && (["keys", "values", "entries"] ++ objEffNames).contains (t.nameOf m)
+          | [o, m] => o.kind == "Identifier" && t.symName o.sym == "Object" &&
+              (["keys", "values", "entries"] ++ objEffNames).contains (t.nameOf m)
           | _ => false)
       | [] => false)
 

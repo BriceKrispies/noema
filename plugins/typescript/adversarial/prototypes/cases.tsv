@@ -1,0 +1,10 @@
+fresh	src/prototypes.ts:freshObjects
+null	src/prototypes.ts:nullPrototype
+identity	src/prototypes.ts:inheritedIdentity
+chain	src/prototypes.ts:noImplicitObject
+function	src/prototypes.ts:functionAncestry
+array	src/prototypes.ts:arrayAncestry
+classes	src/prototypes.ts:classAncestry
+invalid	src/prototypes.ts:invalidPrototype
+symbol	src/prototypes.ts:symbolIsPrimitive
+shadow	src/prototypes.ts:shadowed
