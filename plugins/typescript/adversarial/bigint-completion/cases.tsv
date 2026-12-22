@@ -1,0 +1,13 @@
+literal	src/divide.ts:literal
+dynamic	src/divide.ts:dynamic	big:0
+negative	src/divide.ts:dynamic	big:-2
+uncaught	src/divide.ts:uncaught	big:0
+hidden	src/divide.ts:hidden	big:1	big:0
+number	src/divide.ts:hidden	num:3ff0000000000000	num:0000000000000000
+assign	src/divide.ts:assign	big:0
+assignNormal	src/divide.ts:assign	big:2
+compound	src/divide.ts:compound
+rethrow	src/divide.ts:rethrow	big:0
+distinct	src/divide.ts:distinct	big:0
+effects	src/divide.ts:effects
+mixed	src/divide.ts:mixed	big:1	num:3ff0000000000000

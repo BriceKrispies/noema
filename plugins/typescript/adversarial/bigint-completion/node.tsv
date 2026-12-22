@@ -1,0 +1,13 @@
+literal	big:42
+dynamic	big:42
+negative	big:-3
+uncaught	throw:00520061006e00670065004500720072006f0072:004400690076006900730069006f006e0020006200790020007a00650072006f
+hidden	bool:1
+number	bool:0
+assign	big:7
+assignNormal	big:3
+compound	big:11
+rethrow	bool:1
+distinct	bool:1
+effects	big:12
+mixed	bool:1

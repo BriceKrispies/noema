@@ -4,17 +4,16 @@ import TypeScriptPlugin.JsNum
 /-!
 # BigInt on the `js.Value` model (WG-6635)
 
-A BigInt is the constructor `big` (number 14, the last one) of `js.Value`, holding the kernel's arbitrary-precision integer.
+A BigInt is the constructor `big` (number 14) of `js.Value`, holding the kernel's arbitrary-precision integer.
 Its operations are kernel definitions over the integer primitives, written once here:
 
 * `js.lib.isBig`, `js.lib.unBig`: the constructor test and the integer of a BigInt value.
 * `js.lib.bigOp op a b` on integers: `op` 0 `+`, 1 `-`, 2 `*`, 3 `/` (truncated toward zero), 4 `%` (the remainder of
-  the truncated quotient, so it has the sign of `a`), 5 `**` (for a non-negative exponent). A zero divisor is the runtime
-  refusal `js.refused.bigint-division-by-zero` (JavaScript throws a RangeError, which the model does not throw; see
-  FORMAT.md); a negative exponent is `js.refused.bigint-negative-exponent`.
-* `js.lib.arithV op a b` on values: both BigInt is `bigOp`; a BigInt with another operand is the refusal
-  `js.refused.bigint-mix` (JavaScript throws a TypeError); otherwise both operands are `ToNumber` (`js.lib.toNumber`) and
-  the binary64 operation runs (`+ - * /`, and `%` through `js.lib.fmod`; `**` on numbers is refused as `Math.pow` is).
+  the truncated quotient, so it has the sign of `a`), 5 `**` (for a non-negative exponent). Its raw integer result cannot
+  carry a completion. The zero-divisor guard here protects the internal precondition of this helper.
+* `js.lib.arithV op a b` is the language operation. It throws a catchable RangeError on BigInt division or remainder by
+  zero before invoking `bigOp`. A mixed BigInt and Number operation throws a TypeError. Otherwise the numeric path uses
+  `ToNumber` (`js.lib.toNumber`) and binary64 arithmetic. Negative BigInt exponents remain unsupported.
 * `js.lib.bigCode a b` compares two values that include a BigInt: `-1` less, `0` equal, `1` greater, `2` unordered (a
   NaN). BigInt against a number is exact: the number's floor is compared with the integer, and a fraction breaks the
   tie toward less. `js.lib.bigLtV` and `js.lib.bigLeV` are `<` and `<=` on those codes.
