@@ -2,6 +2,7 @@ module
 public import Lean.Environment
 import all Lean.Environment
 import Lean.Replay
+import Lean.Util.FoldConsts
 
 /-! Read each compiled artifact once during the catalog worker's lifetime.
 Only the immutable module data are shared. Each kernel replay receives
@@ -10,20 +11,44 @@ No environment extensions or project initializers are executed. -/
 namespace LeanElab.ImportPool
 open Lean
 
--- Index slots, never selected proofs or assumption results. Include every
--- kind so an earlier axiom cannot disappear behind a selected theorem.
-private abbrev Owners := Std.HashMap Name (List (Name × Nat))
+/-- Direct syntax edges used by Lean.Util.CollectAxioms.collect. In particular
+an inductive depends on every constructor, and opaque bodies count. Neither
+the selected proof of a reference nor its assumptions are computed here. -/
+private def directEdges : ConstantInfo → Array Name
+  | .quotInfo _ => #[]
+  | .inductInfo v => v.type.getUsedConstants ++ v.ctors.toArray
+  | .defnInfo v => v.type.getUsedConstants ++ v.value.getUsedConstants
+  | .thmInfo v => v.type.getUsedConstants ++ v.value.getUsedConstants
+  | .opaqueInfo v => v.type.getUsedConstants ++ v.value.getUsedConstants
+  | ci => ci.type.getUsedConstants
+
+-- Match every input read by directEdges. The selected kernel body can
+-- differ from the declaration at its first recorded module index.
+private def sameEdgeInputs (a b : ConstantInfo) : Bool :=
+  a.name == b.name && a.type.equal b.type && match a, b with
+    | .defnInfo x, .defnInfo y => x.value.equal y.value
+    | .thmInfo x, .thmInfo y => x.value.equal y.value
+    | .opaqueInfo x, .opaqueInfo y => x.value.equal y.value
+    | .inductInfo x, .inductInfo y => x.ctors == y.ctors
+    | .quotInfo _, .quotInfo _ | .axiomInfo _, .axiomInfo _
+    | .ctorInfo _, .ctorInfo _ | .recInfo _, .recInfo _ => true
+    | _, _ => false
+
+-- Each slot owns its immutable syntax and a lazy projection of that syntax.
+-- Include every kind so an earlier axiom cannot disappear behind a theorem.
+private abbrev Owners := Std.HashMap Name (List (Name × Nat × ConstantInfo × Thunk (Array Name)))
 
 private def indexOwners (modules : Array (Name × ModuleData)) : Except String Owners := do
   let mut seen : NameHashSet := {}
-  let mut owners := {}
+  let mut owners : Owners := {}
   for (mn,md) in modules do
     unless !seen.contains mn && md.constNames.size == md.constants.size do
       throw s!"invalid pooled module: {mn}"
     seen := seen.insert mn
     for n in md.constNames, ci in md.constants, j in [:md.constants.size] do
       unless ci.name == n do throw s!"mislabeled pooled constant: {mn}.{n}"
-      owners := Std.HashMap.insert owners n ((mn,j) :: owners.getD n [])
+      let edges := Thunk.mk fun _ => directEdges ci
+      owners := owners.insert n ((mn,j,ci,edges) :: owners.getD n [])
   return owners
 
 /-- Only the pool can pair an owner index with its private environment.
@@ -31,7 +56,7 @@ Replay adds local declarations without changing the imported tables.
 The unindexed constructor always uses the reference audit. -/
 public structure Scope where
   private mk ::
-  private state : Environment × Option (Std.HashMap Name (List (Name × Nat)))
+  private state : Environment × Option (Std.HashMap Name (List (Name × Nat × ConstantInfo × Thunk (Array Name))))
 
 public def Scope.env (s : Scope) : Environment := s.state.1
 
@@ -40,6 +65,19 @@ public def Scope.unindexed (env : Environment) : Scope := ⟨env,none⟩
 public def Scope.replay (s : Scope) (decls : Std.HashMap Name ConstantInfo) : IO Scope := do
   let checked ← s.env.toKernelEnv.replay decls
   return ⟨Environment.ofKernelEnv checked,s.state.2⟩
+
+/-- The caller has already resolved this declaration in its kernel. Use
+the pool's projection only for an unambiguous, matching import. Replay
+locals, absent owners and altered selections always take the raw fold. -/
+public def Scope.directDependencies (s : Scope) (ci : ConstantInfo) : Array Name := Id.run do
+  let some owners := s.state.2 | return directEdges ci
+  let [(mn,j,original,edges)] := owners.getD ci.name [] | return directEdges ci
+  let some idx := s.env.getModuleIdxFor? ci.name | return directEdges ci
+  let some md := s.env.header.moduleData[idx.toNat]? | return directEdges ci
+  unless s.env.header.moduleNames[idx.toNat]? == some mn &&
+      md.constNames[j]? == some ci.name && sameEdgeInputs original ci do
+    return directEdges ci
+  return edges.get
 
 /-- Read the actual records from the current private tables in reverse
 import order. The pool's order and module indices need not match this scope. -/
@@ -50,7 +88,7 @@ public def Scope.records? (s : Scope) (wanted : NameHashSet) :
     let mut records := {}
     for n in wanted.toList do
       let mut copies := []
-      for (mn,j) in owners.getD n [] do
+      for (mn,j,_,_) in owners.getD n [] do
         let some idx := env.getModuleIdx? mn | continue
         let i := idx.toNat
         let some md := env.header.moduleData[i]? | throw s!"missing owner module {mn}"

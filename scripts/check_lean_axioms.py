@@ -3,6 +3,14 @@
 # Each branch is well-founded in isolation. Private import order Y, X,
 # FromX, FromY replaces both proofs, leaving a cycle with no axiom edge.
 AXIOM_FIXTURES = {
+    "AxiomSyntax": (
+        "import Fixture.Untrusted\n"
+        "def edgePredicate (_ : False) : Prop := True\n"
+        "theorem edgeTypeOnly : edgePredicate untrusted := True.intro\n"
+        "opaque edgeOpaque : True := untrusted.elim\n"
+        "inductive EdgeInductive where\n"
+        "  | mk (p : edgePredicate untrusted)\n"
+    ),
     "AxiomMixedClaim": "axiom mixedFact : True\n",
     "AxiomMixedProof": "theorem mixedFact : True := True.intro\n",
     "AxiomMixed": (
@@ -51,8 +59,30 @@ run_meta do
   let reverse := `Fixture.SharedReverse
   let nested := `Fixture.AxiomNested
   let collision := `Fixture.AxiomMixed
+  let syntaxOwner := `Fixture.AxiomSyntax
   let pool ← LeanElab.ImportPool.load
-    #[{module := knot},{module := reverse},{module := nested},{module := collision}]
+    #[{module := knot},{module := reverse},{module := nested},{module := collision},
+      {module := syntaxOwner}]
+  -- Require the exact direct syntactic references, including their roles
+  -- in the type or opaque body. A graph missing either edge could bless
+  -- an untrusted assumption even when the owner is unique.
+  let syntaxScope ← pool.scopedEnvironment #[{module := syntaxOwner}]
+  let syntaxEnv := syntaxScope.env.toKernelEnv
+  let some (.thmInfo ty) := syntaxEnv.find? `edgeTypeOnly | throwError "missing type witness"
+  let some (.opaqueInfo op) := syntaxEnv.find? `edgeOpaque | throwError "missing opaque witness"
+  unless ty.type.getUsedConstants.contains `untrusted && !ty.value.getUsedConstants.contains `untrusted &&
+      op.value.getUsedConstants.contains `untrusted && !op.type.getUsedConstants.contains `untrusted do
+    throwError "fixture lost type-only or opaque syntax edge"
+  let checkIndex (indexed : LeanElab.ImportPool.Scope) (roots : Array Name) : CoreM Unit := do
+    for expand in [false,true] do
+      let .ok slow := LeanElab.Proof.auditAxioms indexed.env roots expand
+        | throwError "reference audit failed"
+      let .ok fast := LeanElab.Proof.auditScope indexed roots expand
+        | throwError "indexed audit failed"
+      unless fast.toList == slow.toList do throwError "syntax projections changed proof results"
+      for n in roots do
+        unless fast.find? n == some #[`untrusted] do throwError "lost assumption in {n}"
+  checkIndex syntaxScope #[`edgeTypeOnly, `edgeOpaque, `EdgeInductive, `EdgeInductive.mk]
   let cyclic ← pool.scopedEnvironment #[{module := knot}]
   for (n,other) in [(`knotX,`knotY),(`knotY,`knotX)] do
     let some (.thmInfo t) := cyclic.env.find? n (skipRealize := true)
@@ -119,6 +149,8 @@ run_meta do
   unless facts.find? `nestedQ == some #[`untrusted] &&
       (LeanElab.Proof.axiomDependencies swapped.env `nestedQ).toOption == some #[`untrusted] do
     throwError "used pool order instead of the exact consumer order"
+  checkIndex swapped #[`nestedQ]
+  check mixed #[`nestedVia] #[`nestedDirect]
   -- Share successful loads only within one exact module header. Replay
   -- adds locals, which never acquire owners from other pooled modules.
   let some idx := mixed.env.getModuleIdx? nested | throwError "missing nested module"
@@ -151,6 +183,22 @@ run_meta do
     ({} : Std.HashMap Name ConstantInfo)
   let checked ← base.replay localDecls
   check checked #[`nestedVia,`nestedViaDeep] #[`nestedDirect,`nestedDirectDeep]
+  -- The pooled module has one record for nestedDirect, but this replay
+  -- has a different valid local proof with the same name and statement.
+  -- Query its original owner again to catch accidental state contamination.
+  let original ← record nested `nestedDirect
+  let denied ← record `Fixture.AxiomOriginBad `nestedP
+  let alternate := ConstantInfo.thmInfo {original with value := denied.value}
+  let changedType := ConstantInfo.thmInfo {original with type := ty.type}
+  let raw := LeanElab.ImportPool.Scope.unindexed mixed.env
+  for ci in [alternate,changedType] do
+    let edges := mixed.directDependencies ci
+    unless edges == raw.directDependencies ci && edges.contains `untrusted do
+      throwError "pooled syntax was used for a different type or body"
+  let altered ← base.replay (({} : Std.HashMap Name ConstantInfo).insert original.name alternate)
+  checkIndex altered #[`nestedDirect]
+  check mixed #[`nestedVia] #[`nestedDirect]
+  checkIndex syntaxScope #[`edgeOpaque, `edgeTypeOnly]
 """
 
 

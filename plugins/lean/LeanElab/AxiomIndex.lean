@@ -2,7 +2,6 @@ module
 
 public import Lean.Environment
 public import LeanElab.ImportPool
-import Lean.Util.FoldConsts
 import Lean.Util.SCC
 
 /-! Lean 4.36 can keep the first module index while replacing a compatible
@@ -11,16 +10,6 @@ index. Even a unique declaration's entry can describe a different choice
 of a transitive proof. Read the actual private kernel bodies throughout. -/
 namespace LeanElab.Proof
 open Lean
-
-/-- The same edges as Lean.Util.CollectAxioms.collect. In particular an
-inductive depends on every constructor, and opaque bodies count. -/
-private def dependencies : ConstantInfo → Array Name
-  | .quotInfo _ => #[]
-  | .inductInfo v => v.type.getUsedConstants ++ v.ctors.toArray
-  | .defnInfo v => v.type.getUsedConstants ++ v.value.getUsedConstants
-  | .thmInfo v => v.type.getUsedConstants ++ v.value.getUsedConstants
-  | .opaqueInfo v => v.type.getUsedConstants ++ v.value.getUsedConstants
-  | ci => ci.type.getUsedConstants
 
 /-- Reconstruct the owner's private import order, including the owner.
 The enclosing consumer can have visited those imports in a different order. -/
@@ -176,7 +165,7 @@ public def auditScope (scope : ImportPool.Scope) (roots : Array Name) (includeDe
     let some ci := kernel.find? n | throw s!"missing axiom dependency: {n}"
     if ci.isTheorem then theorems := theorems.insert n
     if ci matches .axiomInfo _ then origins := origins.push n
-    for dep in dependencies ci do
+    for dep in scope.directDependencies ci do
       users := users.insert dep (n :: users.getD dep [])
       pending := dep :: pending
   -- Individually valid imports can replace proofs so that X now uses Y
