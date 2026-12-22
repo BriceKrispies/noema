@@ -52,7 +52,7 @@ for kind in ambient reflective dynamic; do
   cases=$(cygpath -m "$(realpath "$PROJECT/patch.tsv")")
   tools=$(cygpath -m "$(realpath plugins/typescript/agreement)")
   .lake/build/bin/noema-sandbox-demo.exe 'C:\Program Files\nodejs\node.exe' \
-    --grant-r "$tools" --grant-r "$cases" --grant-r "$dest" --mem 8000000000 --cpu 30000 --wall 45000 -- \
+    --grant-r "$tools" --grant-r "${cases%/*}" --grant-r "$dest" --mem 8000000000 --cpu 30000 --wall 45000 -- \
     --preserve-symlinks --preserve-symlinks-main "$tools/driver.mjs" call "$dest/webdist-inst" \
     "$cases" "$dest/host-boundary.txt" > "$out/$kind-oracle.log"
   grep -q '^EXIT 0 timedOut=false mem=false cpu=false ' "$out/$kind-oracle.log"
