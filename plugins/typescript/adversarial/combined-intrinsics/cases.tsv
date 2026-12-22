@@ -1,1 +1,7 @@
 composed	src/composed.ts:composed
+test	src/regexp.ts:test
+globalMatch	src/regexp.ts:globalMatch
+split	src/regexp.ts:split
+search	src/regexp.ts:search
+substitute	src/regexp.ts:substitute
+changed	src/regexp.ts:changed

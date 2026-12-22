@@ -15,3 +15,5 @@ emptyInput	str:
 throw	str:006300610075006700680074
 argument	str:0078
 nonmatch	str:006d006900730073
+escapedState	bool:1
+impostor	str:006f0074006800650072

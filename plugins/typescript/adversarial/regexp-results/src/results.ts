@@ -73,6 +73,10 @@ export function escapes(s: string) {
   re.lastIndex = 1;
   return re.exec(s);
 }
+export function escapedState() {
+  const hit = escapes("aa");
+  return hit !== null && hit.index === 1 && hit.input === "aa" && hit[0] === "a" && escapes("a") === null;
+}
 export function named(s: string) {
   return /(?<word>a)/.exec(s);
 }

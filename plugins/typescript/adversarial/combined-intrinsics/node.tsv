@@ -1,1 +1,7 @@
 composed	bool:1
+test	bool:1
+globalMatch	bool:0
+split	num:4000000000000000
+search	num:0000000000000000
+substitute	str:0062
+changed	bool:1

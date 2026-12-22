@@ -15,3 +15,5 @@ emptyInput	src/results.ts:splitEmpty	str:
 throw	src/results.ts:abrupt	str:
 argument	src/results.ts:abrupt	str:0078
 nonmatch	src/results.ts:abrupt	str:0061
+escapedState	src/results.ts:escapedState
+impostor	src/results.ts:impostor
