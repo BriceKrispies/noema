@@ -1019,6 +1019,10 @@ access, call or construction on a hostish operand. A constant handle is not one.
 def isHostNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
   match n.kind with
   | "Identifier" => hostGlobal? c env n == some .var
+  | "ElementAccessExpression" =>
+    match (c.t.children n.id).filter (·.kind != "QuestionDotToken") with
+    | [o, key] => ["StringLiteral", "NoSubstitutionTemplateLiteral"].contains key.kind && hostish c env o
+    | _ => false
   | "PropertyAccessExpression" => moduleUrlRead c.t n || ((hostNsMember? c env n).isNone && hostish c env n)
   | "CallExpression" =>
     clockNowNode c.t n ||
@@ -2345,6 +2349,17 @@ def touchesClasses (c : Ctx) (id : Nat) : Bool :=
 /-! ## Expressions and statements -/
 
 def strLitE (u : JsStr) : Expr := .lit (.bytes (JsNum.unitsLE u))
+
+/-- Static host keys use their cooked UTF-16 units. Dynamic keys require
+evaluation and ToPropertyKey and cannot be treated as identifier spellings. -/
+def hostKey (c : Ctx) (access m : NodeRec) : TM Expr := do
+  if access.kind == "ElementAccessExpression" then
+    unless ["StringLiteral", "NoSubstitutionTemplateLiteral"].contains m.kind do
+      refuse "js.refused.host-computed-key" m.id
+    let some units := c.t.literal? m.id | refuse "js.refused.host-computed-key" m.id
+    return strLitE units
+  return strLitE (utf16Units (← keyOfName c m))
+
 
 def asciiUnits (s : String) : JsStr := (s.toList.map fun ch => UInt16.ofNat ch.toNat).toArray
 
@@ -5655,7 +5670,8 @@ def assignStmt (fuel : Nat) (c : Ctx) (env : Env) (e l : NodeRec) (opKind : Stri
                 let (ne, nsh) ← binary bopOf le lsh re rsh e.id
                 let ce ← coerce ne nsh vsh e.id
                 return .letE ce (← readBack ((l.sym, vsh) :: env1))
-        else if l.kind == "PropertyAccessExpression" && hostish c env l then
+        else if (l.kind == "PropertyAccessExpression" && hostish c env l) ||
+            (l.kind == "ElementAccessExpression" && isHostNode c env l) then
           -- the written value is bound at its slot by the host write (`hostSetStmt`)
           hostSetStmt fuel c env e l r opKind (fun envB => do
             match vs with
@@ -6889,13 +6905,13 @@ def hostEffE (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : 
         match n.kind with
         | "Identifier" =>
           finishE env fun hv => lib "global" [strLitE (utf16Units (t.symName n.sym))] hv
-        | "PropertyAccessExpression" =>
+        | "PropertyAccessExpression" | "ElementAccessExpression" =>
           match t.children n.id with
           | [o, m] => do
-            let key ← keyOfName c m
+            let key ← hostKey c n m
             effExpr fuel c env o.id (preSlot o.id) fun envO => do
               let ov ← slotE envO (preSlot o.id) n.id
-              finishE envO fun hv => lib "get" [ov, strLitE (utf16Units key)] hv
+              finishE envO fun hv => lib "get" [ov, key] hv
           | _ => refuse "js.refused.property-access-expression" n.id
         | "CallExpression" =>
           match valueKids t n.id with
@@ -6927,8 +6943,10 @@ def hostEffE (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : 
                       | none => err
                     .ite data abrupt apply
             else
-            match callee.kind, t.children callee.id with
-            | "PropertyAccessExpression", [o, m] =>
+            let member := castFreeF t.nodes.size t callee
+            match member.kind, t.children member.id with
+            | "PropertyAccessExpression", [o, m] | "ElementAccessExpression", [o, m] =>
+              let callee := member
               if c.heap && promiseMethodName (t.nameOf m) && promiseTyped c o then
                 -- a reaction on a host promise (WG-6976): the receiver's request is the host effect, the
                 -- reaction is ECMAScript (`js.heap.promiseThen`/`promiseFinally`), not a `get`/`apply` request
@@ -6958,13 +6976,13 @@ def hostEffE (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : 
                     finishE envA fun hv => lib "apply" [fv, undefV, arr] hv
               else if (t.children callee.id).any (·.kind == "QuestionDotToken") then refuse "js.refused.host-optional-chain" n.id
               else do
-                let key ← keyOfName c m
+                let key ← hostKey c callee m
                 -- the method is read before the arguments are evaluated (ECMA-262 13.3.6.1), then called with the
                 -- receiver as `this`
                 let sf := 9530000 + n.id
                 effExpr fuel c env o.id (preSlot o.id) fun envO => do
                   let ov ← slotE envO (preSlot o.id) n.id
-                  bindReq envO (fun hv => lib "get" [ov, strLitE (utf16Units key)] hv) sf fun envF =>
+                  bindReq envO (fun hv => lib "get" [ov, key] hv) sf fun envF =>
                     argsArr envF args fun envA arr => do
                       let ov ← slotE envA (preSlot o.id) n.id
                       let fv ← slotE envA sf n.id
@@ -7009,8 +7027,7 @@ def hostSetStmt (fuel : Nat) (c : Ctx) (env : Env) (e l r : NodeRec) (opKind : S
         else
         match t.children l.id with
         | [o, m] => do
-          let key ← keyOfName c m
-          let keyE := strLitE (utf16Units key)
+          let keyE ← hostKey c l m
           markHost
           markThrows
           let so := preSlot o.id

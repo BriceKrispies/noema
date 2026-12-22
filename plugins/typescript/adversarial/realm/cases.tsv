@@ -12,3 +12,9 @@ different	src/reads.ts:same	host:hostfn:0041|hostfn:0042
 capture	src/capture.ts:capture	host:hostfn:0047|hostfn:0047
 replacement	src/capture.ts:capture	host:hostfn:0047|hostfn:0048
 throws	src/reads.ts:abrupt	host:thr:num:401c000000000000
+namespaceReceiver	src/bindings.ts:invoke	host:hostfn:0041|hostfn:0046|hostfn:0042|num:4008000000000000|num:4010000000000000
+bracket	src/bindings.ts:bracket	host:hostfn:0041|num:401c000000000000
+write	src/bindings.ts:write	host:hostfn:0041|undef|hostfn:0042|num:4010000000000000
+setThrows	src/bindings.ts:catchSet	host:hostfn:0041|thr:num:4008000000000000
+localShadows	src/bindings.ts:shadow
+namespaceChanges	src/bindings.ts:changed	host:hostfn:0041|hostfn:0042

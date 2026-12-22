@@ -192,6 +192,12 @@ module.exports = ({crypto, path, fs, tel, T}) => function writeExport({u16, ts, 
     let sym = 0;
     let typ = 0;
     if (ts.isIdentifier(n)) sym = symbolId(checker.getSymbolAtLocation(n));
+    // A literal element name can resolve to the same declaration as a dot
+    // member. Preserve that evidence, including its declaration origin. An
+    // arbitrary key expression still names its own binding, never a member.
+    if (ts.isStringLiteralLike(n) && ts.isElementAccessExpression(n.parent) && n.parent.argumentExpression === n) {
+      sym = symbolId(checker.getSymbolAtLocation(n));
+    }
     // The name child retains the object's property symbol. Its parent records the
     // separate lexical binding read by {x} or written by ({x} = source).
     if (ts.isShorthandPropertyAssignment(n)) {

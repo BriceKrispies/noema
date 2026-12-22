@@ -14,3 +14,9 @@ test ! -s "$out/tsc.txt"
 grep -Fx 'TRANSLATED src/own.ts:own' "$out/js-census.txt"
 grep -Fx 'HOST-RELATIVE src/reads.ts:same' "$out/js-census.txt"
 grep -Fx 'HOST-RELATIVE src/capture.ts:snapshot#cell' "$out/js-census.txt"
+grep -Fx 'TRANSLATED src/bindings.ts:shadow' "$out/js-census.txt"
+grep -F 'REFUSED src/bindings.ts:library js.refused.free-identifier ' "$out/js-census.txt"
+for name in bracket write catchSet invoke changed; do
+  grep -Fx "HOST-RELATIVE src/bindings.ts:$name" "$out/js-census.txt"
+done
+if grep -F 'GLOBAL var 0054007900700065004f006e006c0079' "$out/host-boundary.txt"; then exit 1; fi

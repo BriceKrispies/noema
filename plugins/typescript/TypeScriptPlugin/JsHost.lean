@@ -275,8 +275,11 @@ private def globalObjectReceiver (t : Tree) (b : Boundary) (n : NodeRec) : Bool 
   for _ in [:t.nodes.size] do
     let some p := t.node? base.parent | return false
     if realmWrapper p.kind then base := p
-    else if p.kind == "PropertyAccessExpression" then
+    else if p.kind == "PropertyAccessExpression" || p.kind == "ElementAccessExpression" then
       let [o, member] := (t.children p.id).filter (·.kind != "QuestionDotToken") | return false
+      if p.kind == "ElementAccessExpression" then
+        unless ["StringLiteral", "NoSubstitutionTemplateLiteral"].contains member.kind &&
+            (t.literal? member.id).any (· == utf16Units (t.symName member.sym)) do return false
       return o.id == base.id && member.sym != 0 && b.syms.contains member.sym
     else
       return ["VariableDeclaration", "ReturnStatement", "BinaryExpression",
@@ -295,7 +298,10 @@ def globalKind? (t : Tree) (b : Boundary) (n : NodeRec) : Option GlobalKind :=
     -- a variable that is also an interface is a constructor of the host (the declaration files' pattern
     -- `interface C {...}; declare var C: {prototype: C; new(): C}`): a constant, as a function or class is
     if f % 64 / 16 != 0 || (f % 128 / 64 != 0 && f % 4 != 0) then some .const
-    else if f % 4 != 0 then some .var
+    -- ValueModule (512) has a run-time binding. A namespace alone is
+    -- not a callable constant. Observe every read, including replacement
+    -- between calls. NamespaceModule alone (1024) is type-only.
+    else if f % 4 != 0 || (f &&& 512) != 0 then some .var
     else none
 
 /-- The handle a binding of a host module denotes: `<module>.<export>`; `none` for a namespace import, which is not a value
