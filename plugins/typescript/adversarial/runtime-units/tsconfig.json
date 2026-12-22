@@ -1,0 +1,14 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022"],
+    "types": [],
+    "strict": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "paths": { "fixture-runtime-no-loader": ["./src/provider/state.ts"] }
+  },
+  "include": ["src/**/*"]
+}

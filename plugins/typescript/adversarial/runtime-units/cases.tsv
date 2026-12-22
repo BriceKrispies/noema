@@ -1,0 +1,3 @@
+live	src/client/live.ts:live
+cycle	src/client/cycle.ts:cycle
+erased	src/client/erased.ts:erased
