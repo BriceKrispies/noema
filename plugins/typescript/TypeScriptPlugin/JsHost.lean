@@ -147,7 +147,7 @@ private def unwrapUse : Nat → Tree → NodeRec → NodeRec
     | some p => if realmWrapper p.kind then unwrapUse fuel t p else n
     | none => n
 
-private def checkedConstructors := ["Object", "Function", "String", "RegExp", "WeakMap", "WeakSet", "Array"]
+private def checkedConstructors := ["Object", "Function", "String", "RegExp", "WeakMap", "WeakSet", "Array", "Set"]
 
 private abbrev Hazards := Std.HashSet (Nat × String)
 private abbrev Edges := Std.HashMap Nat (List Nat)
