@@ -1,0 +1,9 @@
+integrityOrdinarySplit	src/integrityAttack.ts:ordinarySplit
+integrityLimitedSplit	src/integrityAttack.ts:limitedSplit
+integrityDefaultMatchAll	src/integrityAttack.ts:defaultMatchAll
+integrityPrimitiveConversion	src/integrityAttack.ts:primitiveConversion
+integrityRegistryMemberExists	src/integrityAttack.ts:registryMemberExists
+integrityRegistryIdentity	src/integrityAttack.ts:registryIdentity
+integrityReadOnlyCursor	src/integrityAttack.ts:readOnlyCursor
+integrityLiveAndOriginal	src/integrityAttack.ts:liveAndOriginal
+integrityBorrowedResult	src/integrityAttack.ts:borrowedResult
