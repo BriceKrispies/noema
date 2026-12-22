@@ -1013,6 +1013,10 @@ structure Run where
   /-- Entry, phase, file, source offset and number of runnable predecessors.
   Produced from the same plan that generates the executable chain. -/
   barriers : List (Nat × String × Nat × Nat × Nat) := []
+  /-- Starting heap slot, declaration node and role from the exact allocation
+  table used by this run. A literal reference to a module cell is a dependency
+  on the binding, not evidence that its initializer actually ran. -/
+  slots : List (Nat × Nat × String) := []
 
 /-- The definitions an expression names, with repeats (`fuel` bounds the depth of the expression). -/
 def refDefsOf : Nat → Expr → List DefId
@@ -1525,6 +1529,8 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
   let (extra, barriers) ← P.span "js.run.extra" (fun _ => []) fun _ => extraOf rows
   P.span "js.run.constRows" (fun _ => []) fun _ =>
   { rows := rows, consts := defs, extra := extra, barriers := barriers,
+    slots := (tb.cells.toList.map fun ci => (ci.idx, ci.decl, "cell")) ++
+      (tb.functions.toList.zipIdx.map fun (f, i) => (tb.top + tb.cells.size + i, f.1.id, "function")),
     constRows := (cr.filter fun (p : NodeRec × String × Except Refusal (DefDecl × Sh × Flags)) => !cellDs.any (·.1.id == p.1.id)).map
       fun (p : NodeRec × String × Except Refusal (DefDecl × Sh × Flags)) => (p.1, p.2.2.map fun _ => ()) }
 
@@ -1538,7 +1544,7 @@ def runFresh (t : Tree) : Run := Id.run (runM { Probe.none with fullRounds := tr
 
 def sameRun (a b : Run) : Bool :=
   a.rows.isEqv b.rows (fun x y => x.1 == y.1 && sameOutcome (fun l r => decide (l = r)) x.2 y.2) &&
-  decide (a.consts = b.consts) && decide (a.extra = b.extra) && a.barriers == b.barriers &&
+  decide (a.consts = b.consts) && decide (a.extra = b.extra) && a.barriers == b.barriers && a.slots == b.slots &&
   a.constRows.isEqv b.constRows (fun x y => x.1 == y.1 && sameOutcome (fun _ _ => true) x.2 y.2)
 
 #guard (let c : Construct := ⟨"a", ⟨1,2,0,"f",0,3,1,0,0,0,0⟩⟩
@@ -1865,10 +1871,100 @@ def blockerReport (rows : List (Construct × Except Refusal DefDecl)) : List Str
     lines := lines.push s!"CAUSE {cn.node.id} {target} {tag ep.kind} {ep.id} {e.name} {e.node} {cn.key}"
   return lines.toList
 
+/-- Static references in the settled native body. A reference is observable
+evidence of representation, even on a dormant branch. It never certifies
+that a call occurred, that a method was unchanged, or that a host answered. -/
+private inductive Observation where
+  | operation (kind : String)
+  | named (id : DefId)
+  | slot (idx : Nat)
+  | closure (bits : UInt64)
+  deriving BEq
+
+private def observeRef (id : DefId) (acc : List Observation) : List Observation :=
+  match id with
+  | "js.regex.alloc" => .operation "regexp-literal" :: acc
+  | "js.realm.getMethodValue" => .operation "regexp" :: acc
+  | "js.regex.exec" | "js.regex.test" | "js.regex.matchAll" | "js.regex.replaceTpl"
+  | "js.regex.replaceFn" | "js.regex.split" | "js.regex.search" => .operation "regexp-specialized" :: acc
+  | "js.heap.symFor" | "js.heap.symNew" => .operation "symbol-specialized" :: acc
+  | "js.host.reqH" | "js.host.reqV" | "js.host.clockH" | "js.host.clockV"
+  | "js.host.globalH" | "js.host.globalV" | "js.host.loadModuleH" | "js.host.loadModuleV" =>
+    .operation "external" :: acc
+  | "js.host.applyH" | "js.host.applyV" | "js.host.getH" | "js.host.getV"
+  | "js.host.setH" | "js.host.setV" | "js.host.methodH" | "js.host.methodV"
+  | "js.host.newH" | "js.host.newV" | "js.host.iterElemsH" | "js.host.iterElemsV" =>
+    .operation "external-maybe" :: acc
+  | _ => if id.startsWith "js.def:" || id.startsWith "js.unbound:" then .named id :: acc else acc
+
+private def observations : Nat → Expr → List Observation → List Observation
+  | 0, _, acc => .operation "incomplete" :: acc
+  | fuel + 1, e, acc =>
+    match e with
+    | .var _ | .lit _ | .fail _ _ => acc
+    | .ref id _ => observeRef id acc
+    | .fn _ _ _ b => observations fuel b acc
+    | .app (.ref "js.realm.binding" []) (.lit (.bytes key)) =>
+      if key == JsNum.unitsLE (asciiUnits "Symbol") then .operation "symbol" :: acc
+      else if key == JsNum.unitsLE (asciiUnits "RegExp") then .operation "regexp-binding" :: acc
+      else .operation "realm-binding" :: acc
+    | .app (.ref "js.classes.allocFunction" []) (.lit (.f64 bits)) => .closure bits :: acc
+    | .app f a | .letE f a => observations fuel a (observations fuel f acc)
+    | .con ty [] 13 [.lit (.int i)] =>
+      if ty == JsLib.valueId && i >= 0 then .slot i.toNat :: acc else acc
+    | .con _ _ _ args | .prim _ args => args.foldl (fun s a => observations fuel a s) acc
+    | .case s alts => alts.foldl (fun a b => observations fuel b a) (observations fuel s acc)
+    | .ite c t f => observations fuel f (observations fuel t (observations fuel c acc))
+    | .perform op a =>
+      observations fuel a (if op == JsHost.hostEff then .operation "external-perform" :: .operation "external" :: acc else acc)
+
+/-- Record only edges witnessed in the emitted kernel expressions. Module
+cells and function slots come from the starting heap layout. Closure codes
+are the exact binary64 code literals emitted at allocation. No source spelling
+or previously failed edge is used to infer a dependency. -/
+def dispatchReport (r : Run) : List String := Id.run do
+  let mut ids : Std.HashMap DefId Nat := {}
+  let mut codes : Std.HashMap UInt64 Nat := {}
+  let mut admitted : Std.HashSet Nat := {}
+  let mut lines := #[]
+  for (cn, result) in r.rows do
+    if result.isOk then
+      let node := cn.node.id
+      lines := lines.push s!"DEFINITION {node} {cn.key}"
+      admitted := admitted.insert node
+      codes := codes.insert (JsClasses.f64Of node) node
+      let name := defId cn.key
+      if !ids.contains name then ids := ids.insert name node
+  for (name, d) in r.extra do
+    if name.startsWith "js.unbound:" then
+      if let .app (.ref target []) _ := d.body then
+        if let some node := ids.get? target then ids := ids.insert name node
+  let slots : Std.HashMap Nat (Nat × String) := r.slots.foldl (fun m p =>
+    if admitted.contains p.2.1 then m.insert p.1 p.2 else m) {}
+  for (cn, result) in r.rows do
+    let .ok d := result | continue
+    let node := cn.node.id
+    for obs in (observations 100000000 d.body []).eraseDups do
+      match obs with
+      | .operation kind => lines := lines.push s!"DISPATCH {node} {kind} {cn.key}"
+      | .named name =>
+        if let some target := ids.get? name then lines := lines.push s!"DEF-EDGE {node} {target} reference"
+      | .slot idx =>
+        if let some (target, role) := slots.get? idx then lines := lines.push s!"DEF-EDGE {node} {target} {role}"
+      | .closure bits =>
+        if let some target := codes.get? bits then lines := lines.push s!"DEF-EDGE {node} {target} closure"
+  return lines.toList
+
+#guard (observations 12
+  (libApp2 "js.realm.binding" (strLitE (asciiUnits "Symbol")) (.var 0)) [] == [.operation "symbol"])
+#guard (observations 12
+  (libApp2 "js.realm.binding" (strLitE (asciiUnits "RegExp")) (.var 0)) [] == [.operation "regexp-binding"])
+#guard (observations 12 (JsLib.refV (JsLib.intLit 17)) [] == [.slot 17])
+
 /-- Report link failures and runtime barriers even when an earlier throw
 can prevent the barrier from being reached. Absence does not prove execution. -/
 def entryBlockers (t : Tree) (r : Run) : List String :=
-  r.barriers.flatMap fun (entry, phase, file, pos, prior) =>
+  dispatchReport r ++ r.barriers.flatMap fun (entry, phase, file, pos, prior) =>
     [s!"ENTRY-BLOCKED {entry} {t.fileName entry}",
      s!"ENTRY-BARRIER {entry} {phase} {file} {pos} {prior} {t.fileName file}"]
 

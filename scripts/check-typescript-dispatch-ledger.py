@@ -9,6 +9,12 @@ A verdict here is a translation outcome. Neither a successful entry, a typed
 definition, a host effect annotation nor a dispatch reference proves behavior.
 The dependency chain is the reported failing path; competing module effects and
 entry barriers are recorded separately. Never infer a recovery from an absent row.
+Positive DEF-EDGE records include direct definition references, exact heap
+slots and allocated closure identities. They describe structural dependencies,
+not necessarily executed paths. A general-reference count requires a path in
+the candidate back to the *same* checked terminal with a matching DISPATCH
+observation. It does not certify generality, specialization validity, or call
+behavior. Host-capable wrappers are distinguished from direct request sites.
 """
 
 import argparse
@@ -100,7 +106,8 @@ def read_report(directory, program):
             node, key = data.split(" ", 1)
             routes.append((node, "", key))
         elif tag == "DEF-EDGE":
-            caller, callee = data.split()
+            caller, callee, role = data.split()
+            check(role in {"reference", "cell", "function", "closure"}, f"{report}: bad edge {data}")
             edges[caller].add(callee)
         elif tag in {"UNTYPED", "CONDITIONAL"}:
             raise ValueError(f"{report}: expected ordinary typechecked definitions, got {tag}")
@@ -125,6 +132,7 @@ def read_report(directory, program):
         nodes[node] = row
         if kind:
             row.dispatch.add(kind)
+    check(not routes or all(r.node for r in rows.values()), f"{report}: incomplete identity evidence")
     for node, (site, decl, i) in states.items():
         check(nodes[node].site == site and int(decl) > 0 and all(n in nodes for n in effects[i]),
               f"{report}: inconsistent module effect at {node}")
@@ -194,8 +202,13 @@ def reference_summary(records, closure, stats):
             stats["reachable-general"] += 1
         if any(k.endswith("-specialized") for k in kinds):
             stats["reachable-specialization"] += 1
-        if r.status == "HOST-RELATIVE" and "external" not in kinds:
-            stats["host-without-external-witness"] += 1
+        if r.status == "HOST-RELATIVE":
+            if "external" in kinds:
+                stats["host-row-request-reference"] += 1
+            elif "external-maybe" in kinds:
+                stats["host-row-conditional-handler-only"] += 1
+            else:
+                stats["host-row-no-external-witness"] += 1
 
 
 def inventory(directory, program, wanted):
@@ -302,7 +315,9 @@ def compare(args):
             if after is None:
                 result = "absent-unverified"
             elif positive:
-                if family in terminal_kinds:
+                if "incomplete" in kinds:
+                    result = "admitted-route-unverified"
+                elif family in terminal_kinds:
                     result = "admitted-general-reference"
                 elif family + "-specialized" in terminal_kinds:
                     result = "admitted-specialization-reference"
