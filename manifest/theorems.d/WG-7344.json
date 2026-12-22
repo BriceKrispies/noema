@@ -26,5 +26,19 @@
       "Quot.sound"
     ],
     "assumptions": []
+  },
+  {
+    "id": "TypeScriptPlugin.JsLibStd.equalWordAt_prim_eq",
+    "module": "TypeScriptPlugin.JsLibStd",
+    "statement": "∀ (w : Noema.IntWidth) (a b : Nat),\n  (Noema.Prim.iCmp Noema.NumCmp.eq w).eval [w.lit a, w.lit b] = do\n    let x ← (Noema.Prim.iToInt w).eval [w.lit a]\n    let y ← (Noema.Prim.iToInt w).eval [w.lit b]\n    Noema.Prim.intEq.eval [x, y]",
+    "status": "proven",
+    "intent": "For any supported integer width and two successfully read words, direct comparison has the same primitive result as converting both operands to unbounded integers before comparing. This does not prove bounds checks or fuel equivalence.",
+    "depends_on": [],
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "assumptions": []
   }
 ]
