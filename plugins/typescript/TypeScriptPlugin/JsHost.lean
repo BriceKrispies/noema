@@ -158,6 +158,15 @@ private def unstableBindings (t : Tree) : Std.HashSet String := Id.run do
   let mut aliases : Std.HashSet Nat := {}
   let mut uses : Array NodeRec := #[]
   for n in t.nodes do
+    -- An inherited constructor can be extracted without ever naming the
+    -- library binding. Its static type cannot prove which realm object
+    -- was returned, particularly after casts and prototype changes.
+    if n.kind == "PropertyAccessExpression" || n.kind == "ElementAccessExpression" then
+      if let some key := (t.children n.id).getLast? then
+        let nm := if n.kind == "PropertyAccessExpression" then t.nameOf key
+          else ((t.literal? key.id).map unitsStr).getD ""
+        if nm == "constructor" && exposed t.nodes.size t n true then
+          return names.foldl (·.insert ·) unstable
     if n.kind == "ShorthandPropertyAssignment" then
       if let some child := (t.children n.id).head? then
         let name := t.nameOf child
