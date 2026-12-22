@@ -141,6 +141,12 @@ function verify(dir,root,mapName) {
       assert(!present.has(f.path)); present.add(f.path);
       const owner = owners.get(f.path);
       if (!owner) { reasons.add("missing-owner"); continue; }
+      // Two independently checked graphs can both describe yesterday's
+      // input. Check the whole closure once, including transitively imported
+      // siblings that never appeared as a mapped edge's direct target.
+      assert(!/[\\:\0]/.test(f.path) && f.path.split("/").every(p=>p && p!=="." && p!==".."),
+        "noncanonical runtime file");
+      assert.equal(digest(fs.readFileSync(path.join(root,f.path))),f.sha,"changed runtime source: "+f.path);
       const q = owner.proof;
       assert.equal(f.sha,owner.file.sha,"different source snapshot: "+f.path);
       if (q.errors || p.errors || !q.esm || !p.esm || q.environment!==p.environment ||
@@ -177,12 +183,6 @@ function verify(dir,root,mapName) {
       assert.deepEqual(r.loader,witness,"stale loader witness");
       if (r.reason==="mapped-esm") {
         assert.notEqual(witness.kind,"relative-esm");
-        // Do not let the two manifests agree on a previous source snapshot.
-        for (const name of [r.file,r.target]) {
-          const owner=owners.get(name);
-          if (owner) assert.equal(digest(fs.readFileSync(path.join(root,name))),owner.file.sha,
-            "changed loader source: "+name);
-        }
       } else assert.equal(witness.kind,"relative-esm");
       if (r.reason==="mapped-esm" || owners.get(r.file)?.proof!==owners.get(r.target)?.proof) edges.push(r);
     }

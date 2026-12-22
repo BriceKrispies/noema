@@ -98,6 +98,7 @@ function stale(label,edit) {
   const root=path.join(tmp,label);
   fs.mkdirSync(root);
   fs.cpSync(path.join(__dirname,"src"),path.join(root,"src"),{recursive:true});
+  fs.cpSync(path.join(__dirname,"ambient"),path.join(root,"ambient"),{recursive:true});
   fs.copyFileSync(path.join(__dirname,"image-map.json"),path.join(root,"image-map.json"));
   assert.deepEqual(verifyAt(src,root,"image-map.json"),original);
   edit(root);
@@ -109,6 +110,7 @@ stale("new-nearest-scope",root=>fs.writeFileSync(path.join(root,"src/client/pack
 stale("non-module-target",root=>fs.writeFileSync(path.join(root,"src/provider/package.json"),'{"type":"commonjs"}'));
 stale("invalid-target-scope",root=>fs.writeFileSync(path.join(root,"src/decoy/package.json"),'{"type":'));
 stale("changed-implementation",root=>fs.appendFileSync(path.join(root,"src/provider/mapped.ts"),"\n"));
+stale("changed-relative-sibling",root=>fs.appendFileSync(path.join(root,"src/provider/seed.ts"),"\n"));
 stale("changed-conditions",root=>{
   const file=path.join(root,"src/package.json");
   const config=JSON.parse(fs.readFileSync(file));
