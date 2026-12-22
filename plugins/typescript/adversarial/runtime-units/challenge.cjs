@@ -1,0 +1,142 @@
+"use strict";
+// WG-7327. Run after exporting this fixture with --runtime-links.
+// node challenge.cjs EXPORT_DIR [NEW_PRIVATE_DIR]
+// All mutations are made on independent copies. Never rewrite benchmark evidence.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const {verify} = require("../../export/link.cjs");
+
+const src = path.resolve(process.argv[2]);
+const tmp = process.argv[3] ? path.resolve(process.argv[3]) :
+  fs.mkdtempSync(path.join(src, "challenge-"));
+if (process.argv[3]) fs.mkdirSync(tmp);
+const original = verify(src);
+const files = fs.readdirSync(src).filter(f =>
+  /^(?:export-\d+\.tsx1|candidate-\d+\.tsx1|runtime-\d+\.json)$/.test(f));
+const proofs = files.filter(f => f.endsWith(".json")).map(f => JSON.parse(fs.readFileSync(path.join(src, f))));
+const owner = file => {
+  const matches = proofs.filter(p => p.files.some(f => f.path === file));
+  assert.equal(matches.length, 1, file);
+  return matches[0].index;
+};
+const client = owner("src/client/live.ts");
+const provider = owner("src/provider/state.ts");
+const decoy = owner("src/decoy/state.ts");
+assert.equal(new Set([client, provider, decoy]).size, 3);
+const admitted = result => result.admissions.find(a => a.index === client);
+const valid = admitted(original);
+assert(valid, "original client must have a checked runtime view");
+assert(valid.edges.some(e => e.target === "src/provider/state.ts" && e.file === "src/client/live.ts"));
+assert(!valid.edges.some(e => e.file === "src/client/erased.ts" || e.file === "src/client/unmapped.ts" ||
+  e.file.startsWith("src/client/absent-")));
+const copy = (label, omit = []) => {
+  const dir = path.join(tmp, label);
+  fs.mkdirSync(dir);
+  for (const name of files) {
+    if (!omit.includes(name)) fs.copyFileSync(path.join(src, name), path.join(dir, name), fs.constants.COPYFILE_EXCL);
+  }
+  return dir;
+};
+assert.deepEqual(verify(copy("control")), original);
+const failures = [];
+let checks = 0;
+function deny(label, change, omit) {
+  const dir = copy(label, omit);
+  change(dir);
+  ++checks;
+  let result;
+  try {
+    result = verify(dir);
+  } catch (err) {
+    // Invalid witnesses may fail validation before admission.
+    if (err.code === "ERR_ASSERTION") return;
+    throw err;
+  }
+  if (admitted(result)) failures.push(label);
+}
+function update(dir, i, edit) {
+  const file = path.join(dir, "runtime-" + i + ".json");
+  const proof = JSON.parse(fs.readFileSync(file));
+  const before = JSON.stringify(proof);
+  edit(proof);
+  assert.notEqual(JSON.stringify(proof), before);
+  fs.writeFileSync(file, JSON.stringify(proof) + "\n");
+}
+const flip = sha => (sha.startsWith("0") ? "1" : "0") + sha.slice(1);
+const state = file => file.path === "src/provider/state.ts";
+const seed = edge => edge.file === "src/client/live.ts" && edge.spec === "../provider/seed.js";
+deny("different-environment", dir => update(dir, provider, p => {
+  const flags = JSON.parse(p.environment);
+  flags[0] += "-incompatible";
+  p.environment = JSON.stringify(flags);
+}));
+deny("checked-with-errors", dir => update(dir, provider, p => { p.errors = true; }));
+deny("no-owner", () => {}, ["export-" + provider + ".tsx1", "runtime-" + provider + ".json",
+  "candidate-" + provider + ".tsx1"]);
+deny("stale-source", dir => update(dir, client, p => {
+  const file = p.view.files.find(state);
+  file.sha = flip(file.sha);
+}));
+deny("owner-disagrees", dir => update(dir, client, p => {
+  p.view.requests.find(seed).target = "src/decoy/state.ts";
+}));
+deny("sidecars-omit-effect", dir => update(dir, client, p => {
+  for (const record of [p, p.view]) record.requests = record.requests.filter(edge => !seed(edge));
+}));
+for (const name of ["export-" + provider + ".tsx1", "candidate-" + client + ".tsx1"]) {
+  deny("stale-" + name, dir => fs.appendFileSync(path.join(dir, name), "\n"));
+}
+
+// Rehashing edited bytes prevents these checks from passing solely because
+// a transport digest changed. The typed request graph must agree as well.
+const hex = text => Buffer.from(text, "utf16le").swap16().toString("hex");
+deny("owner-options-disagree", dir => {
+  const file = path.join(dir, "export-" + decoy + ".tsx1");
+  const data = fs.readFileSync(file, "utf8").replace(/^OPTIONS (\S+)$/m, (_, encoded) => {
+    const flags = JSON.parse(Buffer.from(encoded, "hex").swap16().toString("utf16le"));
+    const define = flags.find(pair => pair[0] === "useDefineForClassFields");
+    define[1] = !define[1];
+    return "OPTIONS " + hex(JSON.stringify(flags));
+  });
+  fs.writeFileSync(file, data);
+  update(dir, decoy, p => { p.sha = crypto.createHash("sha256").update(data).digest("hex"); });
+});
+function tamper(label, change) {
+  deny(label, dir => {
+    const file = path.join(dir, "candidate-" + client + ".tsx1");
+    const lines = fs.readFileSync(file, "utf8").split("\n");
+    const id = name => lines.find(l => l.startsWith("FILE ") && l.split(" ")[2] === hex(name)).split(" ")[1];
+    const request = (name, spec) => lines.findIndex(l =>
+      l.startsWith("IMPORT " + id(name) + " ") && l.split(" ")[3] === hex(spec));
+    const before = lines.join("\n");
+    change(lines, id, request);
+    const data = lines.join("\n");
+    assert.notEqual(data, before);
+    fs.writeFileSync(file, data);
+    update(dir, client, p => { p.view.sha = crypto.createHash("sha256").update(data).digest("hex"); });
+  });
+}
+tamper("decoy-with-same-basename", (lines, id, request) => {
+  const i = request("src/client/live.ts", "../provider/state.js");
+  lines[i] = lines[i].replace(/ F\d+$/, " F" + id("src/decoy/state.ts"));
+});
+tamper("checker-alias-becomes-runtime-provider", (lines, id, request) => {
+  const i = request("src/client/unmapped.ts", "fixture-runtime-no-loader");
+  lines[i] = lines[i].replace(/ \S+$/, " F" + id("src/provider/state.ts"));
+});
+for (const [from, to, name, spec] of [
+  ["kept", "erased", "src/client/live.ts", "../provider/seed.js"],
+  ["erased", "kept", "src/client/erased.ts", "../provider/absent.mjs"],
+]) {
+  tamper(from + "-to-" + to, (lines, id, request) => {
+    const node = lines[request(name, spec)].split(" ")[2];
+    const i = lines.indexOf("REQUEST " + node + " " + from);
+    assert(i >= 0);
+    lines[i] = "REQUEST " + node + " " + to;
+  });
+}
+assert.deepEqual(verify(src), original);
+assert.deepEqual(failures, [], "improperly admitted client after " + failures.join(", "));
+console.log("Checked", checks, "link challenges against the admitted runtime view");
