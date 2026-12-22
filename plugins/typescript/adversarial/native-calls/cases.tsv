@@ -115,3 +115,4 @@ liveCall	src/stateReader.ts:liveCall
 fromA	src/stateCycleA.ts:fromA
 fromB	src/stateCycleB.ts:fromB
 collectionPrototypeSwap	src/objectDispatch.ts:collectionPrototypeSwap
+invalidTarget	src/factory-controls.ts:invalidTarget

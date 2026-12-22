@@ -856,11 +856,10 @@ the same externally supplied binding through that reference performs a
 new request. A replacement property or accessor takes the ordinary path. -/
 def getHDef : DefDecl := defE [vTy, .bytes, heapTy] resTy fun xs => match xs with
   | [o, key, h] =>
-    let realm := refVB (il realmIndex)
-    let ambient := band (call2 "js.heap.sameValue" o realm) (call2 "js.lib.bytesEq" key (strLit "globalThis"))
+    let ambient := band (refCase o (fun id => ieq id (il realmIndex)) bFalse) (call2 "js.lib.bytesEq" key (strLit "globalThis"))
     let provider := iteB ambient
       (withPd (call3 "js.heap.getOwnOrd" (il realmIndex) key h) fun fields =>
-        band (fld fields 0) (call2 "js.heap.sameValue" (fld fields 1) realm)) bFalse
+        band (fld fields 0) (refCase (fld fields 1) (fun id => ieq id (il realmIndex)) bFalse)) bFalse
     iteB provider (callN "js.host.globalH" [key, h]) <|
     letB (hostRecvB o h) fun r =>
       iteB (bnot (call2 "js.lib.seq" r undefB)) (callN "js.host.reqH" [reqB "get" [r, strVB key], noArgsB, h])

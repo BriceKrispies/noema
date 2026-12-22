@@ -1022,9 +1022,16 @@ def isHostNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
   | "Identifier" => hostGlobal? c env n == some .var
   | "ElementAccessExpression" =>
     match (c.t.children n.id).filter (·.kind != "QuestionDotToken") with
-    | [o, key] => ["StringLiteral", "NoSubstitutionTemplateLiteral"].contains key.kind && hostish c env o
+    | [o, key] => ["StringLiteral", "NoSubstitutionTemplateLiteral"].contains key.kind &&
+      (hostish c env o || (c.t.literal? key.id).any (· == utf16Units "globalThis"))
     | _ => false
-  | "PropertyAccessExpression" => moduleUrlRead c.t n || ((hostNsMember? c env n).isNone && hostish c env n)
+  | "PropertyAccessExpression" => moduleUrlRead c.t n || ((hostNsMember? c env n).isNone &&
+      (hostish c env n || match c.t.children n.id with
+      -- A global object returned by a provider can arrive through a
+      -- lexical alias, parameter or closure. Let getH test the actual
+      -- receiver identity. A local object's same-named field is ordinary.
+      | [_, m] => c.t.nameOf m == "globalThis"
+      | _ => false))
   | "CallExpression" =>
     clockNowNode c.t n ||
     (match valueKids c.t n.id with
