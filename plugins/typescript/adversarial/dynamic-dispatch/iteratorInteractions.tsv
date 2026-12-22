@@ -1,0 +1,8 @@
+iterCombined00	src/iteratorInteractions.ts:aliasOwnMethod
+iterCombined01	src/iteratorInteractions.ts:noLengthShortcut
+iterCombined02	src/iteratorInteractions.ts:nestedSpread
+iterCombined03	src/iteratorInteractions.ts:lateOverride
+iterCombined04	src/iteratorInteractions.ts:iteratorPrototypeReplacement
+iterCombined05	src/iteratorInteractions.ts:stringCloseIsolation
+iterCombined06	src/iteratorInteractions.ts:arrayClose
+iterCombined07	src/iteratorInteractions.ts:iteratorKeys

@@ -368,6 +368,17 @@ def arraySpeciesGetterIndex : Int := arrayCtorIndex + 1
 def objectValuesIndex : Int := arraySpeciesGetterIndex + 1
 def arrayIsArrayIndex : Int := objectValuesIndex + 1
 def hasInstanceIndex : Int := arrayIsArrayIndex + 1
+def arrayValuesIndex : Int := hasInstanceIndex + 1
+def iteratorProtoIndex : Int := arrayValuesIndex + 1
+def iteratorIdentityIndex : Int := iteratorProtoIndex + 1
+def arrayIteratorProtoIndex : Int := iteratorIdentityIndex + 1
+def arrayIteratorNextIndex : Int := arrayIteratorProtoIndex + 1
+def generatorNextIndex : Int := arrayIteratorNextIndex + 1
+def generatorThrowIndex : Int := generatorNextIndex + 1
+def generatorReturnIndex : Int := generatorThrowIndex + 1
+
+def arrayValuesKey (key : B) : B :=
+  bor (call2 "js.lib.bytesEq" key (strLit "values")) (call2 "js.lib.bytesEq" key (wkBytes "iterator"))
 def regexIntrinsics : List B := regexIntrinsicsAt regexpSourceGetterIndex
 
 /-- The inherited @@hasInstance is non-writable and non-configurable.
@@ -383,7 +394,9 @@ def intrinsicPrototypes : List B :=
       slotB (strLit "constructor") (dataPd (refVB (il objectCtorIndex)) bTrue bFalse bTrue)]),
     objB (il 1) (refVB (il objectProtoIndex)) bTrue (slotsB [lengthSlot fZeroB,
       slotB (strLit "constructor") (dataPd (refVB (il arrayCtorIndex)) bTrue bFalse bTrue),
-      slotB (strLit "flat") (dataPd (refVB (il arrayFlatIndex)) bTrue bFalse bTrue)]),
+      slotB (strLit "flat") (dataPd (refVB (il arrayFlatIndex)) bTrue bFalse bTrue),
+      slotB (strLit "values") (dataPd (refVB (il arrayValuesIndex)) bTrue bFalse bTrue),
+      slotB (wkBytes "iterator") (dataPd (refVB (il arrayValuesIndex)) bTrue bFalse bTrue)]),
     functionPrototype,
     emptyObject (refVB (il objectProtoIndex)), emptyObject (refVB (il objectProtoIndex)),
     emptyObject (refVB (il objectProtoIndex)), emptyObject (refVB (il objectProtoIndex)) ] ++
@@ -399,10 +412,17 @@ def intrinsicPrototypes : List B :=
         slotB (strLit "isArray") (dataPd (refVB (il arrayIsArrayIndex)) bTrue bFalse bTrue),
         slotB (wkBytes "species") (accPd (refVB (il arraySpeciesGetterIndex)) undefB bFalse bTrue)],
       builtinFn "get [Symbol.species]" 0, builtinFn "values" 1, builtinFn "isArray" 1,
-      builtinFn "[Symbol.hasInstance]" 1]
+      builtinFn "[Symbol.hasInstance]" 1, builtinFn "values" 0,
+      objB (il 0) (refVB (il objectProtoIndex)) bTrue (slotsB [
+        slotB (wkBytes "iterator") (dataPd (refVB (il iteratorIdentityIndex)) bTrue bFalse bTrue)]),
+      builtinFn "[Symbol.iterator]" 0,
+      objB (il 0) (refVB (il iteratorProtoIndex)) bTrue (slotsB [
+        slotB (strLit "next") (dataPd (refVB (il arrayIteratorNextIndex)) bTrue bFalse bTrue),
+        slotB (wkBytes "toStringTag") (dataPd (strVB (strLit "Array Iterator")) bFalse bFalse bTrue)]),
+      builtinFn "next" 0, builtinFn "next" 1, builtinFn "throw" 1, builtinFn "return" 1]
 
 #guard regexIntrinsics.length == firstWellKnown - 11
-#guard intrinsicPrototypes.length == hasInstanceIndex.toNat + 1
+#guard intrinsicPrototypes.length == generatorReturnIndex.toNat + 1
 
 def startDef : DefDecl :=
   { params := 0, ty := heapTy
@@ -559,20 +579,20 @@ private def objectMemberDef : DefDecl :=
   def1 .bytes .bool fun key =>
     objectProtoNames.foldr (fun name rest => bor (call2 "js.lib.bytesEq" key (strLit name)) rest) bFalse
 
-/-- Array.prototype stores length, constructor and flat explicitly. The
+/-- Array.prototype stores length, constructor, flat, values and @@iterator explicitly. The
 remaining ECMA-262 methods and well-known symbols are implicit descriptors.
 Use the same private key encoding as the symbol heap. -/
 private def arrayMemberDef : DefDecl :=
   def1 .bytes .bool fun key =>
     let names := ["at", "concat", "copyWithin", "fill", "find", "findIndex",
       "findLast", "findLastIndex", "lastIndexOf", "pop", "push", "reverse", "shift", "unshift",
-      "slice", "sort", "splice", "includes", "indexOf", "join", "keys", "entries", "values",
+      "slice", "sort", "splice", "includes", "indexOf", "join", "keys", "entries",
       "forEach", "filter", "flatMap", "map", "every", "some", "reduce", "reduceRight",
       "toReversed", "toSorted", "toSpliced", "with", "toLocaleString", "toString"]
     let symbol (name : String) :=
       call2 "js.lib.bytesEq" key (bcat (primB .bytesMake [il 1, litB (.u8 2)]) (strLit name))
     iteB (ieq (imod (primB .bytesLen [key]) (il 2)) (il 1))
-      (bor (symbol "iterator") (symbol "unscopables"))
+      (symbol "unscopables")
       (names.foldr (fun name rest => bor (call2 "js.lib.bytesEq" key (strLit name)) rest) bFalse)
 
 private def implicitArrayMember (id key : B) : B :=
@@ -601,6 +621,8 @@ private def realmMemberDef : DefDecl :=
     let named (xs : List String) := xs.foldr (fun n r => bor (call2 "js.lib.bytesEq" key (strLit n)) r) bFalse
     iteB (ieq id (il realmIndex)) (named ["globalThis", "Symbol", "RegExp", "Object", "String", "Array"]) <|
     iteB (ieq id (il symbolFnIndex)) (named (["for","keyFor","prototype","name","length"] ++ wellKnownNames)) <|
+    iteB (ieq id (il iteratorProtoIndex))
+      (bor (named ["next","return","throw"]) (call2 "js.lib.bytesEq" key (wkBytes "iterator"))) <|
     iteB (ieq id (il regexpIteratorProtoIndex)) (named ["next"]) <|
     iteB (ieq id (il stringCtorIndex)) (named ["prototype","name","length"]) <|
     iteB (ieq id (il arrayCtorIndex)) (bor (named ["prototype","name","length","isArray"])
@@ -614,6 +636,8 @@ private def realmMemberDef : DefDecl :=
     iteB (ieq id (il stringProtoIndex)) (named regexpProtocols) bTrue
 
 private def checkRealmMember (id key : B) (ty : Ty) (body : B) : B :=
+  iteB (ieq id (il iteratorProtoIndex))
+    (iteB (call2 "js.heap.realmMember" id key) body (failB ty "js.refused.incomplete-intrinsic-property")) <|
   iteB (bor (bor (bor (ieq id (il stringCtorIndex)) (ieq id (il arrayCtorIndex))) (ieq id (il regexpIteratorProtoIndex)))
     (bor (ieq id (il objectCtorIndex)) (band (ile (il realmIndex) id) (ile id (il stringProtoIndex)))))
     (iteB (call2 "js.heap.realmMember" id key) body (failB ty "js.refused.incomplete-intrinsic-property")) body
@@ -959,7 +983,7 @@ def deleteDef : DefDecl :=
     checkObjectMember id key h resTy <|
     -- Only the named prototype descriptors represented as live slots
     -- may be deleted. Unknown intrinsic members remain fail-closed.
-    let explicitKey := bor (call2 "js.lib.bytesEq" key lengthKey)
+    let explicitKey := bor (arrayValuesKey key) <| bor (call2 "js.lib.bytesEq" key lengthKey)
       (bor (call2 "js.lib.bytesEq" key (strLit "constructor")) (call2 "js.lib.bytesEq" key (strLit "flat")))
     iteB (band (ieq id (il arrayProtoIndex))
       (band (bor (bnot (ieq (imod (primB .bytesLen [key]) (il 2)) (il 0))) (ilt (call1 "js.heap.indexOf" key) (il 0)))
@@ -1009,6 +1033,7 @@ String and symbol insertion orders are independent. -/
 def ownKeysDef : DefDecl :=
   def2 .int heapTy vTy fun id h =>
     -- Never expose internal slots or an incomplete descriptor list.
+    iteB (ieq id (il iteratorProtoIndex)) (failB vTy "js.refused.incomplete-intrinsic-keys") <|
     iteB (bor (band (ile (il realmIndex) id) (ile id (il stringProtoIndex))) (ieq (classOf (objAt id h)) (il 5)))
       (failB vTy "js.refused.incomplete-intrinsic-keys") <|
     checkPrototype id vTy <|
@@ -1251,9 +1276,15 @@ private def withCallback (f h body : B) : B :=
 check the actual inherited intrinsic and exclude any installed override.
 HasProperty itself is true for the implicit descriptor. -/
 def arrayIntrinsic (obj key h : B) : B :=
-  band (call1 "js.heap.arrayMember" key)
-    (band (ilt (findOwnSlot obj key) (il 0))
-      (ilt (findOwnSlot (objAt (il arrayProtoIndex) h) key) (il 0)))
+  letB (objAt (il arrayProtoIndex) h) fun parent =>
+  letB (findOwnSlot parent key) fun idx =>
+    band (ilt (findOwnSlot obj key) (il 0))
+      (iteB (arrayValuesKey key)
+        (iteB (ilt idx (il 0)) bFalse <|
+          withPd (slotPd (slotsOf parent) idx) fun fields =>
+            band (fld fields 0)
+              (refCase (fld fields 1) (fun id => ieq id (il arrayValuesIndex)) bFalse))
+        (band (call1 "js.heap.arrayMember" key) (ilt idx (il 0))))
 
 /-- Resolve a built-in method before arguments run. Ordinary method overrides
 and non-array receivers cannot be dispatched by the name of a library fold. -/
@@ -1299,10 +1330,12 @@ private def appendArray (id items h : B) : B :=
     inherits obj arrayProtoIndex, inherits ap objectProtoIndex,
     valueCase (protoOf op) [(1, 0, fun _ => bTrue)] bFalse,
     ieq (arrLenB slotTy (slotsOf op)) (il 0),
-    ieq (arrLenB slotTy (slotsOf ap)) (il 3),
+    ieq (arrLenB slotTy (slotsOf ap)) (il 5),
     ieq (call3 "js.heap.find" (slotsOf ap) lengthKey (il 0)) (il 0),
     ieq (call3 "js.heap.find" (slotsOf ap) (strLit "constructor") (il 0)) (il 1),
     ieq (call3 "js.heap.find" (slotsOf ap) (strLit "flat") (il 0)) (il 2),
+    ieq (call3 "js.heap.find" (slotsOf ap) (strLit "values") (il 0)) (il 3),
+    ieq (call3 "js.heap.find" (slotsOf ap) (wkBytes "iterator") (il 0)) (il 4),
     ieq (call3 "js.heap.find" slots lengthKey (il 0)) (il 0),
     pdField (slotPd slots (il 0)) 3].foldr band bTrue
   iteB plain

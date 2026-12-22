@@ -724,6 +724,24 @@ def invokeWith (tb : Table) (ok : String → Except String (DefId × Nat × Bool
         let atArg (i : Int) := call2 "js.lib.idxGet" arg (numVB (fofIntB (il i)))
         iteB (ieq id (il arrayIsArrayIndex)) (resB (boolVB (call3 "js.heap.arrayTest" (atArg 0) bFalse h)) h) <|
         iteB (ieq id (il hasInstanceIndex)) (call3 "js.classes.ordinaryHasInstance" recv (atArg 0) h) <|
+        iteB (band (ile (il generatorNextIndex) id) (ile id (il generatorReturnIndex)))
+          (let bad := JsRealmDispatch.typeError "Incompatible Generator receiver" h
+           refCase recv (fun rid =>
+             iteB (ieq (classOf (objAt rid h)) (il JsIter.genClass))
+               (JsRealmDispatch.step (call4 "js.heap.genStep" rid (isub id (il generatorNextIndex)) (atArg 0) h)
+                 fun answer h1 => call2 "js.heap.itResult" answer h1)
+               bad) bad) <|
+        iteB (ieq id (il iteratorIdentityIndex)) (resB recv h) <|
+        iteB (ieq id (il arrayIteratorNextIndex))
+          (let bad := JsRealmDispatch.typeError "Incompatible Array Iterator receiver" h
+           refCase recv (fun rid =>
+             iteB (ieq (classOf (objAt rid h)) (il JsIter.listClass))
+               (JsRealmDispatch.step (call2 "js.heap.listStep" rid h) fun answer h1 =>
+                 call2 "js.heap.itResult" answer h1)
+               bad) bad) <|
+        iteB (ieq id (il arrayValuesIndex))
+          (iteB (refCase recv (fun i => ieq (classOf (objAt i h)) (il 1)) bFalse)
+            (call2 "js.heap.listNew" recv h) (failB resTy "js.refused.array-iterator-receiver")) <|
         iteB (ieq id (il arrayFlatIndex)) (call3 "js.realm.flat" recv (atArg 0) h) <|
         iteB (ieq id (il arraySpeciesGetterIndex)) (resB recv h) <|
         iteB (ieq id (il objectValuesIndex)) (call2 "js.realm.objectValues" (atArg 0) h) <|

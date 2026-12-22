@@ -26,5 +26,33 @@
       "Quot.sound"
     ],
     "assumptions": []
+  },
+  {
+    "id": "TypeScriptPlugin.JsIter.packIteratorRecord",
+    "module": "TypeScriptPlugin.JsIter",
+    "statement": "∀ (P : Noema.Program) (fuel : Nat) (it method : Noema.Value) (env : List Noema.Value) (k : List Noema.Frame), (Noema.run P (fuel + 11) (Noema.Config.eval (TypeScriptPlugin.JsHeap.pack2 (TypeScriptPlugin.JsBuild.vB 0) (TypeScriptPlugin.JsBuild.vB 1) 2) (method :: it :: env) k)).fst = (Noema.run P fuel (Noema.Config.ret (Noema.Value.con TypeScriptPlugin.JsLib.valueId 5 [Noema.Value.arr #[it, method]]) k)).fst",
+    "status": "proven",
+    "intent": "Packing a saved JavaScript iterator and next method uses eleven machine steps and preserves both values without invoking either.",
+    "depends_on": [],
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "assumptions": []
+  },
+  {
+    "id": "TypeScriptPlugin.JsIter.readIteratorRecord",
+    "module": "TypeScriptPlugin.JsIter",
+    "statement": "∀ (P : Noema.Program) (fuel : Nat) (it method : Noema.Value) (env : List Noema.Value) (k : List Noema.Frame),\n  have saved := Noema.Value.con TypeScriptPlugin.JsLib.valueId 5 [Noema.Value.arr #[it, method]];\n  (Noema.run P (fuel + 8) (Noema.Config.eval (TypeScriptPlugin.JsIter.iteratorTarget (TypeScriptPlugin.JsBuild.vB 0) 1) (saved :: env) k)).fst = (Noema.run P fuel (Noema.Config.ret it k)).fst ∧ (Noema.run P (fuel + 8) (Noema.Config.eval (TypeScriptPlugin.JsIter.packVal (TypeScriptPlugin.JsBuild.vB 0) 1) (saved :: env) k)).fst = (Noema.run P fuel (Noema.Config.ret method k)).fst",
+    "status": "proven",
+    "intent": "The production IteratorNext projections recover the captured receiver and method after eight steps each, with arbitrary surrounding environment and continuation.",
+    "depends_on": [],
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "assumptions": []
   }
 ]

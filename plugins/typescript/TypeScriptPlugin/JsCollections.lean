@@ -247,34 +247,43 @@ def spreadCollDef : DefDecl :=
               (callN "js.heap.spreadColl" [tgt, src, iadd i (il 1), mode, h]))
     | _ => failB heapTy "js.refused.internal-arity")
 
-def spreadArrDef : DefDecl :=
-  defN [.int, vTy, .int, .int, heapTy] heapTy (fun
-    | [tgt, src, i, n, h] =>
-      iteB (ile n i) h
-        (callN "js.heap.spreadArr" [tgt, src, iadd i (il 1), n,
-          callN "js.heap.pushElem" [tgt, call3 "js.heap.iterAt" src (fofIntB i) h, h]])
-    | _ => failB heapTy "js.refused.internal-arity")
+/-- Consume the captured iterator record. Never read the source again by
+index or reread its next method. The fresh literal is not aliased by the
+iterator. Each property is defined before the subsequent IteratorStep. -/
+private def spreadStepsDef : DefDecl :=
+  def3 vTy vTy heapTy resTy fun target record h =>
+    JsRealmDispatch.step (call4 "js.heap.itStep" record (il 0) undefB h) fun result h1 =>
+      iteB (call1 "js.heap.packDone" result) (resB target h1) <|
+      let key := call2 "js.heap.nextKey" target h1
+      let item := call1 "js.heap.packVal" result
+      JsRealmDispatch.step (call4 "js.heap.createDataProperty"
+        (JsRealmDispatch.refIndex target) key item h1) fun ok h2 =>
+        iteB (isTrueV ok) (call3 "js.heap.spreadSteps" target record h2)
+          (JsRealmDispatch.typeError "Cannot define array element" h2)
 
-/-- `[...src]` into the array object `tgt` (a reference): an array (a reference or a value) or a collection; `mode` is what a
-collection yields (0 keys, 1 values, 2 pairs, -1 its own iteration: a set's values, a map's pairs). Any other object is
-refused. -/
+/-- Spread uses the runtime value. The only direct enumeration is an
+existing collection view with a checked receiver and unmodified method.
+Neither the spelling of a tuple nor a type assertion can bypass GetIterator. -/
 def spreadIntoDef : DefDecl :=
-  defN [vTy, vTy, .int, heapTy] heapTy (fun
-    | [tgtV, src, mode, h] =>
-      refCase tgtV
-        (fun tgt =>
-          refCase src
-            (fun sid => letB (classOf (objAt sid h)) fun cls =>
-              iteB (ieq cls (il 1))
-                (callN "js.heap.spreadArr" [tgt, src, il 0, ftoIntB (call2 "js.heap.iterLen" src h), h])
-                (iteB (bor (ieq cls (il 3)) (ieq cls (il 4)))
-                  (callN "js.heap.spreadColl" [tgt, sid, il 0,
-                    iteB (ilt mode (il 0)) (iteB (ieq cls (il 4)) (il 2) (il 0)) mode, h])
-                  (failB heapTy "js.refused.spread-source")))
-            (letB (call1 "js.lib.iterArr" src) fun a =>
-              callN "js.heap.spreadArr" [tgt, a, il 0, ftoIntB (call1 "js.lib.arrLenNum" a), h]))
-        (failB heapTy "js.refused.internal-literal")
-    | _ => failB heapTy "js.refused.internal-arity")
+  def4 vTy vTy .int heapTy resTy fun target src mode h =>
+    let ordinary :=
+      JsRealmDispatch.step (call2 "js.heap.itOpen" src h) fun record h1 =>
+        call3 "js.heap.spreadSteps" target record h1
+    refCase target (fun tgt =>
+      refCase src (fun sid =>
+        letB (classOf (objAt sid h)) fun cls =>
+          let view := iteB (ilt mode (il 0)) (iteB (ieq cls (il mapClass)) (il 2) (il 0)) mode
+          let method := iteB (ilt mode (il 0)) (strLit "")
+            (iteB (ieq mode (il 0)) (strLit "keys")
+              (iteB (ieq mode (il 1)) (strLit "values") (strLit "entries")))
+          let checked := call4 "js.heap.patternSource" src cls method h
+          iteB (bor (ieq cls (il setClass)) (ieq cls (il mapClass)))
+            (resB target (callN "js.heap.spreadColl" [tgt, JsRealmDispatch.refIndex checked, il 0, view, h]))
+            ordinary)
+        (valueCase src [(7, 1, fun _ =>
+          JsRealmDispatch.step (call2 "js.heap.privateList" (call1 "js.lib.iterArr" src) h) fun record h1 =>
+            call3 "js.heap.spreadSteps" target record h1)] ordinary))
+      (failB resTy "js.refused.internal-literal")
 
 /-- The key of the next element of the array object `tgtV` (its length, as a property key). -/
 def nextKeyDef : DefDecl :=
@@ -385,7 +394,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.heap.collHasF", collHasFDef), ("js.heap.collDelF", collDelFDef), ("js.heap.collClearF", collClearFDef),
     ("js.heap.collEach", collEachDef), ("js.heap.collEachF", collEachFDef), ("js.heap.collIterLen", collIterLenDef),
     ("js.heap.collIterSkip", collIterSkipDef), ("js.heap.collIterAt", collIterAtDef), ("js.heap.pushElem", pushElemDef),
-    ("js.heap.arrSpreadValue", arrSpreadValueDef), ("js.heap.spreadColl", spreadCollDef), ("js.heap.spreadArr", spreadArrDef), ("js.heap.spreadInto", spreadIntoDef), ("js.heap.nextKey", nextKeyDef),
+    ("js.heap.arrSpreadValue", arrSpreadValueDef), ("js.heap.spreadColl", spreadCollDef), ("js.heap.spreadSteps", spreadStepsDef), ("js.heap.spreadInto", spreadIntoDef), ("js.heap.nextKey", nextKeyDef),
     ("js.heap.collFillArr", collFillArrDef), ("js.heap.collFillColl", collFillCollDef), ("js.heap.collFill", collFillDef),
     ("js.heap.collNewFromF", collNewFromFDef) ]
 

@@ -39,7 +39,17 @@ def truthy (v : B) : B := call1 "js.lib.truthyVal" v
 def toS (v : B) : B := call1 "js.lib.toStr" v
 def keyBad (key : B) : B := ieq (imod (primB .bytesLen [key]) (il 2)) (il 1)
 def beq (a b : B) : B := call2 "js.lib.bytesEq" a b
-def bad (h msg : B) : B := resB (typeErr msg) h
+def bad (h msg : B) : B := call2 "js.heap.materializeError" (typeErr msg) h
+
+/-- ProxyCreate and Reflect both require object references. A class-5
+symbol has a heap identity but is still a primitive. -/
+private def withObjectRef (t h : B) (k : B → B) (no : B) : B :=
+  refCase t (fun id => iteB (ieq (classOf (objAt id h)) (il 5)) no (k id)) no
+
+/-- GetMethod accepts either null or undefined as a missing trap. Accessor
+invariants require exactly undefined. Put the sentinel first so SameValue
+can discriminate any result without comparing object contents. -/
+private def isUndefined (v : B) : B := call2 "js.heap.sameValue" undefB v
 
 /-! ### Proxy -/
 
@@ -80,8 +90,8 @@ def pxGet : DefDecl :=
                           (bad h2 (cat [strLit "'get' on proxy: property '", key,
                             strLit "' is a read-only and non-configurable data property on the proxy target but the proxy did not return its actual value (expected '",
                             toS (fld ds 1), strLit "' but got '", toS r, strLit "')"]))))
-                      (iteB (absentV (fld ds 5))
-                        (iteB (absentV r) (resB r h2)
+                      (iteB (isUndefined (fld ds 5))
+                        (iteB (isUndefined r) (resB r h2)
                           (bad h2 (cat [strLit "'get' on proxy: property '", key,
                             strLit "' is a non-configurable accessor property on the proxy target and does not have a getter function, but the trap did not return 'undefined' (got '",
                             toS r, strLit "')"])))
@@ -104,7 +114,7 @@ def pxSet : DefDecl :=
                           (iteB (call2 "js.heap.sameValue" v (fld ds 1)) (resB tV h2)
                             (bad h2 (cat [strLit "'set' on proxy: trap returned truish for property '", key,
                               strLit "' which exists in the proxy target as a non-configurable and non-writable data property with a different value"]))))
-                        (iteB (absentV (fld ds 7))
+                        (iteB (isUndefined (fld ds 7))
                           (bad h2 (cat [strLit "'set' on proxy: trap returned truish for property '", key,
                             strLit "' which exists in the proxy target as a non-configurable and non-writable accessor property without a setter"]))
                           (resB tV h2)))
@@ -202,14 +212,15 @@ def pxProtoHas : DefDecl :=
 /-- `new Proxy(target, handler)`. -/
 def proxyNew : DefDecl :=
   defN [vTy, vTy, heapTy] resTy (args3 fun t hd h =>
-    refCase t
-      (fun _ => refCase hd
+    let invalid := bad h (strLit "Cannot create proxy with a non-object as target or handler")
+    withObjectRef t h
+      (fun _ => withObjectRef hd h
         (fun _ => callN "js.heap.alloc"
           [ objB (il proxyClass) nullB bTrue
               (arrPushB slotTy (arrPushB slotTy emptySlots (slotB (strLit "%target") (dataPd t bFalse bFalse bFalse)))
                 (slotB (strLit "%handler") (dataPd hd bFalse bFalse bFalse))), h ])
-        (resB (typeErr (strLit "Cannot create proxy with a non-object as target or handler")) h))
-      (resB (typeErr (strLit "Cannot create proxy with a non-object as target or handler")) h))
+        invalid)
+      invalid)
 
 /-! ### Element types -/
 
@@ -483,33 +494,29 @@ def getElemH : DefDecl :=
     refCase v (fun id => callN "js.heap.get" [id, callN "js.heap.toKeyH" [k, h], v, invokeB, h])
       (resB (call2 "js.lib.idxGet" v k) h))
 
-/-- A symbol is a primitive even though its identity lives in the heap. -/
-private def reflectTarget (t h : B) (k : B → B) (no : B) : B :=
-  refCase t (fun id => iteB (ieq (classOf (objAt id h)) (il 5)) no (k id)) no
-
 def reflGet : DefDecl :=
   defN [vTy, vTy, vTy, .bool, heapTy] resTy (args5 fun t k rcv has h =>
-    reflectTarget t h (fun id => callN "js.heap.get" [id, callN "js.heap.toKeyH" [k, h], iteB has rcv t, invokeB, h]) (nonObj "get" h))
+    withObjectRef t h (fun id => callN "js.heap.get" [id, callN "js.heap.toKeyH" [k, h], iteB has rcv t, invokeB, h]) (nonObj "get" h))
 
 def reflSet : DefDecl :=
   defN [vTy, vTy, vTy, vTy, .bool, heapTy] resTy (args6 fun t k v rcv has h =>
-    reflectTarget t h (fun id => callN "js.heap.set" [id, callN "js.heap.toKeyH" [k, h], v, iteB has rcv t, invokeB, h]) (nonObj "set" h))
+    withObjectRef t h (fun id => callN "js.heap.set" [id, callN "js.heap.toKeyH" [k, h], v, iteB has rcv t, invokeB, h]) (nonObj "set" h))
 
 def reflHas : DefDecl :=
   defN [vTy, vTy, heapTy] resTy (args3 fun t k h =>
-    reflectTarget t h (fun id => callN "js.exotic.hasH" [id, callN "js.heap.toKeyH" [k, h], h]) (nonObj "has" h))
+    withObjectRef t h (fun id => callN "js.exotic.hasH" [id, callN "js.heap.toKeyH" [k, h], h]) (nonObj "has" h))
 
 def reflDelete : DefDecl :=
   defN [vTy, vTy, heapTy] resTy (args3 fun t k h =>
-    reflectTarget t h (fun id => callN "js.heap.delete" [id, callN "js.heap.toKeyH" [k, h], h]) (nonObj "deleteProperty" h))
+    withObjectRef t h (fun id => callN "js.heap.delete" [id, callN "js.heap.toKeyH" [k, h], h]) (nonObj "deleteProperty" h))
 
 def reflOwnKeys : DefDecl :=
   defN [vTy, heapTy] resTy (args2 fun t h =>
-    reflectTarget t h (fun id => callN "js.heap.promote" [callN "js.heap.ownKeys" [id, h], h]) (nonObj "ownKeys" h))
+    withObjectRef t h (fun id => callN "js.heap.promote" [callN "js.heap.ownKeys" [id, h], h]) (nonObj "ownKeys" h))
 
 def reflGetProto : DefDecl :=
   defN [vTy, heapTy] resTy (args2 fun t h =>
-    reflectTarget t h (fun id => resB (callN "js.heap.getPrototypeOf" [id, h]) h) (nonObj "getPrototypeOf" h))
+    withObjectRef t h (fun id => resB (callN "js.heap.getPrototypeOf" [id, h]) h) (nonObj "getPrototypeOf" h))
 
 /-- Preserve the boolean completion and the live heap, including a rejected
 cycle or a non-extensible receiver. Symbols are primitive despite their heap

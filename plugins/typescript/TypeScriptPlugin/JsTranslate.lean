@@ -1466,6 +1466,10 @@ def protocolCall (t : Tree) (n : NodeRec) : Bool := Id.run do
   -- These are routes to Get and Call. Neither a property name nor a
   -- static array type grants the identity of the selected implementation.
   if key == "flat" then return true
+  if key == "values" && (t.typeOf? o).any (fun ty =>
+      let txt := unitsStr ty.text
+      txt.endsWith "[]" || txt.startsWith "Array<" || txt.startsWith "ReadonlyArray<") then return true
+  if key == "next" && (t.typeOf? o).any (fun ty => (unitsStr ty.text).startsWith "ArrayIterator<") then return true
   if realmName? t o == some "Array" then return key == "isArray"
   if (t.typeOf? o).any (fun ty => unitsStr ty.text == "SymbolConstructor") then return true
   if key == "next" && (t.typeOf? o).any (fun ty => (unitsStr ty.text).startsWith "RegExpStringIterator") then return true
@@ -1533,7 +1537,7 @@ def iterMethodNames : List String := ["next", "return", "throw"]
 /-- Whether a type text is that of an iterator or an iterable of the library (`Generator<..>`, `Iterator<..>`,
 `IterableIterator<..>`, `Iterable<..>`, `IteratorObject<..>`). -/
 def iterTypeText (txt : String) : Bool :=
-  ["Generator", "Iterator", "IterableIterator", "IteratorObject", "Iterable"].any fun p => txt == p || txt.startsWith (p ++ "<")
+  ["Generator", "Iterator", "ArrayIterator", "IterableIterator", "IteratorObject", "Iterable"].any fun p => txt == p || txt.startsWith (p ++ "<")
 
 /-- Whether the checker types a node as an iterator (an object whose `next`, `return` and `throw` the protocol calls). -/
 def iterTyped (t : Tree) (o : NodeRec) : Bool :=
@@ -1541,7 +1545,7 @@ def iterTyped (t : Tree) (o : NodeRec) : Bool :=
   | none => false
   | some ty =>
     let txt := unitsStr ty.text
-    ["Generator", "Iterator", "IterableIterator", "IteratorObject"].any fun p => txt == p || txt.startsWith (p ++ "<")
+    ["Generator", "Iterator", "ArrayIterator", "IterableIterator", "IteratorObject"].any fun p => txt == p || txt.startsWith (p ++ "<")
 
 /-- Whether a node is walked through the iteration protocol (`for...of`, spread, destructuring): the checker types it as an
 iterable of the library, as an object with a `[Symbol.iterator]` member, or as a named object type that is not a built-in
@@ -1908,6 +1912,7 @@ def isEffNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
   match n.kind with
   | "ArrowFunction" | "FunctionExpression" => !inlineCb c n
   | "DeleteExpression" => true
+  | "ArrayLiteralExpression" => (t.children n.id).any (·.kind == "SpreadElement")
   -- a tagged template of a heap-threading tag is a call: an operand of an expression is sequenced like one (WG-6641)
   | "TaggedTemplateExpression" => (valueKids t n.id).any fun tg => !(isStringRawTag t env tg)
   | "YieldExpression" => c.gen
@@ -5045,29 +5050,19 @@ def fillLit (fuel : Nat) (c : Ctx) (env : Env) (tmp : Nat) (isArr : Bool) (ms : 
             if m.kind == "SpreadElement" then
               match valueKids t m.id with
               | [x] =>
-                if (collView c x).isNone && protoIterable t x then
-                  -- an iterable read through the protocol (a generator, a user iterable): its values, then spread as an array
-                  nodeValue x fun envV srcE => do
-                    markHeap
-                    markThrows
-                    let hv ← heapVar envV
-                    checkThenRes c envV (libApp2 "js.heap.itOpen" srcE hv) m.id fun envA => do
-                      let hvA ← heapVar envA
-                      checkThenRes c envA (libApp2 "js.heap.itCollect" (.var 0) hvA) m.id fun envB => do
-                        let hvB ← heapVar envB
-                        let some (ri, _) := lookupVar envB tmp | refuse "js.refused.internal-literal" m.id
-                        let envN : Env := (heapSym, Sh.heap) :: envB
-                        let bodyN ← fillLit fuel c envN tmp isArr rest dynIdx k
-                        return .letE (libApp4 "js.heap.spreadInto" (.var ri) (.var 0) (intLit (-1)) hvB) bodyN
-                else
                 let (srcN, mode) : NodeRec × Int := (collView c x).getD (x, -1)
                 nodeValue srcN fun envV srcE => do
+                  markHeap
+                  markThrows
                   let hv ← heapVar envV
-                  let srcE := collectionReceiver c srcN srcE hv
+                  -- Only an explicit collection view has been decomposed.
+                  -- A direct spread evaluates its source as given, even if
+                  -- the checker assigned an unrelated collection type.
+                  let source := if mode < 0 then srcE else collectionReceiver c srcN srcE hv
                   let some (ri, _) := lookupVar envV tmp | refuse "js.refused.internal-literal" m.id
-                  let envN : Env := (heapSym, Sh.heap) :: envV
-                  let bodyN ← fillLit fuel c envN tmp isArr rest dynIdx k
-                  return .letE (libApp4 "js.heap.spreadInto" (.var ri) srcE (intLit mode) hv) bodyN
+                  let spread := libApp4 "js.heap.spreadInto" (.var ri) source (intLit mode) hv
+                  checkThenRes c envV spread m.id fun envN =>
+                    fillLit fuel c envN tmp isArr rest dynIdx k
               | _ => refuse "js.refused.spread-element" m.id
             else if m.kind == "OmittedExpression" then
               -- Elision advances the length without creating an own
@@ -6218,7 +6213,7 @@ def forOfStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) (forIn
                         let checked := libAppN "js.heap.patternSource" [re, kind, strLitE (asciiUnits meth), ← heapVar envR]
                         go envR checked .val (some m)
                   | none =>
-                    if !forIn && c.heap && protoIterable t iter then
+                    if !forIn && c.heap && (protoIterable t iter || (nm.kind == "Identifier" && recvIsArray c iter)) then
                       if nm.kind == "Identifier" then forOfProto fuel c env s nm iter body k
                       else refuse "js.refused.for-of-pattern-iterator" s.id
                     else
@@ -6698,7 +6693,9 @@ def calleeRefEff (fuel : Nat) (c : Ctx) (env : Env) (callee : NodeRec) (k : Env 
         markHeap
         markThrows
         let read (envK : Env) (key : Expr) : TM Expr := do
-          let lookup := if (t.node? r.parent).any (protocolCall t) &&
+          let lookup := if r.kind == "PropertyAccessExpression" && iterMethodNames.contains (t.nameOf m) && iterTyped t o then
+              "js.heap.iteratorMethod"
+            else if (t.node? r.parent).any (protocolCall t) &&
               (realmName? t o).isNone then "js.realm.getMethodValue" else "js.heap.getVH"
           let raw := libApp3 lookup (← slotE envK osym r.id) key (← heapVar envK)
           checkThenRes c envK raw r.id fun envF => do
@@ -7664,17 +7661,7 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                   | some (owner, mem) => dynamicMethod cls owner mem false
                   | none => refuse "js.refused.static-member" n.id
                 | none =>
-                  if iterMethodNames.contains key && iterTyped t o then
-                    -- `it.next(v)`, `it.throw(e)`, `it.return(v)` on an iterator: a generator or list iterator is resumed
-                    -- natively, any other object is called through its method (`js.heap.iterCall`)
-                    let osym := 8300000 + o.id
-                    effExpr fuel c env o.id osym fun envO =>
-                      effList fuel c envO pairs fun envA => do
-                        let es ← syms.mapM fun s => slotE envA s n.id
-                        let oE ← slotE envA osym n.id
-                        let hv ← heapVar envA
-                        let mode : Int := match key with | "next" => 0 | "throw" => 1 | _ => 2
-                        finishCall envA (libAppN "js.heap.iterCall" [oE, intLit mode, es.headD undefV, hv])
+                  if iterMethodNames.contains key && iterTyped t o then callRef
                   else if (collectionBrand c o).isSome && collMethods.contains key then
                     let weak := weakKind c o
                     if let some cls := weak then
@@ -9250,7 +9237,9 @@ def needsHeapIter (c : Ctx) (id : Nat) : Bool :=
       | [init, it, _] => protoIterable c.t it || (descendants c.t init.id).any fun x =>
           x.kind == "ArrayBindingPattern" || x.kind == "ObjectBindingPattern"
       | _ => false)
-    | "SpreadElement" => (match valueKids c.t n.id with | [e] => protoIterable c.t e | _ => false)
+    | "SpreadElement" => (match valueKids c.t n.id with
+      | [e] => protoIterable c.t e || (c.t.node? n.parent).any (·.kind == "ArrayLiteralExpression")
+      | _ => false)
     | "VariableDeclaration" =>
       (match valueKids c.t n.id with | [p, ini] => p.kind == "ArrayBindingPattern" && protoIterable c.t ini | _ => false)
     | "PropertyAccessExpression" =>

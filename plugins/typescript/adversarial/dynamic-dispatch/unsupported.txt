@@ -17,3 +17,7 @@ speciesRed14	fail:js.refused.proxy-trap-getPrototypeOf
 prior-replacement	fail:js.refused.regexp-runtime-pattern
 prior-callback	fail:js.refused.parameter
 prior-interference	fail:js.refused.object-create
+flatReview10	fail:js.refused.proxy-trap-has
+flatReview11	fail:js.refused.closure-capture
+iteratorReview15	fail:js.refused.closure-capture
+iterCombined07	fail:js.refused.incomplete-intrinsic-keys

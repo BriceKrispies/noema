@@ -1,4 +1,5 @@
 import TypeScriptPlugin.JsRealmDispatch
+import TypeScriptPlugin.JsIter
 
 /-!
 # Live descriptor conversion (WG-7341)
@@ -38,7 +39,10 @@ private def withKey (k h : B) (next : B → B → B → B) : B :=
 
 private def representedTarget (id h : B) : B :=
   letB (classOf (objAt id h)) fun cls =>
-    bor (ile cls (il 2)) (bor (ieq cls (il regexpClass)) (ieq cls (il errorClass)))
+    -- Iterator state is stored under inaccessible single-byte keys.
+    -- User properties, including an own next, use ordinary descriptors.
+    bor (bor (ieq cls (il JsIter.genClass)) (ieq cls (il JsIter.listClass)))
+      (bor (ile cls (il 2)) (bor (ieq cls (il regexpClass)) (ieq cls (il errorClass))))
 
 /-- FromPropertyDescriptor builds fresh own data properties in specification
 order. Neither reading an accessor descriptor nor copying it calls the getter. -/

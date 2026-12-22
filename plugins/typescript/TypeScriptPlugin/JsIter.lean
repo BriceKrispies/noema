@@ -4,10 +4,9 @@ import TypeScriptPlugin.JsSymbols
 
 Iteration (ECMA-262 7.4) is the protocol of `GetIterator`, `IteratorStep` and `IteratorClose`, written once over the heap:
 
-* `js.heap.itOpen v` is `GetIterator(v, sync)`: an array or a string is walked by a *list iterator* (an object of class 7
-  holding the source and a position, read again at every step so elements pushed during the walk are seen); a generator
-  object (class 6) and a list iterator are their own iterators; any other object is asked for its `[Symbol.iterator]`
-  method (the property `js.heap.wkKey "iterator"`), which is called with the object as `this`, and must answer an object.
+* `js.heap.itOpen v` is `GetIterator(v, sync)`. An array uses its current `[Symbol.iterator]` method.
+  The default method produces a list iterator (class 7) over the live source. The iterator record
+  captures the returned object and its next method once, before the first step.
 * `js.heap.itStep it mode arg` resumes the iterator with `next` (mode 0), `throw` (1) or `return` (2): it answers the pack
   `[done, value]` (`iterPack`), a thrown completion in place of the pack for an error, and the heap that follows.
 * `js.heap.itClose it quiet` is `IteratorClose`: the iterator's `return` method, when it has one. A close after a throw
@@ -26,9 +25,8 @@ A `return(v)` request on a generator suspended at a `yield` is delivered to the 
 `genRetMark v` as a thrown completion, so the `finally` blocks around the `yield` run; the marker leaves the body and
 `genStep` answers `{ value: v, done: true }`.
 
-The well-known symbol `Symbol.iterator` is a symbol object made on first use (`js.heap.wkSym`) and registered under a hidden
-key of `Object.prototype`; as a property key it is `js.heap.wkKey "iterator"`, a fixed byte string of odd length (so a class
-prototype of the starting heap can name it without the heap index of the symbol).
+The well-known symbol `Symbol.iterator` has permanent realm identity. Its key is independent
+of the mutable global Symbol binding.
 -/
 namespace TypeScriptPlugin.JsIter
 
@@ -37,10 +35,11 @@ open Noema TypeScriptPlugin.JsLib TypeScriptPlugin.JsBuild TypeScriptPlugin.JsLi
 def genClass : Int := 6
 def listClass : Int := 7
 
-def kontKey : B := strLit "%k"
-def stKey : B := strLit "%st"
-def srcKey : B := strLit "%src"
-def posKey : B := strLit "%i"
+-- Single-byte internal slots never alias JavaScript strings or symbol keys.
+def kontKey : B := litB (.bytes (ByteArray.mk #[20]))
+def stKey : B := litB (.bytes (ByteArray.mk #[21]))
+def srcKey : B := litB (.bytes (ByteArray.mk #[22]))
+def posKey : B := litB (.bytes (ByteArray.mk #[23]))
 def wkSlotKey : B := wellKnownKey
 
 /-- The property key of the well-known symbol `Symbol.<name>`: the byte `2`, then the name. -/
@@ -65,7 +64,9 @@ private def patternSourceDef : DefDecl :=
           (arrayIntrinsic obj key h)
           (ilt (call3 "js.heap.find" (slotsOf obj) key (il 0)) (il 0))
         iteB (band ordinary unmodified) src no)
-      (iteB (ieq kind (il 1)) (valueCase src [(4, 1, fun _ => src), (5, 1, fun _ => src)] no) no))
+      (iteB (ieq kind (il 1)) (valueCase src [
+          (4, 1, fun _ => src),
+          (5, 1, fun _ => iteB (arrayIntrinsic emptyArrayObject key h) src no)] no) no))
 
 def isThrownB (v : B) : B := call1 "js.lib.isThrown" v
 def invokeB : B := refB "js.heap.invoke"
@@ -180,95 +181,193 @@ def genStepDef : DefDecl :=
 /-! ### Iterators -/
 
 /-- The list iterator over `src` (an array object or an array value). -/
-def listNewDef : DefDecl :=
+def listNewDef (proto : Int) : DefDecl :=
   defN [vTy, heapTy] resTy (args2 fun src h =>
     callN "js.heap.alloc"
-      [ objB (il listClass) (refVB (il objectProtoIndex)) bTrue
+      [ objB (il listClass) (refVB (il proto)) bTrue
           (arrPushB slotTy (arrPushB slotTy emptySlots (slotB srcKey (dataPd src bFalse bFalse bFalse)))
-            (slotB posKey (dataPd (numVB fZeroB) bTrue bFalse bTrue))),
+            (slotB posKey (dataPd (numVB fZeroB) bFalse bFalse bFalse))),
         h ])
 
-def notIterableObj : B := typeErr (strLit "object is not iterable")
-def notIterable (v : B) : B :=
-  typeErr (bcat (call1 "js.lib.toStr" v) (strLit " is not iterable"))
-
-/-- `GetIterator(v)`: the iterator value, or a thrown completion, and the heap that follows. -/
-def itOpenDef : DefDecl :=
-  defN [vTy, heapTy] resTy (args2 fun v h =>
-    refCase v
-      (fun id =>
-        letB (classOf (objAt id h)) fun cls =>
-          iteB (bor (ieq cls (il genClass)) (ieq cls (il listClass))) (resB v h)
-            (iteB (bor (ieq cls (il 1)) (ieq cls (il 9))) (callN "js.heap.listNew" [v, h])
-              (iteB (bor (ieq cls (il 3)) (ieq cls (il 4)))
-                (failB resTy "js.refused.collection-iterator")
-                (thenB (callN "js.heap.get" [id, wkIterKey, v, invokeB, h]) fun f h1 =>
-                  valueCase f [(0, 0, fun _ => resB notIterableObj h1), (1, 0, fun _ => resB notIterableObj h1)]
-                    (thenB (app4B invokeB f v noArgs h1) fun it h2 =>
-                      refCase it (fun _ => resB it h2)
-                        (resB (typeErr (strLit "Result of the Symbol.iterator method is not an object")) h2))))))
-      (valueCase v
-        [ (4, 1, fun _ => callN "js.heap.listNew" [call1 "js.lib.iterArr" v, h]),
-          (5, 1, fun _ => callN "js.heap.listNew" [v, h]) ]
-        (resB (notIterable v) h)))
-
-/-- The property of the iterator-result object `r` named `key`, answered with the heap that follows. -/
+/-- A live Get on an iterator or a result. The receiver remains the
+original reference even for inherited accessors. -/
 def getKey (id key rcv h : B) : B := callN "js.heap.get" [id, key, rcv, invokeB, h]
 
-/-- `IteratorStep` with a resumption mode: `next` (0), `throw` (1) or `return` (2) with argument `arg`. -/
-def itStepDef : DefDecl :=
-  defN [vTy, .int, vTy, heapTy] resTy (args4 fun it mode arg h =>
-    let listStep (id : B) : B :=
-      letB (slotsOf (objAt id h)) fun slots =>
-        iteB (ieq mode (il 0))
-          (letB (pdField (slotPd slots (il 0)) 1) fun src =>
-            letB (valueCase (pdField (slotPd slots (il 1)) 1) [(3, 1, fst)] fZeroB) fun i =>
-              iteB (fcmpB .lt i (call2 "js.heap.iterLen" src h))
-                (resB (iterPack bFalse (call3 "js.heap.iterAt" src i h))
-                  (setObjAt id (withSlots (objAt id h)
-                    (primB (.arrSet slotTy) [slots, il 1,
-                      slotB posKey (dataPd (numVB (fadd i fOneB)) bTrue bFalse bTrue)])) h))
-                (resB (iterPack bTrue undefB) h))
-          (iteB (ieq mode (il 2)) (resB (iterPack bTrue arg) h) (resB (throwVB arg) h))
-    let userStep (id : B) : B :=
-      thenB (getKey id (iteB (ieq mode (il 0)) (strLit "next")
-                (iteB (ieq mode (il 1)) (strLit "throw") (strLit "return"))) it h) fun f h1 =>
-        let absent : B :=
-          iteB (ieq mode (il 2)) (resB (iterPack bTrue arg) h1)
-            (iteB (ieq mode (il 1)) (resB (throwVB arg) h1) (failB resTy "js.refused.not-callable"))
-        valueCase f [(0, 0, fun _ => absent), (1, 0, fun _ => absent)]
-          (thenB (app4B invokeB f it (oneArg arg) h1) fun r h2 =>
-            refCase r
-              (fun rid =>
-                thenB (getKey rid (strLit "done") r h2) fun d h3 =>
-                  thenB (getKey rid (strLit "value") r h3) fun x h4 =>
-                    resB (iterPack (call1 "js.lib.truthyVal" d) x) h4)
-              (resB (typeErr (bcat (strLit "Iterator result ")
-                  (bcat (call1 "js.lib.toStr" r) (strLit " is not an object")))) h2))
-    refCase it
-      (fun id =>
-        letB (classOf (objAt id h)) fun cls =>
-          iteB (ieq cls (il genClass)) (callN "js.heap.genStep" [id, mode, arg, h])
-            (iteB (ieq cls (il listClass)) (listStep id) (userStep id)))
-      (resB (typeErr (strLit "not an iterator")) h))
+private def iterError (message : String) (h : B) : B :=
+  JsRealmDispatch.typeError message h
 
-/-- `IteratorClose`: the `return` method of the iterator, when it has one. `quiet` ignores an error of the call (the close of
-a throw completion). Answers `undefined`, or the thrown completion of the call. -/
+/-- A primitive result violates the object contract, including a Symbol
+represented as a reference. Packed array/record results need an identity
+before a property can be read with the correct receiver. -/
+private def iteratorObject (v h : B) (message : String) (k : B → B → B → B) : B :=
+  iteB (JsRealmDispatch.primitive v h) (iterError message h) <|
+  thenB (call2 "js.heap.promoteDeep" v h) fun obj h1 =>
+    refCase obj (fun id => k obj id h1) (failB resTy "js.refused.iterator-object")
+
+/-- Generators have implicit intrinsic methods while
+their modeled default prototype and unshadowed method remain in place.
+An own property, including an accessor returning undefined, must win. -/
+private def inheritedDefault (obj key : B) : B :=
+  band (refCase (protoOf obj) (fun p => ieq p (il objectProtoIndex)) bFalse)
+    (ilt (call3 "js.heap.find" (slotsOf obj) key (il 0)) (il 0))
+
+private def implicitIterator (cls : B) : B := ieq cls (il genClass)
+
+/-- An iterator record is never exposed to JavaScript. The unmodified
+intrinsic generator next is represented by the generator reference itself.
+Otherwise the internal pair holds [[Iterator]] and the single captured
+[[NextMethod]]. Callability of next is tested only on the first step. -/
+private def iteratorRecordDef : DefDecl :=
+  def2 vTy heapTy resTy fun it h =>
+    iteratorObject it h "Result of the Symbol.iterator method is not an object" fun obj id h1 =>
+      letB (objAt id h1) fun o =>
+      let key := strLit "next"
+      iteB (band (implicitIterator (classOf o)) (inheritedDefault o key)) (resB obj h1) <|
+      thenB (getKey id key obj h1) fun next h2 =>
+        -- An unmodified captured ArrayIteratorNext needs no observable
+        -- result object for an internal step. The receiver brand is stable.
+        iteB (band (ieq (classOf o) (il listClass)) (JsRealmDispatch.isRef next arrayIteratorNextIndex))
+          (resB obj h2) (resB (pack2 obj next) h2)
+
+def iteratorTarget (record : B) : B :=
+  valueCase record [(5, 1, fun f => arrGetB vTy (fst f) (il 0))] record
+
+/-- Packaging a user iterator never executes its captured method. These
+eleven machine steps start at the already evaluated receiver and method. -/
+theorem packIteratorRecord (P : Program) (fuel : Nat) (it method : Value)
+    (env : List Value) (k : List Frame) :
+    (Noema.run P (fuel + 11)
+      (.eval (pack2 (vB 0) (vB 1) 2) (method :: it :: env) k)).1 =
+    (Noema.run P fuel (.ret (.con valueId 5 [.arr #[it, method]]) k)).1 := by
+  rfl
+
+/-- Both projections in IteratorNext recover the same values regardless
+of later heap state or continuation. Neither projection performs Get. -/
+theorem readIteratorRecord (P : Program) (fuel : Nat) (it method : Value)
+    (env : List Value) (k : List Frame) :
+    let saved := Value.con valueId 5 [.arr #[it, method]]
+    (Noema.run P (fuel + 8) (.eval (iteratorTarget (vB 0) 1) (saved :: env) k)).1 =
+      (Noema.run P fuel (.ret it k)).1 ∧
+    (Noema.run P (fuel + 8) (.eval (packVal (vB 0) 1) (saved :: env) k)).1 =
+      (Noema.run P fuel (.ret method k)).1 := by
+  exact ⟨rfl, rfl⟩
+
+/-- GetIteratorFromMethod after a live method lookup. Even an array may
+have an accessor, a replaced method, or no iterator at all. -/
+def itOpenDef : DefDecl :=
+  def2 vTy heapTy resTy fun v h =>
+    let capture (it heap : B) := call2 "js.heap.iteratorRecord" it heap
+    let no := iterError "object is not iterable" h
+    refCase v (fun id =>
+      letB (objAt id h) fun obj =>
+      letB (classOf obj) fun cls =>
+      iteB (band (implicitIterator cls) (inheritedDefault obj wkIterKey)) (capture v h) <|
+      iteB (band (ieq cls (il 9)) (inheritedDefault obj wkIterKey))
+        (thenB (call2 "js.heap.listNew" v h) capture) <|
+      iteB (bor (ieq cls (il 3)) (ieq cls (il 4))) (failB resTy "js.refused.collection-iterator") <|
+      thenB (getKey id wkIterKey v h) fun f h1 =>
+        iteB (JsRealmDispatch.callable f h1)
+          (thenB (app4B invokeB f v noArgs h1) capture)
+          (iterError "object is not iterable" h1))
+      (valueCase v [
+        (4, 1, fun _ => call2 "js.heap.privateList" (call1 "js.lib.iterArr" v) h),
+        (5, 1, fun _ =>
+          thenB (call2 "js.heap.promote" v h) fun a h1 => call2 "js.heap.itOpen" a h1)]
+        (iteB (JsRealmDispatch.primitive v h) no (failB resTy "js.refused.iterator-source")))
+
+/-- The next index advances before Get. A getter can re-enter this
+iterator, mutate the source or throw. Never restore the pre-get heap.
+Once exhausted, the iterator stays exhausted even if its array grows. -/
+private def listStepDef : DefDecl :=
+  def2 .int heapTy resTy fun id h =>
+    letB (slotsOf (objAt id h)) fun slots =>
+    letB (pdField (slotPd slots (il 0)) 1) fun src =>
+    letB (valueCase (pdField (slotPd slots (il 1)) 1) [(3, 1, fst)] fZeroB) fun i =>
+    let done (heap : B) := resB (iterPack bTrue undefB) heap
+    let update (pos : Int) (key v heap : B) :=
+      letB (objAt id heap) fun obj =>
+        setObjAt id (withSlots obj (primB (.arrSet slotTy)
+          [slotsOf obj, il pos, slotB key (dataPd v bFalse bFalse bFalse)])) heap
+    let atLength (len heap : B) :=
+      iteB (bnot (fcmpB .lt i len)) (done (update 0 srcKey undefB heap)) <|
+      letB (update 1 posKey (numVB (fadd i fOneB)) heap) fun h1 =>
+      refCase src (fun sid =>
+        thenB (getKey sid (call1 "js.lib.numToStr" i) src h1) fun item h2 =>
+          resB (iterPack bFalse item) h2)
+        (resB (iterPack bFalse (call2 "js.lib.arrAt" src i)) h1)
+    iteB (JsRealmDispatch.tag src 0) (done h) <|
+    refCase src (fun sid =>
+      thenB (getKey sid lengthKey src h) fun v h1 =>
+      thenB (call2 "js.realm.toLength" v h1) fun n h2 =>
+        atLength (call1 "js.lib.toNumber" n) h2)
+      (atLength (call1 "js.lib.arrLenNum" src) h)
+
+/-- IteratorClose looks up return at the point of closing, even though
+next was captured at open. A pending throw takes precedence over a
+language exception during closing. All heap effects still survive. -/
 def itCloseDef : DefDecl :=
-  defN [vTy, .bool, heapTy] resTy (args3 fun it quiet h =>
-    refCase it
-      (fun id =>
-        letB (classOf (objAt id h)) fun cls =>
-          let settle (r h' : B) : B :=
-            resB (iteB (band (isThrownB r) (bnot quiet)) r undefB) h'
-          iteB (ieq cls (il genClass))
-            (resCase (callN "js.heap.genStep" [id, il 2, undefB, h]) fun r h1 => settle r h1)
-            (iteB (ieq cls (il listClass)) (resB undefB h)
-              (resCase (getKey id (strLit "return") it h) fun f h1 =>
-                iteB (isThrownB f) (settle f h1)
-                  (valueCase f [(0, 0, fun _ => resB undefB h1), (1, 0, fun _ => resB undefB h1)]
-                    (resCase (app4B invokeB f it noArgs h1) fun r h2 => settle r h2)))))
-      (resB undefB h))
+  defN [vTy, .bool, heapTy] resTy (args3 fun record quiet h =>
+    letB (iteratorTarget record) fun it =>
+    refCase it (fun id =>
+      letB (objAt id h) fun obj =>
+      let key := strLit "return"
+      let settle (v heap : B) := resB (iteB quiet undefB v) heap
+      let invalid (msg : String) (heap : B) := iteB quiet (resB undefB heap) (iterError msg heap)
+      iteB (band (ieq (classOf obj) (il genClass)) (inheritedDefault obj key))
+        (resCase (callN "js.heap.genStep" [id, il 2, undefB, h]) fun r h1 =>
+          settle (iteB (isThrownB r) r undefB) h1) <|
+      resCase (getKey id key it h) fun f h1 =>
+        iteB (isThrownB f) (settle f h1) <|
+        iteB (call1 "js.lib.isNullish" f) (resB undefB h1) <|
+        iteB (bnot (JsRealmDispatch.callable f h1)) (invalid "Iterator return is not callable" h1) <|
+        resCase (app4B invokeB f it noArgs h1) fun r h2 =>
+          iteB (isThrownB r) (settle r h2) <|
+          iteB quiet (resB undefB h2) <|
+          iteratorObject r h2 "Iterator result is not an object" fun _ _ h3 => resB undefB h3)
+      (failB resTy "js.refused.internal-iterator-record"))
+
+/-- Consume an ordinary iterator result. Iteration skips the terminal
+value property. Delegated yield needs the completion value as well. -/
+private def iteratorReadDef : DefDecl :=
+  def3 vTy .bool heapTy resTy fun result delegated h =>
+    iteratorObject result h "Iterator result is not an object" fun r rid h1 =>
+    thenB (getKey rid (strLit "done") r h1) fun d h2 =>
+    letB (call1 "js.lib.truthyVal" d) fun done =>
+      iteB (band done (bnot delegated)) (resB (iterPack bTrue undefB) h2) <|
+      thenB (getKey rid (strLit "value") r h2) fun v h3 =>
+        resB (iterPack done v) h3
+
+/-- IteratorNext consumes the captured next, including when return or
+throw was replaced after open. Delegated yield passes one operand even
+on its initial next(undefined). The sync consumers pass no operands. -/
+private def itAdvanceDef : DefDecl :=
+  defN [vTy, .int, vTy, .bool, heapTy] resTy (args5 fun record mode arg delegated h =>
+    letB (iteratorTarget record) fun it =>
+    refCase it (fun id =>
+      letB (objAt id h) fun obj =>
+      let gen := callN "js.heap.genStep" [id, mode, arg, h]
+      let user (f args heap : B) :=
+        iteB (JsRealmDispatch.callable f heap)
+          (thenB (app4B invokeB f it args heap) fun r h1 => call3 "js.heap.iteratorRead" r delegated h1)
+          (iterError "Iterator method is not callable" heap)
+      iteB (ieq mode (il 0))
+        (refCase record (fun _ =>
+          iteB (ieq (classOf obj) (il genClass)) gen <|
+          iteB (ieq (classOf obj) (il listClass)) (call2 "js.heap.listStep" id h)
+            (failB resTy "js.refused.internal-iterator-record"))
+          (user (packVal record) (iteB delegated (oneArg arg) noArgs) h)) <|
+      letB (iteB (ieq mode (il 1)) (strLit "throw") (strLit "return")) fun key =>
+      iteB (band (ieq (classOf obj) (il genClass)) (inheritedDefault obj key)) gen <|
+      thenB (getKey id key it h) fun f h1 =>
+        iteB (bnot (call1 "js.lib.isNullish" f)) (user f (oneArg arg) h1) <|
+        iteB (ieq mode (il 2)) (resB (iterPack bTrue arg) h1) <|
+        thenB (call3 "js.heap.itClose" record bFalse h1) fun _ h2 =>
+          iterError "The iterator does not provide a 'throw' method." h2)
+      (failB resTy "js.refused.internal-iterator-record"))
+
+def itStepDef : DefDecl :=
+  def4 vTy .int vTy heapTy resTy fun it mode arg h =>
+    callN "js.heap.itAdvance" [it, mode, arg, bFalse, h]
 
 /-- All the remaining values of the iterator, appended to `acc`, as an array value. -/
 def itCollectGoDef : DefDecl :=
@@ -325,25 +424,27 @@ def itResultDef : DefDecl :=
             (slotB (strLit "done") (dataPd (boolVB (packDone p)) bTrue bTrue bTrue))),
         h ])
 
-/-- `it.next(arg)`, `it.throw(arg)` or `it.return(arg)` (mode 0, 1, 2) on a value typed as an iterator: a generator or a list
-iterator is resumed natively and answers an iterator-result object; any other object is called through its method. -/
-def iterCallDef : DefDecl :=
-  defN [vTy, .int, vTy, heapTy] resTy (args4 fun it mode arg h =>
-    refCase it
-      (fun id =>
-        letB (classOf (objAt id h)) fun cls =>
-          iteB (bor (ieq cls (il genClass)) (ieq cls (il listClass)))
-            (thenB (callN "js.heap.itStep" [it, mode, arg, h]) fun p h1 => callN "js.heap.itResult" [p, h1])
-            (thenB (getKey id (iteB (ieq mode (il 0)) (strLit "next")
-                        (iteB (ieq mode (il 1)) (strLit "throw") (strLit "return"))) it h) fun f h1 =>
-              app4B invokeB f it (oneArg arg) h1))
-      (resB (typeErr (strLit "not an iterator")) h))
+/-- GetValue for an explicit iterator method reference. Generator methods
+are implicit on the modeled default parent. Capture their realm identities
+only if no own property shadows them. All other receivers use ordinary Get.
+The caller evaluates arguments only after this result has been saved. -/
+private def iteratorMethodDef : DefDecl :=
+  def3 vTy .bytes heapTy resTy fun it key h =>
+    refCase it (fun id =>
+      letB (objAt id h) fun obj =>
+      let get := getKey id key it h
+      let builtin (name : String) (idx : Int) (rest : B) :=
+        iteB (call2 "js.lib.bytesEq" key (strLit name)) (resB (refVB (il idx)) h) rest
+      iteB (band (implicitIterator (classOf obj)) (inheritedDefault obj key))
+        (builtin "next" generatorNextIndex <| builtin "throw" generatorThrowIndex <|
+          builtin "return" generatorReturnIndex get) get)
+      (call3 "js.heap.getVH" it key h)
 
 /-- `itStep` with the mode as a number value (the mode a continuation was resumed with). -/
 def itStepVDef : DefDecl :=
   defN [vTy, vTy, vTy, heapTy] resTy (args4 fun it mode arg h =>
-    callN "js.heap.itStep"
-      [it, valueCase mode [(3, 1, fun f => ftoIntB (fst f))] (il 0), arg, h])
+    callN "js.heap.itAdvance"
+      [it, valueCase mode [(3, 1, fun f => ftoIntB (fst f))] (il 0), arg, bTrue, h])
 
 def packDoneDef : DefDecl := def1 vTy .bool packDone
 def packValDef : DefDecl := def1 vTy vTy packVal
@@ -353,11 +454,14 @@ def defs : List (DefId × DefDecl) :=
   [ ("js.heap.patternSource", patternSourceDef), ("js.heap.wkSym", wkSymDef), ("js.heap.genNew", genNewDef), ("js.heap.genRet", genRetDef),
     ("js.heap.genYield", genYieldDef), ("js.heap.genRetMark", genRetMarkDef), ("js.heap.isGenRet", isGenRetDef),
     ("js.heap.genRetVal", genRetValDef), ("js.heap.modeIs", modeIsDef), ("js.heap.genStep", genStepDef),
-    ("js.heap.listNew", listNewDef), ("js.heap.itOpen", itOpenDef), ("js.heap.itStep", itStepDef),
+    ("js.heap.listNew", listNewDef arrayIteratorProtoIndex),
+    ("js.heap.privateList", listNewDef iteratorProtoIndex), ("js.heap.listStep", listStepDef),
+    ("js.heap.iteratorRecord", iteratorRecordDef), ("js.heap.iteratorRead", iteratorReadDef),
+    ("js.heap.itOpen", itOpenDef), ("js.heap.itAdvance", itAdvanceDef), ("js.heap.itStep", itStepDef),
     ("js.heap.itClose", itCloseDef), ("js.heap.itCollectGo", itCollectGoDef), ("js.heap.itCollect", itCollectDef),
     ("js.heap.fromIterable", fromIterableDef),
     ("js.heap.itTakeGo", itTakeGoDef), ("js.heap.itTake", itTakeDef), ("js.heap.itResult", itResultDef),
-    ("js.heap.iterCall", iterCallDef), ("js.heap.itStepV", itStepVDef), ("js.heap.packDone", packDoneDef),
+    ("js.heap.iteratorMethod", iteratorMethodDef), ("js.heap.itStepV", itStepVDef), ("js.heap.packDone", packDoneDef),
     ("js.heap.packVal", packValDef) ]
 
 end TypeScriptPlugin.JsIter
