@@ -1,0 +1,12 @@
+captureBeforeReplace	src/preparedInvocation.ts:captureBeforeReplace
+missingSelected	src/preparedInvocation.ts:missingSelected
+missingUnselected	src/preparedInvocation.ts:missingUnselected
+failBeforeSelection	src/preparedInvocation.ts:failBeforeSelection
+aliasCapture	src/preparedInvocation.ts:aliasCapture
+nonConstructor	src/preparedInvocation.ts:nonConstructor
+replacementConstruction	src/preparedInvocation.ts:replacementConstruction
+substituteSymbol	src/preparedInvocation.ts:substituteSymbol
+selectedSymbol	src/preparedInvocation.ts:selectedSymbol
+detachedLiteral	src/preparedInvocation.ts:detachedLiteral
+orderedCall	src/preparedInvocation.ts:orderedCall
+ordinaryReplacement	src/preparedInvocation.ts:ordinaryReplacement

@@ -534,6 +534,30 @@ def reflSetProto : DefDecl :=
             (13, 1, fun fs => iteB (ieq (classOf (objAt (fst fs) h)) (il 5)) unsupported apply)]
             unsupported))) unsupported)
 
+/-- Existing Reflect implementations are selected by the captured
+function identity. Keep their previous arity limits at the point of use.
+A replaced method never enters this definition. -/
+private def reflectDispatchDef : DefDecl :=
+  def3 .int vTy heapTy resTy fun id args h =>
+    letB (ftoIntB (call1 "js.lib.arrLenNum" args)) fun n =>
+    let a (i : Int) := call2 "js.lib.idxGet" args (numVB (fofIntB (il i)))
+    let invalid := failB resTy "js.refused.internal-reflect-method"
+    reflectMethods.zipIdx.foldr (fun (spec, i) rest =>
+      let arity := il (Int.ofNat spec.2)
+      let optional := ieq n (iadd arity (il 1))
+      let accepts := if spec.1 == "get" || spec.1 == "set" then bor (ieq n arity) optional else ieq n arity
+      let body := match spec.1 with
+        | "get" => callN "js.reflect.get" [a 0, a 1, a 2, optional, h]
+        | "set" => callN "js.reflect.set" [a 0, a 1, a 2, a 3, optional, h]
+        | "has" => call3 "js.reflect.has" (a 0) (a 1) h
+        | "deleteProperty" => call3 "js.reflect.delete" (a 0) (a 1) h
+        | "ownKeys" => call2 "js.reflect.ownKeys" (a 0) h
+        | "getPrototypeOf" => call2 "js.reflect.getPrototypeOf" (a 0) h
+        | "setPrototypeOf" => call3 "js.reflect.setPrototypeOf" (a 0) (a 1) h
+        | _ => invalid
+      iteB (ieq id (il (reflectMethodIndex i)))
+        (iteB accepts body (failB resTy "js.refused.call-arity")) rest) invalid
+
 /-! ### The dispatch of the internal methods -/
 
 /-- `js.exotic.<name>`: by class, a proxy, a typed array or an array buffer (the listed ones), else the ordinary body. -/
@@ -554,6 +578,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.typed.set", tySet), ("js.typed.getOwn", tyGetOwn), ("js.typed.has", tyHas), ("js.typed.delete", tyDelete),
     ("js.typed.define", tyDefine), ("js.typed.keysGo", keysGo), ("js.typed.ownKeys", tyOwnKeys), ("js.buf.get", bufGet),
     ("js.typed.make", taMake), ("js.typed.bufMake", bufMake), ("js.typed.fresh", taFresh), ("js.typed.fillGo", fillGo),
+    ("js.reflect.dispatch", reflectDispatchDef),
     ("js.typed.new", taNew), ("js.reflect.get", reflGet), ("js.exotic.getElemH", getElemH), ("js.reflect.set", reflSet), ("js.reflect.has", reflHas),
     ("js.reflect.delete", reflDelete), ("js.reflect.ownKeys", reflOwnKeys), ("js.reflect.getPrototypeOf", reflGetProto), ("js.reflect.setPrototypeOf", reflSetProto), ("js.buf.new", bufNew), ("js.typed.isView", isView), ("js.typed.isBuffer", isBuffer),
     ("js.exotic.getOwn", exoticDispatch "getOwn" [.int, .bytes, heapTy] pdTy 0 [(8, "js.proxy.getOwn"), (9, "js.typed.getOwn")]),

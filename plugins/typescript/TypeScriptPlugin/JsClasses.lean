@@ -612,7 +612,7 @@ def startWith (t : Tree) (tb : Table) (lengthOf : NodeRec → Nat) : DefDecl :=
     let protoObj := objB (il 0) parent bTrue slots
     let fnObjs := funcs.map fun m => objB (il 2)
       (refVB (il (if ordinaryCallable t m.node then functionProtoIndex else objectProtoIndex))) bTrue
-      (functionSlots emptySlots (functionNameB m.functionName) (fl (f64Of (lengthOf m.node))))
+      (functionSlots (withConstructKind emptySlots .callOnly) (functionNameB m.functionName) (fl (f64Of (lengthOf m.node))))
     -- A derived constructor inherits from its base constructor. Fields and
     -- accessors must stay visible through that same object and its aliases.
     let base := (c.super?.bind tb.get?).map (fun s => (s.classObjIdx : Int)) |>.getD
@@ -624,7 +624,7 @@ def startWith (t : Tree) (tb : Table) (lengthOf : NodeRec → Nat) : DefDecl :=
     let cs := if funcs.any (fun m => m.isStatic && m.key == "name") then cs else
       arrPushB slotTy cs (slotB (strLit "name") (dataPd (functionNameB c.className) bFalse bFalse bTrue))
     let cs := arrPushB slotTy cs (slotB (strLit "prototype") (dataPd (refVB (il c.protoIdx)) bFalse bFalse bFalse))
-    protoObj :: fnObjs ++ [objB (il 2) (refVB (il base)) bTrue cs]
+    protoObj :: fnObjs ++ [objB (il 2) (refVB (il base)) bTrue (withConstructKind cs .classConstructor)]
   -- the cells of the module bindings follow, `undefined` until their initialisers run (`startChain`)
   let cellObjs : List B := tb.cells.toList.map fun ci =>
     objB (il 0) (refVB (il objectProtoIndex)) bTrue
@@ -637,6 +637,7 @@ def startWith (t : Tree) (tb : Table) (lengthOf : NodeRec → Nat) : DefDecl :=
     let slots := arrPushB slotTy emptySlots (slotB codeKey (dataPd code bFalse bFalse bFalse))
     let slots := arrPushB slotTy slots (slotB envKey (dataPd (arrVB (arrEmptyB vTy)) bFalse bFalse bFalse))
     let ordinary := ordinaryCallable t decl
+    let slots := withConstructKind slots (if ordinary then .ordinary else .callOnly)
     let slots := if ordinary then arrPushB slotTy slots (slotB ordinaryFnKey (dataPd tV bFalse bFalse bFalse)) else slots
     objB (il 2) (refVB (il (if ordinary then functionProtoIndex else objectProtoIndex))) bTrue
       (functionSlots slots (functionNameB name) (fl (f64Of (lengthOf decl))))
@@ -722,6 +723,22 @@ def invokeWith (tb : Table) (ok : String → Except String (DefId × Nat × Bool
         -- Inspect the captured function identity, never the binding or
         -- property again. Argument evaluation may have replaced either.
         let atArg (i : Int) := call2 "js.lib.idxGet" arg (numVB (fofIntB (il i)))
+        -- [[Call]] of the actual Function.prototype.call object. Receiver
+        -- and method have already been captured. A shadow follows its own
+        -- implementation even if arguments have since removed that shadow.
+        let invoker := if host then "js.heap.invokeH" else "js.heap.invoke"
+        iteB (ieq id (il functionApplyIndex))
+          (JsRealmDispatch.applyWith invoker true recv (atArg 0) (atArg 1) h) <|
+        iteB (ieq id (il reflectApplyIndex))
+          (JsRealmDispatch.applyWith invoker false (atArg 0) (atArg 1) (atArg 2) h) <|
+        iteB (band (ilt (il reflectApplyIndex) id) (ilt id (il (reflectMethodIndex reflectMethods.length))))
+          (call3 "js.reflect.dispatch" id arg h) <|
+        iteB (ieq id (il functionCtorIndex)) (failB resTy "js.refused.dynamic-function-constructor") <|
+        iteB (ieq id (il functionCallIndex))
+          (call4 invoker recv (atArg 0)
+            (arrVB (call2 "js.lib.arrRestRaw" arg (il 1))) h) <|
+        iteB (ieq id (il functionProtoIndex)) (resB undefB h) <|
+        iteB (ieq id (il regexpCtorIndex)) (failB resTy "js.refused.regexp-runtime-pattern") <|
         iteB (ieq id (il arrayIsArrayIndex)) (resB (boolVB (call3 "js.heap.arrayTest" (atArg 0) bFalse h)) h) <|
         iteB (ieq id (il hasInstanceIndex)) (call3 "js.classes.ordinaryHasInstance" recv (atArg 0) h) <|
         iteB (band (ile (il generatorNextIndex) id) (ile id (il generatorReturnIndex)))
@@ -779,20 +796,32 @@ def invokeWith (tb : Table) (ok : String → Except String (DefId × Nat × Bool
               (callN "js.heap.promiseSettle" [call2 "js.heap.closureEnv" id h,
                 ieq code (il JsPromise.rejectCode), call2 "js.lib.idxGet" arg (numVB fZeroB), h])
               (iteB (ieq code (il (-4))) (failB resTy "js.refused.decorator-context-operation")
-                (failB resTy "js.refused.not-callable"))))
+                (iteB (JsHeap.isClassConstructor (objAt id h))
+                  (JsRealmDispatch.typeError "Class constructor cannot be invoked without 'new'" h)
+                  (failB resTy "js.refused.not-callable")))))
+        (iteB (JsHeap.isCallable fn h) (failB resTy "js.refused.callable-proxy")
+          (JsRealmDispatch.typeError "value is not a function" h))))
+      (iteB (JsRealmDispatch.primitive fn h) (JsRealmDispatch.typeError "value is not a function" h)
         (failB resTy "js.refused.not-callable")))
-      (failB resTy "js.refused.not-callable"))
 
-/-- `new f(...args)` by the host (WG-6643, the answer `new:i(...)`): `f` the constructor object of a class of the table. -/
+/-- Construct the captured value after the arguments have completed.
+A class-table miss is evidence about available implementations only.
+A constructible proxy must not skip its handler and invoke the target. -/
 def constructWith (t : Tree) (tb : Table) (ok : String → Bool) : DefDecl :=
   JsHost.defE [vTy, vTy, heapTy] resTy (args3 fun f arg h =>
-    refCase f
-      (fun id => ((tb.classes.toList.filter (·.usable)).filter (fun c => ok c.key)).foldr (fun (c : ClassInfo) (acc : B) =>
+    let missing := failB resTy "js.refused.constructor-implementation"
+    iteB (bnot (JsHeap.isConstructor f h)) (JsRealmDispatch.typeError "value is not a constructor" h) <|
+    JsRealmDispatch.constructBody f h <|
+    iteB (JsRealmDispatch.isRef f regexpCtorIndex) (failB resTy "js.refused.regexp-runtime-pattern") <|
+    refCase f (fun id =>
+      letB (objAt id h) fun obj =>
+      iteB (bnot (band (ieq (classOf obj) (il 2)) (JsHeap.isClassConstructor obj))) missing <|
+      ((tb.classes.toList.filter (·.usable)).filter (fun c => ok c.key)).foldr (fun (c : ClassInfo) (acc : B) =>
         iteB (if c.isLocal then ieq (call2 "js.heap.closureCode" id h) (il c.node.id) else ieq id (il c.classObjIdx))
-          -- the class's constructor definition (`js.def:<key>`): its arguments, then the heap
+          -- The local constructor receives the captured constructor object as well.
           (callN ("js.def:" ++ c.key) ((if c.isLocal then [f] else []) ++ (List.range (ctorArity t tb 64 c)).map (fun j => call2 "js.lib.idxGet" arg (numVB (fl (f64Of j)))) ++ [h]))
-          acc) (failB resTy "js.refused.not-a-constructor"))
-      (failB resTy "js.refused.not-a-constructor"))
+          acc) missing)
+      missing)
 
 open JsRealmDispatch in
 /-- OrdinaryHasInstance for modeled, unbound functions. The prototype
@@ -826,6 +855,17 @@ def instanceOperatorDef : DefDecl :=
 def instanceOfDef : DefDecl :=
   defN [vTy, .int, heapTy] .bool (args3 fun v proto h =>
     refCase v (fun id => callN "js.heap.protoHas" [proto, id, h]) bFalse)
+
+/-- GetSuperBase is performed on the method's home object at the
+reference site. The inherited getter still receives the actual this. -/
+def superGetDef : DefDecl :=
+  defN [.int, .bytes, vTy, callTy, heapTy] resTy fun xs =>
+    match xs with
+    | [home, key, receiver, invoke, h] =>
+      letB (call2 "js.heap.getPrototypeOf" home h) fun base =>
+        refCase base (fun id => callN "js.heap.get" [id, key, receiver, invoke, h])
+          (JsRealmDispatch.typeError "Cannot read properties of null" h)
+    | _ => failB resTy "js.refused.internal-arity"
 
 /-- `o.key` where the property may be an accessor: the value and the heap that follows the getter. -/
 def getVHDef : DefDecl :=
@@ -945,22 +985,8 @@ def localPairDef : DefDecl :=
       let cs := functionSlots cs name len
       let cs := arrPushB slotTy cs (slotB (strLit "prototype") (dataPd proto bFalse bFalse bFalse))
       resB ctor (heapB (arrPushB objTy (arrPushB objTy os (objB (il 0) parent bTrue ps))
-        (objB (il 2) base bTrue cs))))]
+        (objB (il 2) base bTrue (withConstructKind cs .classConstructor)))))]
   | _ => failB resTy "js.refused.internal-arity"
-
-/-- Function.prototype.call is not an ordinary installed method of this
-heap. Only a represented function with an unmodified prototype chain and
-no override can use its intrinsic calling convention. -/
-private def intrinsicCallBaseDef : DefDecl :=
-  defN [vTy, heapTy] vTy (args2 fun v h =>
-    let no := failB vTy "js.refused.shadowed-call"
-    refCase v (fun id =>
-      letB (objAt id h) fun o =>
-        let unshadowed := ilt (call3 "js.heap.find" (slotsOf o) (strLit "call") (il 0)) (il 0)
-        let standard := refCase (protoOf o) (fun p =>
-          band (ieq p (il functionProtoIndex))
-            (ilt (call3 "js.heap.find" (slotsOf (objAt p h)) (strLit "call") (il 0)) (il 0))) bFalse
-        iteB (band (ieq (classOf o) (il 2)) (band unshadowed standard)) v no) no)
 
 /-- Only generated class references reach this projection. -/
 def localIndexDef : DefDecl :=
@@ -974,9 +1000,13 @@ private def allocFunctionDef : DefDecl :=
     resCase (call3 "js.heap.allocClosure" code caps h) fun fn h1 =>
       refCase fn (fun id =>
         letB (objAt id h1) fun obj =>
+          -- Translator layout 2 is an ordinary declaration/expression.
+          -- Async functions, generators, methods and arrows lack [[Construct]].
+          -- A future unrecognized layout retains unknown evidence.
           let ss := slotsOf obj
           let ss := iteB (ieq kind (il 2))
-            (arrPushB slotTy ss (slotB ordinaryFnKey (dataPd tV bFalse bFalse bFalse))) ss
+            (withConstructKind (arrPushB slotTy ss (slotB ordinaryFnKey (dataPd tV bFalse bFalse bFalse))) .ordinary)
+            (iteB (bor (ieq kind (il 0)) (ieq kind (il 1))) (withConstructKind ss .callOnly) ss)
           let base := iteB (ieq kind (il 0)) (protoOf obj) (refVB (il functionProtoIndex))
           resB fn (setObjAt id (withSlots (withProto obj base) (functionSlots ss name len)) h1))
         (failB resTy "js.refused.internal-function"))
@@ -1098,12 +1128,11 @@ def libDefs : List (DefId × DefDecl) :=
   [ ("js.classes.descriptorObject", descriptorObjectDef), ("js.classes.descriptorAttribute", descriptorAttributeDef),
     ("js.classes.installDescriptor", installDescriptorDef), ("js.classes.decoratorContext", decoratorContextDef),
     ("js.classes.decoratorAccess", decoratorAccessDef), ("js.classes.allocFunction", allocFunctionDef),
-    ("js.classes.intrinsicCallBase", intrinsicCallBaseDef),
     ("js.classes.localPair", localPairDef), ("js.classes.index", localIndexDef),
     ("js.classes.localMember", localMemberDef), ("js.classes.localFunction", localFunctionDef),
     ("js.classes.instanceOperator", instanceOperatorDef),
     ("js.classes.ordinaryHasInstance", ordinaryHasInstanceDef),
-    ("js.heap.instanceOf", instanceOfDef), ("js.heap.getVH", getVHDef), ("js.heap.putVI", putVIDef),
+    ("js.heap.instanceOf", instanceOfDef), ("js.classes.superGet", superGetDef), ("js.heap.getVH", getVHDef), ("js.heap.putVI", putVIDef),
     ("js.heap.defineField", defineFieldDef), ("js.classes.constructorResult", constructorResultDef),
     ("js.lib.errIs", errIsDef),
     ("js.heap.instanceOfErr", instanceOfErrDef), ("js.heap.errorInit", errorInitDef),

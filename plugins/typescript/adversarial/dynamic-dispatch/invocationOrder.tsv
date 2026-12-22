@@ -1,0 +1,15 @@
+snapshotDirect	src/invocationOrder.ts:snapshotDirect
+abruptDirect	src/invocationOrder.ts:abruptDirect
+spreadIndirect	src/invocationOrder.ts:spreadIndirect
+spreadCall	src/invocationOrder.ts:spreadCall
+callShadowGetter	src/invocationOrder.ts:callShadowGetter
+callNullSkip	src/invocationOrder.ts:callNullSkip
+callCapture	src/invocationOrder.ts:callCapture
+callComputed	src/invocationOrder.ts:callComputed
+referenceSelect	src/invocationOrder.ts:referenceSelect
+optionalOnce	src/invocationOrder.ts:optionalOnce
+stoppedVsGrouped	src/invocationOrder.ts:stoppedVsGrouped
+computedKeyCoercion	src/invocationOrder.ts:computedKeyCoercion
+callableObjectOrder	src/invocationOrder.ts:callableObjectOrder
+expressionCalleeChanged	src/invocationOrder.ts:expressionCalleeChanged
+superLiveTarget	src/invocationOrder.ts:superLiveTarget

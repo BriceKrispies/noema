@@ -1449,7 +1449,14 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
           if cellDs.any (·.1.id == p.1.id) || JsClasses.isAmbient t p.1 then none
           else some (rank p.1.file, p.1.start, p.1.file, none)
         | .ok _ => none)
-    if !tb.anyUsable && cl.isEmpty && tb.cells.isEmpty && tb.functions.isEmpty && allPieces.isEmpty && t.intrinsics.isEmpty && !t.lockedRealm && unlinked.isEmpty then ([], [])
+    -- Even a program without module initializers or user-defined
+    -- functions can dispatch through an intrinsic property. Install the
+    -- same runtime selectors on both sides of the bootstrap shortcut.
+    let selectors :=
+      [("js.heap.invoke", JsClasses.invokeWith tb outcomeOf cl false isHostDef),
+       ("js.heap.invokeH", JsClasses.invokeWith tb outcomeOf cl true isHostDef),
+       ("js.heap.constructH", JsClasses.constructWith t tb (fun k => (outcomeOf k).toBool))]
+    if !tb.anyUsable && cl.isEmpty && tb.cells.isEmpty && tb.functions.isEmpty && allPieces.isEmpty && t.intrinsics.isEmpty && !t.lockedRealm && unlinked.isEmpty then (selectors, [])
     else
       -- the static initialisers that were translated, in the order the classes are defined and in source order within one
       -- (WG-6636: and the initialisers of the module cells and the top-level statements, all in module evaluation order).
@@ -1514,10 +1521,7 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
         if t.lockedRealm || !unlinked.isEmpty || !t.intrinsics.isEmpty || inits.length != allPieces.length then
           { params := 0, ty := JsHeap.heapTy, body := .fail JsHeap.heapTy "js.refused.module-evaluation-refused" }
         else JsClasses.startChain inits
-      ([("js.heap.start0", JsClasses.startWith t tb (functionLength t)), ("js.heap.start", globalStart),
-       ("js.heap.invoke", JsClasses.invokeWith tb outcomeOf cl false isHostDef),
-       ("js.heap.invokeH", JsClasses.invokeWith tb outcomeOf cl true isHostDef),
-       ("js.heap.constructH", JsClasses.constructWith t tb (fun k => (outcomeOf k).toBool))] ++ modEvals ++ unbound, entries.filterMap Prod.snd)
+      ([("js.heap.start0", JsClasses.startWith t tb (functionLength t)), ("js.heap.start", globalStart)] ++ selectors ++ modEvals ++ unbound, entries.filterMap Prod.snd)
   -- "translated" implies well typed and closed: a definition the kernel's checker does not type at its declared type, or
   -- that names a definition the program lacks, is refused (the rows settle, see `settleRows`)
   let progOf (rs : List (Construct × Except Refusal DefDecl)) : Program × Std.HashSet DefId :=

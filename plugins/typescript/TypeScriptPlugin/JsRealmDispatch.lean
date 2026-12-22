@@ -57,14 +57,24 @@ def typeError (text : String) (h : B) :=
 def tag (v : B) (n : Int) := ieq (call1 "js.lib.tag" v) (il n)
 def refIndex (v : B) := refCase v id (il (-1))
 def isRef (v : B) (n : Int) := ieq (refIndex v) (il n)
+/-- SpeciesConstructor validates eligibility before later argument effects.
+An unavailable implementation is still eligible. Null and undefined
+select the intrinsic of this realm independently of mutable globals. -/
+def selectSpecies (species : B) (intrinsic : Int) (h : B) (k : B → B) : B :=
+  letB (iteB (call1 "js.lib.isNullish" species) (refVB (il intrinsic)) species) fun ctor =>
+    iteB (JsHeap.isConstructor ctor h) (k ctor)
+      (typeError "object.constructor[Symbol.species] is not a constructor" h)
+
+/-- The Symbol constructor has [[Construct]] but throws when NewTarget
+is supplied (ECMA-262 20.4.1). Run this body only at Construct, after
+any intervening observable operations such as RegExp flags coercion. -/
+def constructBody (ctor h other : B) : B :=
+  iteB (isRef ctor symbolFnIndex) (typeError "Symbol is not a constructor" h) other
+
 def intV (i : B) := numVB (fofIntB i)
 def read (obj key h : B) := call3 "js.realm.getMethodValue" obj key h
 def invoke (fn recv args h : B) := call4 "js.heap.invoke" fn recv args h
-def callable (v h : B) : B :=
-  refCase v (fun i =>
-    letB (classOf (objAt i h)) fun cls =>
-      iteB (ieq cls (il 8)) (failB .bool "js.refused.callable-proxy") (ieq cls (il 2)))
-    (iteB (tag v 10) (failB .bool "js.refused.host-callable") bFalse)
+def callable (v h : B) : B := JsHeap.isCallable v h
 
 private def lookupDef : DefDecl :=
   defN [vTy, .bytes, heapTy] resTy (args3 fun recv key h =>
@@ -184,10 +194,10 @@ private def arraySpeciesDef : DefDecl :=
         (call2 "js.heap.alloc" (objB (il 1) (refVB (il arrayProtoIndex)) bTrue
           (arrPushB slotTy emptySlots (lengthSlot (fofIntB len)))) heap)
     let invalid (heap : B) := typeError "object.constructor[Symbol.species] is not a constructor" heap
-    let create (ctor heap : B) :=
-      iteB (bor (call1 "js.lib.isNullish" ctor) (isRef ctor arrayCtorIndex)) (fresh heap) <|
-      iteB (bor (primitive ctor heap) (band (tag ctor 13) (bnot (callable ctor heap))))
-        (invalid heap) (failB resTy "js.refused.array-species-constructor")
+    let create (species heap : B) :=
+      selectSpecies species arrayCtorIndex heap fun ctor =>
+      constructBody ctor heap <|
+      iteB (isRef ctor arrayCtorIndex) (fresh heap) (failB resTy "js.refused.array-species-constructor")
     iteB (bnot (call3 "js.heap.arrayTest" src bFalse h)) (fresh h) <|
     step (read src (strLit "constructor") h) fun ctor h1 =>
       iteB (tag ctor 0) (fresh h1) <|
@@ -202,6 +212,34 @@ private def withArraySource (v h : B) (k : B → B → B) :=
 
 private def arrayLikeLength (src h : B) (k : B → B → B) :=
   step (read src lengthKey h) fun size h1 => withLength size h1 k
+
+/-- CreateListFromArrayLike reads each index, including holes, through
+ordinary Get. The length is fixed before index zero. Each getter sees the
+receiver, mutations and completion of every previous read. No iterator or
+HasProperty check belongs here. -/
+private def listFromArrayLikeGoDef : DefDecl :=
+  defN [vTy, .int, .int, .array vTy, heapTy] resTy (args5 fun src i n acc h =>
+    iteB (ile n i) (resB (arrVB acc) h) <|
+    step (read src (call1 "js.lib.numToStr" (fofIntB i)) h) fun item h1 =>
+      callN "js.realm.listFromArrayLikeGo" [src, iadd i (il 1), n, arrPushB vTy acc item, h1])
+
+private def createListFromArrayLikeDef : DefDecl :=
+  def2 vTy heapTy resTy fun source h =>
+    iteB (primitive source h) (typeError "CreateListFromArrayLike called on non-object" h) <|
+    step (call2 "js.heap.promoteDeep" source h) fun obj h1 =>
+    iteB (bnot (tag obj 13)) (failB resTy "js.refused.array-like-object") <|
+    arrayLikeLength obj h1 fun n h2 =>
+      callN "js.realm.listFromArrayLikeGo" [obj, il 0, n, arrEmptyB vTy, h2]
+
+/-- Both apply builtins receive already evaluated operands. Test the
+captured target before observing the list. Only Function.prototype.apply
+permits a nullish list. Dispatch through the same program-specific
+invoker that selected this method, retaining its effect boundary. -/
+def applyWith (invoker : DefId) (allowEmpty : Bool) (target recv source h : B) : B :=
+  let expand := call2 "js.realm.createListFromArrayLike" source h
+  let args := if allowEmpty then iteB (call1 "js.lib.isNullish" source) (resB (packArgs []) h) expand else expand
+  iteB (bnot (callable target h)) (typeError "apply target is not a function" h) <|
+  step args fun packed h1 => call4 invoker target recv packed h1
 
 private def dataAt (dst i v h : B) (k : B → B) :=
   let key := call1 "js.lib.numToStr" (fofIntB i)
@@ -334,6 +372,8 @@ def defs : List (DefId × DefDecl) :=
    ("js.realm.toPrimitive", primitiveDef), ("js.realm.toText", toTextDef),
    ("js.realm.enumerableValues", enumerableValuesDef), ("js.realm.stringValues", stringValuesDef),
    ("js.realm.objectValues", objectValuesDef), ("js.realm.arraySpecies", arraySpeciesDef),
+   ("js.realm.listFromArrayLikeGo", listFromArrayLikeGoDef),
+   ("js.realm.createListFromArrayLike", createListFromArrayLikeDef),
    ("js.realm.transformGo", transformGoDef), ("js.heap.mapF", transformDef false), ("js.heap.filterF", transformDef true),
    ("js.realm.copyIndices", copyIndicesDef), ("js.heap.sliceF", sliceDef),
    ("js.realm.concatItem", concatItemDef), ("js.heap.concatF", concatDef),

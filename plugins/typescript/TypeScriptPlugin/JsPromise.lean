@@ -128,8 +128,11 @@ def settleDef : DefDecl :=
 def promiseNewDef : DefDecl :=
   defN [vTy, heapTy] resTy (args2 fun executor h =>
     resCase (pending h) fun p h1 =>
-      resCase (callN "js.heap.allocClosure" [fofIntB (il resolveCode), p, h1]) fun resolve h2 =>
-        resCase (callN "js.heap.allocClosure" [fofIntB (il rejectCode), p, h2]) fun reject h3 =>
+      -- Both resolving functions are callable but lack [[Construct]].
+      let resolver (code : Int) (heap : B) :=
+        callN "js.classes.allocFunction" [fofIntB (il code), p, strVB emptyBytes, fOneB, il 1, heap]
+      resCase (resolver resolveCode h1) fun resolve h2 =>
+        resCase (resolver rejectCode h2) fun reject h3 =>
           resCase (callN "js.heap.invoke" [executor, undefB, pack2 resolve reject, h3]) fun outcome h4 =>
             iteB (call1 "js.lib.isThrown" outcome)
               (resCase (callN "js.heap.promiseSettle" [p, bTrue, call1 "js.lib.thrownVal" outcome, h4])

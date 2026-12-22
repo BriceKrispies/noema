@@ -320,9 +320,10 @@ private def cloneDef : DefDecl :=
     iteB (band (bnot (tag ctor 0)) (primitive ctor h2))
       (typeError "The .constructor property is not an object" h2) <|
     step (iteB (tag ctor 0) (resB undefB h2) (read ctor (wkBytes "species") h2)) fun species h3 =>
-    iteB (bnot (bor (call1 "js.lib.isNullish" species) (isRef species regexpCtorIndex)))
-      (refusal "species-constructor") <|
+    selectSpecies species regexpCtorIndex h3 fun selected =>
     readFlags rx h3 fun flags h4 =>
+    constructBody selected h4 <|
+    iteB (bnot (isRef selected regexpCtorIndex)) (refusal "species-constructor") <|
     -- The constructor calls IsRegExp, including the observable Get.
     step (read rx (wkBytes "match") h4) fun _ h5 =>
     withMatcher rx h5 fun ms =>

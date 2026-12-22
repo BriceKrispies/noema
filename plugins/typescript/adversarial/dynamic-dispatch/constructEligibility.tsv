@@ -1,0 +1,10 @@
+nestedCallableType	src/constructEligibility.ts:nestedCallableType
+nestedConstructorType	src/constructEligibility.ts:nestedConstructorType
+proxyArrowIneligible	src/constructEligibility.ts:proxyArrowIneligible
+classViaCall	src/constructEligibility.ts:classViaCall
+constructorErrorName	src/constructEligibility.ts:constructorErrorName
+ordinaryReplacementObject	src/constructEligibility.ts:ordinaryReplacementObject
+capturedLocalClass	src/constructEligibility.ts:capturedLocalClass
+shadowMetadata	src/constructEligibility.ts:shadowMetadata
+proxyEligibleBeforeFlags	src/constructEligibility.ts:proxyEligibleBeforeFlags
+symbolBodyAfterFlags	src/constructEligibility.ts:symbolBodyAfterFlags

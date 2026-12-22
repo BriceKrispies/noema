@@ -116,3 +116,5 @@ fromA	src/stateCycleA.ts:fromA
 fromB	src/stateCycleB.ts:fromB
 collectionPrototypeSwap	src/objectDispatch.ts:collectionPrototypeSwap
 invalidTarget	src/factory-controls.ts:invalidTarget
+shadowedCall	src/factory-controls.ts:shadowedCall
+getterConstructor	src/objectDispatch.ts:getterConstructor

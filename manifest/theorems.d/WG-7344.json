@@ -1,0 +1,16 @@
+[
+  {
+    "id": "TypeScriptPlugin.JsTranslate.preparedDispatchStartsWithIdentity",
+    "module": "TypeScriptPlugin.JsTranslate",
+    "statement": "∀ (P : Noema.Program) (p : TypeScriptPlugin.JsTranslate.PreparedInvocation) (t : TypeScriptPlugin.JsTree.Tree) (args : List TypeScriptPlugin.Export.NodeRec) (fuel : Nat) (env : List Noema.Value) (k : List Noema.Frame),\n  (Noema.run P (fuel + 1) (Noema.Config.eval (p.dispatch t args) env k)).fst =\n    (Noema.run P fuel\n        (Noema.Config.eval (p.selected TypeScriptPlugin.JsHeap.regexpCtorIndex) env\n          (Noema.Frame.iteBranch env\n              (match TypeScriptPlugin.JsTranslate.compiledPattern t args with\n              | Except.ok rx => TypeScriptPlugin.JsTranslate.allocateMatcher rx p.heap\n              | Except.error why => Noema.Expr.fail TypeScriptPlugin.JsHeap.resTy why)\n              p.general ::\n            k))).fst",
+    "status": "proven",
+    "intent": "The first Noema transition of prepared dispatch evaluates the captured identity predicate before either the literal matcher or the ordinary invocation. Does not prove the result of the predicate or equivalence of matcher implementations.",
+    "depends_on": [],
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "assumptions": []
+  }
+]
