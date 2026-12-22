@@ -1,0 +1,17 @@
+noPunctuation	bool:1
+punctuation	bool:0
+capture	str:004300610074
+miss	str:006e006f006e0065
+ordered	bool:1
+enumeration	str:0030002c0031002c0069006e006400650078002c0069006e007000750074002c00670072006f007500700073
+reset	bool:1
+repeated	bool:1
+anchored	num:0000000000000000
+stickyMiss	num:bff0000000000000
+zeroWidth	bool:1
+split	bool:1
+splitEmpty	str:0061003a003a0062
+emptyInput	str:
+throw	str:006300610075006700680074
+argument	str:0078
+nonmatch	str:006d006900730073

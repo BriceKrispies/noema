@@ -324,16 +324,18 @@ def intrinsicInstanceDef : DefDecl :=
 def newArrayDef : DefDecl :=
   def1 heapTy resTy fun h => callN "js.heap.alloc" [emptyArrayObject, h]
 
+/-- The own data properties of a fresh dense array. Keep the numeric names
+and the exotic length descriptor common to literals and built-in results. -/
+def arraySlots (vals : B) : B :=
+  arrFoldB vTy (.array slotTy) vals (arrPushB slotTy emptySlots (lengthSlot (fofIntB (arrLenB vTy vals))))
+    (lam2 (.array slotTy) vTy (.array slotTy) fun acc el =>
+      arrPushB slotTy acc
+        (slotB (call1 "js.lib.numToStr" (fofIntB (isub (arrLenB slotTy acc) (il 1)))) (dataPd el bTrue bTrue bTrue)))
+
 /-- An array whose elements are the values of an array of values (an array literal without holes or spreads). -/
 def arrayFromDef : DefDecl :=
   def2 (.array vTy) heapTy resTy fun vals h =>
-    callN "js.heap.alloc"
-      [ objB (il 1) (refVB (il arrayProtoIndex)) bTrue
-          (arrFoldB vTy (.array slotTy) vals (arrPushB slotTy emptySlots (lengthSlot (fofIntB (arrLenB vTy vals))))
-            (lam2 (.array slotTy) vTy (.array slotTy) fun acc el =>
-              arrPushB slotTy acc
-                (slotB (call1 "js.lib.numToStr" (fofIntB (isub (arrLenB slotTy acc) (il 1)))) (dataPd el bTrue bTrue bTrue)))),
-        h ]
+    callN "js.heap.alloc" [objB (il 1) (refVB (il arrayProtoIndex)) bTrue (arraySlots vals), h]
 
 def getPrototypeOfDef : DefDecl :=
   def2 .int heapTy vTy fun id h =>

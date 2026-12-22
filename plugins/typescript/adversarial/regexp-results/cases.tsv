@@ -1,0 +1,17 @@
+noPunctuation	src/results.ts:punctuation	str:00780079007a
+punctuation	src/results.ts:punctuation	str:0061000a
+capture	src/results.ts:group	str:0070007200650066006900780020006b0069006e00640020004300610074003c0075006e00690074003e
+miss	src/results.ts:group	str:006e006f006e0065
+ordered	src/results.ts:details	str:d83dde000041
+enumeration	src/results.ts:enumeration	str:0062
+reset	src/results.ts:resetGroup	str:00610062
+repeated	src/results.ts:repeated	str:00620061
+anchored	src/results.ts:anchored	str:0061
+stickyMiss	src/results.ts:anchored	str:00620061
+zeroWidth	src/results.ts:empty	str:00610062
+split	src/results.ts:split	str:0078002c0079003a007a
+splitEmpty	src/results.ts:splitEmpty	str:00610062
+emptyInput	src/results.ts:splitEmpty	str:
+throw	src/results.ts:abrupt	str:
+argument	src/results.ts:abrupt	str:0078
+nonmatch	src/results.ts:abrupt	str:0061

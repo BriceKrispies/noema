@@ -2,6 +2,7 @@ import Noema.Lib.Regex.Matcher
 import TypeScriptPlugin.JsLib
 import TypeScriptPlugin.JsLibStd
 import TypeScriptPlugin.JsNum
+import TypeScriptPlugin.JsHeap
 /-!
 # JavaScript RegExp over the shared matcher, and the String methods that take one (WG-6621)
 
@@ -14,8 +15,8 @@ JavaScript:
 * the replacement patterns of `String.prototype.replace` (`$$`, `$&`, `` $` ``, `$'`, `$n`, `$nn`), parsed by
   `parseTemplate` into parts that `js.regex.expand` expands;
 * the methods over the shared `scan`: `replaceTpl` and `replaceFn` (`replace` with a string or with a function of one
-  parameter), `test`, `search`, `split` (no limit; the translation refuses a pattern with groups, whose captures the
-  output would include) and `matchAll` (`match` with the `g` flag). The loops follow ECMA-262: `lastIndex` advances by one
+  parameter), `test`, `search`, `split` (no limit), `exec` (also non-global `match` with numbered captures)
+  and `matchAll` (`match` with the `g` flag). The loops follow ECMA-262: `lastIndex` advances by one
   code unit after an empty match, and `split` is the sticky splitter, which the unanchored scan from each position
   reproduces.
 
@@ -583,11 +584,49 @@ def searchD (pre : String) : DefDecl := mkDef [bytesT, nodeTy, .bool] .int fun x
       [(0, fun _ => intB (-1)), (1, fun gs => capField (fld gs 0) 1)]
   | _ => failB .int "regex.refused.internal-arity"
 
+/-- Append capture slots in numeric order, including nonparticipating groups.
+An unset or reset capture creates an own property whose value is undefined.
+This differs from the empty string used by substitution templates. -/
+def appendCaptures (pre : String) : DefDecl :=
+  mkDef [bytesT, capsT, .int, .int, .array vTy] (.array vTy) fun xs =>
+    match xs with
+    | [s, caps, i, count, acc] =>
+      iteB (ltB count i) acc
+        (letB (caseB (callB (pre ++ ".lookup") [i, caps]) [
+          (0, fun _ => JsLibStd.undefB),
+          (4, fun fs => let start := fld fs 1
+            iteB (ltB start (intB 0)) JsLibStd.undefB
+              (JsLibStd.strVB (unitSub s start (subB (fld fs 2) start))))]) fun val =>
+          callB (pre ++ ".appendCaptures") [s, caps, addB i (intB 1), count, arrPushB vTy acc val])
+    | _ => failB (.array vTy) "regex.refused.internal-arity"
+
+/-- RegExpBuiltinExec on a fresh literal. Its own lastIndex starts at zero
+and the matcher does not escape. On success allocate a new array, including
+the three enumerable data properties in spec order. Named groups require
+an additional null-prototype object and are refused before lowering. -/
+def execD (pre : String) : DefDecl :=
+  mkDef [bytesT, nodeTy, .bool, .int, JsHeap.heapTy] JsHeap.resTy fun xs =>
+    match xs with
+    | [s, re, sticky, count, h] =>
+      caseB (callB (pre ++ ".scan") [s, re, intB 0, sticky]) [
+        (0, fun _ => JsHeap.resB (conB valueId 1 []) h),
+        (1, fun gs => letB (fld gs 0) fun caps =>
+          letB (callB (pre ++ ".appendCaptures") [s, caps, intB 0, count, arrEmptyB vTy]) fun vals =>
+            let add (slots : B) (name : String) (v : B) : B :=
+              arrPushB JsHeap.slotTy slots (JsHeap.slotB (JsLibStd.strLit name)
+                (JsHeap.dataPd v (boolB true) (boolB true) (boolB true)))
+            let slots := add (JsHeap.arraySlots vals) "index" (JsLibStd.numVB (JsLibStd.fofIntB (capField caps 1)))
+            let slots := add slots "input" (JsLibStd.strVB s)
+            let slots := add slots "groups" JsLibStd.undefB
+            callB "js.heap.alloc" [JsHeap.objB (intB 1) (JsLibStd.refVB (intB JsHeap.arrayProtoIndex))
+              (boolB true) slots, h])]
+    | _ => failB JsHeap.resTy "regex.refused.internal-arity"
+
 /-- The pieces of `split` from `q` on, the last piece starting at `p` (ECMA-262 `@@split`, with the splitter's sticky
 matches at each position reproduced by the unanchored scan). -/
-def splitGo (pre : String) : DefDecl := mkDef [bytesT, nodeTy, .int, .int, .int, .array vTy] (.array vTy) fun xs =>
+def splitGo (pre : String) : DefDecl := mkDef [bytesT, nodeTy, .int, .int, .int, .int, .array vTy] (.array vTy) fun xs =>
   match xs with
-  | [s, re, n, p, q, acc] =>
+  | [s, re, count, n, p, q, acc] =>
     let pushTail (a : B) : B := arrPushB vTy a (conB valueId 4 [unitSub s p (subB n p)])
     iteB (leB n q) (pushTail acc)
       (letB (callB (pre ++ ".scan") [s, re, q, boolB false]) fun r =>
@@ -598,21 +637,22 @@ def splitGo (pre : String) : DefDecl := mkDef [bytesT, nodeTy, .int, .int, .int,
               letB (capField caps 2) fun e =>
                 iteB (leB n st) (pushTail acc)
                   (iteB (eqB e p)
-                    (callB (pre ++ ".splitGo") [s, re, n, p, addB st (intB 1), acc])
-                    (callB (pre ++ ".splitGo") [s, re, n, e, e,
-                      arrPushB vTy acc (conB valueId 4 [unitSub s p (subB st p)])])))])
+                    (callB (pre ++ ".splitGo") [s, re, count, n, p, addB st (intB 1), acc])
+                    (callB (pre ++ ".splitGo") [s, re, count, n, e, e,
+                      callB (pre ++ ".appendCaptures") [s, caps, intB 1, count,
+                        arrPushB vTy acc (conB valueId 4 [unitSub s p (subB st p)])]])))])
   | _ => failB (.array vTy) "regex.refused.internal-arity"
 
-/-- `split` without a limit and without captures. -/
-def splitD (pre : String) : DefDecl := mkDef [bytesT, nodeTy] (.array vTy) fun xs =>
+/-- `split` without a limit, inserting captures after each nonempty advance. -/
+def splitD (pre : String) : DefDecl := mkDef [bytesT, nodeTy, .int] (.array vTy) fun xs =>
   match xs with
-  | [s, re] =>
+  | [s, re, count] =>
     letB (unitLen s) fun n =>
       iteB (eqB n (intB 0))
         (caseB (callB (pre ++ ".scan") [s, re, intB 0, boolB true]) [
           (0, fun _ => arrPushB vTy (arrEmptyB vTy) (conB valueId 4 [s])),
           (1, fun _ => arrEmptyB vTy)])
-        (callB (pre ++ ".splitGo") [s, re, n, intB 0, intB 0, arrEmptyB vTy])
+        (callB (pre ++ ".splitGo") [s, re, count, n, intB 0, intB 0, arrEmptyB vTy])
   | _ => failB (.array vTy) "regex.refused.internal-arity"
 
 /-- The matches from `cursor` on, as string values, appended to `acc` (`match` with `g`). -/
@@ -650,6 +690,7 @@ def loopDefs (pre : String) (swapLazy : Bool) : List (DefId × DefDecl) :=
   Noema.Regex.Matcher.defs params pre swapLazy ++
   [ (pre ++ ".expandGo", expandGo pre), (pre ++ ".expand", expandD pre), (pre ++ ".replLoop", replLoop pre),
     (pre ++ ".replaceTpl", replaceTpl pre), (pre ++ ".replaceFn", replaceFn pre), (pre ++ ".test", testD pre),
+    (pre ++ ".appendCaptures", appendCaptures pre), (pre ++ ".exec", execD pre),
     (pre ++ ".search", searchD pre), (pre ++ ".splitGo", splitGo pre), (pre ++ ".split", splitD pre),
     (pre ++ ".matchGo", matchGo pre), (pre ++ ".matchAll", matchAllD pre) ]
 
@@ -678,7 +719,7 @@ def replaceFnV (pre : String) : DefDecl := mkDef [bytesT, nodeTy, .bool, .bool] 
 
 def splitV (pre : String) : DefDecl := mkDef [bytesT, nodeTy] vTy fun xs =>
   match xs with
-  | [s, re] => conB valueId 5 [callB (pre ++ ".split") [s, re]]
+  | [s, re] => conB valueId 5 [callB (pre ++ ".split") [s, re, intB 0]]
   | _ => failB vTy "regex.refused.internal-arity"
 
 def matchV (pre : String) : DefDecl := mkDef [bytesT, nodeTy, .bool] vTy fun xs =>

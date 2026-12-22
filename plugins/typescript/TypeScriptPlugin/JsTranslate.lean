@@ -1396,12 +1396,33 @@ def checkedStringMethod (c : Ctx) (o m : NodeRec) : Bool :=
     (t.symbol? m.sym).any (fun sym => sym.declFile == 0 && sym.flags &&& 8192 != 0) &&
     (t.origins.get? m.sym).any JsHost.ecmaOrigin
 
+/-- A freshly evaluated RegExp does not escape these operations. Only its
+result escapes. A single-match result or a split with captures needs a
+heap for property descriptors and identity. This syntactic classification
+is conservative, the checked parse still decides which calls are valid. -/
+def freshRegexHeapCall (t : Tree) (n : NodeRec) : Bool :=
+  n.kind == "CallExpression" &&
+    match valueKids t n.id with
+    | [callee, arg] =>
+      callee.kind == "PropertyAccessExpression" &&
+        match t.children callee.id with
+        | [o, m] =>
+          let name := t.nameOf m
+          if name == "exec" then o.kind == "RegularExpressionLiteral"
+          else if arg.kind != "RegularExpressionLiteral" then false
+          else if name == "match" then
+            (t.literal? arg.id).all fun text =>
+              !((text.toList.reverse.takeWhile (· != 47)).contains 103)
+          else name == "split" && (t.literal? arg.id).any (·.contains 40)
+        | _ => false
+    | _ => false
+
 /-- A call `s.m(...)` of a checked string method or one taking a regular expression (`replace`, `search`, `match`,
 `split`) on a string receiver (WG-6981): the receiver may be a host read (`location.hash`), so the call is sequenced
 by `genCall` (the receiver evaluated, then the modelled matcher of `methodCall`) and never sent whole to the host,
 whose generic argument evaluation has no regular-expression value to send. -/
 def modelledStringCall (c : Ctx) (n : NodeRec) : Bool :=
-  n.kind == "CallExpression" &&
+  freshRegexHeapCall c.t n || n.kind == "CallExpression" &&
     (match valueKids c.t n.id with
      | callee :: _ =>
        callee.kind == "PropertyAccessExpression" &&
@@ -1844,6 +1865,7 @@ def isEffNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
     | [] => false
   | "CallExpression" =>
     builtinCallAny t n || heapCallee c env n || isPromiseResolve t env n || isPromiseReject t env n || isPromiseAll t env n ||
+    freshRegexHeapCall t n ||
     promiseMethodCall c env n ||
     match valueKids t n.id with
     | callee :: _ =>
@@ -2433,6 +2455,27 @@ def heapVar (env : Env) : TM Expr :=
   match lookupVar env heapSym with
   | some (i, _) => pure (.var i)
   | none => refuse "js.refused.internal-heap" 0
+
+/-- Only the built-in methods on a primitive string or a fresh RegExp
+may lower to the shared matcher. Both dispatches can be intercepted, and
+the reference machine checks the runtime string tag independently. -/
+def regexHeapResult (c : Ctx) (env : Env) (n o m : NodeRec) (rx : JsRegex.Parsed)
+    (s : Expr) (split : Bool := false) : TM CallRes := do
+  let t := c.t
+  unless (t.symbol? m.sym).any (fun sym => sym.declFile == 0 && sym.flags &&& 8192 != 0) &&
+    (t.origins.get? m.sym).any JsHost.ecmaOrigin do refuse "js.refused.regexp-dispatch" n.id
+  if o.kind != "RegularExpressionLiteral" then
+    unless t.primitiveString (castFreeF 64 t o) do refuse "js.refused.regexp-dispatch" n.id
+    if c.hostB.unstableAt n.file "String" then refuse "js.refused.string-prototype" n.id
+  if c.hostB.unstableAt n.file "RegExp" then refuse "js.refused.regexp-prototype" n.id
+  if !split && rx.named then refuse "js.refused.regexp-named-result" n.id
+  if !c.heap || c.pure then refuse "js.refused.regexp-result-position" n.id
+  let hv ← heapVar env
+  markHeap
+  let count := intLit rx.groups
+  let e := if split then libApp2 "js.heap.arrayFrom" (libApp3 "js.regex.split" s rx.node.encode count) hv
+    else libAppN "js.regex.exec" [s, rx.node.encode, boolLit rx.sticky, count, hv]
+  return { e, sh := .val, needsCheck := true, heapRes := true }
 
 /-- A function result `v`: the value, or the value with the heap that follows it for a function that threads the heap. -/
 def finish (c : Ctx) (env : Env) (v : Expr) : TM Expr :=
@@ -4502,6 +4545,9 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
         else if o.kind == "RegularExpressionLiteral" then do
           let rx ← regexOf c o
           match name, args with
+          | "exec", [a] => do
+            let (ae, ash) ← expr fuel c env a.id
+            regexHeapResult c env n o m rx (← asStr ae ash a.id)
           | "test", [a] => do
             let (ae, ash) ← expr fuel c env a.id
             let s ← asStr ae ash a.id
@@ -4542,7 +4588,7 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
               if rx.global then do
                 let s ← asStr re rsh o.id
                 done (libAppN "js.regex.matchAll" [s, rx.node.encode, boolLit rx.sticky]) .val
-              else refuse "js.refused.regexp-match-exec" n.id
+              else regexHeapResult c env n o m rx (← asStr re rsh o.id)
           | "padStart", [a] => do
             let rs ← asStr re rsh o.id
             done (libApp3 "js.lib.padStart" rs (← numArg a) (strLitE (asciiUnits " "))) .str
@@ -4562,7 +4608,7 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
           | "split", [a] =>
             if a.kind == "RegularExpressionLiteral" then do
               let rx ← regexOf c a
-              if rx.groups > 0 then refuse "js.refused.regexp-split-captures" a.id
+              if rx.groups > 0 then regexHeapResult c env n o m rx (← asStr re rsh o.id) true
               else do
                 let s ← asStr re rsh o.id
                 done (libAppN "js.lib.regex.split" [s, rx.node.encode]) .val
@@ -7187,7 +7233,11 @@ def genCall (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                 else afterRecv envO
               -- the receiver is evaluated before the arguments: bound ahead of them when any argument is sequenced
               -- (a name that is not a local, such as `Math` or a class, denotes no value that an effect could change)
-              if needsEff c env o.id || isHostNode c env o || (!operands.isEmpty && !(o.kind == "Identifier" && (lookupVar env o.sym).isNone))
+              -- A fresh literal has no observable state before its use.
+              -- Sequence even a throwing argument without materializing
+              -- the ephemeral matcher as a first-class runtime value.
+              if o.kind == "RegularExpressionLiteral" && t.nameOf m == "exec" then afterRecv env
+              else if needsEff c env o.id || isHostNode c env o || (!operands.isEmpty && !(o.kind == "Identifier" && (lookupVar env o.sym).isNone))
               then effExpr fuel c env o.id (preSlot o.id) withO
               else withO env
             | _ => refuse "js.refused.call-expression" n.id
@@ -8956,6 +9006,7 @@ property write, or a write through a nested object (`a[k] = v`, `o.n += 1`, `a.b
 def needsHeapSyntax (t : Tree) (id : Nat) : Bool :=
   (descendants t id).any fun n =>
     match n.kind with
+    | "CallExpression" => freshRegexHeapCall t n
     -- Callable objects and symbols are heap references. A type annotation
     -- cannot establish the runtime tag, nor an array's prototype chain.
     | "TypeOfExpression" => true
@@ -9180,6 +9231,7 @@ end TypeScriptPlugin.JsTranslate
 -- fewer alternatives than constructors, a wrong argument type or a missing definition makes a definition untyped, so
 -- the plugin does not build.
 #guard ((TypeScriptPlugin.JsLib.defs ++ TypeScriptPlugin.JsLibStd.defs ++ TypeScriptPlugin.JsCompare.defs ++
+    TypeScriptPlugin.JsRegex.defs ++
     TypeScriptPlugin.JsStrings.defs ++ TypeScriptPlugin.JsArrays.defs ++ TypeScriptPlugin.JsHeap.defs ++ TypeScriptPlugin.JsForIn.defs ++ TypeScriptPlugin.JsJson.defs ++ TypeScriptPlugin.JsDate.defs ++ TypeScriptPlugin.JsDelete.defs ++ TypeScriptPlugin.JsCollections.defs ++ TypeScriptPlugin.JsSymbols.defs ++ TypeScriptPlugin.JsIter.defs ++ TypeScriptPlugin.JsPromise.defs ++ TypeScriptPlugin.JsUri.defs ++ TypeScriptPlugin.JsExotic.defs ++ TypeScriptPlugin.JsHost.defs ++
       TypeScriptPlugin.JsHost.liftHost TypeScriptPlugin.JsTranslate.libraryDefs TypeScriptPlugin.JsHost.hofSeeds).filter
       fun p => !TypeScriptPlugin.JsTranslate.typeChecks (TypeScriptPlugin.JsTranslate.program []) p.2).isEmpty
@@ -9206,6 +9258,8 @@ def regexSamples : List (String × Expr × Ty) :=
     ("replaceFn", libAppN "js.regex.replaceFn" [s, node, flag, flag,
       (JsBuild.fnB JsLib.valueTy [] JsLib.valueTy fun x _ => x).run], .bytes),
     ("matchAll", libAppN "js.regex.matchAll" [s, node, flag], JsLib.valueTy),
+    ("exec", libAppN "js.regex.exec" [s, node, flag, intLit 0, JsHeap.startDef.body], JsHeap.resTy),
+    ("splitCaptures", libAppN "js.regex.split" [s, node, intLit 0], .array JsLib.valueTy),
     ("split", libAppN "js.lib.regex.split" [s, node], JsLib.valueTy) ]
 
 end TypeScriptPlugin.JsTranslate
