@@ -289,6 +289,27 @@ def itCollectGoDef : DefDecl :=
 def itCollectDef : DefDecl :=
   defN [vTy, heapTy] resTy (args2 fun it h => callN "js.heap.itCollectGo" [it, arrEmptyB vTy, h])
 
+/-- The intrinsic, un-mapped Array.from consumes the source once, then
+allocates a fresh dense array. Validate the actual input before selecting
+the iterator. Ordinary array iteration performs Get at holes, primitive
+strings iterate by code point, and set traversal skips deleted slots.
+Other iterators, including user-defined overrides, need separate evidence. -/
+private def fromIterableDef : DefDecl :=
+  defN [vTy, .int, heapTy] resTy (args3 fun src kind h =>
+    let no := failB resTy "js.refused.array-from-source"
+    let checked (cls : Int) := callN "js.heap.patternSource" [src, il cls, strLit "", h]
+    let promote (v h' : B) := call2 "js.heap.promote" v h'
+    let ordinary (v : B) :=
+      thenB (call2 "js.heap.itOpen" v h) fun it h1 =>
+        thenB (call2 "js.heap.itCollect" it h1) promote
+    iteB (ieq kind (il 1))
+      (valueCase src [(5, 1, fun _ => ordinary src), (13, 1, fun _ => ordinary (checked 1))] no)
+      (iteB (ieq kind (il 3))
+        (valueCase src [
+          (7, 1, fun _ => promote (call1 "js.lib.iterArr" src) h),
+          (13, 1, fun _ => promote (call3 "js.heap.arrSpreadValue" noArgs (checked 3) h) h)] no)
+        (valueCase src [(4, 1, fun _ => promote (call1 "js.lib.iterArr" src) h)] no)))
+
 /-- The first `n` values of the iterator as an array value; an iterator that is not done after them is closed. -/
 def itTakeGoDef : DefDecl :=
   defN [vTy, .int, .array vTy, heapTy] resTy (fun
@@ -343,6 +364,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.heap.genRetVal", genRetValDef), ("js.heap.modeIs", modeIsDef), ("js.heap.genStep", genStepDef),
     ("js.heap.listNew", listNewDef), ("js.heap.itOpen", itOpenDef), ("js.heap.itStep", itStepDef),
     ("js.heap.itClose", itCloseDef), ("js.heap.itCollectGo", itCollectGoDef), ("js.heap.itCollect", itCollectDef),
+    ("js.heap.fromIterable", fromIterableDef),
     ("js.heap.itTakeGo", itTakeGoDef), ("js.heap.itTake", itTakeDef), ("js.heap.itResult", itResultDef),
     ("js.heap.iterCall", iterCallDef), ("js.heap.itStepV", itStepVDef), ("js.heap.packDone", packDoneDef),
     ("js.heap.packVal", packValDef) ]

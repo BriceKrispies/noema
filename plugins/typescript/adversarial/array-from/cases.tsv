@@ -1,0 +1,7 @@
+unicode	src/from.ts:unicode
+empty	src/from.ts:empty
+fresh	src/from.ts:fresh
+shallow	src/from.ts:shallow
+ordered	src/from.ts:ordered
+once	src/from.ts:once
+shadowed	src/from.ts:shadowed

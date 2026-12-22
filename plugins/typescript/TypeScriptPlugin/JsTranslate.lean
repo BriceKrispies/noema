@@ -2235,6 +2235,15 @@ def objStaticCall (c : Ctx) (ns : List String) (n : NodeRec) : Bool :=
         | _ => false)
     | _ => false)
 
+/-- An ambient Array.from is an allocating call even when its sole
+argument is a primitive and there are no mutations in the caller. -/
+def arrayFromCall (t : Tree) (n : NodeRec) : Bool :=
+  n.kind == "CallExpression" && (match t.children n.id with
+    | callee :: _ => callee.kind == "PropertyAccessExpression" && (match t.children callee.id with
+        | [o, m] => isAmbient t o && t.symName o.sym == "Array" && t.nameOf m == "from"
+        | _ => false)
+    | _ => false)
+
 /-- The `Object` statics that are sequenced as effects (see `objStaticEff`). -/
 def objEffNames : List String := ["freeze", "fromEntries", "assign", "create", "hasOwn"]
 
@@ -2309,6 +2318,7 @@ def needsEffNode (c : Ctx) (env : Env) (id : Nat) : Bool :=
       (c.heap && (isObjMethodCall c n || subtree.get.any (isObjMethodCall c))) ||
       -- `Object.freeze` changes the heap, so it is sequenced like an effect
       (c.heap && (objStaticAny c objEffNames n || subtree.get.any (objStaticAny c objEffNames))) ||
+      (c.heap && (arrayFromCall c.t n || subtree.get.any (arrayFromCall c.t))) ||
       (c.heap && (jsonCallAny c n || subtree.get.any (jsonCallAny c))) ||
       -- a read of a member of an object literal may run one of its getters, which only an effect position invokes
       (c.heap && (isObjPropRead c n || subtree.get.any (isObjPropRead c))) ||
@@ -6825,6 +6835,7 @@ def effExprPlain (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) (dest : Nat) (k :
           | "CallExpression" =>
             if modelledStringCall c n then genCall fuel c env n dest k
             else if builtinCallAny c.t n then builtinCallEff fuel c env n dest k
+            else if arrayFromCall c.t n then arrayFromEff fuel c env n dest k
             else if jsonCallAny c n then jsonEff fuel c env n dest k
             else if objStaticAny c objEffNames n then objStaticEff fuel c env n dest k
             -- `findLast` of an array is a pure fold over its elements: it has no effect of its own, so it is read as a value
@@ -7802,6 +7813,36 @@ def assignChain (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (tsym : Nat) (r
             markHeap
             checkThenRes c envS (libApp3 "js.forIn.assign1" tE sE hv) n.id fun envB =>
               assignChain fuel c envB n tsym more dest k
+  termination_by structural fuel
+
+/-- Array.from of an ordinary iterable. The checker selects a candidate
+brand, never a proof of the receiver. Use the same iterator guard as
+destructuring and retain the source's heap through argument evaluation. -/
+def arrayFromEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : Env → TM Expr) : TM Expr :=
+  match fuel with
+  | 0 => refuse "js.refused.depth" 0
+  | fuel + 1 => do
+    let t := c.t
+    if c.pure then refuse "js.refused.callback-effect" n.id
+    let [callee, source] := valueKids t n.id | refuse "js.refused.array-from-arguments" n.id
+    let [o, m] := t.children callee.id | refuse "js.refused.array-from-intrinsic" n.id
+    unless (lookupVar env o.sym).isNone && JsHost.stableIntrinsic c.hostB t o "Array" &&
+        (t.origins.get? m.sym).any JsHost.ecmaOrigin do
+      refuse "js.refused.array-from-intrinsic" n.id
+    let kind ← if t.primitiveString source then pure 4
+      else if collKind c source == some 3 then pure 3
+      else if recvIsArray c source || source.kind == "ArrayLiteralExpression" then pure 1
+      else refuse "js.refused.array-from-source" source.id
+    if (kind == 4 && c.hostB.unstableAt n.file "String") ||
+        (kind == 3 && c.hostB.unstableAt n.file "Set") then
+      refuse "js.refused.array-from-iterator" n.id
+    markHeap
+    markThrows
+    effVal fuel c env source.id fun envA value => do
+      let raw := libApp3 "js.heap.fromIterable" value (intLit kind) (← heapVar envA)
+      checkThenRes c envA raw n.id fun envB => do
+        let body ← k ((dest, Sh.val) :: envB)
+        return .letE (.var 0) body
   termination_by structural fuel
 
 /-- An `Object` static that changes or allocates on the heap (`freeze` and `fromEntries` of one argument, `assign` of a
@@ -9131,7 +9172,7 @@ def needsHeapObjKeys (t : Tree) (id : Nat) : Bool :=
 
 /-- Whether a function body uses a proxy, `Reflect`, an array buffer or a typed array (WG-6642): they live on the heap. -/
 def needsHeapBuiltin (t : Tree) (id : Nat) : Bool :=
-  (descendants t id).any fun n => builtinNewAny t n || builtinCallAny t n || instanceOfBuffer t n
+  (descendants t id).any fun n => arrayFromCall t n || builtinNewAny t n || builtinCallAny t n || instanceOfBuffer t n
 
 /-- Whether a function body calls `JSON.stringify` or `JSON.parse`: they read and allocate objects of the heap. -/
 def needsHeapJson (c : Ctx) (id : Nat) : Bool := (descendants c.t id).any (jsonCallAny c)

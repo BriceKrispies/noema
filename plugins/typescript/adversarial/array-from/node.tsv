@@ -1,0 +1,7 @@
+unicode	bool:1
+empty	bool:1
+fresh	bool:1
+shallow	bool:1
+ordered	bool:1
+once	bool:1
+shadowed	bool:1

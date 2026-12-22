@@ -1,0 +1,3 @@
+forged	src/from.ts:forged
+ownIterator	src/from.ts:ownIterator
+swappedPrototype	src/from.ts:swappedPrototype
