@@ -14,7 +14,10 @@ src=$(cygpath -m "$(realpath "$PROJECT")")
 bash plugins/syntax/scripts/sandboxed.sh noema-ts --ro "$out" --rw "$out" --ro "$PROJECT" -- \
   js-census "$dir/web.tsx1" "$src" "$dir/validated.tsv" --validate-reuse > "$out/validated.log"
 cmp "$out/up.tsv" "$out/validated.tsv"
+bash plugins/syntax/scripts/sandboxed.sh noema-ts --ro "$out" --ro "$PROJECT" -- \
+  js-observe "$dir/web.tsx1" "$src" "$src/refusals.tsv" > "$out/negative.jsonl"
 python - "$out" "$PROJECT" <<'PY'
+import json
 from pathlib import Path
 import sys
 
@@ -48,5 +51,13 @@ validated = lines(out / "validated.log")
 if not any(s.startswith("JS-CENSUS-OK ") for s in validated) or not any(
         s.startswith("EXIT 0 timedOut=false mem=false cpu=false ") for s in validated):
     raise SystemExit("Native replay failed")
-print(f"Verified {len(cases)} optional host outcomes and complete request sequences")
+negative = lines(out / "negative.jsonl")
+if not any(s.startswith("EXIT 0 timedOut=false mem=false cpu=false ") for s in negative):
+    raise SystemExit("Custom iterator control failed to execute")
+[custom] = [json.loads(s) for s in negative if s.startswith("{")]
+[skipped] = [s.split("\t")[2] for s in fresh if s.startswith("skipCustom\t")]
+if (custom["id"] != "custom" or custom["key"] != "src/spread.ts:customIterator"
+        or custom["outcome"] != "fail:js.refused.pattern-iterator\t" + skipped):
+    raise SystemExit(f"Custom iterator was not refused before application: {custom}")
+print(f"Verified {len(cases)} optional host outcomes, complete request sequences and a custom iterator refusal")
 PY
