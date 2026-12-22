@@ -1293,6 +1293,25 @@ def calleeMember? (t : Tree) (callee : NodeRec) : Option (NodeRec × NodeRec × 
   let [o, m] := (t.children r.id).filter (·.kind != "QuestionDotToken") | none
   return (r, o, m)
 
+/-- The direct identifier/property path displayed by the runtime for a
+non-callable callee. Parentheses, type wrappers and comments do not appear
+in the message. A consumed optional token is still present in the original
+preorder node stream, immediately before the member name. -/
+private def callPath? : Nat → Tree → NodeRec → Option String
+  | 0, _, _ => none
+  | fuel + 1, t, callee => do
+    let r := castFreeF t.nodes.size t callee
+    if r.kind == "Identifier" then
+      let name := t.nameOf r
+      guard (!name.isEmpty)
+      return name
+    guard (r.kind == "PropertyAccessExpression")
+    let [o, m] := (t.children r.id).filter (·.kind != "QuestionDotToken") | none
+    guard (m.kind == "Identifier" && !(t.nameOf m).isEmpty)
+    let base ← callPath? fuel t o
+    let optional := (t.node? (m.id - 1)).any (fun q => q.parent == r.id && q.kind == "QuestionDotToken")
+    return base ++ (if optional then "?." else ".") ++ t.nameOf m
+
 /-- Only the checker-resolved ambient method supplies an explicit receiver.
 A program member named `call` is an ordinary property. -/
 def functionCallMember (t : Tree) (r m : NodeRec) : Bool :=
@@ -6464,7 +6483,6 @@ def calleeRefEff (fuel : Nat) (c : Ctx) (env : Env) (callee : NodeRec) (k : Env 
     let fsym := preSlot callee.id
     if (lookupVar env fsym).isSome then k env
     else if c.pure then refuse "js.refused.callback-effect" callee.id
-    else if hostish c env o || isHostNode c env r then refuse "js.refused.host-optional-chain" callee.id
     else if let some p := innermostQ t r then
       let some base := (t.children p.id).head? | refuse "js.refused.optional-chain" p.id
       chainOperand fuel c env p base fun env1 => do
@@ -6477,6 +6495,16 @@ def calleeRefEff (fuel : Nat) (c : Ctx) (env : Env) (callee : NodeRec) (k : Env 
         let rest ← calleeRefEff fuel { c with t := t.hideQDot p.id } envJ callee fun envR => do
           jumpTo envR j [← slotE envR osym p.id, ← slotE envR fsym p.id] p.id
         return .letE joinFn (.ite test short rest)
+    else if hostish c env o || isHostNode c env r then
+      -- Keep the Reference's receiver and value across the nullish test.
+      -- The host read reuses the bound receiver. A getter can throw or
+      -- change state, so it must not be repeated on the non-nullish arm.
+      if r.kind != "PropertyAccessExpression" || (hostNsMember? c env r).isSome ||
+          (promiseMethodName (t.nameOf m) && promiseTyped c o) then
+        refuse "js.refused.host-optional-chain" callee.id
+      else
+        effExpr fuel c env o.id osym fun envO =>
+          hostEffE fuel c envO r fsym k
     else
       effExpr fuel c env o.id osym fun envO => do
         markHeap
@@ -6798,6 +6826,33 @@ def hostEffE (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : 
         | "CallExpression" =>
           match valueKids t n.id with
           | callee :: args =>
+            if (lookupVar env (preSlot callee.id)).isSome then
+              -- The optional link has already read the callee. Evaluate
+              -- arguments only on its non-nullish arm, then apply that
+              -- exact value with the saved receiver and the latest heap.
+              argsArr env args fun envA arr => do
+                let f ← slotE envA (preSlot callee.id) n.id
+                let base ← match calleeMember? t callee with
+                  | some (_, o, _) => slotE envA (preSlot o.id) n.id
+                  | none => pure undefV
+                let tag := libApp1 "js.lib.tag" f
+                -- Primitives and by-value data cannot be callable. Opaque
+                -- handles and heap references still require live dispatch.
+                -- Preserve a refusal if the observable diagnostic is unknown.
+                let data : Expr := ([11, 12, 14, 19] : List Int).foldl (fun acc tagId =>
+                  boolOr acc (.prim .intEq [tag, intLit tagId])) (.prim .intLt [tag, intLit 9])
+                finishE envA fun hv =>
+                  let apply := lib "apply" [f, base, arr] hv
+                  match callPath? t.nodes.size t callee with
+                  | none => apply
+                  | some path =>
+                    let message := strLitE (utf16Units (path ++ " is not a function"))
+                    let err := throwV (errV (strLitE (asciiUnits "TypeError")) message)
+                    let abrupt := match hv with
+                      | some h => Expr.con JsHeap.resId [] 0 [err, h]
+                      | none => err
+                    .ite data abrupt apply
+            else
             match callee.kind, t.children callee.id with
             | "PropertyAccessExpression", [o, m] =>
               if c.heap && promiseMethodName (t.nameOf m) && promiseTyped c o then

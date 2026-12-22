@@ -141,9 +141,25 @@ inductive GlobalKind where
   | const
   deriving BEq, Inhabited
 
+/-- TypeScript synthesizes a module symbol for the global object, with no
+source declaration or origin. Authorize its use as a host receiver only
+for a member the declarations put on the host boundary. A local binding,
+an unresolved name or an ECMAScript intrinsic is not such evidence. -/
+private def globalObjectReceiver (t : Tree) (b : Boundary) (n : NodeRec) : Bool := Id.run do
+  let some sym := t.symbol? n.sym | return false
+  -- SymbolFlags.ValueModule | SymbolFlags.NamespaceModule
+  unless sym.declFile == 0 && sym.declPos == 0 && sym.flags == 1536 &&
+      t.symName n.sym == "globalThis" && (t.origins.get? n.sym).isNone do return false
+  let some p := t.node? n.parent | return false
+  unless p.kind == "PropertyAccessExpression" do return false
+  let [base, member] := (t.children p.id).filter (·.kind != "QuestionDotToken") | return false
+  return base.id == n.id && member.sym != 0 && b.syms.contains member.sym
+
 /-- The host global an identifier names, if it names one (the caller has checked it is not a local). -/
 def globalKind? (t : Tree) (b : Boundary) (n : NodeRec) : Option GlobalKind :=
-  if n.kind != "Identifier" || n.sym == 0 || !b.syms.contains n.sym then none
+  if n.kind != "Identifier" || n.sym == 0 then none
+  else if !b.syms.contains n.sym then
+    if globalObjectReceiver t b n then some .var else none
   else if t.symName n.sym == "WebAssembly" then some .const
   else
     let f := flagsOf t n.sym
@@ -574,7 +590,9 @@ def getHDef : DefDecl := defE [vTy, .bytes, heapTy] resTy fun xs => match xs wit
   | [o, key, h] =>
     letB (hostRecvB o h) fun r =>
       iteB (bnot (call2 "js.lib.seq" r undefB)) (callN "js.host.reqH" [reqB "get" [r, strVB key], noArgsB, h])
-        (resB (callN "js.heap.getV" [o, key, h]) h)
+        -- A program receiver can have a getter. Preserve its effects
+        -- before deciding whether an optional method is present.
+        (callN "js.heap.getVH" [o, key, h])
   | _ => failB resTy "js.refused.internal-arity"
 
 def methodHDef : DefDecl := defE [vTy, .bytes, vTy, heapTy] resTy fun xs => match xs with
