@@ -27,7 +27,7 @@ for mode in alias nested shorthand prototype indirect; do
   printf '%s\n' 'import {read,replace} from "./check.js"; if(read()!==true||replace()!==false||read()!==true) throw Error("unexpected intrinsic binding");' > "$out/$mode/webdist/control.mjs"
   .lake/build/bin/noema-sandbox-demo.exe 'C:\Program Files\nodejs\node.exe' \
     --grant-r "$dest" --mem 4000000000 --cpu 30000 --wall 45000 -- \
-    "$dest/control.mjs" > "$out/$mode-oracle.log"
+    --preserve-symlinks --preserve-symlinks-main "$dest/control.mjs" > "$out/$mode-oracle.log"
   grep -q '^EXIT 0 timedOut=false mem=false cpu=false ' "$out/$mode-oracle.log"
   grep -q '^REFUSED src/check.ts:read js.refused.object-intrinsic ' "$out/$mode/js-census.txt"
 done
