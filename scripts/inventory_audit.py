@@ -192,7 +192,9 @@ def authenticate(report, *, repo, commit, tree, files, sources, exclusions, tool
         full = dict(measured, mode=mode, gitBlob=oid, source=sid, sourceContent=cid,
                     sha256=digest(sources[path]), writer=writer, steps=steps)
         require(encode(row) == encode(full), "report disagrees with authenticated object for " + path)
-    expected.update(exactWrites=exact, levels=levels, belowDepth=unmet, ok=not unmet)
+    # git_sources accepts only blobs. A reported submodule would add an
+    # unauthenticated root to this inventory, even if its files looked valid.
+    expected.update(exactWrites=exact, levels=levels, belowDepth=unmet, ok=not unmet, submodules=[])
     require(set(report) == set(expected) | {"entries", "snapshot", "revision"}, "unexpected report fields")
     for key, val in expected.items():
         require(encode(report[key]) == encode(val), "different inventory " + key)

@@ -56,8 +56,19 @@ def check_observation(project, db, inventory, diagnostic, observation, pin, cata
     assert digest(wire) in inventory["toolHashes"]
     check_binary = retrieve_binary(project, commit, inventory["root"], sources, db)
     with snapshot(db, 2, inventory["snapshot"], foundation) as (ids, get):
-        authenticate(inventory, repo=project.name, commit=commit, tree=tree, files=files,
-                     sources=sources, exclusions=[], tool_hashes=inventory["toolHashes"], ids=ids, get=get)
+        context = dict(repo=project.name, commit=commit, tree=tree, files=files,
+                       sources=sources, exclusions=[], tool_hashes=inventory["toolHashes"], ids=ids, get=get)
+        authenticate(inventory, **context)
+        for forged, reason in [
+            ({k: v for k, v in inventory.items() if k != "submodules"}, "unexpected report fields"),
+            (dict(inventory, submodules=[{"path": "untracked"}]), "different inventory submodules"),
+        ]:
+            try:
+                authenticate(forged, **context)
+            except ValueError as exc:
+                assert str(exc) == reason, exc
+            else:
+                raise AssertionError("accepted unauthenticated submodule inventory")
         check_binary(ids, get)
         params = dict(observation=raw, observation_sha256=pin, catalog=wire, catalog_sha256=digest(wire),
                       diagnostic=diagnostic, root=inventory["root"], target=("Fixture.SharedBase", "sharedFlip"),
