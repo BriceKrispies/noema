@@ -4615,7 +4615,7 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
             else do done (libApp2 "js.lib.split" (← asStr re rsh o.id) (← strArg a)) .val
           | "toLowerCase", _ | "toUpperCase", _ | "charAt", _ | "at", _ | "lastIndexOf", _ => do
             unless checkedStringMethod c o m do refuse ("js.refused.method-" ++ kebab name) n.id
-            if c.hostB.unstable.contains "String" then refuse "js.refused.string-prototype" n.id
+            if c.hostB.unstableAt n.file "String" then refuse "js.refused.string-prototype" n.id
             let s ← asStr re rsh o.id
             -- Generic ToNumber can execute a user hook or reject a BigInt.
             -- Only a numeric index has the side-effect-free conversion here.

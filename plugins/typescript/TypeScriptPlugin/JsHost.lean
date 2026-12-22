@@ -1,6 +1,7 @@
 import Std.Data.HashMap
 import Std.Data.HashSet
 import TypeScriptPlugin.JsTree
+import TypeScriptPlugin.JsModules
 import TypeScriptPlugin.JsLib
 import TypeScriptPlugin.JsBuild
 import TypeScriptPlugin.JsLibStd
@@ -108,7 +109,7 @@ private def realmWrapper (kind : String) : Bool :=
 /-- An intrinsic constructor or its prototype cannot safely be folded
 through an alias, write, or unknown reflective operation. Walk outward
 through erased wrappers. A static method read does not expose its owner.
-The refusal applies to the whole checked program, independent of source order. -/
+The refusal covers every entry that may observe the escape, independent of source order. -/
 private def exposed : Nat → Tree → NodeRec → Bool → Bool
   | 0, _, _, _ => true
   | fuel + 1, t, n, owner => Id.run do
@@ -146,9 +147,88 @@ private def unwrapUse : Nat → Tree → NodeRec → NodeRec
     | some p => if realmWrapper p.kind then unwrapUse fuel t p else n
     | none => n
 
-private def unstableBindings (t : Tree) : Std.HashSet String := Id.run do
-  let names := ["Object", "Function", "String"]
-  let mut unstable : Std.HashSet String := {}
+private def checkedConstructors := ["Object", "Function", "String", "RegExp", "WeakMap", "WeakSet", "Array"]
+
+private abbrev Hazards := Std.HashSet (Nat × String)
+private abbrev Edges := Std.HashMap Nat (List Nat)
+
+private def exposeRealm (s : Hazards) (file : Nat) : Hazards :=
+  checkedConstructors.foldl (fun acc name => acc.insert (file, name)) s
+
+/-- Follow all incident edges until every discovered pair has been
+processed. Each nonempty frontier discovers a new vertex for at least one
+constructor. Even the longest simple path uses at most edges.size steps. -/
+private def propagate (edges : Edges) (seeds : Hazards) : Hazards := Id.run do
+  let mut seen := seeds
+  let mut todo := seeds.toList
+  for _ in [:edges.size + 1] do
+    if todo.isEmpty then break
+    let mut next := []
+    for (file, name) in todo do
+      for target in edges.getD file [] do
+        if seen.contains (target, name) then continue
+        seen := seen.insert (target, name)
+        next := (target, name) :: next
+    todo := next
+  return seen
+
+/-- Non-module scripts can introduce shared global values without an
+explicit import. Only a syntactic module boundary can isolate a hazard. -/
+private def moduleScope (t : Tree) (sf : Nat) : Bool :=
+  (t.children sf).any fun s =>
+    ["ImportDeclaration", "ExportDeclaration", "ExportAssignment"].contains s.kind ||
+    (t.children s.id).any (·.kind == "ExportKeyword")
+
+/-- A source file may be evaluated from any entry that loads it. An
+exposure in a sibling dependency can precede the call, even when the
+callee has no dependencies of its own. Find all exposing entries first,
+then all files any such entry can use. Do not propagate backwards again:
+sharing an inert dependency does not load a different entry's effects.
+Both closures include cycles. Unknown dynamic loads and script-global
+effects must not provide evidence of isolation. -/
+private def realmHazards (t : Tree) (localHazards : Hazards) (dynamic : List (Nat × Nat)) : Hazards := Id.run do
+  if localHazards.isEmpty then return {}
+  let mut forward : Edges := {}
+  let mut reverse : Edges := {}
+  for (f, sf) in t.sfOf do
+    let deps := JsModules.requested t sf
+    forward := forward.insert f deps
+    for g in deps do reverse := reverse.insert g (f :: reverse.getD g [])
+  for (f, g) in dynamic do
+    forward := forward.insert f (g :: forward.getD f [])
+    reverse := reverse.insert g (f :: reverse.getD g [])
+  let entries := propagate reverse localHazards
+  let mut shared : Std.HashSet String := {}
+  for (f, name) in entries do
+    if !(t.sfOf.get? f).any (moduleScope t) then shared := shared.insert name
+  let mut result := propagate forward entries
+  for name in shared do
+    for (f, _) in t.sfOf do result := result.insert (f, name)
+  return result
+
+/-- An indirect prototype lookup can expose a constructor and its
+methods even when the constructor never occurs by name. Pure identity
+tests on a prototype do not publish the receiver. -/
+private def reflectsRealm (t : Tree) (n : NodeRec) (name : String) : Bool := Id.run do
+  if name == "getPrototypeOf" then
+    let some p := t.node? n.parent | return true
+    if p.kind != "CallExpression" || (t.childIds p.id)[0]? != some n.id then return true
+    return exposed t.nodes.size t p true
+  if name == "constructor" || name == "__proto__" then return exposed t.nodes.size t n true
+  if name.isEmpty && n.kind == "ElementAccessExpression" then
+    let [recv, key] := (t.children n.id).filter (·.kind != "QuestionDotToken") | return true
+    if (t.typeOf? key).any (fun ty => ty.flags != 0 && ty.flags &&& (8 ||| 256) == ty.flags) then return false
+    -- A dynamic reference to an untyped or erased receiver may be an
+    -- alias of a constructor, including a computed Symbol.match access.
+    if realmWrapper recv.kind || (t.typeOf? recv).all (fun ty =>
+        ty.flags &&& (1 ||| 2 ||| 262144 ||| 1048576 ||| 2097152) != 0) then
+      return exposed t.nodes.size t n true
+  return false
+
+private def unstableBindings (t : Tree) : Hazards := Id.run do
+  let names := checkedConstructors
+  let mut unstable : Hazards := {}
+  let mut dynamic : List (Nat × Nat) := []
   let mut roots : Std.HashSet Nat := {}
   for s in t.syms do
     if s.declFile == 0 && (t.symName s.idx == "globalThis" || names.contains (t.symName s.idx)) then
@@ -158,6 +238,13 @@ private def unstableBindings (t : Tree) : Std.HashSet String := Id.run do
   let mut aliases : Std.HashSet Nat := {}
   let mut uses : Array NodeRec := #[]
   for n in t.nodes do
+    if t.stringPrototypeExposure n then unstable := unstable.insert (n.file, "String")
+    if n.kind == "ImportKeyword" then
+      if let some p := t.node? n.parent then
+        if p.kind == "CallExpression" then
+          if let some target := t.targetOf.get? p.id then
+            dynamic := (n.file, target) :: dynamic
+          else unstable := exposeRealm unstable n.file
     -- An inherited constructor can be extracted without ever naming the
     -- library binding. Its static type cannot prove which realm object
     -- was returned, particularly after casts and prototype changes.
@@ -165,17 +252,22 @@ private def unstableBindings (t : Tree) : Std.HashSet String := Id.run do
       if let some key := (t.children n.id).getLast? then
         let nm := if n.kind == "PropertyAccessExpression" then t.nameOf key
           else ((t.literal? key.id).map unitsStr).getD ""
-        if nm == "constructor" && exposed t.nodes.size t n true then
-          return names.foldl (·.insert ·) unstable
+        if reflectsRealm t n nm then unstable := exposeRealm unstable n.file
+        if nm == "exec" && propertyWrite t.nodes.size t n then unstable := unstable.insert (n.file, "RegExp")
+    if n.kind == "BindingElement" then
+      if let some key := (t.children n.id).head? then
+        if ["getPrototypeOf", "__proto__", "constructor"].contains
+            ((t.literal? key.id).map unitsStr |>.getD (t.nameOf key)) then
+          unstable := exposeRealm unstable n.file
     if n.kind == "ShorthandPropertyAssignment" then
       if let some child := (t.children n.id).head? then
         let name := t.nameOf child
-        if name == "globalThis" then return names.foldl (·.insert ·) unstable
-        if names.contains name then unstable := unstable.insert name
+        if name == "globalThis" then unstable := exposeRealm unstable n.file
+        if names.contains name then unstable := unstable.insert (n.file, name)
     if n.kind != "Identifier" || !roots.contains n.sym then continue
     let name := t.symName n.sym
     if globalObject t n then uses := uses.push n
-    else if intrinsic t n name && exposed t.nodes.size t n true then unstable := unstable.insert name
+    else if intrinsic t n name && exposed t.nodes.size t n true then unstable := unstable.insert (n.file, name)
   for _ in [:t.syms.size + 1] do
     if uses.isEmpty then break
     let mut fresh : Std.HashSet Nat := {}
@@ -187,6 +279,11 @@ private def unstableBindings (t : Tree) : Std.HashSet String := Id.run do
         let some id := kids.head? | continue
         if id.id == base.id then continue
         if id.kind == "Identifier" && id.sym != 0 && (kids.getLast?.any (·.id == base.id)) then
+          -- An exported alias can be fetched through a namespace or a
+          -- re-export, outside this symbol's local use list.
+          if let some list := t.node? p.parent then
+            if (t.children list.parent).any (·.kind == "ExportKeyword") then
+              unstable := exposeRealm unstable n.file
           if !aliases.contains id.sym then fresh := fresh.insert id.sym
           continue
       if ["PropertyAccessExpression", "ElementAccessExpression"].contains p.kind then
@@ -194,22 +291,21 @@ private def unstableBindings (t : Tree) : Std.HashSet String := Id.run do
         let some m := kids.getLast? | continue
         let key := if p.kind == "PropertyAccessExpression" then t.nameOf m
           else ((t.literal? m.id).map unitsStr).getD ""
-        if key == "globalThis" then return names.foldl (·.insert ·) unstable
+        if key == "globalThis" then unstable := exposeRealm unstable n.file
         if !key.isEmpty then
-          if names.contains key && exposed t.nodes.size t p true then unstable := unstable.insert key
+          if names.contains key && exposed t.nodes.size t p true then unstable := unstable.insert (n.file, key)
           continue
         if !exposed t.nodes.size t p true then continue
       else if !exposed t.nodes.size t base true then continue
-      return names.foldl (·.insert ·) unstable
+      unstable := exposeRealm unstable n.file
     if fresh.isEmpty then break
     for sym in fresh do aliases := aliases.insert sym
     uses := t.nodes.filter (fun n => n.kind == "Identifier" && fresh.contains n.sym)
-  if t.stringPrototypeExposed then unstable := unstable.insert "String"
-  return unstable
+  return realmHazards t unstable dynamic
 
 /-- The boundary of a program. -/
 structure Boundary where
-  unstable : Std.HashSet String := {}
+  unstable : Std.HashSet (Nat × String) := {}
   /-- The symbols the host declares. -/
   syms : Std.HashSet Nat := {}
   /-- The imported bindings of host modules, by the alias symbol of the binding: the module and the imported name (`none`
@@ -252,8 +348,11 @@ def Boundary.of (t : Tree) : Boundary :=
       else m) {}
   { syms := syms, imports := imports, unstable := unstableBindings t }
 
+def Boundary.unstableAt (b : Boundary) (file : Nat) (name : String) : Bool :=
+  b.unstable.contains (file, name)
+
 def stableIntrinsic (b : Boundary) (t : Tree) (n : NodeRec) (name : String) : Bool :=
-  intrinsic t n name && !b.unstable.contains name
+  intrinsic t n name && !b.unstableAt n.file name
 
 /-- The checker's flags of a symbol. -/
 def flagsOf (t : Tree) (sym : Nat) : Nat := ((t.symbol? sym).map (·.flags)).getD 0

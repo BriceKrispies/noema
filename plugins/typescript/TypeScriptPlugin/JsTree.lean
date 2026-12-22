@@ -494,7 +494,7 @@ private def possiblyString : Nat → Tree → NodeRec → Bool
         t.primitiveString r || unitsStr ty.text == "String" ||
           ty.flags &&& (1 ||| 2 ||| 262144 ||| 1048576 ||| 2097152 ||| 8388608 ||| 16777216 ||| 33554432) != 0
 
-private def propertyWrite : Nat → Tree → NodeRec → Bool
+def propertyWrite : Nat → Tree → NodeRec → Bool
   | 0, _, _ => true
   | fuel + 1, t, n =>
     match t.node? n.parent with
@@ -510,34 +510,30 @@ private def propertyWrite : Nat → Tree → NodeRec → Bool
       else ["DeleteExpression", "PrefixUnaryExpression", "PostfixUnaryExpression",
             "ForInStatement", "ForOfStatement"].contains p.kind
 
-/-- Ways to obtain the string prototype without referring to the ambient
-constructor. A reflective function escaping as a value also loses the guard.
-Run once when establishing the realm, before translating any callers. -/
-def Tree.stringPrototypeExposed (t : Tree) : Bool := Id.run do
-  for n in t.nodes do
-    if n.kind == "BindingElement" then
-      if (t.children n.id).head?.any (fun k =>
-          ["getPrototypeOf", "__proto__"].contains ((t.literal? k.id).map unitsStr |>.getD (t.nameOf k))) then return true
-    if n.kind != "PropertyAccessExpression" && n.kind != "ElementAccessExpression" then continue
-    let kids := t.children n.id
-    let some key := kids.getLast? | continue
-    let nm := if n.kind == "PropertyAccessExpression" then t.nameOf key
-      else ((t.literal? key.id).map unitsStr).getD ""
-    if n.kind == "ElementAccessExpression" && (t.literal? key.id).isNone then
-      -- A computed key can expose __proto__ just as a direct read can.
-      -- Preserve numeric indexing, which cannot name a prototype member.
-      let numeric := (t.typeOf? key).any fun ty =>
-        ty.flags != 0 && ty.flags &&& (8 ||| 256) == ty.flags
-      if !numeric && kids.head?.any (possiblyString t.nodes.size t) then return true
-    else if checkedStringNames.contains nm then
-      if propertyWrite t.nodes.size t n then return true
-    else if nm == "__proto__" || nm == "constructor" then
-      if kids.head?.any (possiblyString t.nodes.size t) then return true
-    else if nm == "getPrototypeOf" then
-      let some p := t.node? n.parent | return true
-      let args := t.children p.id
-      if p.kind != "CallExpression" || !args.head?.any (·.id == n.id) then return true
-      if (args.drop 1).head?.all (possiblyString t.nodes.size t) then return true
+/-- A reflection or write can escape a prototype through a receiver
+rather than the named constructor. Keep the source file of each exposure
+so the realm analysis can check every entry capable of loading it. -/
+def Tree.stringPrototypeExposure (t : Tree) (n : NodeRec) : Bool := Id.run do
+  if n.kind == "BindingElement" then
+    return (t.children n.id).head?.any (fun k =>
+      ["getPrototypeOf", "__proto__"].contains ((t.literal? k.id).map unitsStr |>.getD (t.nameOf k)))
+  if n.kind != "PropertyAccessExpression" && n.kind != "ElementAccessExpression" then return false
+  let kids := t.children n.id
+  let some key := kids.getLast? | return false
+  let nm := if n.kind == "PropertyAccessExpression" then t.nameOf key
+    else ((t.literal? key.id).map unitsStr).getD ""
+  if n.kind == "ElementAccessExpression" && (t.literal? key.id).isNone then
+    -- A computed key can expose __proto__ just as a direct read can.
+    let numeric := (t.typeOf? key).any fun ty =>
+      ty.flags != 0 && ty.flags &&& (8 ||| 256) == ty.flags
+    return !numeric && kids.head?.any (possiblyString t.nodes.size t)
+  if checkedStringNames.contains nm || nm == "match" then return propertyWrite t.nodes.size t n
+  if nm == "__proto__" || nm == "constructor" then return kids.head?.any (possiblyString t.nodes.size t)
+  if nm == "getPrototypeOf" then
+    let some p := t.node? n.parent | return true
+    let args := t.children p.id
+    if p.kind != "CallExpression" || !args.head?.any (·.id == n.id) then return true
+    return (args.drop 1).head?.all (possiblyString t.nodes.size t)
   return false
 
 /-- The UTF-16 code unit at a node's start in its file (`none` when the source was not given). -/

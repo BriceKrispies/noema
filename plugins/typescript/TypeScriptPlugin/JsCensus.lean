@@ -397,6 +397,7 @@ evaluated) is not in scope and is refused. -/
 def constsOf (t : Tree) (excl : List Nat := []) (a : TreeAnalysis t := {}) (fresh := false) :
     List (NodeRec × String × Except Refusal (DefDecl × Sh × Flags)) :=
   let decls := a.declarations.read fresh
+  let hostB := a.boundary.read fresh
   -- the constants grouped by file once, in source order (WG-6731: scanning every node once per file was quadratic)
   let exclS : Std.HashSet Nat := excl.foldl (fun s i => s.insert i) {}
   let byFile : Std.HashMap Nat (Array (NodeRec × String)) := (moduleConsts t).foldl (fun m p =>
@@ -404,7 +405,7 @@ def constsOf (t : Tree) (excl : List Nat := []) (a : TreeAnalysis t := {}) (fres
   let ordered := (a.order.read fresh).flatMap fun f => (byFile.getD f #[]).toList
   (ordered.foldl (fun (acc : Array (NodeRec × String × Except Refusal (DefDecl × Sh × Flags)) × Std.HashMap Nat ConstInfo)
       (p : NodeRec × String) =>
-    let c : Ctx := { t := t, decls := decls, consts := acc.2 }
+    let c : Ctx := { t := t, decls := decls, consts := acc.2, hostB }
     let r := translateConst c p.1
     let m' := match r with
       | .ok (_, sh, _) => acc.2.insert p.1.id { defId := defId p.2, sh := sh }
