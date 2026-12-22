@@ -1,0 +1,10 @@
+receiver-control	src/receiverAttack.ts:receiverControl
+receiver-inherited-order	src/receiverAttack.ts:inheritedCallOrder
+receiver-inherited-exec	src/receiverAttack.ts:inheritedExec
+receiver-getter-throws	src/receiverAttack.ts:getterThrowsBeforeArgument
+receiver-symbol-get-set	src/receiverAttack.ts:reflectedSymbolReceiver
+receiver-primitive-target	src/receiverAttack.ts:primitiveIsNotReflectTarget
+receiver-registry-child	src/receiverAttack.ts:registryReceiver
+receiver-inherited-source	src/receiverAttack.ts:inheritedSource
+receiver-hidden-matcher	src/receiverAttack.ts:matcherNotEnumerable
+receiver-readonly-flag	src/receiverAttack.ts:readonlyInheritedFlag
