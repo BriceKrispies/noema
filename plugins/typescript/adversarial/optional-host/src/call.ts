@@ -44,3 +44,8 @@ export function nonCallable() {
     return error instanceof TypeError && error.message === "bridge.invoke is not a function" ? state : -2;
   }
 }
+
+export function optionalReceiver() {
+  globalThis?.probe?.(make());
+  return state;
+}

@@ -17,3 +17,6 @@ receiverChange	src/call.ts:changedReceiver	host:hostfn:0042|hostfn:0046|hostfn:0
 direct	src/call.ts:direct	host:hostfn:0046|cb:0(num:4008000000000000)|undef
 local	src/shadow.ts:local
 message	src/call.ts:nonCallable	host:hostfn:0042|bool:0
+spread	src/spread.ts:spread	host:hostfn:0047|hostfn:0046|undef
+skipSpread	src/spread.ts:spread	host:hostfn:0047|undef
+nullReceiver	src/call.ts:optionalReceiver	host:null
