@@ -8,7 +8,7 @@ export PROJECT="$fixture" CASES="$fixture/cases.tsv" NODEREC="$fixture/node.tsv"
 bash scripts/ts-coverage.sh "$out"
 test ! -s "$out/tsc.txt"
 diff -u <(tr -d '\r' < "$NODEREC") "$out/web.node.fresh.tsv"
-grep -Fx 'AGREE 7 of 7 cases; disagreements 0' "$out/agree.txt"
+grep -Fx 'AGREE 8 of 8 cases; disagreements 0' "$out/agree.txt"
 census="$out/js-census.txt"
 if grep -E '^(UNTYPED |ENTRY-BLOCKED [0-9]+ src/(composed|regexp)\.ts$)' "$census"; then exit 1; fi
 grep -Fx 'TRANSLATED src/composed.ts:composed' "$census"
@@ -17,7 +17,7 @@ for f in replace test globalMatch split search substitute changed; do
 done
 
 # Independently probe the uninstrumented emit in an isolated process.
-# The Array.from and forged-global controls still require refusal below.
+# Array.from retains its refusal. The forged type must agree without a host response.
 dest=$(cygpath -m "$(realpath "$out/webdist")")
 cat > "$out/webdist/control.mjs" <<'JS'
 import * as a from "./barrel.js";
@@ -48,7 +48,10 @@ JS
   --grant-r "$dest" --mem 4000000000 --cpu 30000 --wall 45000 -- \
   --preserve-symlinks --preserve-symlinks-main "$dest/control.mjs" > "$out/control.log"
 grep -q '^EXIT 0 timedOut=false mem=false cpu=false ' "$out/control.log"
-for key in reader.ts:read reflected.ts:read forged.ts:forged; do
+# No ambient request can supply Object via a forged declaration.
+grep -E '^(TRANSLATED|HOST-RELATIVE) src/forged.ts:forged$' "$census"
+if grep -E '^DISPATCH [0-9]+ external src/forged.ts:forged$' "$census"; then exit 1; fi
+for key in reader.ts:read reflected.ts:read; do
   grep -F "REFUSED src/$key js.refused." "$census"
 done
-echo 'Verified cross-feature identity, live RegExp dispatch and three intrinsic refusal controls'
+echo 'Verified cross-feature identity, live RegExp dispatch and intrinsic identity controls'

@@ -1,0 +1,9 @@
+boundary-importedToken	src/boundary.ts:importedToken
+boundary-constructorIdentity	src/boundary.ts:constructorIdentity
+boundary-shadowRegExp	src/boundary.ts:shadowRegExp
+boundary-unsupportedMatcher	src/boundary.ts:unsupportedMatcher
+boundary-reflectedKeys	src/boundary.ts:reflectedKeys
+boundary-stringPrototype	src/boundary.ts:stringPrototype
+boundary-libraryIdentity	src/boundary.ts:libraryIdentity
+boundary-replacedWithData	src/boundary.ts:replacedWithData
+boundary-nonCallableMethod	src/boundary.ts:nonCallableMethod

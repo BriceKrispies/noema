@@ -116,7 +116,7 @@ export function symbolIsNotConstructible() {
 export function symbolPrimitiveVisibility() {
   // The implementation's internal well-known key name is never a JS property.
   const tag = (Symbol.iterator as any)["%wk"];
-  return tag === undefined && !Object.hasOwn(captured, "description") &&
+  return tag === undefined && !Object.hasOwn(captured as unknown as object, "description") &&
     captured.description === "seed";
 }
 

@@ -5,3 +5,4 @@ split	src/regexp.ts:split
 search	src/regexp.ts:search
 substitute	src/regexp.ts:substitute
 changed	src/regexp.ts:changed
+forged	src/forged.ts:forged

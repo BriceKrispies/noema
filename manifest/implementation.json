@@ -5132,6 +5132,6 @@
    "Resolve verified string intrinsics on primitive receivers. Execute default Unicode case mappings, contextual final sigma, relative and absolute unit lookup and reverse substring search as native code. (WG-7332)"}],
  "audit":
  {"violation_count": 0,
-  "modules_audited": 535,
-  "exported_theorems": 2598,
-  "constants_audited": 73814}}
+  "modules_audited": 538,
+  "exported_theorems": 2599,
+  "constants_audited": 74037}}

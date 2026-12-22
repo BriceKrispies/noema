@@ -15,7 +15,7 @@ grep -Fx 'TRANSLATED src/own.ts:own' "$out/js-census.txt"
 grep -Fx 'HOST-RELATIVE src/reads.ts:same' "$out/js-census.txt"
 grep -Fx 'HOST-RELATIVE src/capture.ts:snapshot#cell' "$out/js-census.txt"
 grep -Fx 'TRANSLATED src/bindings.ts:shadow' "$out/js-census.txt"
-grep -F 'REFUSED src/bindings.ts:library js.refused.free-identifier ' "$out/js-census.txt"
+grep -Fx 'TRANSLATED src/bindings.ts:library' "$out/js-census.txt"
 for name in bracket write catchSet invoke changed; do
   grep -Fx "HOST-RELATIVE src/bindings.ts:$name" "$out/js-census.txt"
 done

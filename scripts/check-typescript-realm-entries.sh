@@ -15,7 +15,8 @@ for key in sibling.ts:lower sibling.ts:captured#cell cycle.ts:lower dynamic.ts:l
   grep -F "REFUSED src/$key js.refused.string-prototype " "$census"
 done
 for key in sibling.ts:own escape.ts:own; do
-  grep -F "REFUSED src/$key js.refused.object-intrinsic " "$census"
+  grep -Fx "TRANSLATED src/$key" "$census"
+  grep -E "^DISPATCH [0-9]+ realm-binding src/$key$" "$census"
 done
 if grep -Eq '^(UNTYPED |ENTRY-BLOCKED [0-9]+ src/safe.ts$)' "$census"; then exit 1; fi
 

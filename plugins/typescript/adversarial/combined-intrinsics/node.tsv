@@ -5,3 +5,4 @@ split	num:4000000000000000
 search	num:0000000000000000
 substitute	str:0062
 changed	bool:1
+forged	bool:0

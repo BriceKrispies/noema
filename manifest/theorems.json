@@ -26249,4 +26249,14 @@
   "id": "SqlDialect.Tree.Node.brecOn_1.eq",
   "depends_on": [],
   "axioms": [],
+  "assumptions": []},
+ {"status": "proven",
+  "statement":
+  "∀ (P : Noema.Program) (fuel : Nat) (env : List Noema.Value) (k : List Noema.Frame) (selected : Bool) (special general : Noema.Expr), (Noema.run P (fuel + 1) (Noema.Config.ret (Noema.Value.lit (Noema.Lit.bool selected)) (Noema.Frame.iteBranch env special general :: k))).fst = (Noema.run P fuel (Noema.Config.eval (if selected = true then special else general) env k)).fst",
+  "module": "TypeScriptPlugin.JsRealmDispatch",
+  "intent":
+  "After a captured identity test, branch selection preserves the environment, continuation and remaining execution outcome.",
+  "id": "TypeScriptPlugin.JsRealmDispatch.capturedGuard",
+  "depends_on": [],
+  "axioms": ["propext", "Classical.choice", "Quot.sound"],
   "assumptions": []}]

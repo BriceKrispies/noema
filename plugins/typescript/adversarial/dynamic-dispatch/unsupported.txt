@@ -1,0 +1,3 @@
+boundary-unsupportedMatcher	fail:js.refused.regexp-runtime-pattern
+regex-named-result	fail:js.refused.regexp-named-result
+regex-named-substitution	fail:js.refused.regexp-named-result
