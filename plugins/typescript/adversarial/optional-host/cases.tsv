@@ -1,0 +1,19 @@
+skipMissing	src/module.ts:readState	host:hostfn:0047|undef
+skipNull	src/module.ts:readState	host:hostfn:0047|null
+registration	src/module.ts:readState	host:hostfn:0047|hostfn:0046|undef
+reentry	src/module.ts:readState	host:hostfn:0047|hostfn:0046|cb:0(num:4008000000000000)|cb:0(num:4010000000000000)|undef
+callbackThrow	src/module.ts:readState	host:hostfn:0047|hostfn:0046|cb:0(num:0000000000000000)|cb:0(num:4014000000000000)|undef
+absent	src/call.ts:observe	host:hostfn:0047|undef
+null	src/call.ts:observe	host:hostfn:0047|null
+globalThrow	src/call.ts:observe	host:thr:num:4022000000000000
+getterThrow	src/call.ts:observe	host:hostfn:0047|thr:num:4022000000000000
+falseIsNotNull	src/call.ts:observe	host:hostfn:0047|bool:0
+zeroIsNotNull	src/call.ts:observe	host:hostfn:0047|num:0000000000000000
+invokeThrow	src/call.ts:observe	host:hostfn:0047|hostfn:0046|thr:num:4022000000000000
+callbackThenThrow	src/call.ts:observe	host:hostfn:0047|hostfn:0046|cb:0(num:4008000000000000)|thr:num:4022000000000000
+callbackReceiver	src/call.ts:observe	host:hostfn:0047|hostfn:0046|cb:0(num:4008000000000000)|num:401c000000000000
+skipReceiverChange	src/call.ts:changedReceiver	host:hostfn:0042|undef
+receiverChange	src/call.ts:changedReceiver	host:hostfn:0042|hostfn:0046|hostfn:0043|num:4014000000000000|cb:0(num:4008000000000000)|num:401c000000000000
+direct	src/call.ts:direct	host:hostfn:0046|cb:0(num:4008000000000000)|undef
+local	src/shadow.ts:local
+message	src/call.ts:nonCallable	host:hostfn:0042|bool:0

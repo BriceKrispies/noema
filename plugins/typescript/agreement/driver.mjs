@@ -41,10 +41,12 @@ import { registerHooks } from "node:module";
 import { join, resolve as resolvePath } from "node:path";
 
 const [mode, first, second] = process.argv.slice(2);
-// taken before the stub host replaces the globals the boundary names
-const setImm = globalThis.setImmediate;
-const RealDate = globalThis.Date;
-const realReflect = globalThis.Reflect;
+// A program can read the writable globalThis binding through a provider.
+// The driver must never consume that provider's replies during setup.
+const nativeGlobal = globalThis;
+const setImm = nativeGlobal.setImmediate;
+const RealDate = nativeGlobal.Date;
+const realReflect = nativeGlobal.Reflect;
 // A program can define a class named Number. Only the intrinsic constructor
 // itself gets this stable wire name. Other functions keep their case-local ids.
 const intrinsicNames = new WeakMap(Object.entries({
@@ -55,8 +57,8 @@ let observingReflect = false;
 // Force Node's lazy web globals to load now, while the real constructors are installed: Node internals load several
 // of them (and undici's modules, which construct some of them) on first touch, and loading one after `installHost`
 // replaced the globals it constructs (TextDecoder, FormData, URL, ...) would run its module against the stub handles.
-for (const name of Object.getOwnPropertyNames(globalThis)) {
-  try { void globalThis[name]; } catch { /* a lazy global this Node does not provide */ }
+for (const name of Object.getOwnPropertyNames(nativeGlobal)) {
+  try { void nativeGlobal[name]; } catch { /* a lazy global this Node does not provide */ }
 }
 const settle = () => new Promise((r) => setImm(r));
 
@@ -145,8 +147,12 @@ function request(op, parts, args = []) {
     if (a instanceof Callback || a instanceof NewAnswer || a instanceof CallAnswer) {
       let rep;
       try {
-        if (a instanceof Callback) rep = ["ret", [args[a.index](...a.args)]];
-        else if (a instanceof NewAnswer) rep = ["ret", [new args[a.index](...a.args)]];
+        if (a instanceof Callback) {
+          // A plain callback receives undefined in strict code. A member
+          // call here would expose the driver's private argument array.
+          const callback = args[a.index];
+          rep = ["ret", [callback(...a.args)]];
+        } else if (a instanceof NewAnswer) rep = ["ret", [new args[a.index](...a.args)]];
         else {
           const inst = [...links.entries()].find(([, h]) => h === a.target);
           if (inst === undefined) throw new Error("no instance holds the handle");
@@ -236,13 +242,13 @@ function makeHostFn(name) {
 // helpers decide what to read, how often to read it, and which calls to make.
 // The Reflect object stays an object, including during typeof checks.
 function installReflection() {
-  if (globalThis.Reflect !== realReflect) throw Error("shadowed host Reflect");
-  const binding = Object.getOwnPropertyDescriptor(globalThis, "Reflect");
+  if (nativeGlobal.Reflect !== realReflect) throw Error("shadowed host Reflect");
+  const binding = Object.getOwnPropertyDescriptor(nativeGlobal, "Reflect");
   const saved = ["metadata", "decorate"].map(key =>
     [key, Object.getOwnPropertyDescriptor(realReflect, key)]);
   function restore() {
     observingReflect = false;
-    Object.defineProperty(globalThis, "Reflect", binding);
+    Object.defineProperty(nativeGlobal, "Reflect", binding);
     for (const [key, descriptor] of saved) {
       if (descriptor) Object.defineProperty(realReflect, key, descriptor);
       else delete realReflect[key];
@@ -282,19 +288,19 @@ function installClock() {
   // The clock adapter is also the constructor emitted for Date metadata.
   intrinsicNames.set(ClockDate, "Date");
   ClockDate.now = () => request("clock", []);
-  Object.defineProperty(globalThis, "Date", { configurable: true, writable: true, value: ClockDate });
+  Object.defineProperty(nativeGlobal, "Date", { configurable: true, writable: true, value: ClockDate });
 }
 function installHost() {
   if (clockOn) installClock();
   for (const [kind, name] of boundary) {
     if (kind === "var") {
-      Object.defineProperty(globalThis, name, {
+      Object.defineProperty(nativeGlobal, name, {
         configurable: true,
         get: () => request("global", [name]),
         set: (v) => { request("setglobal", [name, v], [v]); },
       });
     } else {
-      Object.defineProperty(globalThis, name, { configurable: true, writable: true, value: handle(name) });
+      Object.defineProperty(nativeGlobal, name, { configurable: true, writable: true, value: handle(name) });
     }
   }
 }
@@ -516,7 +522,7 @@ function exportNames(source) {
 }
 
 function wrapperSource(source) {
-  let text = "const host = globalThis[Symbol.for(\"noema.host\")];\n";
+  let text = "const host = Symbol[Symbol.for(\"noema.host\")];\n";
   for (const n of exportNames(source)) {
     text += n === "default" ? "export default host(\"default\");\n" : "export const " + n + " = host(" + JSON.stringify(n) + ");\n";
   }
@@ -585,7 +591,7 @@ function instrumentTree(dir, map, hostMods, prefix = "") {
       });
       // Let Node evaluate each import.meta.url read at the original expression.
       const loader = text.includes("import.meta") ?
-        'globalThis[Symbol.for("noema.moduleURL")](import.meta, ' + JSON.stringify(prefix + entry.name) + ');\n' : "";
+        'Symbol[Symbol.for("noema.moduleURL")](import.meta, ' + JSON.stringify(prefix + entry.name) + ');\n' : "";
       writeFileSync(path, loader + instrumentModule(text));
     }
   }
@@ -593,7 +599,7 @@ function instrumentTree(dir, map, hostMods, prefix = "") {
 
 // The stub module of a host module: each binding the program imports is the handle `<module>.<export>`.
 function hostModuleText(spec, names) {
-  let text = "const host = globalThis[Symbol.for(\"noema.host\")];\n";
+  let text = "const host = Symbol[Symbol.for(\"noema.host\")];\n";
   [...names].forEach((n, i) => {
     text += "const b" + i + " = host(" + JSON.stringify(spec + "." + n) + ");\nexport { b" + i + " as " + JSON.stringify(n) + " };\n";
   });
@@ -664,8 +670,10 @@ if (mode === "closed") {
   process.stdout.write("instrumented " + dst + "\n");
 } else if (mode === "call") {
   boundary = readBoundary(process.argv[5]).globals;
-  globalThis[Symbol.for("noema.host")] = handle;
-  globalThis[Symbol.for("noema.moduleURL")] = (meta, path) => {
+  // Generated module helpers must also bypass an intercepted globalThis.
+  // Keep them on the same intrinsic used to look up their private keys.
+  Symbol[Symbol.for("noema.host")] = handle;
+  Symbol[Symbol.for("noema.moduleURL")] = (meta, path) => {
     Object.defineProperty(meta, "url", { configurable: true, enumerable: true, get: () => request("moduleURL", [path]) });
   };
   // every module of a case's graph carries the case in its URL, so each case evaluates its modules afresh
