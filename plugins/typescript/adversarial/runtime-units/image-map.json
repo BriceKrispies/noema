@@ -1,0 +1,9 @@
+{
+  "imports": {
+    "fixture-runtime-map": "./src/decoy/state.js",
+    "./src/provider/mapped": "./src/provider/mapped.js"
+  },
+  "scopes": {
+    "./src/client/": { "fixture-runtime-map": "./src/provider/mapped.js" }
+  }
+}

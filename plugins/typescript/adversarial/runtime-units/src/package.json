@@ -1,0 +1,15 @@
+{
+  "type": "module",
+  "name": "fixture-runtime-self",
+  "exports": {
+    ".": {
+      "require": "./decoy/state.js",
+      "node": { "import": "./provider/counter.js", "default": "./decoy/state.js" }
+    }
+  },
+  "imports": {
+    "#counter": "./provider/counter.js",
+    "#decoy": "./decoy/state.js",
+    "#require-only": { "require": "./provider/counter.js" }
+  }
+}

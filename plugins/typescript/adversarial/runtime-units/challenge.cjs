@@ -6,7 +6,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
-const {verify} = require("../../export/link.cjs");
+const {verify:verifyAt} = require("../../export/link.cjs");
+const verify = dir => verifyAt(dir,__dirname,"image-map.json");
 
 const src = path.resolve(process.argv[2]);
 const tmp = process.argv[3] ? path.resolve(process.argv[3]) :
@@ -30,9 +31,30 @@ const valid = admitted(original);
 assert(valid, "original client must have a checked runtime view");
 assert(valid.edges.some(e => e.target === "src/provider/state.ts" && e.file === "src/client/live.ts"));
 assert(!valid.edges.some(e => e.file === "src/client/erased.ts"));
+const mapped = spec => valid.edges.find(e=>e.spec===spec && e.reason==="mapped-esm");
+assert.equal(mapped("fixture-runtime-self").loader.kind,"package-self");
+assert.equal(mapped("#counter").loader.kind,"package-imports");
+assert.equal(mapped("fixture-runtime-map").loader.scope,"./src/client/");
+assert.equal(mapped("../provider/mapped").loader.scope,"./");
+assert.equal(mapped("fixture-runtime-map").target,mapped("../provider/mapped").target);
+assert(!mapped("#require-only"));
+assert(original.admissions.some(a=>a.index===decoy && a.edges.some(e=>e.spec==="#decoy")),
+  "a same-unit package import needs its own checked view");
+assert.throws(()=>verifyAt(src,__dirname),{code:"ERR_ASSERTION"});
+const {loader}=require("../../export/loader.cjs");
+const rewrite=path.join(tmp,"rewrite");
+fs.mkdirSync(rewrite);
+fs.writeFileSync(path.join(rewrite,"package.json"),'{"type":"module"}');
+fs.writeFileSync(path.join(rewrite,"map.json"),JSON.stringify({imports:{
+  "./provider.ts":"./provider.js","./provider.js":"./decoy.js"
+}}));
+const image=loader(rewrite,"map.json");
+assert(!image.resolve("client.ts","./provider.ts","provider.ts"));
+assert(!image.resolve("client.ts","./provider.js","provider.ts"));
+assert(image.resolve("client.ts","./provider.js","decoy.ts"));
 // The earlier sibling is a valid edge. Its body must not run when the
 // subsequent alias or declaration has no runtime provider.
-for (const file of ["unmapped", "absent-js", "absent-mjs", "absent-cjs"]) {
+for (const file of ["unmapped", "absent-js", "absent-mjs", "absent-cjs", "condition"]) {
   assert.deepEqual(valid.edges.filter(e=>e.file==="src/client/"+file+".ts").map(e=>e.target),
     ["src/provider/earlier.ts"]);
 }
@@ -70,6 +92,39 @@ function update(dir, i, edit) {
   fs.writeFileSync(file, JSON.stringify(proof) + "\n");
 }
 const flip = sha => (sha.startsWith("0") ? "1" : "0") + sha.slice(1);
+// Mutate the caller's selected image in a fresh directory. Keep both
+// checker manifests and all their hashes unchanged.
+function stale(label,edit) {
+  const root=path.join(tmp,label);
+  fs.mkdirSync(root);
+  fs.cpSync(path.join(__dirname,"src"),path.join(root,"src"),{recursive:true});
+  fs.copyFileSync(path.join(__dirname,"image-map.json"),path.join(root,"image-map.json"));
+  assert.deepEqual(verifyAt(src,root,"image-map.json"),original);
+  edit(root);
+  assert.throws(()=>verifyAt(src,root,"image-map.json"),{code:"ERR_ASSERTION"});
+  ++checks;
+}
+stale("edited-import-map",root=>fs.appendFileSync(path.join(root,"image-map.json"),"\n"));
+stale("new-nearest-scope",root=>fs.writeFileSync(path.join(root,"src/client/package.json"),'{"type":"module"}'));
+stale("non-module-target",root=>fs.writeFileSync(path.join(root,"src/provider/package.json"),'{"type":"commonjs"}'));
+stale("invalid-target-scope",root=>fs.writeFileSync(path.join(root,"src/decoy/package.json"),'{"type":'));
+stale("changed-implementation",root=>fs.appendFileSync(path.join(root,"src/provider/mapped.ts"),"\n"));
+stale("changed-conditions",root=>{
+  const file=path.join(root,"src/package.json");
+  const config=JSON.parse(fs.readFileSync(file));
+  config.exports["."]={default:"./decoy/state.js",import:"./provider/counter.js"};
+  fs.writeFileSync(file,JSON.stringify(config));
+});
+deny("invented-condition",dir=>update(dir,client,p=>p.policy.conditions.push("require")));
+deny("forged-package-witness",dir=>update(dir,client,p=>{
+  for(const q of [p,p.view]) {
+    const r=q.requests.find(e=>e.spec==="#counter");
+    r.loader.sha=flip(r.loader.sha);
+  }
+}));
+deny("invented-map-scope",dir=>update(dir,client,p=>{
+  for(const q of [p,p.view]) q.requests.find(e=>e.spec==="fixture-runtime-map").loader.scope="./";
+}));
 const state = file => file.path === "src/provider/state.ts";
 const seed = edge => edge.file === "src/client/live.ts" && edge.spec === "../provider/seed.js";
 deny("different-environment", dir => update(dir, provider, p => {

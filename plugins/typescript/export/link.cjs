@@ -8,6 +8,8 @@ const crypto = require("node:crypto");
 const assert = require("node:assert/strict");
 const {isDeepStrictEqual} = require("node:util");
 const {compatible,projections} = require("./projection.cjs");
+const {loader} = require("./loader.cjs");
+const resolved = r => r.reason==="relative-esm" || r.reason==="mapped-esm";
 const digest = b => crypto.createHash("sha256").update(b).digest("hex");
 function decode(h) {
   assert(/^(?:[a-f0-9]{4})+$/.test(h));
@@ -71,13 +73,13 @@ function inspect(bytes,proof,linked) {
     if (im.target.startsWith("F")) {
       const target=files[Number(im.target.slice(1))-1];
       assert(target && target.path===edge.target,"different runtime target");
-      if (linked) assert.equal(edge.reason,"relative-esm","runtime loader evidence missing");
+      if (linked) assert(resolved(edge),"runtime loader evidence missing");
     } else if (edge.target!==null) {
       assert(im.target.startsWith("E") && decode(im.target.slice(1))===path.posix.basename(edge.target),
         "project request lost its provider identity");
-      if (linked && edge.reason==="relative-esm" && files.some(f=>f.path===edge.target))
+      if (linked && resolved(edge) && files.some(f=>f.path===edge.target))
         throw Error("absent target in checked view");
-    } else if (linked && edge.reason==="relative-esm") {
+    } else if (linked && resolved(edge)) {
       throw Error("absent target in checked view");
     }
     live.delete(key);
@@ -85,7 +87,10 @@ function inspect(bytes,proof,linked) {
   assert.equal(live.size,0,"request absent or erased in export");
   return header;
 }
-function verify(dir) {
+function verify(dir,root,mapName) {
+  // The input root and loader selection come from the caller, never the
+  // evidence directory. Re-resolve against current package and map bytes.
+  const resolver=loader(root,mapName);
   const index = new Map(), owners = new Map(), admissions = [], summary = {};
   const count = key => summary[key] = (summary[key]||0)+1;
   const at = f => path.join(dir,f);
@@ -95,6 +100,7 @@ function verify(dir) {
     const m = /^export-(\d+)\.tsx1$/.exec(name);
     if (!m) continue;
     const proof = JSON.parse(read("runtime-"+m[1]+".json"));
+    assert.deepEqual(proof.policy,resolver.policy,"different runtime loader configuration");
     assert.equal(String(proof.index),m[1]);
     assert(!index.has(proof.index));
     index.set(proof.index,proof);
@@ -117,7 +123,7 @@ function verify(dir) {
     assert.equal(digest(input),view.sha,"stale runtime view");
     assert.deepEqual(inspect(input,view,true),p.header);
     assert.deepEqual(view.files.slice(0,p.files.length),p.files);
-    assert(view.files.length>p.files.length);
+    assert(view.files.length>=p.files.length);
     const present = new Set(), reasons = new Set();
     // All retained requests of every incorporated file must identify the
     // same runtime dependency under both checkers, including re-exports.
@@ -165,10 +171,20 @@ function verify(dir) {
       assert(present.has(r.file));
       if (!present.has(r.target)) continue;
       if (r.reason==="missing-runtime-export") reasons.add(r.reason);
-      if (r.reason!=="relative-esm") continue;
-      const physical = path.posix.join(path.posix.dirname(r.file),r.spec);
-      assert.equal(physical,r.target.replace(/\.mts$/,".mjs").replace(/\.ts$/,".js"));
-      if (owners.get(r.file)?.proof!==owners.get(r.target)?.proof) edges.push(r);
+      if (!resolved(r)) continue;
+      const witness=resolver.resolve(r.file,r.spec,r.target);
+      assert(witness,"unproved runtime target");
+      assert.deepEqual(r.loader,witness,"stale loader witness");
+      if (r.reason==="mapped-esm") {
+        assert.notEqual(witness.kind,"relative-esm");
+        // Do not let the two manifests agree on a previous source snapshot.
+        for (const name of [r.file,r.target]) {
+          const owner=owners.get(name);
+          if (owner) assert.equal(digest(fs.readFileSync(path.join(root,name))),owner.file.sha,
+            "changed loader source: "+name);
+        }
+      } else assert.equal(witness.kind,"relative-esm");
+      if (r.reason==="mapped-esm" || owners.get(r.file)?.proof!==owners.get(r.target)?.proof) edges.push(r);
     }
     if (!edges.length) reasons.add("no-eligible-edge");
     if (reasons.size) {
@@ -177,12 +193,12 @@ function verify(dir) {
     }
     admissions.push({index:p.index,sha:view.sha,edges});
   }
-  return {summary,admissions};
+  return {policy:resolver.policy,summary,admissions};
 }
 module.exports = {verify};
 if (require.main===module) {
   const dir = process.argv[2];
-  const result = verify(dir);
+  const result = verify(dir,path.resolve(process.argv[3]),process.argv[4]);
   // Publish the selection last. No directory scan for partially written
   // candidates, and no "best effort" view on a failed verification.
   fs.writeFileSync(path.join(dir,"runtime-links.json"),JSON.stringify(result)+"\n",{flag:"wx"});

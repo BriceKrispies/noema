@@ -1,0 +1,15 @@
+[
+ {
+  "capability": "Reconcile retained runtime requests with independently replayed package and import-map resolution in checked source-relative ESM views. (WG-7328)",
+  "status": "partial",
+  "modules": [
+   "TypeScriptPlugin.Export",
+   "TypeScriptPlugin.JsModules",
+   "TypeScriptPlugin.JsCensus"
+  ],
+  "limitations": [
+   "Emitted .js endpoints require explicit module package scopes. Package self exports and private imports require literal targets and supported Node import conditions. Other package searches, custom conditions and guessed workspace or directory resolution are unavailable.",
+   "NOEMA_ESM_IMPORT_MAP selects an exact project-root JSON import map for the runtime image. This explicit contract supports local emitted targets and directory scopes. Compiler paths alone cannot enable it."
+  ]
+ }
+]

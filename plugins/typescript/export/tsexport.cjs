@@ -394,6 +394,7 @@ function emitProgram(R) {
   }
   const runtime = prog && process.argv.includes("--runtime-links") ?
     require("./runtime.cjs").capture({ts, program, checker, options, files, relPath, inBase, toolchain,
+      load, baseDir, mapName:process.argv.includes("--esm-import-map") ? flag("--esm-import-map") : null,
       index:R.idx, errors:entriesAll.some(e => e.file === null)}) : undefined;
   const config = {
     ts, program, checker, options, files, relPath, prog, toolchain, out, u16, compact:enabled, runtime,

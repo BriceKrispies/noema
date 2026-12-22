@@ -1,3 +1,5 @@
 live	src/client/live.ts:live
 cycle	src/client/cycle.ts:cycle
 erased	src/client/erased.ts:erased
+package	src/client/package.ts:packageValue
+mapped	src/client/mapped.ts:mapped

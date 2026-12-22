@@ -46,6 +46,13 @@ cd "$(dirname "$0")/.."
 # same way for both (WG-6782): tracked paths are resolved under ROOT and compared with PROJECT
 ROOT="$(git -C "$1" rev-parse --show-toplevel)"; PFX="$(git -C "$1" rev-parse --show-prefix)"; PFX="${PFX%/}"
 PROJECT="$ROOT${PFX:+/$PFX}"; OUT="$2"; BUDGET="${3:-0}"
+# The optional map is a caller-selected runtime contract at the image
+# root. Never treat checker paths or an arbitrary discovered map as one.
+map_args=(); map_name=()
+if [[ -n "${NOEMA_ESM_IMPORT_MAP:-}" ]]; then
+  map_args=(--esm-import-map "$NOEMA_ESM_IMPORT_MAP")
+  map_name=("$NOEMA_ESM_IMPORT_MAP")
+fi
 mkdir -p "$OUT/kinds"
 OUT="$(cd "$OUT" && pwd)"
 REL="$PFX"
@@ -258,7 +265,7 @@ node_export() {
     --grant-tree-r "$(w "$ROOT")" --grant-r "$(w "$PWD/plugins/typescript/export")" --grant-r "$(w "$PWD/runtime/telemetry")" --grant-r "$(w "$PWD/runtime/compute")" --grant-r "$(w "$PWD/runtime/inputs")" --grant-r "${tsl%\\lib}" --grant-w "$(w "$OUT")" \
     "${trace_node[@]}" --mem "$export_mem" --cpu 1800000 --wall "$NOEMA_WALL_MS" -- "$(heap_for "$export_mem")" --expose-gc --preserve-symlinks --preserve-symlinks-main \
     "$(w "$PWD/plugins/typescript/export/tsexport.cjs")" --tslib "$tsl" --project "$(w "$PROJECT/tsconfig.json")" \
-    --plan "$(w "$OUT/plan.json")" --runtime-links --unit "$units" --out-dir "$(w "$OUT")" --toolchain-dir "$(w "$OUT")" $([ "${NOEMA_COMPUTE:-on}" = off ] && echo --no-compute) \
+    --plan "$(w "$OUT/plan.json")" --runtime-links "${map_args[@]}" --unit "$units" --out-dir "$(w "$OUT")" --toolchain-dir "$(w "$OUT")" $([ "${NOEMA_COMPUTE:-on}" = off ] && echo --no-compute) \
     "${reuse_args[@]}" "--telemetry=$(trace_file "02-export-$BATCH")" "--telemetry-run=$RUN"
 }
 # the programs of unit $1, from the plan
@@ -352,9 +359,9 @@ if [ -s "$OUT/l2-list.tsv" ]; then
   # available. Apply the same decoder, source checks and native typecheck.
   runtime_links() {
     .lake/build/bin/noema-sandbox-demo.exe "$NODE" --telemetry="$NOEMA_LAUNCHER_TELEMETRY" \
-      --grant-r "$(w "$PWD/plugins/typescript/export")" --grant-w "$(w "$OUT")" \
+      --grant-r "$(w "$PWD/plugins/typescript/export")" --grant-tree-r "$(w "$PROJECT")" --grant-w "$(w "$OUT")" \
       "${trace_node[@]}" --mem 4000000000 --cpu 300000 --wall "$NOEMA_WALL_MS" -- \
-      --preserve-symlinks --preserve-symlinks-main "$(w "$PWD/plugins/typescript/export/link.cjs")" "$(w "$OUT")"
+      --preserve-symlinks --preserve-symlinks-main "$(w "$PWD/plugins/typescript/export/link.cjs")" "$(w "$OUT")" "$(w "$PROJECT")" "${map_name[@]}"
   }
   stage 07 runtime-links runtime_links
   while read -r label i edges; do

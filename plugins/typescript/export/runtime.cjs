@@ -5,14 +5,16 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const {loader} = require("./loader.cjs");
 const hash = () => crypto.createHash("sha256");
-function capture({ts,program,checker,options,files,relPath,inBase,toolchain,index,errors}) {
+function capture({ts,program,checker,options,files,relPath,inBase,toolchain,index,errors,load,baseDir,mapName}) {
+  const resolver = load(()=>loader(baseDir,mapName));
   const owned = new Set(files), sources = [], requests = [], seen = new Set(), providers = [];
   const eligible = new Set();
   const moduleKind = ts.getEmitModuleKind(options);
   const esm = [ts.ModuleKind.ES2015,ts.ModuleKind.ES2020,ts.ModuleKind.ES2022,ts.ModuleKind.ESNext].includes(moduleKind);
-  // The runtime is a source-relative ESM image. No path mapping, package
-  // loader, rootDirs overlay, directory index or extension search is implied.
+  // A checker path is only a candidate. Runtime resolution below must
+  // independently reach the same emitted file in the selected ESM image.
   const environment = JSON.stringify([ts.version,toolchain?.integrity,moduleKind,
     ts.getEmitScriptTarget(options),options.moduleResolution,ts.getUseDefineForClassFields(options),
     ...["experimentalDecorators","emitDecoratorMetadata","importHelpers","noEmitHelpers",
@@ -30,14 +32,14 @@ function capture({ts,program,checker,options,files,relPath,inBase,toolchain,inde
     if (!r || r.isExternalLibraryImport) return;
     return program.getSourceFile(r.resolvedFileName);
   }
-  function direct(sf,literal,tf) {
-    const spec = literal.text;
+  function route(sf,literal,tf) {
     if (!esm || !tf || tf.isDeclarationFile || !ts.isExternalModule(tf) ||
-        !/^\.\.?\/[^\\?#%:]+\.m?js$/.test(spec) || !inBase(path.resolve(tf.fileName))) return false;
-    const target = relPath(tf.fileName);
-    if (!/\.(ts|mts)$/.test(target) || !/\.(ts|mts)$/.test(relPath(sf.fileName))) return false;
-    return path.posix.join(path.posix.dirname(relPath(sf.fileName)),spec) ===
-      target.replace(/\.mts$/, ".mjs").replace(/\.ts$/, ".js");
+        !inBase(path.resolve(tf.fileName))) return;
+    // The TypeScript erasure pass runs before the emit-time rewrite.
+    // Never resolve an import map against a spelling Node will not see.
+    if (options.rewriteRelativeImportExtensions && /^\.\.?\//.test(literal.text) &&
+        !/\.m?js$/.test(literal.text)) return;
+    return load(()=>resolver.resolve(relPath(sf.fileName),literal.text,relPath(tf.fileName)));
   }
   function emittedNames(s) {
     const names = [];
@@ -62,11 +64,14 @@ function capture({ts,program,checker,options,files,relPath,inBase,toolchain,inde
   function describe(sf,node,emitted) {
     const literal = node.moduleSpecifier, tf = resolution(sf,literal);
     const names = emittedNames(emitted);
+    const witness = route(sf,literal,tf);
     const reason = !tf ? "external-or-unresolved" : tf.isDeclarationFile ? "declaration-only" :
       node.attributes || node.assertClause ? "import-attributes" :
-      !direct(sf,literal,tf) ? "loader-required" : !values(tf,names) ? "missing-runtime-export" : "relative-esm";
-    if (reason === "relative-esm") eligible.add(literal);
+      !witness ? "loader-required" : !values(tf,names) ? "missing-runtime-export" :
+      witness.kind==="relative-esm" ? "relative-esm" : "mapped-esm";
+    if (reason === "relative-esm" || reason === "mapped-esm") eligible.add(literal);
     return {file:relPath(sf.fileName), offset:node.getStart(sf), spec:literal.text, names,
+      ...(reason==="mapped-esm" || reason==="relative-esm" ? {loader:witness} : {}),
       target:tf && inBase(path.resolve(tf.fileName)) ? relPath(tf.fileName) : null, reason};
   }
   // ORIGIN in a standalone export is a display label. In a linked
@@ -87,10 +92,10 @@ function capture({ts,program,checker,options,files,relPath,inBase,toolchain,inde
     request(sf,node,emitted) {
       const edge = describe(sf,node,emitted);
       requests.push(edge);
-      if (edge.reason === "relative-esm") enqueue(resolution(sf,node.moduleSpecifier));
+      if (eligible.has(node.moduleSpecifier)) enqueue(resolution(sf,node.moduleSpecifier));
     },
     finish(config,writeExport,output) {
-      const proof = {index,environment,files:sources,requests,origins:runtime.origins,texts:runtime.texts,
+      const proof = {index,environment,policy:resolver.policy,files:sources,requests,origins:runtime.origins,texts:runtime.texts,
         sha:runtime.hash.digest("hex"),errors,esm};
       const rejected = new Set();
       // One object per compiler source, including alias diamonds and cycles.
@@ -110,14 +115,15 @@ function capture({ts,program,checker,options,files,relPath,inBase,toolchain,inde
             const node = ts.getOriginalNode(s);
             if (node.parent !== sf || ts.getOriginalNode(s.moduleSpecifier)!==node.moduleSpecifier)
               throw Error("provider request lost its compiler origin");
-            const edge = describe(sf,node,s);
-            if (edge.reason === "relative-esm") enqueue(resolution(sf,node.moduleSpecifier));
+            describe(sf,node,s);
+            if (eligible.has(node.moduleSpecifier)) enqueue(resolution(sf,node.moduleSpecifier));
           }
         } finally { tx.dispose(); }
       }
       const checked = providers.filter(sf=>!rejected.has(sf));
       proof.rejected = [...rejected].map(sf=>relPath(sf.fileName));
-      if (!errors && checked.length) {
+      if (!errors && (checked.length || requests.some(r=>r.reason==="mapped-esm" &&
+          files.some(f=>relPath(f.fileName)===r.target)))) {
         const all = files.concat(checked);
         const linked = {hash:hash(),files:[],requests:[],origins:{},origin,texts:{},file,
           request(sf,n,s) { this.requests.push(describe(sf,n,s)); },
@@ -125,7 +131,7 @@ function capture({ts,program,checker,options,files,relPath,inBase,toolchain,inde
             if (tf.isDeclarationFile) return false;
             // A second spelling must not turn an unproved alias into a
             // resolved module just because its target entered this view.
-            return eligible.has(literal) && direct(sf,literal,tf) && resolution(sf,literal)===tf &&
+            return eligible.has(literal) && resolution(sf,literal)===tf &&
               !literal.parent.attributes && !literal.parent.assertClause;
           }};
         writeExport({...config,files:all,runtime:linked,prog:null,

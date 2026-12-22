@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # WG-7327. Use the standard unit planner, the checked exporter, and an
-# independent fresh ESM image. No test loader or path mappings in Node.
+# independent fresh ESM image with package scopes and an explicit import map.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out="$1"
@@ -26,8 +26,8 @@ exporter=("$tools\tsexport.cjs" --tslib "$TSLIB" --project "$src\tsconfig.json")
 node_sbx "${exporter[@]}" --repo "$src" --tracked "$dest\tracked.txt" --units-out "$dest\units.tsv"
 .lake/build/bin/noema.exe units plan "$dest\units.tsv" "$dest\plan.json" > "$out/plan.txt"
 units=$(python -c "import sys,json; print(','.join(map(str,range(len(json.load(open(sys.argv[1]))['units'])))))" "$out/plan.json")
-node_sbx "${exporter[@]}" --plan "$dest\plan.json" --unit "$units" --out-dir "$dest" --runtime-links --validate-reuse
-node_sbx "$tools\link.cjs" "$dest"
+node_sbx "${exporter[@]}" --plan "$dest\plan.json" --unit "$units" --out-dir "$dest" --runtime-links --esm-import-map image-map.json --validate-reuse
+node_sbx "$tools\link.cjs" "$dest" "$src" image-map.json
 node_sbx "$src\challenge.cjs" "$dest"
 id=$(python - "$out" <<'PY'
 import json,sys
@@ -54,7 +54,7 @@ assert 'UNTYPED ' not in report and 'JS-CENSUS-OK ' in report
 linked={s.split(' ',2)[2] for s in report.splitlines() if s.startswith('ENTRY-BLOCKED ')}
 rows=[json.loads(l) for l in (out/'negative.jsonl').read_text().splitlines() if l.startswith('{')]
 expected=[l.split('\t') for l in (project/'refusals.tsv').read_text().splitlines()]
-assert [[r['id'],r['key']] for r in rows]==expected and len(rows)==4
+assert [[r['id'],r['key']] for r in rows]==expected and len(rows)==5
 for r in rows:
     assert r['key'].split(':')[0] in linked and 'module-evaluation-refused' in r['outcome'],r
 print("Verified independent link failures",len(rows))

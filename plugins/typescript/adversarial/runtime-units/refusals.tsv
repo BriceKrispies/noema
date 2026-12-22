@@ -2,3 +2,4 @@ unmapped	src/client/unmapped.ts:unmapped
 absent-js	src/client/absent-js.ts:absent
 absent-mjs	src/client/absent-mjs.ts:absent
 absent-cjs	src/client/absent-cjs.ts:absent
+condition	src/client/condition.ts:wrongCondition

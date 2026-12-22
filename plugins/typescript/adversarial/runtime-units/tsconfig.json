@@ -9,7 +9,14 @@
     "strict": true,
     "rootDir": "src",
     "outDir": "dist",
-    "paths": { "fixture-runtime-no-loader": ["./src/provider/state.ts"] }
+    "paths": {
+      "fixture-runtime-no-loader": ["./src/provider/state.ts"],
+      "fixture-runtime-self": ["./src/provider/counter.ts"],
+      "#counter": ["./src/provider/counter.ts"],
+      "#decoy": ["./src/decoy/state.ts"],
+      "#require-only": ["./src/provider/counter.ts"],
+      "fixture-runtime-map": ["./src/provider/mapped.ts"]
+    }
   },
   "include": ["src/**/*"]
 }
