@@ -61,10 +61,10 @@ private def patternSourceDef : DefDecl :=
           (iteB (ieq kind (il 3)) (il setProtoIndex) (il mapProtoIndex))
         let ordinary := band (ieq (classOf obj) kind)
           (refCase (protoOf obj) (fun p => ieq p proto) bFalse)
-        let absent := iteB (ieq kind (il 1))
-          (bnot (call3 "js.heap.hasProperty" id key h))
+        let unmodified := iteB (ieq kind (il 1))
+          (arrayIntrinsic obj key h)
           (ilt (call3 "js.heap.find" (slotsOf obj) key (il 0)) (il 0))
-        iteB (band ordinary absent) src no)
+        iteB (band ordinary unmodified) src no)
       (iteB (ieq kind (il 1)) (valueCase src [(4, 1, fun _ => src), (5, 1, fun _ => src)] no) no))
 
 def isThrownB (v : B) : B := call1 "js.lib.isThrown" v

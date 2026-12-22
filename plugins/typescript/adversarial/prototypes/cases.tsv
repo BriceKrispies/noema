@@ -5,6 +5,7 @@ chain	src/prototypes.ts:noImplicitObject
 builtin	src/prototypes.ts:inheritedBuiltin
 function	src/prototypes.ts:functionAncestry
 array	src/prototypes.ts:arrayAncestry
+arrayBuiltin	src/prototypes.ts:arrayBuiltin
 classes	src/prototypes.ts:classAncestry
 invalid	src/prototypes.ts:invalidPrototype
 symbol	src/prototypes.ts:symbolIsPrimitive

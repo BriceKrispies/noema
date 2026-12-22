@@ -46,6 +46,15 @@ export function arrayAncestry() {
   return child instanceof Object && child instanceof Array && !Array.isArray(child);
 }
 
+export function arrayBuiltin() {
+  const inherited = Object.create([]);
+  const bare = Object.create(null);
+  const key = 'map';
+  return key in inherited && !(key in bare) &&
+    Reflect.has(inherited, key) && !Reflect.has(bare, key) &&
+    Reflect.has(inherited, Symbol.iterator) && !Reflect.has(bare, Symbol.iterator);
+}
+
 class Parent {}
 class Child extends Parent {}
 export function classAncestry() {

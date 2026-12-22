@@ -5,6 +5,7 @@ chain	bool:1
 builtin	bool:1
 function	bool:1
 array	bool:1
+arrayBuiltin	bool:1
 classes	bool:1
 invalid	bool:1
 symbol	bool:1

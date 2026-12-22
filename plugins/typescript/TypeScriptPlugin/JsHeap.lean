@@ -379,11 +379,31 @@ private def objectMemberDef : DefDecl :=
   def1 .bytes .bool fun key =>
     objectProtoNames.foldr (fun name rest => bor (call2 "js.lib.bytesEq" key (strLit name)) rest) bFalse
 
+/-- The realm's Array.prototype stores its own length explicitly. The
+remaining ECMA-262 methods and well-known symbols are implicit descriptors.
+Use the same private key encoding as the symbol heap. -/
+private def arrayMemberDef : DefDecl :=
+  def1 .bytes .bool fun key =>
+    let names := ["constructor", "at", "concat", "copyWithin", "fill", "find", "findIndex",
+      "findLast", "findLastIndex", "lastIndexOf", "pop", "push", "reverse", "shift", "unshift",
+      "slice", "sort", "splice", "includes", "indexOf", "join", "keys", "entries", "values",
+      "forEach", "filter", "flat", "flatMap", "map", "every", "some", "reduce", "reduceRight",
+      "toReversed", "toSorted", "toSpliced", "with", "toLocaleString", "toString"]
+    let symbol (name : String) :=
+      call2 "js.lib.bytesEq" key (bcat (primB .bytesMake [il 1, litB (.u8 2)]) (strLit name))
+    iteB (ieq (imod (primB .bytesLen [key]) (il 2)) (il 1))
+      (bor (symbol "iterator") (symbol "unscopables"))
+      (names.foldr (fun name rest => bor (call2 "js.lib.bytesEq" key (strLit name)) rest) bFalse)
+
+private def implicitArrayMember (id key : B) : B :=
+  band (ieq id (il arrayProtoIndex)) (call1 "js.heap.arrayMember" key)
+
 private def implicitMember (id key : B) : B :=
   band (ieq id (il objectProtoIndex)) (call1 "js.heap.objectMember" key)
 
 private def checkObjectMember (id key : B) (ty : Ty) (body : B) : B :=
-  iteB (implicitMember id key) (failB ty "js.refused.object-prototype-property") body
+  iteB (implicitMember id key) (failB ty "js.refused.object-prototype-property")
+    (iteB (implicitArrayMember id key) (failB ty "js.refused.array-prototype-property") body)
 
 /-- `[[GetOwnProperty]]`: the complete descriptor, or the empty descriptor when the property is absent. -/
 def getOwnDef : DefDecl :=
@@ -581,7 +601,7 @@ def hasOwnDef : DefDecl :=
 def hasPropertyDef : DefDecl :=
   defN [.int, .bytes, heapTy] .bool (args3 fun id key h =>
     checkPrototype id .bool <|
-    iteB (implicitMember id key) bTrue <|
+    iteB (bor (implicitMember id key) (implicitArrayMember id key)) bTrue <|
     letB (objAt id h) fun o =>
       iteB (ile (il 0) (findOwnSlot o key)) bTrue
         (missingFunctionMember o key .bool
@@ -621,6 +641,13 @@ def setOnReceiverDef : DefDecl :=
 def setDef : DefDecl :=
   defN [.int, .bytes, vTy, vTy, callTy, heapTy] resTy (args6 fun id key v rcv call h =>
     checkPrototype id resTy <|
+    -- A write to an inherited writable method creates an own receiver
+    -- property. Never install an implicit descriptor on the prototype.
+    iteB (implicitArrayMember id key)
+      (iteB (band (extOf (objAt id h))
+          (bnot (call2 "js.lib.bytesEq" key (bcat (primB .bytesMake [il 1, litB (.u8 2)]) (strLit "unscopables")))))
+        (callN "js.heap.setOnReceiver" [key, v, rcv, h])
+        (failB resTy "js.refused.array-prototype-property")) <|
     checkObjectMember id key resTy <|
     letB (objAt id h) fun o =>
       letB (slotsOf o) fun slots =>
@@ -736,6 +763,7 @@ def ownKeysDef : DefDecl :=
     -- Never expose internal slots or an incomplete descriptor list.
     checkPrototype id vTy <|
     iteB (ieq id (il objectProtoIndex)) (failB vTy "js.refused.object-prototype-property") <|
+    iteB (ieq id (il arrayProtoIndex)) (failB vTy "js.refused.array-prototype-property") <|
     iteB (ieq (classOf (objAt id h)) (il 2)) (failB vTy "js.refused.function-property") <|
     letB (slotsOf (objAt id h)) fun slots =>
       arrVB (arrFoldB slotTy (.array vTy) slots (call3 "js.heap.idxKeys" slots (il (-1)) (arrEmptyB vTy))
@@ -958,6 +986,14 @@ private def withCallback (f h body : B) : B :=
   iteB (refCase f (fun id => ieq (classOf (objAt id h)) (il 2)) bFalse)
     body (failB resTy "js.refused.not-callable")
 
+/-- After proving that the receiver's direct parent is Array.prototype,
+check the actual inherited intrinsic and exclude any installed override.
+HasProperty itself is true for the implicit descriptor. -/
+def arrayIntrinsic (obj key h : B) : B :=
+  band (call1 "js.heap.arrayMember" key)
+    (band (ilt (findOwnSlot obj key) (il 0))
+      (ilt (findOwnSlot (objAt (il arrayProtoIndex) h) key) (il 0)))
+
 /-- Resolve a built-in method before arguments run. Ordinary method overrides
 and non-array receivers cannot be dispatched by the name of a library fold. -/
 def hofReceiverDef : DefDecl :=
@@ -967,7 +1003,7 @@ def hofReceiverDef : DefDecl :=
       letB (objAt id h) fun o =>
         iteB (band (ieq (classOf o) (il 1))
           (band (refCase (protoOf o) (fun p => ieq p (il arrayProtoIndex)) bFalse)
-            (bnot (call3 "js.heap.hasProperty" id key h)))) src no)
+            (arrayIntrinsic o key h))) src no)
       (valueCase src [(5, 1, fun _ => src)]
         (iteB (call1 "js.lib.isNullish" src) (call2 "js.lib.checkNullish" src key) no)))
 
@@ -1453,6 +1489,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.heap.newObject", newObjectDef), ("js.heap.newArray", newArrayDef), ("js.heap.arrayFrom", arrayFromDef),
     ("js.heap.objectCreate", objectCreateDef), ("js.heap.intrinsicInstance", intrinsicInstanceDef),
     ("js.heap.objectMember", objectMemberDef),
+    ("js.heap.arrayMember", arrayMemberDef),
     ("js.heap.getPrototypeOfOrd", getPrototypeOfDef), ("js.heap.protoHasOrd", protoHasDef),
     ("js.heap.setPrototypeOfOrd", setPrototypeOfDef), ("js.heap.rejectedWrite", rejectedWriteDef), ("js.heap.freezeGo", freezeGoDef), ("js.heap.freeze", freezeDef), ("js.heap.preventExtensionsOrd", preventExtensionsDef), ("js.heap.getOwnOrd", getOwnDef),
     ("js.heap.pdAllowed", pdAllowedDef), ("js.heap.pdApply", pdApplyDef), ("js.heap.ordDefine", ordDefineDef),
