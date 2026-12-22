@@ -351,7 +351,7 @@ def constructAttrs (t : Tree) (cn : Construct) : List (String × AttrV) :=
 /-- One round of the translation: the shared context once, then each construct; with a probe, each construct is its own
 piece when `each` (the first round). -/
 def roundM {m : Type → Type} [Monad m] (P : Probe m) (each : Bool) (t : Tree) (cs : List Construct)
-    (consts : Std.HashMap Nat ConstInfo) (tb : JsClasses.Table) (boxed : Std.HashSet Nat) (info : Std.HashMap Nat (Callee × Flags))
+    (consts : Std.HashMap Nat ConstInfo) (tb : JsClasses.Table) (boxed : CapturePlan) (info : Std.HashMap Nat (Callee × Flags))
     (decls : Std.HashMap (Nat × Nat) Nat) (hb : JsHost.Boundary)
     : m (List ((Construct × Except Refusal (DefDecl × Flags)) × Reads)) := do
   let reach ← P.span "js.round.hostReach" (fun _ => []) fun _ =>
@@ -670,7 +670,7 @@ Each round records what changed (`js.fixpoint.changed`: the count, and the first
 after and the refusal that removed one). A fixpoint not reached within the round limit is not used as one (WG-6745): the
 rounds in full decide, and a construct still changing at the limit is refused (`js.refused.fixpoint-limit`). -/
 def fixpointM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (cs : List Construct) (consts : Std.HashMap Nat ConstInfo)
-    (tb : JsClasses.Table) (boxed : Std.HashSet Nat) (a : TreeAnalysis t := {}) :
+    (tb : JsClasses.Table) (boxed : CapturePlan) (a : TreeAnalysis t := {}) :
     m (List (Construct × Except Refusal DefDecl)) := do
   let t ← P.span "js.fixpoint.syntax" (fun _ => [("roots", .n cs.length)]) fun _ =>
     if P.fullRounds then t else indexWalks t (cs.map fun cn => cn.node.id)

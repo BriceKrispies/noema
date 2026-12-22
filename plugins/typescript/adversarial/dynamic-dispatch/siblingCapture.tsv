@@ -1,0 +1,10 @@
+siblingSavedIdentity	src/siblingCapture.ts:siblingSavedIdentity
+siblingBeforeAfter	src/siblingCapture.ts:siblingBeforeAfter
+siblingLetWithoutInitializer	src/siblingCapture.ts:siblingLetWithoutInitializer
+siblingInitializerOrder	src/siblingCapture.ts:siblingInitializerOrder
+siblingNestedGetter	src/siblingCapture.ts:siblingNestedGetter
+siblingAbruptBeforeDeclaration	src/siblingCapture.ts:siblingAbruptBeforeDeclaration
+siblingShadowedBinding	src/siblingCapture.ts:siblingShadowedBinding
+siblingLoopBodies	src/siblingCapture.ts:siblingLoopBodies
+siblingLoopHeader	src/siblingCapture.ts:siblingLoopHeader
+siblingHoistedRead	src/siblingCapture.ts:siblingHoistedRead

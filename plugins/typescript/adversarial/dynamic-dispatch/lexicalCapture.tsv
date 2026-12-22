@@ -1,0 +1,11 @@
+lexicalNestedReceiver	src/lexicalCapture.ts:lexicalNestedReceiver
+lexicalLiveRebind	src/lexicalCapture.ts:lexicalLiveRebind
+lexicalConstMember	src/lexicalCapture.ts:lexicalConstMember
+lexicalOwnUndefined	src/lexicalCapture.ts:lexicalOwnUndefined
+lexicalReadDuringInit	src/lexicalCapture.ts:lexicalReadDuringInit
+lexicalAbruptEscape	src/lexicalCapture.ts:lexicalAbruptEscape
+lexicalAssignDuringInit	src/lexicalCapture.ts:lexicalAssignDuringInit
+lexicalUpdateDuringInit	src/lexicalCapture.ts:lexicalUpdateDuringInit
+lexicalCellPrototype	src/lexicalCapture.ts:lexicalCellPrototype
+lexicalSeparateActivations	src/lexicalCapture.ts:lexicalSeparateActivations
+lexicalHeaderLocation	src/lexicalCapture.ts:lexicalHeaderLocation

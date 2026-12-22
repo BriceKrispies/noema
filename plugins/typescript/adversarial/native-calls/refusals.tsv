@@ -13,7 +13,6 @@ asyncParent	src/observations.ts:asyncParent
 pushOverride	src/expressionEffects.ts:pushOverride
 refusedFunctionEscape	src/functionObjects.ts:refusedFunctionEscape
 refusedFunctionInvoke	src/functionObjects.ts:refusedFunctionInvoke
-earlyLexicalCapture	src/functionObjects.ts:earlyLexicalCapture
 refusedLocalEscape	src/functionObjects.ts:refusedLocalEscape
 collectionPrototypeMember	src/objectDispatch.ts:collectionPrototypeMember
 errorOptions	src/moduleEffects.ts:errorOptions
@@ -25,14 +24,12 @@ ownOuterIterator	src/expressionAttacks.ts:ownOuterIterator
 skipElidedGetter	src/expressionAttacks.ts:skipElidedGetter
 skipDoneGetter	src/expressionAttacks.ts:skipDoneGetter
 capturedNextMethod	src/expressionAttacks.ts:capturedNextMethod
-pushReadOnlyLength	src/expressionAttacks.ts:pushReadOnlyLength
 stackVisible	src/expressionAttacks.ts:stackVisible
 collectionBrandSize	src/objectDispatch.ts:collectionBrandSize
 collectionBrandCall	src/objectDispatch.ts:collectionBrandCall
 collectionPrototypeSize	src/objectDispatch.ts:collectionPrototypeSize
 collectionPrototypeCall	src/objectDispatch.ts:collectionPrototypeCall
 readEarlyClass	src/objectDispatchEarly.ts:readEarlyClass
-appendFrozenArgument	src/expressionAttacks.ts:appendFrozenArgument
 deletedPush	src/expressionAttacks.ts:deletedPush
 brokenLink	src/stateLink.ts:brokenLink
 patternEntry	src/statePattern.ts:patternEntry

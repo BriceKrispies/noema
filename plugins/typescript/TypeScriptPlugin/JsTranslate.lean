@@ -222,6 +222,16 @@ structure LoopCtx where
 
 instance : Inhabited LoopCtx := ⟨⟨default, fun _ => pure undefV, "", false, false, false, none⟩⟩
 
+/-- Closure allocation and projection must agree on which slots carry
+locations. A binding captured before initialization needs a temporal-
+dead-zone check at use, even when nobody ever reassigns it. -/
+structure CapturePlan where
+  locations : Std.HashSet Nat := {}
+  lexical : Std.HashSet Nat := {}
+
+def CapturePlan.contains (plan : CapturePlan) (sym : Nat) : Bool :=
+  plan.locations.contains sym
+
 structure Ctx where
   t : Tree
   eff : List EffId := []
@@ -244,8 +254,8 @@ structure Ctx where
   heap : Bool := false
   /-- The classes of the program (empty when it has none). -/
   cls : JsClasses.Table := {}
-  /-- Captured variables held in cells, including a local const arrow's self binding. -/
-  boxed : Std.HashSet Nat := {}
+  /-- Shared by every producer and consumer of a closure environment. -/
+  boxed : CapturePlan := {}
   /-- Inside an inline callback of a function that threads the heap: property reads go through the heap variable of the
   environment (the heap when the callback was made; a pure callback does not change it). -/
   readHeap : Bool := false
@@ -1241,18 +1251,6 @@ def reboundAt (t : Tree) (n : NodeRec) : List Nat :=
     else []
   | _ => []
 
-/-- The binding initialized by this arrow itself. An arrow nested inside a call or other expression
-is excluded because evaluating that expression may already invoke the arrow. -/
-def directConstArrowBinding? (t : Tree) (arrow : NodeRec) : Option Nat := do
-  guard (arrow.kind == "ArrowFunction")
-  let decl ← t.node? arrow.parent
-  guard (decl.kind == "VariableDeclaration")
-  let ds ← t.node? decl.parent
-  guard (ds.kind == "VariableDeclarationList" && ds.flags % 4 == 2)
-  let [nm, init] := valueKids t decl.id | none
-  guard (nm.kind == "Identifier" && nm.sym != 0 && init.id == arrow.id)
-  return nm.sym
-
 /-- Unchecked JavaScript may try to overwrite the const. Refuse such a binding, including
 destructuring and iteration targets, rather than treating its internal cell as writable JS state. -/
 def mayWriteBinding (t : Tree) (owner sym : Nat) : Bool :=
@@ -1271,16 +1269,39 @@ def mayWriteBinding (t : Tree) (owner sym : Nat) : Bool :=
         if unitAt t n 0 == unitAt t n 1 && [some (UInt16.ofNat 43), some (UInt16.ofNat 45)].contains (unitAt t n 0)
         then some lhs else none
       | _, _ => none
-    target.any fun lhs => (lhs :: descendants t lhs.id).any (fun use => use.kind == "Identifier" && use.sym == sym)
+    target.any fun lhs =>
+      -- Writing a member does not rebind its receiver. An assignment in
+      -- the base or computed key is checked separately at its own node.
+      lhs.kind != "PropertyAccessExpression" && lhs.kind != "ElementAccessExpression" &&
+        (lhs :: descendants t lhs.id).any (fun use => use.kind == "Identifier" && use.sym == sym)
 
-/-- Captures share cells when their binding is rebound or when the arrow being created is
-the binding's initial value. The latter must capture a location before it has a value. -/
-def boxedSyms (t : Tree) : Std.HashSet Nat :=
+/-- Index simple block and for-header bindings by checker identity.
+A capture can precede its declaration, occur within the initializer,
+or belong to a function instantiated at block entry. In each case it
+must capture the location. Only enclosing locals occur in freeVarsOf.
+For-in/of and binding patterns have separate instantiation algorithms. -/
+def boxedSyms (t : Tree) : CapturePlan :=
   let reb : Std.HashSet Nat := t.nodes.foldl (fun s n => (reboundAt t n).foldl (fun s x => s.insert x) s) {}
-  t.nodes.foldl (fun s n =>
+  let decls := t.nodes.foldl (fun (m : Std.HashMap Nat NodeRec) d =>
+    if d.kind != "VariableDeclaration" then m else
+    match t.node? d.parent, valueKids t d.id with
+    | some ds, nm :: _ =>
+      if ds.kind == "VariableDeclarationList" && (ds.flags % 4 == 1 || ds.flags % 4 == 2) &&
+          nm.kind == "Identifier" && nm.sym != 0 &&
+          (t.node? ds.parent).any (fun p => p.kind == "VariableStatement" || p.kind == "ForStatement")
+      then m.insert nm.sym d else m
+    | _, _ => m) {}
+  t.nodes.foldl (fun (s : CapturePlan) n =>
     if isClosureT t n || (n.kind == "ClassDeclaration" && JsClasses.isLocalClass t n) then
-      let self := directConstArrowBinding? t n
-      (freeVarsOf t n).foldl (fun s x => if reb.contains x || self == some x then s.insert x else s) s
+      let early := n.kind == "FunctionDeclaration" &&
+        (t.nameSym? n.id).any (fun sym => t.identBefore sym n.file n.start)
+      (freeVarsOf t n).foldl (fun plan x =>
+        if (decls.get? x).any (fun d => d.file == n.file &&
+            (n.start < d.stop || t.identBefore x d.file d.start ||
+              (early && (t.node? n.parent).any (fun b => insideNode b (d.file, d.start))))) then
+          { locations := plan.locations.insert x, lexical := plan.lexical.insert x }
+        else if reb.contains x then { plan with locations := plan.locations.insert x }
+        else plan) s
     else s) {}
 
 /-- Whether the checker types a node as an instance of a class of the program. -/
@@ -1495,7 +1516,7 @@ def protocolCall (t : Tree) (n : NodeRec) : Bool := Id.run do
   if (t.typeOf? o).any (fun ty => unitsStr ty.text == "SymbolConstructor") then return true
   if key == "next" && (t.typeOf? o).any (fun ty => (unitsStr ty.text).startsWith "RegExpStringIterator") then return true
   if realmName? t o == some "String" then return false
-  if realmName? t o == some "Object" then return ["defineProperty","getOwnPropertyDescriptor","hasOwn","values","keys","assign","getPrototypeOf","setPrototypeOf"].contains key
+  if realmName? t o == some "Object" then return ["defineProperty","getOwnPropertyDescriptor","hasOwn","values","keys","assign","is","getPrototypeOf","setPrototypeOf"].contains key
   if (realmName? t o).isSome then return true
   if ["test", "exec"].contains key then return regexReceiver t o
   return JsHeap.regexpProtocols.contains key && args.head?.any (regexReceiver t)
@@ -1734,7 +1755,9 @@ def declPrecedesAll (c : Ctx) (ci : JsClasses.CellInfo) (pk : Nat × Nat) : Bool
 names such a binding. A read directly in a piece that follows the declaration in every relevant entry order needs
 no check; any other read of a TDZ cell is checked at run time (`tdzRead`), never silently `undefined`. -/
 def tdzName (c : Ctx) (n : NodeRec) : Option String :=
-  if c.cls.cells.isEmpty || n.kind != "Identifier" || n.sym == 0 then none
+  if n.kind != "Identifier" || n.sym == 0 then none
+  else if c.boxed.lexical.contains n.sym then some (c.t.symName n.sym)
+  else if c.cls.cells.isEmpty then none
   else (declOf c n).bind fun d => (c.cls.cellOf? d.id).bind fun ci =>
     if ci.tdz && !(c.pieceKey.any fun pk => declPrecedesAll c ci pk) then some ci.name else none
 
@@ -1812,12 +1835,17 @@ def isStringRawTag (t : Tree) (env : Env) (tag : NodeRec) : Bool :=
         t.nameOf m == "raw"
     | _ => false)
 
-/-- A call of a function of the program that threads the heap, by its name (a direct call). -/
+/-- Converting a by-value result to live references is itself a checked
+heap operation, even when the callee has no heap parameter. Both routing
+and emission must agree about that completion boundary. -/
+private def promoteCallResult (c : Ctx) (n : NodeRec) (ce : Callee) : Bool :=
+  c.heap && !ce.heap && !ce.isAsync && c.t.mayBeObject n
+
 def heapCallee (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
   match valueKids c.t n.id with
   | callee :: _ =>
     callee.kind == "Identifier" && (lookupVar env callee.sym).isNone &&
-      (directEntry? c callee).any (·.heap)
+      (directEntry? c callee).any (fun ce => ce.heap || promoteCallResult c n ce)
   | [] => false
 
 /-- The built-in constructor, excluding shadowed names and project declarations. -/
@@ -3094,9 +3122,22 @@ def cellAlloc (c : Ctx) (env : Env) (sym : Nat) (node : Nat) (k : Cont) : TM Exp
 def tdzError (nm : String) : Expr :=
   throwV (errV (strLitE (asciiUnits "ReferenceError")) (strLitE (asciiUnits ("Cannot access '" ++ nm ++ "' before initialization"))))
 
-/-- Read the cell of a module binding that may be in its temporal dead zone: the value, or the thrown ReferenceError. -/
+/-- Read a lexical or module binding that may be in its temporal dead zone. -/
 def tdzRead (r hv : Expr) (nm : String) : Expr :=
   .ite (libApp2 "js.heap.cellHas" r hv) (libApp3 "js.heap.getV" r (strLitE (asciiUnits "v")) hv) (tdzError nm)
+
+/-- The actual TDZ check runs before either the read or the thrown
+completion. Both successors use the same saved environment. In particular,
+a missing binding cannot evaluate a prototype lookup on the read path. -/
+theorem tdzReadChecksBeforeLookup (P : Program) (r h : Expr) (nm : String)
+    (initialized : Bool) (fuel : Nat) (env : List Value) (k : List Frame) :
+    let lookup := libApp3 "js.heap.getV" r (strLitE (asciiUnits "v")) h
+    let test := Frame.iteBranch env lookup (tdzError nm)
+    (Noema.run P (fuel + 1) (.eval (tdzRead r h nm) env k)).1 =
+      (Noema.run P fuel (.eval (libApp2 "js.heap.cellHas" r h) env (test :: k))).1 ∧
+    (Noema.run P (fuel + 1) (.ret (.lit (.bool initialized)) (test :: k))).1 =
+      (Noema.run P fuel (.eval (if initialized then lookup else tdzError nm) env k)).1 := by
+  cases initialized <;> exact ⟨rfl, rfl⟩
 
 /-- Reading the old value is a separate step of an update. The check must precede even the
 right operand, since that operand could run a callback or otherwise change the same cell. -/
@@ -3107,8 +3148,7 @@ def withCellRead (c : Ctx) (env : Env) (x : NodeRec) (k : Env → Expr → TM Ex
   markHeap
   match tdzName c x with
   | some nm =>
-    markThrows
-    checkThen c env (tdzRead r hv nm) x.id fun env1 => k env1 (.var 0)
+    checkArithmetic c env (tdzRead r hv nm) x.id fun env1 => k env1 (.var 0)
   | none => k env (libApp3 "js.heap.getV" r (strLitE (asciiUnits "v")) hv)
 
 /-- A live imported binding is not a local assignment target. Even for a reference shared
@@ -3130,7 +3170,8 @@ def cellWrite (c : Ctx) (env : Env) (sym : Nat) (valE : Expr) (node : Nat) (k : 
   | some nm =>
     -- a write to a binding whose declaration has not run is a ReferenceError
     markThrows
-    checkThenRes c env (.ite (libApp2 "js.heap.cellHas" r hv) put (.con JsHeap.resId [] 0 [tdzError nm, hv])) node k
+    checkThenRes c env (.ite (libApp2 "js.heap.cellHas" r hv) put
+      (libApp2 "js.heap.materializeError" (tdzError nm) hv)) node k
 
 
 /-- CreatePerIterationEnvironment (ECMA-262 14.7.4.4) for one captured, assigned loop variable: the binding's current value
@@ -3143,11 +3184,11 @@ def perIterCopy (c : Ctx) (sym : Nat) (node : Nat) (env : Env) (k : Cont) : TM E
     let env' : Env := (sym, Sh.val) :: env
     return .letE (libApp3 "js.heap.getV" r (strLitE (asciiUnits "v")) hv) (← cellAlloc c env' sym node k)
 
-/-- The per-iteration copies of the captured loop variables `(sym, node)`, in order, then the increment. -/
-def perIterAll (c : Ctx) (vars : List (Nat × Nat)) (incr : Env → TM Expr) : Env → TM Expr :=
+/-- Copy captured loop bindings before the first test and before each increment. -/
+def perIterAll (c : Ctx) (vars : List (Nat × Nat)) (next : Env → TM Expr) : Env → TM Expr :=
   match vars with
-  | [] => incr
-  | (sym, node) :: rest => fun env => perIterCopy c sym node env (fun env' => perIterAll c rest incr env')
+  | [] => next
+  | (sym, node) :: rest => fun env => perIterCopy c sym node env (fun env' => perIterAll c rest next env')
 /-! ### Mutable module bindings (WG-6636)
 
 A module binding that is assigned, or an object it holds that is mutated, or whose initialiser needs the heap, is a cell of
@@ -3427,9 +3468,7 @@ def closureEff (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : Env → TM 
     return .letE (.var 0) body
 
 /-- Instantiate declarations referenced before their statement once per activation.
-A closure may capture parameters and outer bindings at entry. Body-local variables
-need a shared lexical environment with initialization checks, so refuse those
-captures here instead of reading an uninitialized location. -/
+An early closure may capture a local only if its location already exists. -/
 private def hoistFunctions (c : Ctx) (block : NodeRec) (env : Env) (k : Cont) : TM Expr :=
   let t := c.t
   let rec go (e : Env) : List NodeRec → TM Expr
@@ -3444,24 +3483,54 @@ private def hoistFunctions (c : Ctx) (block : NodeRec) (env : Env) (k : Cont) : 
         if (t.symbol? s).any (fun decl => insideNode block (decl.declFile, decl.declPos)) then
           -- A var location is already initialized to undefined at entry.
           -- Lexical bindings are still in their temporal dead zone.
-          unless (t.symbol? s).any (fun decl => decl.flags &&& 1 != 0) &&
+          unless (c.boxed.lexical.contains s || (t.symbol? s).any (fun decl => decl.flags &&& 1 != 0)) &&
               (lookupVar e s).any (fun p => p.2 == .cell) do
             refuse "js.refused.closure-capture" d.id
       closureEff c e d sym fun e' => go e' rest
   go env (t.children block.id)
 
-/-- Creating a direct arrow evaluates none of its body or parameter defaults. Its fresh cell is
-private until the single closure has captured it and has been stored into it. -/
-def initSelfArrow (c : Ctx) (env : Env) (decl arrow : NodeRec) (sym : Nat) (k : Cont) : TM Expr := do
+/-- A captured lexical binding has an identity at block entry.
+An empty own-slot set represents the TDZ, including after an abrupt
+initializer that leaked a callback. A null prototype keeps initialization
+independent of user-defined Object.prototype.v descriptors. -/
+def reserveLexical (c : Ctx) (env : Env) (decl : NodeRec) (sym : Nat) (k : Cont) : TM Expr := do
   let t := c.t
-  if t.identBefore sym decl.file decl.start then refuse "js.refused.lexical-use-before-declaration" decl.id
-  let some owner := (enclosingFnsF 256 t arrow.parent).head? | refuse "js.refused.closure-capture" arrow.id
-  if mayWriteBinding t owner.id sym then refuse "js.refused.const-assignment" arrow.id
-  let dest := preSlot arrow.id
-  let body ← cellAlloc c ((sym, Sh.val) :: env) sym arrow.id fun envCell =>
-    closureEff c envCell arrow dest fun envArrow => do
-      cellWrite c envArrow sym (← slotE envArrow dest arrow.id) arrow.id k
-  return .letE undefV body
+  if (lookupVar env sym).isSome then refuse "js.refused.lexical-redeclaration" decl.id
+  let some owner := (enclosingFnsF 256 t decl.parent).head? | refuse "js.refused.closure-capture" decl.id
+  if (t.node? decl.parent).any (fun ds => ds.flags % 4 == 2) && mayWriteBinding t owner.id sym then
+    refuse "js.refused.const-assignment" decl.id
+  markHeap
+  checkThenRes c env (libApp2 "js.heap.newObject" nullV (← heapVar env)) decl.id fun env1 => do
+    let body ← k ((sym, Sh.cell) :: env1)
+    return .letE (.var 0) body
+
+/-- Instantiate locations without evaluating any declaration. A single
+declaration list may contain several mutually referring initializers. -/
+private def reserveDeclarations (c : Ctx) (env : Env) (ds : List NodeRec) (k : Cont) : TM Expr :=
+  let rec go (e : Env) : List NodeRec → TM Expr
+    | [] => k e
+    | d :: rest =>
+      match valueKids c.t d.id with
+      | nm :: _ =>
+        if nm.kind == "Identifier" && c.boxed.lexical.contains nm.sym then
+          reserveLexical c e d nm.sym (fun e' => go e' rest)
+        else go e rest
+      | [] => go e rest
+  go env ds
+
+/-- Enter only the immediate lexical scope. Nested blocks instantiate
+their own declarations when control enters them. Statement tails have
+already passed through this operation. -/
+private def enterBlock (c : Ctx) (env : Env) (ss : List NodeRec) (k : Cont) : TM Expr := do
+  let some first := ss.head? | return ← k env
+  let some block := c.t.node? first.parent | return ← k env
+  unless block.kind == "Block" do return ← k env
+  let ds := if c.boxed.lexical.isEmpty then [] else ss.flatMap fun s =>
+    if s.kind != "VariableStatement" then [] else
+    match valueKids c.t s.id with
+    | [dl] => if dl.flags % 4 != 0 then valueKids c.t dl.id else []
+    | _ => []
+  reserveDeclarations c env ds fun e => hoistFunctions c block e k
 
 /-- The iterators `syms` of the enclosing protocol loops closed in order (`IteratorClose` of a normal completion), then `k`. -/
 def closeAll (c : Ctx) (env : Env) (syms : List Nat) (node : Nat) (k : Env → TM Expr) : TM Expr :=
@@ -4413,7 +4482,7 @@ def callExpr (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM CallRes :=
                 else
                   -- a caller of a function that threads the heap threads it too: the next round translates it so
                   return { e := appChain (.ref ce.defId []) es2, sh := .val, needsCheck := false }
-              else if c.heap && !ce.isAsync && t.mayBeObject n then
+              else if promoteCallResult c n ce then
                 -- the objects a value function answers are new: they get identities on the heap
                 markHeap
                 markThrows
@@ -4616,15 +4685,6 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
             else done (libAppN "js.date.ctor7" (vals ++ dateDefaults.drop vals.length)) .num
           | "now", _ => refuse "js.refused.date-clock" n.id
           | _, _ => refuse "js.refused.date-builtin" n.id
-        else if ambientName == "Object" && name == "is" then
-          match args with
-          | [a, b] =>
-            if !c.heap then refuse "js.refused.object-identity" n.id
-            else
-              let (ae, ash) ← expr fuel c env a.id
-              let (be, bsh) ← expr fuel c env b.id
-              done (libApp2 "js.heap.sameValue" (toVal ae ash) (toVal be bsh)) .bool
-          | _ => refuse "js.refused.call-arity" n.id
         else if ambientName == "String" && name == "fromCharCode" then
           -- each argument is ToUint16 of its ToNumber, as a one-unit string, concatenated in order
           match args with
@@ -4976,7 +5036,7 @@ def taggedTemplateHeap (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM Cal
                   if ce.host then markHost
                   let hv ← heapVar env
                   return { e := appChain (.ref ce.defId []) (args ++ [hv]), sh := .val, needsCheck := true, heapRes := true }
-                else if c.heap && !ce.isAsync && t.mayBeObject n then
+                else if promoteCallResult c n ce then
                   markHeap
                   markThrows
                   if ce.host then markHost
@@ -5033,13 +5093,15 @@ def exprTopPlain (fuel : Nat) (c : Ctx) (env : Env) (id : Nat) : TM CallRes :=
 
 
 /-- A statement list followed by the continuation. -/
-def stmts (fuel : Nat) (c : Ctx) (env : Env) (ss : List NodeRec) (k : Cont) : TM Expr :=
+def stmts (fuel : Nat) (c : Ctx) (env : Env) (ss : List NodeRec) (k : Cont) (firstInScope : Bool := true) : TM Expr :=
   match fuel with
   | 0 => refuse "js.refused.depth" 0
   | fuel + 1 =>
         match ss with
         | [] => k env
-        | s :: rest => stmt fuel c env s (fun env' => stmts fuel c env' rest k)
+        | s :: rest =>
+          let run (e : Env) := stmt fuel c e s (fun env' => stmts fuel c env' rest k false)
+          if firstInScope then enterBlock c env ss run else run env
   termination_by structural fuel
 
 /-- The index marker of an array literal after a spread: the next element goes at the current length. -/
@@ -5500,7 +5562,11 @@ def declChain (fuel : Nat) (c : Ctx) (env : Env) (ds : List NodeRec) (k : Cont) 
           match valueKids t d.id with
           | [nm] =>
             if nm.kind == "Identifier" then
-              if c.boxed.contains nm.sym then do
+              if c.boxed.lexical.contains nm.sym then do
+                unless (lookupVar env nm.sym).any (fun p => p.2 == .cell) do
+                  refuse "js.refused.lexical-location" d.id
+                cellWrite c env nm.sym undefV d.id (fun env' => declChain fuel c env' rest k)
+              else if c.boxed.contains nm.sym then do
                 let body ← cellAlloc c ((nm.sym, Sh.val) :: env) nm.sym d.id (fun env' => declChain fuel c env' rest k)
                 return .letE undefV body
               else
@@ -5509,8 +5575,14 @@ def declChain (fuel : Nat) (c : Ctx) (env : Env) (ds : List NodeRec) (k : Cont) 
             else refuse "js.refused.uninitialized" d.id
           | [nm, ini] =>
             if nm.kind == "Identifier" then
-              if c.boxed.contains nm.sym && directConstArrowBinding? t ini == some nm.sym && (freeVarsOf t ini).contains nm.sym then
-                initSelfArrow c env d ini nm.sym (fun env' => declChain fuel c env' rest k)
+              if c.boxed.lexical.contains nm.sym then do
+                unless (lookupVar env nm.sym).any (fun p => p.2 == .cell) do
+                  refuse "js.refused.lexical-location" d.id
+                -- No binding shadow while evaluating the RHS. Only its
+                -- normal continuation can perform InitializeBinding.
+                bindValue fuel c env ini.id (preSlot d.id) (some .val) d.id fun envR => do
+                  let value ← slotE envR (preSlot d.id) d.id
+                  cellWrite c envR nm.sym value d.id (fun env' => declChain fuel c env' rest k)
               else if c.boxed.contains nm.sym then do
                 bindValue fuel c env ini.id nm.sym (some .val) d.id (fun env' =>
                   cellAlloc c env' nm.sym d.id (fun env'' => declChain fuel c env'' rest k))
@@ -6133,16 +6205,21 @@ def forStmt (fuel : Nat) (c : Ctx) (env : Env) (s : NodeRec) (k : Cont) : TM Exp
         | [init, cnd, incr, body] =>
           if init.kind != "VariableDeclarationList" || init.flags % 4 == 0 then refuse "js.refused.for-shape" s.id
           else
-            -- a captured, assigned binding of the header is a cell: each iteration gets its own (before the increment)
+            -- A closure created by the initializer retains the header
+            -- environment. Even the first test uses a distinct let cell.
+            -- A const does not participate in CreatePerIterationEnvironment.
             let perIter : List (Nat × Nat) :=
+              if init.flags % 4 != 1 then [] else
               (valueKids t init.id).flatMap fun d =>
                 match valueKids t d.id with
                 | nm :: _ => if nm.kind == "Identifier" && c.boxed.contains nm.sym then [(nm.sym, d.id)] else []
                 | [] => []
-            declChain fuel c env (valueKids t init.id) fun env1 =>
-              loopCore fuel c env1 s cnd.id
-                (fun envX kk => perIterAll c perIter (fun envY => exprStmt fuel c envY incr kk) envX)
-                (fun c' envL kk => stmt fuel c' envL body kk) [] k
+            let ds := valueKids t init.id
+            reserveDeclarations c env ds fun envD =>
+              declChain fuel c envD ds <| perIterAll c perIter fun env1 =>
+                loopCore fuel c env1 s cnd.id
+                  (fun envX kk => perIterAll c perIter (fun envY => exprStmt fuel c envY incr kk) envX)
+                  (fun c' envL kk => stmt fuel c' envL body kk) (perIter.map Prod.fst) k
         | _ => refuse "js.refused.for-shape" s.id
   termination_by structural fuel
 
@@ -8567,8 +8644,8 @@ def translateFnBody (c0 : Ctx) (f : NodeRec) (mem : Option Bool) (pre : Option J
   -- the `var`s of the body, bound to `undefined` at its entry (a parameter of the same name keeps its value)
   let hoisted : List (Nat × Bool) :=
     activationVars c' b psyms
-  let runBody (envH : Env) := hoistFunctions c' b envH fun envF =>
-    stmts (fuelOf c.t) c' envF (t.children b.id) (fun envE => finish c' envE undefV)
+  let runBody (envH : Env) :=
+    stmts (fuelOf c.t) c' envH (t.children b.id) (fun envE => finish c' envE undefV)
   let bodyK (ep : Env) : TM Expr := boxParameters c' ep params fun envP =>
     if isGen then
       -- the generator object is made at the call, holding the continuation that runs the body from its start
@@ -9172,8 +9249,8 @@ def translateClosure (c : Ctx) (f : NodeRec) : TM DefDecl := do
   let bodyNode := (valueKids t f.id).filter fun x => x.kind != "Parameter" && !x.kind.endsWith "Token" && x.kind != "AsyncKeyword"
   let run (envP : Env) : TM Expr :=
     match kids.find? (·.kind == "Block") with
-    | some b => hoistVars c' envP (activationVars c' b psyms) fun envH => hoistFunctions c' b envH fun envF =>
-      stmts (fuelOf t) c' envF (t.children b.id) (fun envE => finish c' envE undefV)
+    | some b => hoistVars c' envP (activationVars c' b psyms) fun envH =>
+      stmts (fuelOf t) c' envH (t.children b.id) (fun envE => finish c' envE undefV)
     | none =>
       match bodyNode with
       | [b] => effVal (fuelOf t) c' envP b.id fun env1 ev => finish c' env1 ev
@@ -9398,7 +9475,18 @@ def translateConst (c : Ctx) (d : NodeRec) : Except Refusal (DefDecl × Sh × Fl
         pure ({ params := 0, ty := sh.ty, body := e }, sh)
     | _ => refuse "js.refused.uninitialized" d.id
   match TM.runE m with
-  | .ok ((df, sh), fl) => if fl.throws || fl.host || fl.heap then .error { name := "js.refused.module-effect", node := d.id } else .ok (df, sh, fl)
+  | .ok ((df, sh), fl) =>
+    -- A reference to a constant definition re-evaluates its body.
+    -- Even a pure allocation must run once at module initialization.
+    -- Only replay proven primitive values. All other declarations take
+    -- the ordinary cell and initializer path in JsCensus.moduleCellDecls.
+    let repeatable := match sh, df.body with
+      | .num, _ | .bool, _ | .str, _ => true
+      | .val, .con ty _ tag _ => ty == valueId && (tag < 5 || tag == 14)
+      | _, _ => false
+    if fl.throws || fl.host || fl.heap || !repeatable then
+      .error { name := "js.refused.module-effect", node := d.id }
+    else .ok (df, sh, fl)
   | .error e => .error e
 
 /-- The number of kernel parameters of a function declaration. -/

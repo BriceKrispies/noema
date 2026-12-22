@@ -822,6 +822,7 @@ def invokeWith (tb : Table) (ok : String → Except String (DefId × Nat × Bool
           (iteB (refCase recv (fun i => ieq (classOf (objAt i h)) (il 1)) bFalse)
             (call2 "js.heap.listNew" recv h) (failB resTy "js.refused.array-iterator-receiver")) <|
         iteB (ieq id (il stringCtorIndex)) (call2 "js.realm.stringCall" arg h) <|
+        iteB (ieq id (il objectIsIndex)) (resB (boolVB (call2 "js.heap.sameValue" (atArg 0) (atArg 1))) h) <|
         iteB (ieq id (il objectAssignIndex)) (call2 "js.realm.assign" arg h) <|
         iteB (ieq id (il objectKeysIndex))
           (call2 "js.heap.promote" (call2 "js.forIn.keysOwn" (atArg 0) h) h) <|

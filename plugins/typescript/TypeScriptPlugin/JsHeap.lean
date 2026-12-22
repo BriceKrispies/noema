@@ -387,12 +387,12 @@ def definePropertyIndex : Int := objectCtorIndex + 1
 def getDescriptorIndex : Int := objectCtorIndex + 2
 def hasOwnIndex : Int := objectCtorIndex + 3
 
-private def descriptorIntrinsics (valuesIndex getProtoIndex setProtoIndex keysIndex assignIndex : Int) : List B :=
+private def descriptorIntrinsics (valuesIndex getProtoIndex setProtoIndex keysIndex assignIndex isIndex : Int) : List B :=
   let methodSlot (name : String) (id : Int) := slotB (strLit name) (dataPd (refVB (il id)) bTrue bFalse bTrue)
   [builtinFn "keyFor" 1,
    builtinCtor "Object" 1 [slotB (strLit "prototype") (dataPd (refVB (il objectProtoIndex)) bFalse bFalse bFalse),
      methodSlot "defineProperty" definePropertyIndex, methodSlot "getOwnPropertyDescriptor" getDescriptorIndex,
-     methodSlot "hasOwn" hasOwnIndex, methodSlot "values" valuesIndex, methodSlot "keys" keysIndex, methodSlot "assign" assignIndex,
+     methodSlot "hasOwn" hasOwnIndex, methodSlot "values" valuesIndex, methodSlot "keys" keysIndex, methodSlot "assign" assignIndex, methodSlot "is" isIndex,
      methodSlot "getPrototypeOf" getProtoIndex, methodSlot "setPrototypeOf" setProtoIndex],
    builtinFn "defineProperty" 3, builtinFn "getOwnPropertyDescriptor" 2, builtinFn "hasOwn" 2]
 
@@ -450,7 +450,7 @@ private def regexIntrinsicsAt (sourceGetter : Int) : List B :=
 
 def errorProtoStart : Nat := firstWellKnown + wellKnownNames.length + 7
 def errorClass : Int := 27
-def errorPrototypeNames : List String := ["Error", "RangeError", "TypeError"]
+def errorPrototypeNames : List String := ["Error", "RangeError", "TypeError", "ReferenceError"]
 
 /-- Error objects inherit their name. User code can change the name without
 changing the object's identity or its `instanceof` result. -/
@@ -507,7 +507,8 @@ def arrayUnshiftIndex : Int := arrayShiftIndex + 1
 def arrayIncludesIndex : Int := arrayUnshiftIndex + 1
 def arraySpliceIndex : Int := arrayIncludesIndex + 1
 def objectAssignIndex : Int := arraySpliceIndex + 1
-def mathIndex : Int := objectAssignIndex + 1
+def objectIsIndex : Int := objectAssignIndex + 1
+def mathIndex : Int := objectIsIndex + 1
 def mathMethods : List String := ["min", "max", "floor", "ceil", "round", "trunc", "abs", "sqrt", "sign"]
 def mathMethodIndex (i : Nat) : Int := mathIndex + 1 + Int.ofNat i
 private def mathObject : B :=
@@ -552,7 +553,7 @@ def intrinsicPrototypes : List B :=
     emptyObject (refVB (il objectProtoIndex)), emptyObject (refVB (il objectProtoIndex)),
     emptyObject (refVB (il objectProtoIndex)), emptyObject (refVB (il objectProtoIndex)) ] ++
     realmObjects stringCtorIndex arrayCtorIndex functionCtorIndex reflectIndex mathIndex ++ regexIntrinsics ++ wellKnownObjects ++
-    [builtinFn "get [Symbol.species]" 0, builtinFn "get description" 0] ++ descriptorIntrinsics objectValuesIndex objectGetProtoIndex objectSetProtoIndex objectKeysIndex objectAssignIndex ++ errorIntrinsics ++
+    [builtinFn "get [Symbol.species]" 0, builtinFn "get description" 0] ++ descriptorIntrinsics objectValuesIndex objectGetProtoIndex objectSetProtoIndex objectKeysIndex objectAssignIndex objectIsIndex ++ errorIntrinsics ++
     [builtinFn "get source" 0,
       objB (il 0) (refVB (il objectProtoIndex)) bTrue (slotsB [
         slotB (strLit "next") (dataPd (refVB (il regexpIteratorNextIndex)) bTrue bFalse bTrue)]),
@@ -575,7 +576,7 @@ def intrinsicPrototypes : List B :=
       builtinCtor "Function" 1 [slotB (strLit "prototype") (dataPd (refVB (il functionProtoIndex)) bFalse bFalse bFalse)],
       reflectObject, builtinFn "apply" 3] ++ reflectMethods.map (fun spec => builtinFn spec.1 spec.2) ++
     [builtinFn "bind" 1, builtinFn "construct" 2, builtinFn "getPrototypeOf" 1, builtinFn "setPrototypeOf" 2,
-      builtinFn "keys" 1, builtinFn "pop" 0, builtinFn "shift" 0, builtinFn "unshift" 1, builtinFn "includes" 1, builtinFn "splice" 2, builtinFn "assign" 2, mathObject] ++
+      builtinFn "keys" 1, builtinFn "pop" 0, builtinFn "shift" 0, builtinFn "unshift" 1, builtinFn "includes" 1, builtinFn "splice" 2, builtinFn "assign" 2, builtinFn "is" 2, mathObject] ++
     mathMethods.map (fun name => builtinFn name (if name == "min" || name == "max" then 2 else 1))
 
 #guard regexIntrinsics.length == firstWellKnown - 11
@@ -795,7 +796,7 @@ private def realmMemberDef : DefDecl :=
     iteB (ieq id (il stringCtorIndex)) (named ["prototype","name","length"]) <|
     iteB (ieq id (il arrayCtorIndex)) (bor (named ["prototype","name","length","isArray"])
         (bor (call2 "js.lib.bytesEq" key (wkBytes "species")) (call2 "js.lib.bytesEq" key (wkBytes "hasInstance")))) <|
-    iteB (ieq id (il objectCtorIndex)) (named ["defineProperty","getOwnPropertyDescriptor","hasOwn","values","keys","assign","getPrototypeOf","setPrototypeOf","prototype","name","length"]) <|
+    iteB (ieq id (il objectCtorIndex)) (named ["defineProperty","getOwnPropertyDescriptor","hasOwn","values","keys","assign","is","getPrototypeOf","setPrototypeOf","prototype","name","length"]) <|
     iteB (ieq id (il symbolProtoIndex)) (bnot (bor (named ["valueOf","toString"])
       (bor (call2 "js.lib.bytesEq" key (wkBytes "toPrimitive")) (call2 "js.lib.bytesEq" key (wkBytes "toStringTag"))))) <|
     iteB (ieq id (il regexpCtorIndex)) (bor (named ["prototype","name","length"])
@@ -1079,6 +1080,25 @@ def setDef : DefDecl :=
                     iteB (call1 "js.lib.isThrown" r) (resB r h2) (resB tV h2)))
                 (iteB (fld ds 3) (callN "js.heap.setOnReceiver" [key, v, rcv, h]) (resB fV h))))
 
+/-- Called only after [[Set]] returned false. A frozen array rejects a
+new indexed property before growing length. A non-writable length on an
+extensible array instead rejects growth at the length descriptor. -/
+private def rejectedArrayWrite (id o key ix h : B) : B :=
+  let failWith (msg : B) :=
+    call2 "js.heap.materializeError" (throwVB (errVB (strLit "TypeError") msg)) h
+  let readonly (name : B) := failWith (bcat (strLit "Cannot assign to read only property '")
+    (bcat name (strLit "' of object '[object Array]'")))
+  let unknown := failB resTy "js.refused.assignment-failure"
+  iteB (bnot (ieq (imod (primB .bytesLen [key]) (il 2)) (il 0))) unknown <|
+  iteB (ilt ix (il 0))
+    (iteB (bnot (extOf o))
+      (failWith (bcat (strLit "Cannot add property ") (bcat key (strLit ", object is not extensible"))))
+      (letB (call3 "js.heap.getOwnOrd" id lengthKey h) fun pd =>
+        iteB (band (bnot (pdField pd 3))
+          (ile (call2 "js.heap.arrLength" id h) (call1 "js.heap.indexOf" key))) (readonly lengthKey) unknown))
+    (letB (slotPd (slotsOf o) ix) fun pd =>
+      iteB (band (pdField pd 2) (bnot (pdField pd 3))) (readonly key) unknown)
+
 /-- The TypeError completion of a rejected strict-mode write of `key` to a plain object (V8's messages): a read-only data
 property, or an add to a non-extensible object. Any other rejection stays the runtime refusal `js.refused.assignment-failure`
 (an array, an accessor without a setter, a property inherited from the prototype chain). -/
@@ -1087,6 +1107,7 @@ def rejectedWriteDef : DefDecl :=
     letB (objAt id h) fun o =>
       letB (call3 "js.heap.find" (slotsOf o) key (il 0)) fun ix =>
         let typeErr (msg : B) : B := conB valueId 9 [conB valueId 8 [strLit "TypeError", msg]]
+        iteB (ieq (classOf o) (il 1)) (rejectedArrayWrite id o key ix h) <|
         let inheritedGetter := band (ilt ix (il 0))
           (band (ieq (classOf o) (il regexpClass)) (call2 "js.heap.sameValue" (protoOf o) (refVB (il regexpProtoIndex))))
         iteB inheritedGetter
@@ -1289,10 +1310,14 @@ expression cannot thread, so reaching one is a named runtime refusal. -/
 def noCallDef : DefDecl :=
   defN [vTy, vTy, vTy, heapTy] resTy (fun _ => failB resTy "js.refused.accessor-call")
 
-/-- `ToPropertyKey` of a string or a number (a number is on the exact domain of `numToStr`). -/
+/-- `ToPropertyKey` of a non-symbol primitive (a number is on the exact domain of `numToStr`). -/
 def toKeyDef : DefDecl :=
   def1 vTy .bytes fun v =>
-    valueCase v [(4, 1, fun f => fst f), (3, 1, fun f => call1 "js.lib.numToStr" (fst f))]
+    -- This branch is effect-free only for primitive inputs. ToPrimitive
+    -- on an object may execute user code and must use the sequenced path.
+    let text := call1 "js.lib.toStr" v
+    valueCase v [(0, 0, fun _ => text), (1, 0, fun _ => text), (2, 1, fun _ => text),
+      (3, 1, fun f => call1 "js.lib.numToStr" (fst f)), (4, 1, fun f => fst f), (14, 1, fun _ => text)]
       (failB .bytes "js.refused.property-key")
 
 /-- The property key of a symbol (the object of class 5 at `id`): the byte `2` then its index as text. A string key is a

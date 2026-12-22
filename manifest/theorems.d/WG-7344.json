@@ -40,5 +40,19 @@
       "Quot.sound"
     ],
     "assumptions": []
+  },
+  {
+    "id": "TypeScriptPlugin.JsTranslate.tdzReadChecksBeforeLookup",
+    "module": "TypeScriptPlugin.JsTranslate",
+    "statement": "∀ (P : Noema.Program) (r h : Noema.Expr) (nm : String) (initialized : Bool) (fuel : Nat) (env : List Noema.Value) (k : List Noema.Frame),\n  have lookup := TypeScriptPlugin.JsTranslate.libApp3 \"js.heap.getV\" r (TypeScriptPlugin.JsTranslate.strLitE (TypeScriptPlugin.JsTranslate.asciiUnits \"v\")) h;\n  have test := Noema.Frame.iteBranch env lookup (TypeScriptPlugin.JsTranslate.tdzError nm);\n  (Noema.run P (fuel + 1) (Noema.Config.eval (TypeScriptPlugin.JsTranslate.tdzRead r h nm) env k)).fst = (Noema.run P fuel (Noema.Config.eval (TypeScriptPlugin.JsTranslate.libApp2 \"js.heap.cellHas\" r h) env (test :: k))).fst ∧ (Noema.run P (fuel + 1) (Noema.Config.ret (Noema.Value.lit (Noema.Lit.bool initialized)) (test :: k))).fst = (Noema.run P fuel (Noema.Config.eval (if initialized = true then lookup else TypeScriptPlugin.JsTranslate.tdzError nm) env k)).fst",
+    "status": "proven",
+    "intent": "The production lexical read checks initialization before evaluating the read or throw branch. Each branch retains the original environment and continuation. This does not prove the binding was allocated at the correct source location.",
+    "depends_on": [],
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "assumptions": []
   }
 ]

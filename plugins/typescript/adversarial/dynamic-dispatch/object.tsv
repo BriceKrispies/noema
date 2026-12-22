@@ -1,0 +1,4 @@
+sameObject	src/moduleObject.ts:sameObject
+aliasObject	src/moduleObject.ts:aliasObject
+sameSimple	src/moduleObject.ts:sameSimple
+aliasSimple	src/moduleObject.ts:aliasSimple

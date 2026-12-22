@@ -272,8 +272,11 @@ private def checkedMutation (act : B) (message : String) : B :=
   step act fun ok h => iteB (isTrueV ok) (resB ok h) (typeError message h)
 
 private def writeKey (src key v h : B) :=
-  checkedMutation (callN "js.heap.set" [refIndex src, key, v, src, refB "js.heap.invoke", h])
-    "Cannot assign to property"
+  step (callN "js.heap.set" [refIndex src, key, v, src, refB "js.heap.invoke", h]) fun ok h1 =>
+    iteB (isTrueV ok) (resB ok h1) <|
+    letB (refIndex src) fun id =>
+    iteB (ieq (classOf (objAt id h1)) (il 1)) (call3 "js.heap.rejectedWrite" id key h1)
+      (typeError "Cannot assign to property" h1)
 
 /-- ToObject for represented references. The hidden carrier of a symbol
 is never itself a JavaScript object. Allocate a fresh wrapper on every
