@@ -3332,6 +3332,9 @@ private def bindIteration (c : Ctx) (env : Env) (pat : NodeRec) (k : Cont) : TM 
     return .ite (libApp1 "js.lib.isNullish" (.var 0))
       (.fail (retTy c) "js.refused.destructure-of-nullish") (← cont env0)
 
+-- Lean compiles this mutually recursive lowering pass as a single group.
+-- This affects compilation only. Translated programs keep their fuel limits.
+set_option maxHeartbeats 400000 in
 mutual
 
 /-- An expression, translated under `env`: an optional chain is split at its first `?.` (`chainExpr`), anything else is

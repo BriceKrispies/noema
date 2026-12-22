@@ -1,0 +1,15 @@
+[
+ {
+  "capability": "Read the compiler-resolved global object as a live host binding and capture individual observations, including abrupt completion. Check intrinsic identity against declaration origins and observable escapes. Evaluate Object.hasOwn against the resulting own descriptors after argument effects. (WG-7330)",
+  "status": "partial",
+  "modules": [
+   "TypeScriptPlugin.JsHost",
+   "TypeScriptPlugin.JsHeap",
+   "TypeScriptPlugin.JsTranslate"
+  ],
+  "limitations": [
+   "Host bindings depend on supplied replies. No claim is made about unobserved external state, and standard intrinsics require the pinned realm.",
+   "Unproved keys, incomplete descriptors, exotic objects and uncertain constructor identities may refuse. Program-wide mutation checks can also reject an otherwise safe use."
+  ]
+ }
+]

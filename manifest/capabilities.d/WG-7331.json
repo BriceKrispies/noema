@@ -1,0 +1,14 @@
+[
+ {
+  "capability": "Create fresh objects with explicit live prototype references and query intrinsic Object and Function ancestry through the heap. Distinguish the special literal prototype initializer from an ordinary computed data property. (WG-7331)",
+  "status": "partial",
+  "modules": [
+   "TypeScriptPlugin.JsHeap",
+   "TypeScriptPlugin.JsTranslate"
+  ],
+  "limitations": [
+   "A descriptor map, an unrepresented built-in member or an unavailable prototype can prevent evaluation. A host object does not have a known prototype just because the checker supplies its type.",
+   "Agreement checks are pointwise on the pinned execution environment."
+  ]
+ }
+]

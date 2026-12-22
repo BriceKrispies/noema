@@ -195,6 +195,7 @@ private def unstableBindings (t : Tree) : Std.HashSet String := Id.run do
     if fresh.isEmpty then break
     for sym in fresh do aliases := aliases.insert sym
     uses := t.nodes.filter (fun n => n.kind == "Identifier" && fresh.contains n.sym)
+  if t.stringPrototypeExposed then unstable := unstable.insert "String"
   return unstable
 
 /-- The boundary of a program. -/
