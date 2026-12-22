@@ -5,6 +5,8 @@ nonEnumerable	src/own.ts:nonEnumerable
 keyEffect	src/own.ts:keyEffect
 nullish	src/own.ts:nullish
 shadow	src/own.ts:shadow
+literal	src/own.ts:literalPrototype
+functionLength	src/own.ts:functionLength
 same	src/reads.ts:same	host:hostfn:0041|hostfn:0041
 different	src/reads.ts:same	host:hostfn:0041|hostfn:0042
 capture	src/capture.ts:capture	host:hostfn:0047|hostfn:0047

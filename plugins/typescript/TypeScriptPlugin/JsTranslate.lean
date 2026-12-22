@@ -421,6 +421,7 @@ def tableEntries (t : Tree) : List NodeRec → TM (List (TKey × Expr))
       match t.children p.id with
       | [k, v] =>
         let key ← memberKey t k
+        if let .name "__proto__" := key then refuse "js.refused.prototype-identity" k.id
         let val ← tableValue t v
         pure ((key, val) :: (← tableEntries t ps))
       | _ => refuse "js.refused.object-member" p.id
@@ -3791,6 +3792,7 @@ def objectLit (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) : TM (Expr × Sh)
               else
                 let key ← memberKey t k
                 let keyText := match key with | .name s => s | .num _ s => s
+                if keyText == "__proto__" then refuse "js.refused.prototype-identity" k.id
                 let (ve, vsh) ← expr fuel c env v.id
                 acc := libApp3 "js.lib.setProp" acc (strLitE (asciiUnits keyText)) (toVal ve vsh)
             | _ => refuse "js.refused.object-member" m.id
@@ -4928,7 +4930,13 @@ def fillLit (fuel : Nat) (c : Ctx) (env : Env) (tmp : Nat) (isArr : Bool) (ms : 
                   -- a name, a string or a canonical numeric key (an integer key sorts first in the object's own keys)
                   let key ← memberKey t kk
                   let keyText := match key with | .name s => s | .num _ s => s
-                  step (strLitE (asciiUnits keyText)) (nodeValue v) false
+                  if keyText == "__proto__" then
+                    nodeValue v fun envV valE => do
+                      let hv ← heapVar envV
+                      let some (ri, _) := lookupVar envV tmp | refuse "js.refused.internal-literal" m.id
+                      let bodyN ← fillLit fuel c ((heapSym, Sh.heap) :: envV) tmp isArr rest (idx + 1) k
+                      return .letE (libApp3 "js.heap.initProto" (.var ri) valE hv) bodyN
+                  else step (strLitE (asciiUnits keyText)) (nodeValue v) false
               | _ => refuse "js.refused.object-member" m.id
             | "MethodDeclaration" =>
               -- a method of the literal: its name, then the function (a heap closure), stored as a data property
@@ -7664,9 +7672,10 @@ def objStaticEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (
         | callee :: tgt :: srcs =>
           let name := match t.children callee.id with | [_, m] => t.nameOf m | _ => ""
           if name == "create" then
-            let [o, _] := t.children callee.id | refuse "js.refused.object-create" n.id
+            let [o, m] := t.children callee.id | refuse "js.refused.object-create" n.id
             if c.pure then refuse "js.refused.callback-effect" n.id
-            if (lookupVar env o.sym).isSome || !JsHost.stableIntrinsic c.hostB t o "Object" then
+            if (lookupVar env o.sym).isSome || !JsHost.stableIntrinsic c.hostB t o "Object" ||
+                !(t.origins.get? m.sym).any JsHost.ecmaOrigin then
               refuse "js.refused.object-create" n.id
             if !srcs.isEmpty then refuse "js.refused.property-descriptors" n.id
             effVal fuel c env tgt.id fun envA proto => do
@@ -7678,6 +7687,7 @@ def objStaticEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (
           else if name == "assign" then
             effExpr fuel c env tgt.id (8300000 + tgt.id) fun envT => assignChain fuel c envT n (8300000 + tgt.id) srcs dest k
           else if name == "hasOwn" then
+            if c.pure then refuse "js.refused.callback-effect" n.id
             let [o, m] := t.children callee.id | refuse "js.refused.object-intrinsic" callee.id
             unless JsHost.stableIntrinsic c.hostB t o "Object" && (lookupVar env o.sym).isNone &&
                 (t.origins.get? m.sym).any JsHost.ecmaOrigin do

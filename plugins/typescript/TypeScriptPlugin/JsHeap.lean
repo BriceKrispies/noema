@@ -554,7 +554,10 @@ def hasOwnDef : DefDecl :=
             letB (objAt id h) fun obj =>
               iteB (bor (ile id (il mapProtoIndex)) (ilt (il 2) (classOf obj))) refused
                 (iteB (ile (il 0) (findOwnSlot obj key)) tV
-                  (missingFunctionMember obj key vTy fV)))] refused))
+                  (iteB (band (ieq (classOf obj) (il 2))
+                    (bor (call2 "js.lib.bytesEq" key lengthKey)
+                         (call2 "js.lib.bytesEq" key (strLit "name"))))
+                    refused (missingFunctionMember obj key vTy fV))))] refused))
 
 /-- `[[HasProperty]]`. -/
 def hasPropertyDef : DefDecl :=
@@ -758,6 +761,20 @@ def initPropDef : DefDecl :=
   defN [vTy, .bytes, vTy, heapTy] heapTy (args4 fun r key v h =>
     refCase r (fun id => resCase (callN "js.heap.createDataProperty" [id, key, v, h]) fun _ h2 => h2)
       (failB heapTy "js.refused.internal-literal"))
+
+/-- The special colon form in an object literal acts on a fresh,
+unobservable receiver. Primitives other than null leave its parent alone.
+Computed keys and shorthand properties use CreateDataProperty instead. -/
+def initProtoDef : DefDecl :=
+  def3 vTy vTy heapTy heapTy fun r v h =>
+    let unknown := failB heapTy "js.refused.prototype-identity"
+    refCase r (fun id =>
+      let install := setObjAt id (withProto (objAt id h) v) h
+      valueCase v [
+        (0, 0, fun _ => h), (1, 0, fun _ => install), (2, 1, fun _ => h),
+        (3, 1, fun _ => h), (4, 1, fun _ => h), (14, 1, fun _ => h),
+        (13, 1, fun f => iteB (ieq (classOf (objAt (fst f) h)) (il 5)) h install)] unknown)
+      unknown
 
 /-- The invoker of expression positions: a getter or a setter would run user code that may allocate and write, which an
 expression cannot thread, so reaching one is a named runtime refusal. -/
@@ -1424,7 +1441,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.heap.setOrd", setDef), ("js.heap.put", putDef), ("js.heap.deleteOrd", deleteDef),
     ("js.heap.nextIndex", nextIndexDef), ("js.heap.idxKeys", idxKeysDef), ("js.heap.ownKeysOrd", ownKeysDef),
     ("js.heap.nextRef", nextRefDef), ("js.heap.allocObject", allocObjectDef), ("js.heap.allocArray", allocArrayDef),
-    ("js.heap.initProp", initPropDef), ("js.heap.initGetter", initGetterDef), ("js.heap.initSetter", initSetterDef), ("js.heap.noCall", noCallDef), ("js.heap.invoke", noCallDef), ("js.heap.toKey", toKeyDef),
+    ("js.heap.initProto", initProtoDef), ("js.heap.initProp", initPropDef), ("js.heap.initGetter", initGetterDef), ("js.heap.initSetter", initSetterDef), ("js.heap.noCall", noCallDef), ("js.heap.invoke", noCallDef), ("js.heap.toKey", toKeyDef),
     ("js.heap.symKey", symKeyDef), ("js.heap.toKeyH", toKeyHDef), ("js.heap.typeOfH", typeOfHDef), ("js.heap.getV", getVDef), ("js.heap.getElem", getElemDef), ("js.heap.promote", promoteDef), ("js.heap.spreadSlots", spreadSlotsDef), ("js.heap.spreadProps", spreadPropsDef), ("js.heap.spreadObj", spreadObjDef), ("js.heap.relIdx", relIdxDef), ("js.heap.rangeGo", rangeGoDef), ("js.heap.revGo", revGoDef), ("js.heap.sliceF", sliceFDef), ("js.heap.concatF", concatFDef), ("js.heap.reverseF", reverseFDef), ("js.heap.spliceF", spliceFDef), ("js.heap.demoteElems", demoteElemsDef), ("js.heap.demote", demoteDef), ("js.heap.promoteRecGo", promoteRecGoDef), ("js.heap.promoteArrGo", promoteArrGoDef), ("js.heap.promoteDeep", promoteDeepDef), ("js.heap.sortAfter", sortAfterDef), ("js.heap.sortPos", sortPosDef), ("js.heap.insertAt", insertAtDef), ("js.heap.sortGo", sortGoDef), ("js.heap.sortBack", sortBackDef), ("js.heap.sortF", sortFDef), ("js.heap.mapGo", mapGoDef), ("js.heap.filterGo", filterGoDef), ("js.heap.forEachGo", forEachGoDef), ("js.heap.mapF", mapFDef), ("js.heap.filterF", filterFDef), ("js.heap.forEachF", forEachFDef), ("js.heap.reduceGo", reduceGoDef), ("js.heap.reduceF", reduceFDef), ("js.heap.findGo", findGoDef), ("js.heap.findF", findFDef), ("js.heap.allocClosure", allocClosureDef), ("js.heap.closureCode", closureCodeDef), ("js.heap.closureEnv", closureEnvDef), ("js.heap.newCell", newCellDef), ("js.heap.toArr", toArrDef), ("js.heap.toArrGo", toArrGoDef), ("js.heap.iterSrc", iterSrcDef), ("js.heap.iterLen", iterLenDef), ("js.heap.iterAt", iterAtDef), ("js.heap.putV", putVDef), ("js.heap.popF", popFDef), ("js.heap.shiftF", shiftFDef), ("js.heap.unshiftF", unshiftFDef), ("js.heap.cellHas", cellHasDef),
     ("js.heap.putElem", putElemDef) ]
 

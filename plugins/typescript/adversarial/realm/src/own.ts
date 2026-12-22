@@ -29,3 +29,15 @@ export function shadow() {
   const Object = {hasOwn: () => 7};
   return Object.hasOwn();
 }
+
+export function functionLength() {
+  const fn = () => 1;
+  return Object.hasOwn(fn, 'length');
+}
+
+export function literalPrototype() {
+  const base = {__proto__: null};
+  const computed = {['__proto__']: null};
+  return !Object.hasOwn(base, '__proto__') && Object.hasOwn(computed, '__proto__') &&
+    !(Object.create(base) instanceof Object) ? 1 : 0;
+}

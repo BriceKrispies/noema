@@ -123,7 +123,7 @@ private def exposed : Nat → Tree → NodeRec → Bool → Bool
       let nm := if p.kind == "PropertyAccessExpression" then t.nameOf key
         else ((t.literal? key.id).map unitsStr).getD ""
       if nm.isEmpty then return true
-      return exposed fuel t p (nm == "prototype")
+      return exposed fuel t p (["prototype", "__proto__", "constructor"].contains nm)
     | "CallExpression" | "NewExpression" => return owner && !first
     | "BinaryExpression" =>
       let [_, op, _] := t.children p.id | return true
@@ -158,6 +158,11 @@ private def unstableBindings (t : Tree) : Std.HashSet String := Id.run do
   let mut aliases : Std.HashSet Nat := {}
   let mut uses : Array NodeRec := #[]
   for n in t.nodes do
+    if n.kind == "ShorthandPropertyAssignment" then
+      if let some child := (t.children n.id).head? then
+        let name := t.nameOf child
+        if name == "globalThis" then return names.foldl (·.insert ·) unstable
+        if names.contains name then unstable := unstable.insert name
     if n.kind != "Identifier" || !roots.contains n.sym then continue
     let name := t.symName n.sym
     if globalObject t n then uses := uses.push n
@@ -180,7 +185,8 @@ private def unstableBindings (t : Tree) : Std.HashSet String := Id.run do
         let some m := kids.getLast? | continue
         let key := if p.kind == "PropertyAccessExpression" then t.nameOf m
           else ((t.literal? m.id).map unitsStr).getD ""
-        if !key.isEmpty && key != "globalThis" then
+        if key == "globalThis" then return names.foldl (·.insert ·) unstable
+        if !key.isEmpty then
           if names.contains key && exposed t.nodes.size t p true then unstable := unstable.insert key
           continue
         if !exposed t.nodes.size t p true then continue
