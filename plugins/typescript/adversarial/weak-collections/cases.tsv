@@ -1,0 +1,10 @@
+mapIdentity	src/weak.ts:mapIdentity
+setIdentity	src/weak.ts:setIdentity
+brands	src/weak.ts:brands
+sharedPrototypes	src/weak.ts:sharedPrototypes
+distinguishMissing	src/weak.ts:distinguishMissing
+invalidMapKey	src/weak.ts:invalidMapKey
+invalidSetKey	src/weak.ts:invalidSetKey
+symbolIdentity	src/weak.ts:symbolIdentity
+frozenAssociation	src/weak.ts:frozenAssociation
+shadowed	src/weak.ts:shadowed

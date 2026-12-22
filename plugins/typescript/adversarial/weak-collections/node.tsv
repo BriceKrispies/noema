@@ -1,0 +1,10 @@
+mapIdentity	bool:1
+setIdentity	bool:1
+brands	bool:1
+sharedPrototypes	bool:1
+distinguishMissing	bool:1
+invalidMapKey	bool:1
+invalidSetKey	bool:1
+symbolIdentity	bool:1
+frozenAssociation	bool:1
+shadowed	bool:1

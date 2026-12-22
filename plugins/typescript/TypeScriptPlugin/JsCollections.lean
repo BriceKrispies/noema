@@ -1,4 +1,5 @@
 import TypeScriptPlugin.JsHeap
+import TypeScriptPlugin.JsSymbols
 /-!
 # `Set` and `Map` on the object heap (WG-6635)
 
@@ -16,6 +17,12 @@ slot, so the list keeps its holes exactly as the specification's list keeps `emp
 
 The size is the number of present entries. `keys()`, `values()` and `entries()` are not objects: the translation walks
 them where an iteration consumes them (`for...of`, a spread), reading the list live, and refuses them anywhere else.
+
+Weak collections use distinct brands and prototypes and share only the private
+entry representation. No operation can enumerate them or inspect their size.
+Entries can be retained in the abstract heap because the only way to observe
+a weak association requires a live key. This gives no model of finalization,
+weak references, or a collector schedule.
 -/
 namespace TypeScriptPlugin.JsCollections
 
@@ -40,6 +47,13 @@ def entryOf (s : B) (k : List B → B) : B := caseB s [(2, fun fs => withPd (fld
 
 def slotsAt (id h : B) : B := slotsOf (objAt id h)
 
+private def collectionPrototype (cls : B) : B :=
+  iteB (ieq cls (il setClass)) (il setProtoIndex)
+    (iteB (ieq cls (il mapClass)) (il mapProtoIndex)
+      (iteB (ieq cls (il weakSetClass)) (il weakSetProtoIndex)
+        (iteB (ieq cls (il weakMapClass)) (il weakMapProtoIndex)
+          (failB .int "js.refused.collection-dispatch"))))
+
 /-- The intrinsic is available only on its actual receiver. Own properties
 are excluded by defineOwn and the shared prototypes reject descriptor writes.
 Check at member lookup, before evaluating any method arguments. -/
@@ -48,7 +62,7 @@ def collReceiverDef : DefDecl :=
     let reject := failB vTy "js.refused.collection-dispatch"
     refCase r (fun id =>
       letB (objAt id h) fun obj =>
-      let proto := iteB (ieq cls (il setClass)) (il setProtoIndex) (il mapProtoIndex)
+      let proto := collectionPrototype cls
       iteB (band (ieq cls (classOf obj))
         (refCase (protoOf obj) (fun p => ieq p proto) bFalse)) r reject)
       (valueCase r [(7, 1, fun _ => iteB (ieq cls (il setClass)) r reject)] reject))
@@ -83,7 +97,7 @@ def collSizeVDef : DefDecl :=
 /-- A fresh empty collection of the class: its reference and the heap. -/
 def collNewDef : DefDecl :=
   defN [.int, heapTy] resTy (args2 fun cls h =>
-    let proto := iteB (ieq cls (il setClass)) (il setProtoIndex) (il mapProtoIndex)
+    let proto := collectionPrototype cls
     callN "js.heap.alloc" [objB cls (refVB proto) bTrue emptySlots, h])
 
 /-- OrdinaryHasInstance follows the live prototype chain, not the internal
@@ -319,9 +333,52 @@ def collNewFromFDef : DefDecl :=
     resCase (callN "js.heap.collNew" [cls, h]) fun r h1 =>
       refCase r (fun id => resB r (callN "js.heap.collFill" [cls, id, src, h1])) (failB resTy "js.refused.internal-literal"))
 
+/-- CanBeHeldWeakly. A symbol's description is not its identity: a fresh
+symbol may share a description with one stored in the global registry. Only
+the registry's actual reference is disallowed. A value-model object or host
+handle without reference identity cannot be checked. -/
+private def weakKeyDef : DefDecl :=
+  defN [vTy, heapTy] .bool (args2 fun key h =>
+    refCase key (fun id =>
+      letB (objAt id h) fun obj =>
+      iteB (ieq (classOf obj) (il JsSymbols.symbolClass))
+        (letB (slotsOf obj) fun slots =>
+         letB (call3 "js.heap.find" slots (strLit "description") (il 0)) fun ix =>
+         iteB (ilt ix (il 0)) (failB .bool "js.refused.weak-key-identity")
+           (valueCase (pdField (slotPd slots ix) 1)
+             [(0, 0, fun _ => bTrue),
+              (4, 1, fun fs =>
+                letB (slotsAt (il objectProtoIndex) h) fun registry =>
+                letB (call3 "js.heap.find" registry (JsSymbols.regKey (fst fs)) (il 0)) fun pos =>
+                  iteB (ilt pos (il 0)) bTrue
+                    (bnot (call2 "js.heap.sameValue" key (pdField (slotPd registry pos) 1))))]
+             (failB .bool "js.refused.weak-key-identity")))
+        bTrue)
+      (letB (call1 "js.lib.tag" key) fun tag =>
+        iteB (bor (ile tag (il 4)) (ieq tag (il 14))) bFalse
+          (failB .bool "js.refused.weak-key-identity")))
+
+/-- A weak insertion throws on a primitive or registered symbol after
+evaluating all arguments. Lookup and deletion instead report absence. The
+receiver has already been checked at method lookup, before arguments. -/
+private def weakOpDef : DefDecl :=
+  defN [.int, vTy, vTy, vTy, heapTy] resTy (fun
+    | [op, r, key, v, h] =>
+      iteB (call2 "js.heap.weakKey" key h)
+        (iteB (ieq op (il 0)) (call3 "js.heap.collGetF" r key h)
+          (iteB (ieq op (il 1)) (call3 "js.heap.collHasF" r key h)
+            (iteB (ieq op (il 2)) (call3 "js.heap.collDelF" r key h)
+              (callN "js.heap.collSetF" [r, key, iteB (ieq op (il 3)) v key, h]))))
+        (iteB (ilt op (il 3)) (resB (iteB (ieq op (il 0)) undefB fV) h)
+          (resB (throwVB (errVB (strLit "TypeError")
+            (iteB (ieq op (il 3)) (strLit "Invalid value used as weak map key")
+              (strLit "Invalid value used in weak set")))) h))
+    | _ => failB resTy "js.refused.internal-arity")
+
 /-- The definitions of the collection library, by identifier. -/
 def defs : List (DefId × DefDecl) :=
-  [ ("js.heap.collectionInstance", collectionInstanceDef), ("js.heap.collReceiver", collReceiverDef),
+  [ ("js.heap.weakKey", weakKeyDef), ("js.heap.weakOp", weakOpDef),
+    ("js.heap.collectionInstance", collectionInstanceDef), ("js.heap.collReceiver", collReceiverDef),
     ("js.heap.collFind", collFindDef), ("js.heap.collSkip", collSkipDef), ("js.heap.collCount", collCountDef),
     ("js.heap.collSizeV", collSizeVDef), ("js.heap.collNew", collNewDef), ("js.heap.collPut", collPutDef),
     ("js.heap.collAddF", collAddFDef), ("js.heap.collSetF", collSetFDef), ("js.heap.collGetF", collGetFDef),

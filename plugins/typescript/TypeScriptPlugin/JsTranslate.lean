@@ -1415,7 +1415,7 @@ def modelledStringCall (c : Ctx) (n : NodeRec) : Bool :=
 def isSymbolIdent (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
   n.kind == "Identifier" && n.sym != 0 && (lookupVar env n.sym).isNone && isAmbient c.t n && c.t.symName n.sym == "Symbol"
 
-/-- The kind of collection the checker types a node as: `3` for a `Set`, `4` for a `Map` (the classes of `JsCollections`). -/
+/-- The kind of enumerable collection the checker types a node as: `3` for a `Set`, `4` for a `Map` (the classes of `JsCollections`). -/
 def collKindOf (t : Tree) (o : NodeRec) : Option Nat :=
   match t.typeOf? o with
   | none => none
@@ -1427,10 +1427,22 @@ def collKindOf (t : Tree) (o : NodeRec) : Option Nat :=
 
 def collKind (c : Ctx) (o : NodeRec) : Option Nat := collKindOf c.t o
 
+/-- Weak collections share the checked method path only. Never route their
+entries through the size or iterator machinery for Map and Set. -/
+def weakKind (c : Ctx) (o : NodeRec) : Option Nat := do
+  let ty ← c.t.typeOf? o
+  let txt := unitsStr ty.text
+  if txt.startsWith "WeakSet<" then some JsHeap.weakSetClass.toNat
+  else if txt.startsWith "WeakMap<" then some JsHeap.weakMapClass.toNat
+  else none
+
+def collectionBrand (c : Ctx) (o : NodeRec) : Option Nat :=
+  collKind c o <|> weakKind c o
+
 /-- The checker selects a candidate operation. Runtime evidence must
 agree before using its internal slots, even under a type assertion. -/
 def collectionReceiver (c : Ctx) (o : NodeRec) (v h : Expr) : Expr :=
-  match collKind c o with
+  match collectionBrand c o with
   | some cls => libApp3 "js.heap.collReceiver" v (intLit cls) h
   | none => v
 
@@ -1497,7 +1509,7 @@ def needsHeapCollection (c : Ctx) (id : Nat) : Bool :=
     match n.kind with
     | "NewExpression" =>
       match valueKids c.t n.id with
-      | callee :: _ => callee.kind == "Identifier" && callee.sym != 0 && isAmbient c.t callee && c.t.symName callee.sym == "Map"
+      | callee :: _ => callee.kind == "Identifier" && callee.sym != 0 && isAmbient c.t callee && ["Map", "WeakMap", "WeakSet"].contains (c.t.symName callee.sym)
       | [] => false
     | "CallExpression" =>
       match c.t.children n.id with
@@ -1507,13 +1519,12 @@ def needsHeapCollection (c : Ctx) (id : Nat) : Bool :=
         (callee.kind == "PropertyAccessExpression" && (match c.t.children callee.id with
           | [o, m] => isSymbolIdent c [] o && c.t.nameOf m == "for"
           | _ => false)) ||
-        args.any (fun a => (collKind c a).isSome) ||
+        args.any (fun a => (collectionBrand c a).isSome) ||
         (callee.kind == "PropertyAccessExpression" &&
           (match c.t.children callee.id with
            | [o, m] =>
-             match collKind c o with
-             | some 4 => true
-             | some _ => ["add", "delete", "clear", "forEach", "keys", "values", "entries"].contains (c.t.nameOf m)
+             match collectionBrand c o with
+             | some k => k != 3 || ["add", "delete", "clear", "forEach", "keys", "values", "entries"].contains (c.t.nameOf m)
              | none => false
            | _ => false))
       | [] => false
@@ -1829,7 +1840,7 @@ def isEffNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
     | callee :: _ =>
       (classOfIdent c env callee).isSome ||
         (callee.kind == "Identifier" && (lookupVar env callee.sym).isNone && isAmbient t callee &&
-          ["Set", "Map"].contains (t.symName callee.sym))
+          ["Set", "Map", "WeakSet", "WeakMap"].contains (t.symName callee.sym))
     | [] => false
   | "CallExpression" =>
     builtinCallAny t n || heapCallee c env n || isPromiseResolve t env n || isPromiseReject t env n || isPromiseAll t env n ||
@@ -1848,7 +1859,7 @@ def isEffNode (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
           o.kind == "SuperKeyword" || (classOfIdent c env o).isSome ||
             (isSymbolIdent c env o && t.nameOf m == "for") ||
             (iterMethodNames.contains (t.nameOf m) && iterTyped t o) ||
-            ((collKind c o).isSome && collMethods.contains (t.nameOf m)) ||
+            ((collectionBrand c o).isSome && collMethods.contains (t.nameOf m)) ||
             (match memberKey? c m with | some k => (c.cls.hasMember .method k && (!builtinMethodNames.contains k || recvClassObj c o)) || ifaceMethod c o k | none => false) ||
             (t.nameOf m == "sort" && !recvClassObj c o) ||
             (["slice", "concat", "reverse", "splice", "push", "pop", "shift", "unshift"].contains (t.nameOf m) && recvIsArray c o) ||
@@ -2079,7 +2090,7 @@ def callEffRefuses (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
           if o.kind == "SuperKeyword" || (classOfIdent c env o).isSome || isNamespaceRef c env o then false
           else if isSymbolIdent c env o && key == "for" then false
           else if iterMethodNames.contains key && iterTyped t o then false
-          else if (collKind c o).isSome && collMethods.contains key then false
+          else if (collectionBrand c o).isSome && collMethods.contains key then false
           else if ["map", "filter", "reduce"].contains key && !recvClassObj c o then !heapFold c env n key
           -- `slice` of a string is the modelled string builtin (`methodCall`), not the heap array method `callEff`
           -- carries: routed there it sequenced a may-throw receiver through the heap path (`js.refused.internal-heap`
@@ -2626,6 +2637,11 @@ def instanceOfE (c : Ctx) (env : Env) (le : Expr) (r : NodeRec) : TM (Expr × Sh
     else return (libApp2 "js.lib.errIs" le nm, .bool)
   else if fromOtherProgram c r then refuse "js.refused.class-in-other-program" r.id
   else if !c.heap then refuse "js.refused.instance-of" r.id
+  else if ambientNamed c.t r ["WeakSet", "WeakMap"] && (lookupVar env r.sym).isNone then do
+    let name := c.t.symName r.sym
+    if !JsHost.stableIntrinsic c.hostB c.t r name then refuse "js.refused.weak-collection-intrinsic" r.id
+    let proto := if name == "WeakSet" then JsHeap.weakSetProtoIndex else JsHeap.weakMapProtoIndex
+    return (libApp3 "js.heap.collectionInstance" le (intLit proto) (← heapVar env), .bool)
   else if ambientNamed c.t r ["Set", "Map"] && (lookupVar env r.sym).isNone then do
     let proto := if c.t.symName r.sym == "Set" then JsHeap.setProtoIndex else JsHeap.mapProtoIndex
     return (libApp3 "js.heap.collectionInstance" le (intLit proto) (← heapVar env), .bool)
@@ -7309,6 +7325,19 @@ def newEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : En
               checkThenRes c envA (libApp2 ctor fn (← heapVar envA)) n.id fun envB => do
                 let body ← k ((dest, Sh.val) :: envB)
                 return .letE (.var 0) body
+          else if ambientNamed t callee ["WeakMap", "WeakSet"] && (lookupVar env callee.sym).isNone then
+            let name := t.symName callee.sym
+            if !JsHost.stableIntrinsic c.hostB t callee name then refuse "js.refused.weak-collection-intrinsic" n.id
+            if c.pure then refuse "js.refused.callback-effect" n.id
+            -- A non-empty iterable can have arbitrary acquisition, close and
+            -- insertion effects. Do not reuse the eager strong-collection fill.
+            if !(args.isEmpty || (args.length == 1 && args.all (·.kind == "NullKeyword"))) then
+              refuse "js.refused.weak-collection-source" n.id
+            let cls := if name == "WeakMap" then JsHeap.weakMapClass else JsHeap.weakSetClass
+            markHeap
+            checkThenRes c env (libApp2 "js.heap.collNew" (intLit cls) (← heapVar env)) n.id fun envB => do
+              let body ← k ((dest, Sh.val) :: envB)
+              return .letE (.var 0) body
           else if callee.kind == "Identifier" && (lookupVar env callee.sym).isNone && isAmbient t callee &&
               ["Set", "Map"].contains (t.symName callee.sym) then
             let cls : Int := if t.symName callee.sym == "Map" then 4 else 3
@@ -7472,7 +7501,14 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                         let hv ← heapVar envA
                         let mode : Int := match key with | "next" => 0 | "throw" => 1 | _ => 2
                         finishCall envA (libAppN "js.heap.iterCall" [oE, intLit mode, es.headD undefV, hv])
-                  else if (collKind c o).isSome && collMethods.contains key then
+                  else if (collectionBrand c o).isSome && collMethods.contains key then
+                    let weak := weakKind c o
+                    if let some cls := weak then
+                      let isMap := cls == JsHeap.weakMapClass.toNat
+                      if c.hostB.unstable.contains (if isMap then "WeakMap" else "WeakSet") then
+                        refuse "js.refused.weak-collection-intrinsic" n.id
+                      if !(if isMap then ["get", "set", "has", "delete"] else ["add", "has", "delete"]).contains key ||
+                          args.any (·.kind == "SpreadElement") then refuse "js.refused.collection-dispatch" n.id
                     if (collKind c o == some 3 && ["get", "set"].contains key) ||
                         (collKind c o == some 4 && key == "add") then
                       refuse "js.refused.collection-dispatch" n.id
@@ -7483,7 +7519,11 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                         let es ← syms.mapM fun s => slotE envA s n.id
                         let oE ← slotE envA osym n.id
                         let hv ← heapVar envA
-                        match key, es with
+                        if weak.isSome then
+                          let op : Int := match key with
+                            | "get" => 0 | "has" => 1 | "delete" => 2 | "set" => 3 | _ => 4
+                          finishCall envA (libAppN "js.heap.weakOp" [intLit op, oE, es.getD 0 undefV, es.getD 1 undefV, hv])
+                        else match key, es with
                         | "add", [x] => finishCall envA (libApp3 "js.heap.collAddF" oE x hv)
                         | "set", [kx, v] => finishCall envA (libApp4 "js.heap.collSetF" oE kx v hv)
                         | "get", [kx] => finishCall envA (libApp3 "js.heap.collGetF" oE kx hv)
@@ -8924,7 +8964,7 @@ def needsHeapSyntax (t : Tree) (id : Nat) : Bool :=
     | "BinaryExpression" =>
       match t.children n.id with
       | [l, op, r] =>
-        op.kind == "InKeyword" || (op.kind == "InstanceOfKeyword" && ambientNamed t r ["Array", "Set", "Map", "Object", "Function"]) ||
+        op.kind == "InKeyword" || (op.kind == "InstanceOfKeyword" && ambientNamed t r ["Array", "Set", "Map", "WeakSet", "WeakMap", "Object", "Function"]) ||
         assignOps.contains op.kind &&
           -- an assignment to a property that is used as a value is sequenced with the heap
           ((l.kind == "PropertyAccessExpression" && (t.node? n.parent).any (·.kind != "ExpressionStatement")) ||

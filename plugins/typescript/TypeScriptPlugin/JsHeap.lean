@@ -77,8 +77,20 @@ def arrayProtoIndex : Int := 1
 def functionProtoIndex : Int := 2
 def setProtoIndex : Int := 3
 def mapProtoIndex : Int := 4
+def weakSetProtoIndex : Int := 5
+def weakMapProtoIndex : Int := 6
+
+/-- The weak collections have separate brands and prototype objects. Only
+the private entry layout is shared with the enumerable collections. -/
+def weakSetClass : Int := 14
+def weakMapClass : Int := 15
 
 /-! ### Builders -/
+
+/-- Collection slots belong to the collection methods exclusively. -/
+def hasCollectionEntries (cls : B) : B :=
+  bor (bor (ieq cls (il 3)) (ieq cls (il 4)))
+    (bor (ieq cls (il weakSetClass)) (ieq cls (il weakMapClass)))
 
 /-- The `i`-th field of an alternative (total: the unreachable case is a named refusal). -/
 def fld (fs : List B) (i : Nat) : B := fs.getD i (failB .f64 "js.refused.internal-field")
@@ -247,11 +259,13 @@ def sameValue : DefDecl :=
 /-! ### The heap -/
 
 /-- Shared by the standalone heap and every class table. Collection
-prototypes have distinct identities even though both inherit from Object. -/
+prototypes have distinct identities even though all inherit from Object. -/
 def intrinsicPrototypes : List B :=
   [ emptyObject nullB,
     objB (il 1) (refVB (il objectProtoIndex)) bTrue (arrPushB slotTy emptySlots (lengthSlot fZeroB)),
-    functionPrototype, emptyObject (refVB (il objectProtoIndex)), emptyObject (refVB (il objectProtoIndex)) ]
+    functionPrototype,
+    emptyObject (refVB (il objectProtoIndex)), emptyObject (refVB (il objectProtoIndex)),
+    emptyObject (refVB (il objectProtoIndex)), emptyObject (refVB (il objectProtoIndex)) ]
 
 def startDef : DefDecl :=
   { params := 0, ty := heapTy
@@ -366,7 +380,7 @@ private def missingFunctionMember (o key : B) (ty : Ty) (fallback : B) : B :=
 /-- The prototypes model identity and ancestry only. Missing built-in
 descriptors cannot be observed as absent, replaced or enumerated. -/
 private def checkPrototype (id : B) (ty : Ty) (body : B) : B :=
-  iteB (bor (ieq id (il setProtoIndex)) (ieq id (il mapProtoIndex)))
+  iteB (band (ile (il setProtoIndex) id) (ile id (il weakMapProtoIndex)))
     (failB ty "js.refused.collection-prototype-property") body
 
 /-- Object.prototype owns these non-enumerable properties. Their presence
@@ -546,7 +560,7 @@ def defineOwnDef : DefDecl :=
     letB (classOf (objAt id h)) fun cls =>
     -- The collection's slots are exclusively private entries. Reject own
     -- property definitions through any alias, including a Reflect receiver.
-    iteB (bor (ieq cls (il 3)) (ieq cls (il 4))) (failB resTy "js.refused.collection-own-property") <|
+    iteB (hasCollectionEntries cls) (failB resTy "js.refused.collection-own-property") <|
     iteB (ieq cls (il 1)) (callN "js.heap.arrDefine" [id, key, pd, h])
       (callN "js.heap.ordDefine" [id, key, pd, h]))
 
@@ -590,7 +604,7 @@ def hasOwnDef : DefDecl :=
           (13, 1, fun f =>
             let id := fst f
             letB (objAt id h) fun obj =>
-              iteB (bor (ile id (il mapProtoIndex)) (ilt (il 2) (classOf obj))) refused
+              iteB (bor (ile id (il weakMapProtoIndex)) (ilt (il 2) (classOf obj))) refused
                 (iteB (ile (il 0) (findOwnSlot obj key)) tV
                   (iteB (band (ieq (classOf obj) (il 2))
                     (bor (call2 "js.lib.bytesEq" key lengthKey)
@@ -713,7 +727,7 @@ def freezeDef : DefDecl :=
       letB (classOf (objAt id h)) fun cls =>
       letB (callN "js.heap.preventExtensions" [id, h]) fun h1 =>
       -- Object.freeze never freezes a collection's internal entry list.
-      resB v (iteB (bor (ieq cls (il 3)) (ieq cls (il 4))) h1
+      resB v (iteB (hasCollectionEntries cls) h1
         (callN "js.heap.freezeGo" [id, il 0, h1])))
       (resB v h))
 
