@@ -1,4 +1,5 @@
 import TypeScriptPlugin.JsHeap
+import TypeScriptPlugin.JsHost
 import TypeScriptPlugin.JsIter
 import TypeScriptPlugin.JsBitwise
 /-!
@@ -9,8 +10,8 @@ The internal methods of `TypeScriptPlugin.JsHeap` (`getOwn`, `defineOwn`, `hasPr
 `getPrototypeOf`, `setPrototypeOf`, `preventExtensions`, `protoHas`) are dispatchers: an object of class 8 or above goes to
 `js.exotic.<name>` and any other object to the ordinary body, kept as `js.heap.<name>Ord`.
 
-* **Proxy** (ECMA-262 10.5). The slots `%target` and `%handler` hold the two objects. The traps `get`, `set`, `has` (through
-  `Reflect.has`) and `deleteProperty` are called with their invariant checks (V8's `TypeError` messages). A method that has
+* **Proxy** (ECMA-262 10.5). The slots `%target` and `%handler` hold the two objects. The traps `apply`, `get`, `set`, `has`
+  (through `Reflect.has`) and `deleteProperty` are called with their invariant checks. A method that has
   no trap forwards to the target. A trap that is not modelled (`getOwnPropertyDescriptor`, `defineProperty`, `ownKeys`,
   `getPrototypeOf`, `setPrototypeOf`, `preventExtensions`, and `has` where the heap cannot be threaded) is a named runtime
   refusal when the handler defines it, never an approximation.
@@ -73,6 +74,46 @@ def trapPresent (id : B) (name : String) (h : B) : B :=
     resCase (callN "js.heap.get" [idOf hv, strLit name, hv, refB "js.heap.noCall", h]) fun v _ => bnot (absentV v)
 
 def callTrap (call tr id h args : B) : B := callN "js.heap.callWith" [call, tr, handlerOf id h, args, h]
+
+/-- Proxy [[Call]] receives the evaluated receiver and argument list.
+IsCallable has already checked the target chain without reading the handler.
+Capture both slots before GetMethod. The Get uses the ordinary heap getter
+contract, including its explicit limit on host-effecting accessors. A missing
+trap forwards the original pack directly. An actual trap gets a fresh dense
+array, with element identities preserved. Both calls use the caller's invoker. -/
+private def pxApplyDef (host : Bool) : DefDecl :=
+  let invoke := if host then "js.heap.invokeH" else "js.heap.invoke"
+  (if host then JsHost.defE else defN) [.int, vTy, vTy, heapTy] resTy (args4 fun id recv args h =>
+    letB (targetOf id h) fun target =>
+    letB (handlerOf id h) fun handler =>
+    JsRealmDispatch.step (JsRealmDispatch.read handler (strLit "apply") h) fun trap h1 =>
+      iteB (absentV trap) (call4 invoke target recv args h1) <|
+      iteB (bnot (JsHeap.isCallable trap h1))
+        (JsRealmDispatch.typeError "value is not a function" h1) <|
+      valueCase args [(5, 1, fun fields =>
+        JsRealmDispatch.step (call2 "js.heap.arrayFrom" (fst fields) h1) fun array h2 =>
+          call4 invoke trap handler (pack3 target recv array) h2)]
+        (failB resTy "js.refused.internal-argument-list"))
+
+/-- Proxy [[Construct]] preserves the supplied newTarget on fallback.
+A selected trap sees a fresh array. Its result must be an object. -/
+private def pxConstructDef (host : Bool) : DefDecl :=
+  let invoke := if host then "js.heap.invokeH" else "js.heap.invoke"
+  let construct := if host then "js.heap.constructH" else "js.heap.construct"
+  (if host then JsHost.defE else defN) [.int, vTy, vTy, heapTy] resTy (args4 fun id args nt h =>
+    letB (targetOf id h) fun target =>
+    letB (handlerOf id h) fun handler =>
+    JsRealmDispatch.step (JsRealmDispatch.read handler (strLit "construct") h) fun trap h1 =>
+      iteB (absentV trap) (call4 construct target args nt h1) <|
+      iteB (bnot (JsHeap.isCallable trap h1))
+        (JsRealmDispatch.typeError "construct is not a function" h1) <|
+      valueCase args [(5, 1, fun fields =>
+        JsRealmDispatch.step (call2 "js.heap.arrayFrom" (fst fields) h1) fun array h2 =>
+        JsRealmDispatch.step (call4 invoke trap handler (pack3 target array nt) h2) fun v h3 =>
+          iteB (JsRealmDispatch.primitive v h3)
+            (JsRealmDispatch.typeError "construct trap returned non-object" h3)
+            (call2 "js.heap.promote" v h3))]
+        (failB resTy "js.refused.internal-argument-list"))
 
 def pxGet : DefDecl :=
   defN [.int, .bytes, vTy, callTy, heapTy] resTy (args5 fun id key rcv call h =>
@@ -574,6 +615,8 @@ def defs : List (DefId × DefDecl) :=
     ("js.proxy.delete", pxDelete), ("js.proxy.getOwn", pxGetOwn), ("js.proxy.has", pxHas), ("js.proxy.ownKeys", pxOwnKeys),
     ("js.proxy.getProto", pxGetProto), ("js.proxy.setProto", pxSetProto), ("js.proxy.prevent", pxPrevent),
     ("js.proxy.define", pxDefine), ("js.proxy.protoHas", pxProtoHas), ("js.proxy.new", proxyNew),
+    ("js.proxy.construct", pxConstructDef false), ("js.proxy.constructH", pxConstructDef true),
+    ("js.proxy.apply", pxApplyDef false), ("js.proxy.applyH", pxApplyDef true),
     ("js.typed.read", taRead), ("js.typed.write", taWrite), ("js.typed.keyKind", keyKind), ("js.typed.get", tyGet),
     ("js.typed.set", tySet), ("js.typed.getOwn", tyGetOwn), ("js.typed.has", tyHas), ("js.typed.delete", tyDelete),
     ("js.typed.define", tyDefine), ("js.typed.keysGo", keysGo), ("js.typed.ownKeys", tyOwnKeys), ("js.buf.get", bufGet),

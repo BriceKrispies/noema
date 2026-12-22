@@ -1,0 +1,13 @@
+reboundReceiver	src/boundCalls.ts:reboundReceiver
+boundFreshIdentity	src/boundCalls.ts:boundFreshIdentity
+boundMetadataOrder	src/boundCalls.ts:boundMetadataOrder
+boundMetadataThrow	src/boundCalls.ts:boundMetadataThrow
+boundNonNumericLength	src/boundCalls.ts:boundNonNumericLength
+boundInheritedLength	src/boundCalls.ts:boundInheritedLength
+boundDescriptorShape	src/boundCalls.ts:boundDescriptorShape
+boundInvalidReceiver	src/boundCalls.ts:boundInvalidReceiver
+boundShadow	src/boundCalls.ts:boundShadow
+boundMutableArgument	src/boundCalls.ts:boundMutableArgument
+boundArrowIneligible	src/boundCalls.ts:boundArrowIneligible
+boundClass	src/boundCalls.ts:boundClass
+boundInstanceOverride	src/boundCalls.ts:boundInstanceOverride

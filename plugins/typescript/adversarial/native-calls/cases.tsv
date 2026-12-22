@@ -118,3 +118,6 @@ collectionPrototypeSwap	src/objectDispatch.ts:collectionPrototypeSwap
 invalidTarget	src/factory-controls.ts:invalidTarget
 shadowedCall	src/factory-controls.ts:shadowedCall
 getterConstructor	src/objectDispatch.ts:getterConstructor
+missingPrototype	src/factory-controls.ts:missingPrototype
+missingBind	src/factory-controls.ts:missingBind
+hasPrototype	src/factory-controls.ts:hasPrototype

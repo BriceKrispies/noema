@@ -493,31 +493,148 @@ def slotV (k : ByteArray) (pd : Value) : Value := .con JsHeap.slotId 0 [.lit (.b
 def objV (cls : Int) (proto : Value) (slots : Array Value) : Value :=
   .con JsHeap.objId 0 [.lit (.int cls), proto, boolL true, .arr slots]
 
+/-- A constructor entered by the agreement driver observes the same heap,
+host tape and branch observer as its surrounding call. An exception or a
+machine failure terminates argument evaluation with its original outcome. -/
+private abbrev DriveResult := Except String Value × List HostAnswer × List String × List Int ×
+  Option Noema.Query.Branches.Trace
+
+private structure Inputs where
+  objs : Array Value
+  answers : List HostAnswer
+  log : List String
+  fns : List Int
+  trace : Option Noema.Query.Branches.Trace
+
+private def Inputs.failed (s : Inputs) (why : String) : DriveResult :=
+  (.error why, s.answers, s.log, s.fns, s.trace)
+
+/-- Member names and paths may contain colons. Demand exactly one module. -/
+private def entryFile? (P : Program) (key : String) : Option String :=
+  let parts := (key.splitOn ":").dropLast
+  let candidates := (List.range parts.length).filterMap fun i =>
+    let file := String.intercalate ":" (parts.take (i + 1))
+    if (P.def? ("js.mod.eval:" ++ file)).isSome then some file else none
+  match candidates with | [file] => some file | _ => none
+
+/-- Projection of the same ordered module identities used by the census.
+Reject malformed input or a path that cannot round-trip as a program key. -/
+private def readyDefinition (t : JsTree.Tree) (file : Nat) : Option DefDecl := do
+  let mut body : Expr := .prim (.arrEmpty valueTy) []
+  for i in JsModules.evalOrderFrom t file do
+    guard (i > 0)
+    let some f := t.files[i - 1]? | none
+    guard (JsTree.utf16Units (t.fileName i) == f.path)
+    body := .prim (.arrPush valueTy) [body, strV (strLitE f.path)]
+  return { params := 0, ty := valueTy, body := arrV body }
+
+/-- Only live agreement and observation commands have the checked tree.
+Build the file index on the first order request, then derive only the
+requested closures. The thunks belong to this one immutable program. -/
+def withEntryOrders (t : JsTree.Tree) (P : Program) : Program :=
+  let orders : Thunk (Std.HashMap DefId (Thunk (Option DefDecl))) := Thunk.mk fun _ =>
+    (List.range t.files.size).foldl (fun (m : Std.HashMap DefId (Thunk (Option DefDecl))) i =>
+      let file := i + 1
+      let id := "js.mod.ready:" ++ t.fileName file
+      if m.contains id then m.insert id (Thunk.mk fun _ => none)
+      else m.insert id (Thunk.mk fun _ => readyDefinition t file)) {}
+  { P with def? := fun id =>
+      if id.startsWith "js.mod.ready:" then (orders.get.get? id).bind (fun d => d.get)
+      else P.def? id }
+
+/-- The module marker records identities in execution order. It is never
+authority to run anything. Consult it only after successful entry evaluation. -/
+private def moduleOrder (P : Program) (file : String) (s : Inputs) : Except DriveResult (List ByteArray) := do
+  let invalid := s.failed "fail:js.refused.constructor-module-order"
+  let id := "js.mod.ready:" ++ file
+  unless (P.def? id).isSome do throw invalid
+  match (Noema.run P 2000000 (.eval (.ref id []) [] [])).1 with
+  | .value (.con _ 5 [.arr xs]) =>
+    let order ← xs.toList.mapM fun x => do
+      let .con _ 4 [.lit (.bytes name)] := x | throw invalid
+      pure name
+    unless order.contains (JsNum.unitsLE (JsTree.utf16Units file)) do throw invalid
+    return order
+  | .exhausted _ => throw (s.failed "fuel")
+  | .failed msg => throw (s.failed ("fail:" ++ msg))
+  | .stuck msg => throw (s.failed ("stuck:" ++ msg))
+  | _ => throw invalid
+
+/-- The oracle preloads classes before the entry. Reuse an earlier class
+module only when that exact ordered prefix has already run. Independent
+module evaluation would need a shared module registry and is refused. -/
+private def checkClass (P : Program) (entry key : String) (s : Inputs) : Except DriveResult Unit := do
+  let invalid := s.failed "fail:js.refused.constructor-module-order"
+  let some file := entryFile? P key | throw invalid
+  if entry != file then
+    let order ← moduleOrder P entry s
+    let needed ← moduleOrder P file s
+    unless order.take needed.length == needed do throw invalid
+  unless (P.def? ("js.class:" ++ key)).isSome do
+    throw (s.failed "fail:js.refused.constructor-implementation")
+
+/-- Resolve the declaration once. Both target and newTarget refer to that
+object. User arguments are passed as a list, never as private ABI binders. -/
+private def classEntry (P : Program) (key : String) (args : List Value) (s : Inputs) (construct : Bool) : DriveResult :=
+  let invoke := if construct then appChain (.ref "js.heap.constructH" []) [.var 0, .var 1, .var 0, .var 2]
+    else appChain (.ref "js.heap.invokeH" []) [.var 0, undefV, .var 1, .var 2]
+  let call := Expr.letE (.ref ("js.class:" ++ key) []) invoke
+  let pack := mkV 5 [.arr args.toArray]
+  let h := Value.con JsHeap.heapId 0 [.arr s.objs]
+  driveObserved P (.eval call [pack, h] []) s.answers s.log s.fns s.trace
+
+/-- A constructor marker is never a JavaScript value. Do not leak one
+through a value-only entry or a wire container without object identities. -/
+private def containsNew : Nat → Value → Bool
+  | 0, _ => true
+  | _ + 1, .con _ 15 _ => true
+  | n + 1, .con _ _ xs => xs.any (containsNew n)
+  | n + 1, .arr xs => xs.any (containsNew n)
+  | _, _ => false
+
 mutual
-/-- An argument for a function that threads the heap: the arrays and records of the argument become objects of the heap
-(the nested ones first), and the argument is the reference to the outermost. -/
-def importV : Nat → Array Value → Value → Value × Array Value
-  | 0, objs, v => (v, objs)
-  | f + 1, objs, v =>
+private def importV (P : Program) (entry : String) : Nat → Value → Inputs → Except DriveResult (Value × Inputs)
+  | 0, _, s => .error (s.failed "fuel")
+  | f + 1, v, s => do
     match v with
+    | .con _ 15 [.lit (.bytes k), .arr es] =>
+      let key := String.ofList (keyChars k)
+      unless JsNum.unitsLE (JsTree.utf16Units key) == k do
+        throw (s.failed "fail:js.refused.constructor-key")
+      checkClass P entry key s
+      let (args, s) ← importAll P entry f es.toList s
+      let result := classEntry P key args s true
+      match result with
+      | (.ok (.con t 0 [x, .con _ 0 [.arr objs]]), answers, log, fns, trace) =>
+        unless t == JsHeap.resId do
+          throw (Inputs.failed ⟨objs, answers, log, fns, trace⟩ "stuck:invalid constructor result")
+        if let .con _ 9 _ := x then throw result
+        return (x, ⟨objs, answers, log, fns, trace⟩)
+      | (.error _, _, _, _, _) => throw result
+      | (_, answers, log, fns, trace) => throw (.error "stuck:invalid constructor result", answers, log, fns, trace)
     | .con _ 5 [.arr es] =>
-      let (vals, objs1) := importList f objs es.toList
-      let idxSlots := (vals.zipIdx).map fun (x, i) => slotV (keyOfText (toString i)) (dataPdV x true true true)
+      let (vals, s) ← importAll P entry f es.toList s
+      let idxSlots := vals.zipIdx.map fun (x, i) => slotV (keyOfText (toString i)) (dataPdV x true true true)
       let slots := #[slotV (keyOfText "length") (dataPdV (numOfNat vals.length) true false false)] ++ idxSlots.toArray
-      (refTo objs1.size, objs1.push (objV 1 (refTo 1) slots))
+      return (refTo s.objs.size, { s with objs := s.objs.push (objV 1 (refTo 1) slots) })
     | .con _ 6 [.arr ps] =>
-      let (vals, objs1) := importList f objs (ps.toList.map fun p => match p with | .con _ _ [_, x] => x | other => other)
+      let fields := ps.toList.map fun p => match p with | .con _ _ [_, x] => x | other => other
+      let (vals, s) ← importAll P entry f fields s
       let keys := ps.toList.map fun p => match p with | .con _ _ [.lit (.bytes k), _] => k | _ => ByteArray.empty
       let slots := (keys.zip vals).map fun (k, x) => slotV k (dataPdV x true true true)
-      (refTo objs1.size, objs1.push (objV 0 (refTo 0) slots.toArray))
-    | _ => (v, objs)
-def importList : Nat → Array Value → List Value → List Value × Array Value
-  | 0, objs, vs => (vs, objs)
-  | _, objs, [] => ([], objs)
-  | f + 1, objs, x :: rest =>
-    let (x', o1) := importV f objs x
-    let (rest', o2) := importList f o1 rest
-    (x' :: rest', o2)
+      return (refTo s.objs.size, { s with objs := s.objs.push (objV 0 (refTo 0) slots.toArray) })
+    | _ =>
+      if containsNew f v then throw (s.failed "fail:js.refused.constructor-wire-container")
+      return (v, s)
+
+private def importAll (P : Program) (entry : String) : Nat → List Value → Inputs →
+    Except DriveResult (List Value × Inputs)
+  | 0, _, s => .error (s.failed "fuel")
+  | _, [], s => .ok ([], s)
+  | f + 1, x :: rest, s => do
+    let (x', s) ← importV P entry f x s
+    let (rest', s) ← importAll P entry f rest s
+    return (x' :: rest', s)
 end
 
 /-- Allocation alone for the library and error rendering. Starting an
@@ -553,39 +670,6 @@ def completeArgs (P : Program) (dId : DefId) (args : List Value) : List Value :=
     | [.array x] => if Ty.beq x valueTy then fixed ++ [Value.arr (args.drop k).toArray] else args
     | _ => args ++ List.replicate (k - args.length) (mkV 0 [])
 
-/-- A definition of the program applied to arguments (the heap, when it threads one, last): its value when the run
-completes. -/
-def applyDefOn (P : Program) (dId : DefId) (args : List Value) : Option Value :=
-  let n := args.length
-  let target : Expr := .ref dId []
-  let e := (List.range n).foldl (fun (acc : Expr) (i : Nat) => .app acc (.var (n - 1 - i))) target
-  match (Noema.run P 2000000 (.eval e args.reverse [])).1 with
-  | .value v => some v
-  | _ => none
-
-/-- `new C(args)` on the heap `objs` (WG-6640): the constructor of the class with key `key` runs on the arguments, and
-the result is the reference to the instance with the heap after the construction. -/
-def constructOn (P : Program) (key : String) (args : List Value) (objs : Array Value) : Option (Value × Array Value) :=
-  let (args1, objs1) := importList 10000 objs args
-  match applyDefOn P (defId key) (args1 ++ [Value.con JsHeap.heapId 0 [.arr objs1]]) with
-  | some (.con t 0 [x, .con _ 0 [.arr objs2]]) => if t == JsHeap.resId then some (x, objs2) else none
-  | _ => none
-
-/-- The arguments of a call that threads the heap, imported in order. A value `new:<class key>(args)` (tag 15) is the
-instance of `new C(args)`: the constructor runs on the heap so far and its reference is the argument. -/
-def importAll (P : Program) : List Value → Array Value → List Value × Array Value
-  | [], objs => ([], objs)
-  | x :: rest, objs =>
-    match x with
-    | .con _ 15 [.lit (.bytes k), .arr es] =>
-      match constructOn P (String.ofList (keyChars k)) es.toList objs with
-      | some (r, objs1) => let (rest', o2) := importAll P rest objs1; (r :: rest', o2)
-      | none => let (rest', o2) := importAll P rest objs; (x :: rest', o2)
-    | _ =>
-      let (x', objs1) := importV 10000 objs x
-      let (rest', o2) := importAll P rest objs1
-      (x' :: rest', o2)
-
 /-- The driver renders a synchronous return before the turn checkpoint, but
 observes a promise's settlement after running jobs. -/
 def promiseResult (v h : Value) : Bool :=
@@ -602,26 +686,21 @@ function that threads the heap takes the starting heap as its last argument, and
 objects of that heap. -/
 def runCallDetails (P : Program) (key0 : String) (args : List Value) (answers : List HostAnswer)
     (observe : Option Noema.Query.Branches.Trace) : String × List String × Option Noema.Query.Branches.Trace :=
-  -- a key `new:<class key>` runs the class's constructor definition (`new C(args)`, as `newEff` does), its result the
-  -- instance; the constructor threads the heap like a method, so the arguments and the heap follow the usual path
-  let key := if key0.startsWith "new:" then dropStr key0 4 else key0
+  let constructing := key0.startsWith "new:"
+  let key := if constructing then dropStr key0 4 else key0
+  let classKey := constructing || (P.def? ("js.class:" ++ key)).isSome
   let dId := if key.startsWith "lib:" then "js.lib." ++ dropStr key 4
     else if (P.def? (unboundId key)).isSome then unboundId key else defId key
-  let threads : Bool :=
+  let threads : Bool := classKey ||
     match P.def? dId with
     | some d => match lastDom d.ty with | some x => Ty.beq x JsHeap.heapTy | none => false
     | none => false
-  let args := completeArgs P dId args
+  let args := if classKey then args else completeArgs P dId args
   -- a run first requires the import closure of its module to have evaluated (ECMA-262 16.2.1.5.3, WG-6642): a refused piece
   -- is the refusal `js.refused.module-evaluation-refused`, a piece that throws is that throw. The evaluation makes its host
   -- requests first, answered from the case's answers in order (WG-6643), as the module's evaluation does under Node.
-  -- A member key can contain more separators after the filename. Never
-  -- guess between two matching module names or run an unrelated entry.
-  let parts := (key.splitOn ":").dropLast
-  let candidates := (List.range parts.length).filterMap fun i =>
-    let id := "js.mod.eval:" ++ String.intercalate ":" (parts.take (i + 1))
-    if (P.def? id).isSome then some id else none
-  let modId := match candidates with | [id] => id | _ => "js.mod.eval:"
+  let file := (entryFile? P key).getD ""
+  let modId := "js.mod.eval:" ++ file
   let modExpr : Expr := .app (.ref modId []) (.ref "js.heap.start0" [])
   let (modR, ans1, log1, fns1, t1) :=
     if (P.def? modId).isSome then driveObserved P (.eval modExpr [] []) answers [] [] observe
@@ -633,12 +712,22 @@ def runCallDetails (P : Program) (key0 : String) (args : List Value) (answers : 
     if (match modR with | .ok (.con _ 0 [.con _ 9 _, _]) => true | _ => false) then
       (outputOf (errIndexOf start) modR, log1, t1)
     else
-    let (args1, objs) := if threads then importAll P args start else (args, #[])
-    let argsH := if threads then args1 ++ [Value.con JsHeap.heapId 0 [.arr objs]] else args1
-    let n := argsH.length
-    let target : Expr := .ref dId []
-    let e := (List.range n).foldl (fun (acc : Expr) (i : Nat) => .app acc (.var (n - 1 - i))) target
-    let (r, ans2, log2, fns2, t2) := driveObserved P (.eval e argsH.reverse []) ans1 log1 fns1 t1
+    let initial : Inputs := ⟨start, ans1, log1, fns1, t1⟩
+    let prepared : Except DriveResult (List Value × Inputs) := do
+      if classKey then checkClass P file key initial
+      if threads then return ← importAll P file 10000 args initial
+      if args.any (containsNew 10000) then
+        throw (initial.failed "fail:js.refused.constructor-value-entry")
+      return (args, initial)
+    let (r, ans2, log2, fns2, t2) := match prepared with
+      | .error result => result
+      | .ok (values, s) =>
+        if classKey then classEntry P key values s constructing else
+        let argsH := if threads then values ++ [Value.con JsHeap.heapId 0 [.arr s.objs]] else values
+        let n := argsH.length
+        let target : Expr := .ref dId []
+        let e := (List.range n).foldl (fun (acc : Expr) (i : Nat) => .app acc (.var (n - 1 - i))) target
+        driveObserved P (.eval e argsH.reverse []) s.answers s.log s.fns s.trace
     -- Jobs left by a synchronous return still contribute host requests and
     -- failures, even though that result has already been observed.
     match r with

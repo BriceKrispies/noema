@@ -1,0 +1,14 @@
+localAlias	src/erasedArguments.ts:localAlias
+closureAlias	src/erasedArguments.ts:closureAlias
+applyIdentity	src/erasedArguments.ts:applyIdentity
+applyEquality	src/erasedArguments.ts:applyEquality
+applyReceiver	src/erasedArguments.ts:applyReceiver
+applyListMutation	src/erasedArguments.ts:applyListMutation
+restAliasing	src/erasedArguments.ts:restAliasing
+noSnapshotGetter	src/erasedArguments.ts:noSnapshotGetter
+eraseNumericAdd	src/erasedArguments.ts:eraseNumericAdd
+constructReturnsArgument	src/erasedArguments.ts:constructReturnsArgument
+constructListMutation	src/erasedArguments.ts:constructListMutation
+classReturnsArgument	src/erasedArguments.ts:classReturnsArgument
+capturedClassMutation	src/erasedArguments.ts:capturedClassMutation
+constructCapturesClass	src/erasedArguments.ts:constructCapturesClass

@@ -1,0 +1,9 @@
+delayedPrototype	src/derivedOrdering.ts:delayedPrototype
+abortedSuperNoPrototype	src/derivedOrdering.ts:abortedSuperNoPrototype
+implicitLiveSuper	src/derivedOrdering.ts:implicitLiveSuper
+explicitLiveSuper	src/derivedOrdering.ts:explicitLiveSuper
+invalidLiveSuper	src/derivedOrdering.ts:invalidLiveSuper
+groupedInstanceHook	src/derivedOrdering.ts:groupedInstanceHook
+boundSpeciesCreation	src/derivedOrdering.ts:boundSpeciesCreation
+boundSpeciesSplit	src/derivedOrdering.ts:boundSpeciesSplit
+reboundDistinctTarget	src/derivedOrdering.ts:reboundDistinctTarget

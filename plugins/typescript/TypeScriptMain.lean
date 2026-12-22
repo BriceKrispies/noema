@@ -885,7 +885,7 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
     | .ok t =>
       let lowered ← TsTel.runTimed t
       let defs := defsOf lowered
-      let P := program defs
+      let P := withEntryOrders t (program defs)
       for line in caseLines (← IO.FS.readFile cases) do
         let some c := parseCase line | IO.eprintln "invalid observation input"; return 1
         let result := runCall P c.key c.args c.answers
@@ -908,7 +908,7 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
       let t := { t with lockedRealm := args.length == 6 }
       let result ← TsTel.runTimed t
       let defs := defsOf result
-      let P := program defs
+      let P := withEntryOrders t (program defs)
       if t.lockedRealm then
         let problems := untyped P defs
         if !problems.isEmpty then

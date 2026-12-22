@@ -817,7 +817,7 @@ def afterDef : DefDecl := defE [vTy, vTy, heapTy] resTy fun xs => match xs with
         -- `new:i(...)`: the host constructs the request's argument `i`
         (17, 2, fun fs =>
           letB (call2 "js.lib.idxGet" args (numVB (fofIntB (fld fs 0)))) fun f =>
-            resCase (callN "js.heap.constructH" [f, arrVB (fld fs 1), h]) fun r h2 =>
+            resCase (callN "js.heap.constructH" [f, arrVB (fld fs 1), f, h]) fun r h2 =>
               letB (iteB (thrownB r) (reqB "thrown" [sendB (call1 "js.lib.thrownVal" r) h2]) (reqB "ret" [sendB r h2]))
                 fun rep => callN "js.host.after" [performB rep, args, h2]),
         -- `call:v.m(...)`: the host calls the method `m` of the instance it holds as `v`
@@ -836,7 +836,7 @@ def afterDef : DefDecl := defE [vTy, vTy, heapTy] resTy fun xs => match xs with
 def noCallHDef : DefDecl := defE [vTy, vTy, vTy, heapTy] resTy fun _ => failB resTy "js.refused.not-callable"
 
 /-- The host-effecting constructor dispatcher of a program with no classes. -/
-def noConstructHDef : DefDecl := defE [vTy, vTy, heapTy] resTy fun _ => failB resTy "js.refused.not-a-constructor"
+def noConstructHDef : DefDecl := defE [vTy, vTy, vTy, heapTy] resTy fun _ => failB resTy "js.refused.not-a-constructor"
 
 def reqHDef : DefDecl := defE [vTy, vTy, heapTy] resTy fun xs => match xs with
   | [req, args, h] => callN "js.host.after" [performB req, args, h]
@@ -933,6 +933,7 @@ def loadModuleHDef : DefDecl := defE [vTy, heapTy] resTy fun xs => match xs with
 /-- The library definitions of the boundary. -/
 def defs : List (DefId × DefDecl) :=
   [ ("js.host.linkOf", linkOfDef), ("js.host.link", linkDef), ("js.host.send", sendDef), ("js.host.findInst", findInstDef),
+    ("js.heap.construct", defN [vTy, vTy, vTy, heapTy] resTy fun _ => failB resTy "js.refused.not-a-constructor"),
     ("js.heap.constructH", noConstructHDef),
     ("js.host.settle", settleDef), ("js.host.reqV", reqVDef), ("js.host.applyV", applyVDef), ("js.host.getV", getVDef),
     ("js.host.methodV", methodVDef), ("js.host.setV", setVDef), ("js.host.newV", newVDef), ("js.host.globalV", globalVDef), ("js.host.loadModuleV", loadModuleVDef),

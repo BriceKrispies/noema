@@ -111,8 +111,28 @@ def frozen(name, computed, detached, mutate):
 }}'''
 
 
+def prepared(name, computed, detached, mutate):
+    # The property read captures a particular function before the iterator
+    # opens. The receiver and method can both change before invocation.
+    prop = '["run"]' if computed else '.run'
+    acquire = f"const fn = box{prop};" if detached else ""
+    target = "fn.call(box, " if detached else f"box{prop}("
+    side = 'xs[0] = 8, box.n = 2, ' if mutate else ''
+    return f"""export function {name}() {{
+  const log = {{s: ""}};
+  const xs: [number] = [3];
+  const box = {{n: 1, run(this: {{n: number}}, a: number, b: number) {{
+    log.s += "f";
+    return this.n * 100 + a * 10 + b;
+  }}}};
+  {acquire}
+  const answer = {target}...xs, ({side}Reflect.set(box, "run", () => 0), log.s += "a", 4));
+  return answer === {234 if mutate else 134} && box.run(0, 0) === 0 && log.s === "af";
+}}"""
+
+
 def programs():
-    for family in (symbol, regexp, spread, frozen):
+    for family in (symbol, regexp, spread, frozen, prepared):
         for mask in range(1 << len(FEATURES)):
             key = f"equiv-{family.__name__}-{mask}"
             name = f"equiv_{family.__name__}_{mask}"

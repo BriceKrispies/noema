@@ -403,3 +403,95 @@ export function equiv_frozen_7() {
     return e instanceof TypeError && log.s === "g";
   }
 }
+
+export function equiv_prepared_0() {
+  const log = {s: ""};
+  const xs: [number] = [3];
+  const box = {n: 1, run(this: {n: number}, a: number, b: number) {
+    log.s += "f";
+    return this.n * 100 + a * 10 + b;
+  }};
+  const answer = box.run(...xs, (Reflect.set(box, "run", () => 0), log.s += "a", 4));
+  return answer === 134 && box.run(0, 0) === 0 && log.s === "af";
+}
+
+export function equiv_prepared_1() {
+  const log = {s: ""};
+  const xs: [number] = [3];
+  const box = {n: 1, run(this: {n: number}, a: number, b: number) {
+    log.s += "f";
+    return this.n * 100 + a * 10 + b;
+  }};
+  const answer = box["run"](...xs, (Reflect.set(box, "run", () => 0), log.s += "a", 4));
+  return answer === 134 && box.run(0, 0) === 0 && log.s === "af";
+}
+
+export function equiv_prepared_2() {
+  const log = {s: ""};
+  const xs: [number] = [3];
+  const box = {n: 1, run(this: {n: number}, a: number, b: number) {
+    log.s += "f";
+    return this.n * 100 + a * 10 + b;
+  }};
+  const fn = box.run;
+  const answer = fn.call(box, ...xs, (Reflect.set(box, "run", () => 0), log.s += "a", 4));
+  return answer === 134 && box.run(0, 0) === 0 && log.s === "af";
+}
+
+export function equiv_prepared_3() {
+  const log = {s: ""};
+  const xs: [number] = [3];
+  const box = {n: 1, run(this: {n: number}, a: number, b: number) {
+    log.s += "f";
+    return this.n * 100 + a * 10 + b;
+  }};
+  const fn = box["run"];
+  const answer = fn.call(box, ...xs, (Reflect.set(box, "run", () => 0), log.s += "a", 4));
+  return answer === 134 && box.run(0, 0) === 0 && log.s === "af";
+}
+
+export function equiv_prepared_4() {
+  const log = {s: ""};
+  const xs: [number] = [3];
+  const box = {n: 1, run(this: {n: number}, a: number, b: number) {
+    log.s += "f";
+    return this.n * 100 + a * 10 + b;
+  }};
+  const answer = box.run(...xs, (xs[0] = 8, box.n = 2, Reflect.set(box, "run", () => 0), log.s += "a", 4));
+  return answer === 234 && box.run(0, 0) === 0 && log.s === "af";
+}
+
+export function equiv_prepared_5() {
+  const log = {s: ""};
+  const xs: [number] = [3];
+  const box = {n: 1, run(this: {n: number}, a: number, b: number) {
+    log.s += "f";
+    return this.n * 100 + a * 10 + b;
+  }};
+  const answer = box["run"](...xs, (xs[0] = 8, box.n = 2, Reflect.set(box, "run", () => 0), log.s += "a", 4));
+  return answer === 234 && box.run(0, 0) === 0 && log.s === "af";
+}
+
+export function equiv_prepared_6() {
+  const log = {s: ""};
+  const xs: [number] = [3];
+  const box = {n: 1, run(this: {n: number}, a: number, b: number) {
+    log.s += "f";
+    return this.n * 100 + a * 10 + b;
+  }};
+  const fn = box.run;
+  const answer = fn.call(box, ...xs, (xs[0] = 8, box.n = 2, Reflect.set(box, "run", () => 0), log.s += "a", 4));
+  return answer === 234 && box.run(0, 0) === 0 && log.s === "af";
+}
+
+export function equiv_prepared_7() {
+  const log = {s: ""};
+  const xs: [number] = [3];
+  const box = {n: 1, run(this: {n: number}, a: number, b: number) {
+    log.s += "f";
+    return this.n * 100 + a * 10 + b;
+  }};
+  const fn = box["run"];
+  const answer = fn.call(box, ...xs, (xs[0] = 8, box.n = 2, Reflect.set(box, "run", () => 0), log.s += "a", 4));
+  return answer === 234 && box.run(0, 0) === 0 && log.s === "af";
+}

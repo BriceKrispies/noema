@@ -48,7 +48,7 @@ def permanentName (t : Tree) (n : NodeRec) : Option String :=
       else none
     | none => none
   -- `import.meta`: the module's URL is the host's, not the program's
-  | "MetaProperty" => some "js.refused.import-meta"
+  | "MetaProperty" => if isNewTarget t n then none else some "js.refused.import-meta"
   -- An expression default is a cell initializer. The CommonJS form is outside this module model.
   | "ExportAssignment" =>
     if JsModules.defaultExpression t n then none else some "js.refused.export-equals"
@@ -1452,10 +1452,16 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
     -- Even a program without module initializers or user-defined
     -- functions can dispatch through an intrinsic property. Install the
     -- same runtime selectors on both sides of the bootstrap shortcut.
-    let selectors :=
+    let declarations : List (DefId × DefDecl) := tb.classes.toList.filterMap fun cls =>
+      if cls.usable && !cls.isLocal then
+        some ("js.class:" ++ cls.key, {params := 0, ty := JsLib.valueTy, body := JsLib.refV (JsLib.intLit cls.classObjIdx)})
+      else none
+    let selectors := declarations ++
       [("js.heap.invoke", JsClasses.invokeWith tb outcomeOf cl false isHostDef),
        ("js.heap.invokeH", JsClasses.invokeWith tb outcomeOf cl true isHostDef),
-       ("js.heap.constructH", JsClasses.constructWith t tb (fun k => (outcomeOf k).toBool))]
+       ("js.heap.construct", JsClasses.constructWith t tb (fun k =>
+         match outcomeOf k with | .ok (d, _, _) => !isHostDef d | _ => false) false),
+       ("js.heap.constructH", JsClasses.constructWith t tb (fun k => (outcomeOf k).toBool) true)]
     if !tb.anyUsable && cl.isEmpty && tb.cells.isEmpty && tb.functions.isEmpty && allPieces.isEmpty && t.intrinsics.isEmpty && !t.lockedRealm && unlinked.isEmpty then (selectors, [])
     else
       -- the static initialisers that were translated, in the order the classes are defined and in source order within one

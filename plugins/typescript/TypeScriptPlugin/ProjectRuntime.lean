@@ -77,7 +77,7 @@ private def requestPaths (idx : Incr.SnapIndex) (support root : String) : J := I
     let some (.defn d) := idx[id]? | continue
     let localId := (id.drop support.length).toString
     if id.startsWith support then
-      if ["js.heap.invoke","js.heap.invokeH","js.heap.constructH"].contains localId then
+      if ["js.heap.invoke","js.heap.invokeH","js.heap.construct", "js.heap.constructH"].contains localId then
         dispatch := true
         continue
       for op in RuntimeQuery.requests localId do

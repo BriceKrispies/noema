@@ -102,18 +102,45 @@ private def ordinaryPrimitiveDef : DefDecl :=
           iteB (primitive answer h2) (resB answer h2) (fallback h2))
         (fallback h1)
 
-private def primitiveDef : DefDecl :=
+private def primitiveDef (defaultHint := false) : DefDecl :=
   def3 vTy .bool heapTy resTy fun v stringHint h =>
     iteB (primitive v h) (resB v h) <|
     iteB (bnot (tag v 13)) (failB resTy "js.refused.coercion-receiver") <|
     step (read v (wkBytes "toPrimitive") h) fun f h1 =>
       iteB (call1 "js.lib.isNullish" f) (call4 "js.realm.ordinaryPrimitive" v stringHint bTrue h1) <|
-      let hint := strVB (iteB stringHint (strLit "string") (strLit "number"))
+      let hint := strVB (if defaultHint then strLit "default" else iteB stringHint (strLit "string") (strLit "number"))
       iteB (callable f h1)
         (step (invoke f v (packArgs [hint]) h1) fun answer h2 =>
           iteB (primitive answer h2) (resB answer h2)
             (typeError "Cannot convert object to primitive value" h2))
         (failB resTy "js.refused.to-primitive-method")
+
+/-- Addition evaluates both operands before either conversion. The default
+hint is observable and differs from both property-key and numeric coercion. -/
+private def plusDef : DefDecl :=
+  def3 vTy vTy heapTy resTy fun a b h =>
+    step (call3 "js.realm.toDefault" a bFalse h) fun x h1 =>
+    step (call3 "js.realm.toDefault" b bFalse h1) fun y h2 =>
+      let concat := bor (tag x 4) (tag y 4)
+      iteB (bor (symbolPrimitive x h2) (symbolPrimitive y h2))
+        (iteB concat (typeError "Cannot convert a Symbol value to a string" h2)
+          (typeError "Cannot convert a Symbol value to a number" h2)) <|
+      iteB (band (bnot concat) (bnot (primB .boolEq [tag x 14, tag y 14])))
+        (typeError "Cannot mix BigInt and other types, use explicit conversions" h2)
+        (resB (call2 "js.lib.plusV" x y) h2)
+
+/-- String() distinguishes omitted and explicit undefined. Only a direct
+symbol argument uses SymbolDescriptiveString, not one returned by a hook. -/
+private def stringCallDef : DefDecl :=
+  def2 vTy heapTy resTy fun args h =>
+    valueCase args [(5, 1, fun xs =>
+      iteB (ieq (arrLenB vTy (fst xs)) (il 0)) (resB (strVB (strLit "")) h) <|
+      letB (call2 "js.lib.idxGet" args (intV (il 0))) fun v =>
+      iteB (symbolPrimitive v h)
+        (step (call2 "js.realm.description" v h) fun desc h1 =>
+          let body := iteB (tag desc 0) (strLit "") (call1 "js.lib.toStr" desc)
+          resB (strVB (bcat (strLit "Symbol(") (bcat body (strLit ")")))) h1)
+        (toText v h))] (failB resTy "js.refused.internal-argument-list")
 
 private def toTextDef : DefDecl :=
   def2 vTy heapTy resTy fun v h =>
@@ -196,8 +223,8 @@ private def arraySpeciesDef : DefDecl :=
     let invalid (heap : B) := typeError "object.constructor[Symbol.species] is not a constructor" heap
     let create (species heap : B) :=
       selectSpecies species arrayCtorIndex heap fun ctor =>
-      constructBody ctor heap <|
-      iteB (isRef ctor arrayCtorIndex) (fresh heap) (failB resTy "js.refused.array-species-constructor")
+      iteB (isRef ctor arrayCtorIndex) (fresh heap)
+        (call4 "js.heap.construct" ctor (packArgs [intV len]) ctor heap)
     iteB (bnot (call3 "js.heap.arrayTest" src bFalse h)) (fresh h) <|
     step (read src (strLit "constructor") h) fun ctor h1 =>
       iteB (tag ctor 0) (fresh h1) <|
@@ -369,7 +396,8 @@ def defs : List (DefId × DefDecl) :=
   [("js.realm.primitive", def2 vTy heapTy .bool primitive), ("js.realm.getMethodValue", lookupDef),
    ("js.realm.toNumber", numberDef), ("js.realm.toUint32", uint32Def),
    ("js.realm.toLength", lengthDef), ("js.realm.ordinaryPrimitive", ordinaryPrimitiveDef),
-   ("js.realm.toPrimitive", primitiveDef), ("js.realm.toText", toTextDef),
+   ("js.realm.toDefault", primitiveDef true), ("js.realm.plus", plusDef),
+   ("js.realm.stringCall", stringCallDef), ("js.realm.toPrimitive", primitiveDef false), ("js.realm.toText", toTextDef),
    ("js.realm.enumerableValues", enumerableValuesDef), ("js.realm.stringValues", stringValuesDef),
    ("js.realm.objectValues", objectValuesDef), ("js.realm.arraySpecies", arraySpeciesDef),
    ("js.realm.listFromArrayLikeGo", listFromArrayLikeGoDef),

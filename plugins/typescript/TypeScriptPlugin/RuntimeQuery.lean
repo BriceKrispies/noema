@@ -48,7 +48,7 @@ private def effects (p : Program) (row : J) : Except String J := do
   let host := JsHost.performsHost d.ty
   let helpers := refs.filter fun id => id.startsWith "js.host."
   let dispatch := refs.filter fun id =>
-    ["js.heap.invoke", "js.heap.invokeH", "js.heap.constructH"].contains id
+    ["js.heap.invoke", "js.heap.invokeH", "js.heap.construct", "js.heap.constructH"].contains id
   let file ← row.getObjValAs? String "file"
   let initId := "js.mod.eval:" ++ file
   let init := match p.def? initId with

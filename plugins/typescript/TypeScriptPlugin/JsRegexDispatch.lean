@@ -322,8 +322,10 @@ private def cloneDef : DefDecl :=
     step (iteB (tag ctor 0) (resB undefB h2) (read ctor (wkBytes "species") h2)) fun species h3 =>
     selectSpecies species regexpCtorIndex h3 fun selected =>
     readFlags rx h3 fun flags h4 =>
-    constructBody selected h4 <|
-    iteB (bnot (isRef selected regexpCtorIndex)) (refusal "species-constructor") <|
+    let effective := iteB (band sticky (bnot (hasFlag flags 121))) (bcat flags (strLit "y")) flags
+    iteB (bnot (isRef selected regexpCtorIndex))
+      (step (call4 "js.heap.construct" selected (packArgs [rx, strVB effective]) selected h4) fun result h5 =>
+         resB (pack2 result (strVB flags)) h5) <|
     -- The constructor calls IsRegExp, including the observable Get.
     step (read rx (wkBytes "match") h4) fun _ h5 =>
     withMatcher rx h5 fun ms =>

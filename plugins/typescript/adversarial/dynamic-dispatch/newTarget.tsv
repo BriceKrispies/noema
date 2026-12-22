@@ -1,0 +1,13 @@
+directTarget	src/newTarget.ts:directTarget
+derivedTarget	src/newTarget.ts:derivedTarget
+alternatePrototype	src/newTarget.ts:alternatePrototype
+boundNewTarget	src/newTarget.ts:boundNewTarget
+boundAlternate	src/newTarget.ts:boundAlternate
+throwBeforeList	src/newTarget.ts:throwBeforeList
+targetBeforeList	src/newTarget.ts:targetBeforeList
+explicitUndefinedTarget	src/newTarget.ts:explicitUndefinedTarget
+getPrototypeThenBody	src/newTarget.ts:getPrototypeThenBody
+proxyConstructDrop	src/newTarget.ts:proxyConstructDrop
+trapGetterThrows	src/newTarget.ts:trapGetterThrows
+ordinaryPrimitiveReturn	src/newTarget.ts:ordinaryPrimitiveReturn
+ordinaryDynamicPrototype	src/newTarget.ts:ordinaryDynamicPrototype

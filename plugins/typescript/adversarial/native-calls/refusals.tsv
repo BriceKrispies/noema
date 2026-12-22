@@ -6,9 +6,6 @@ contextOperation	src/context.ts:contextOperation
 namespaceReceiver	src/factory-controls.ts:namespaceReceiver
 refusedResult	src/factory-controls.ts:refusedResult
 namespaceTag	src/factory-controls.ts:namespaceTag
-missingPrototype	src/factory-controls.ts:missingPrototype
-missingBind	src/factory-controls.ts:missingBind
-hasPrototype	src/factory-controls.ts:hasPrototype
 unlinkedSide	src/unlinked-side.ts:unlinkedSide
 nsMethod	src/namespace-effect.ts:nsMethod
 sparseConversion	src/observations.ts:sparseConversion

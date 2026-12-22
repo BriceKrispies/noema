@@ -208,12 +208,13 @@ def collectionEntryKey : B := litB (.bytes (ByteArray.mk #[5]))
 of an own "prototype" property nor code availability proves [[Construct]].
 A class constructor also has distinct ordinary-call behavior. -/
 inductive ConstructKind where
-  | callOnly | ordinary | classConstructor
+  | callOnly | ordinary | classConstructor | bound
 
 private def ConstructKind.code : ConstructKind → Int
   | .callOnly => 0
   | .ordinary => 1
   | .classConstructor => 2
+  | .bound => 3
 
 def withConstructKind (slots : B) (kind : ConstructKind) : B :=
   arrPushB slotTy slots (slotB constructKindKey
@@ -229,7 +230,7 @@ private def constructKindDef : DefDecl :=
     letB (call3 "js.heap.find" slots constructKindKey (il 0)) fun idx =>
       iteB (ilt idx (il 0)) unknown <|
       valueCase (pdField (slotPd slots idx) 1) [(3, 1, fun f =>
-        [ConstructKind.callOnly, .ordinary, .classConstructor].foldr (fun k rest =>
+        [ConstructKind.callOnly, .ordinary, .classConstructor, .bound].foldr (fun k rest =>
           iteB (fcmpB .eq (fst f) (fofIntB (il k.code))) (il k.code) rest) unknown)] unknown
 
 /-- For an already identified function object. This is separate from
@@ -252,6 +253,36 @@ private def isCallableDef : DefDecl :=
           (isCallable (pdField (slotPd (slotsOf obj) (il 0)) 1) h) (ieq cls (il 2)))
       (iteB (ieq (call1 "js.lib.tag" v) (il 10)) (failB .bool "js.refused.host-callable") bFalse)
 
+/-- A bound function owns immutable, unaddressable slots. Rebinding
+creates a fresh wrapper. The target retains the first receiver and the
+innermost argument prefix is applied first. -/
+private def boundTargetKey : B := litB (.bytes (ByteArray.mk #[25]))
+private def boundThisKey : B := litB (.bytes (ByteArray.mk #[26]))
+private def boundArgsKey : B := litB (.bytes (ByteArray.mk #[27]))
+
+def boundFunctionSlots (target recv args : B) : B :=
+  let slot (key v : B) := slotB key (dataPd v bFalse bFalse bFalse)
+  let ss := arrPushB slotTy emptySlots (slot boundTargetKey target)
+  let ss := arrPushB slotTy ss (slot boundThisKey recv)
+  withConstructKind (arrPushB slotTy ss (slot boundArgsKey args)) .bound
+
+def isBound (obj : B) : B :=
+  band (ieq (classOf obj) (il 2))
+    (ile (il 0) (call3 "js.heap.find" (slotsOf obj) boundTargetKey (il 0)))
+
+private def readBoundSlot (obj key : B) : B :=
+  letB (slotsOf obj) fun ss =>
+    letB (call3 "js.heap.find" ss key (il 0)) fun i =>
+      iteB (ilt i (il 0)) (failB vTy "js.refused.internal-bound-slot") (pdField (slotPd ss i) 1)
+
+def boundTarget (obj : B) : B := readBoundSlot obj boundTargetKey
+def boundThis (obj : B) : B := readBoundSlot obj boundThisKey
+def boundArgs (obj : B) : B := readBoundSlot obj boundArgsKey
+
+/-- Both operands are internal argument lists. Their iterators, if any,
+have already been consumed during argument evaluation. -/
+def prependBound (obj args : B) : B := call2 "js.lib.arrSpread" (boundArgs obj) args
+
 /-- IsConstructor. The proxy's internal method set is fixed from its
 target. Reading the immutable target slot is independent of its handler.
 Host handles and internal control values carry no constructor evidence. -/
@@ -262,6 +293,7 @@ private def isConstructorDef : DefDecl :=
       letB (classOf obj) fun cls =>
         iteB (ieq cls (il 8))
           (isConstructor (pdField (slotPd (slotsOf obj) (il 0)) 1) h) <|
+        iteB (isBound obj) (isConstructor (boundTarget obj) h) <|
         band (ieq cls (il 2))
           (bnot (ieq (call1 "js.heap.constructKind" obj) (il ConstructKind.callOnly.code))))
       (letB (call1 "js.lib.tag" v) fun tag =>
@@ -351,12 +383,13 @@ def definePropertyIndex : Int := objectCtorIndex + 1
 def getDescriptorIndex : Int := objectCtorIndex + 2
 def hasOwnIndex : Int := objectCtorIndex + 3
 
-private def descriptorIntrinsics (valuesIndex : Int) : List B :=
+private def descriptorIntrinsics (valuesIndex getProtoIndex setProtoIndex keysIndex : Int) : List B :=
   let methodSlot (name : String) (id : Int) := slotB (strLit name) (dataPd (refVB (il id)) bTrue bFalse bTrue)
   [builtinFn "keyFor" 1,
    builtinCtor "Object" 1 [slotB (strLit "prototype") (dataPd (refVB (il objectProtoIndex)) bFalse bFalse bFalse),
      methodSlot "defineProperty" definePropertyIndex, methodSlot "getOwnPropertyDescriptor" getDescriptorIndex,
-     methodSlot "hasOwn" hasOwnIndex, methodSlot "values" valuesIndex],
+     methodSlot "hasOwn" hasOwnIndex, methodSlot "values" valuesIndex, methodSlot "keys" keysIndex,
+     methodSlot "getPrototypeOf" getProtoIndex, methodSlot "setPrototypeOf" setProtoIndex],
    builtinFn "defineProperty" 3, builtinFn "getOwnPropertyDescriptor" 2, builtinFn "hasOwn" 2]
 
 private def wellKnownObjects : List B := wellKnownNames.map fun nm =>
@@ -458,10 +491,18 @@ def reflectMethods : List (String × Nat) :=
    ("getPrototypeOf", 1), ("setPrototypeOf", 2)]
 
 def reflectMethodIndex (i : Nat) : Int := reflectApplyIndex + 1 + Int.ofNat i
-def reflectMethodNames : List String := "apply" :: reflectMethods.map Prod.fst
+def functionBindIndex : Int := reflectMethodIndex reflectMethods.length
+def reflectConstructIndex : Int := functionBindIndex + 1
+def objectGetProtoIndex : Int := reflectConstructIndex + 1
+def objectSetProtoIndex : Int := objectGetProtoIndex + 1
+def objectKeysIndex : Int := objectSetProtoIndex + 1
+def arrayPopIndex : Int := objectKeysIndex + 1
+def arrayShiftIndex : Int := arrayPopIndex + 1
+def arrayUnshiftIndex : Int := arrayShiftIndex + 1
+def reflectMethodNames : List String := "apply" :: "construct" :: reflectMethods.map Prod.fst
 private def reflectObject : B :=
   let method (name : String) (id : Int) := slotB (strLit name) (dataPd (refVB (il id)) bTrue bFalse bTrue)
-  objB (il 0) (refVB (il objectProtoIndex)) bTrue (slotsB (method "apply" reflectApplyIndex ::
+  objB (il 0) (refVB (il objectProtoIndex)) bTrue (slotsB (method "apply" reflectApplyIndex :: method "construct" reflectConstructIndex ::
     reflectMethods.zipIdx.map (fun (spec, i) => method spec.1 (reflectMethodIndex i))))
 
 def arrayValuesKey (key : B) : B :=
@@ -475,6 +516,7 @@ def functionPrototype : B :=
     slotB lengthKey (dataPd (numVB fZeroB) bFalse bFalse bTrue),
     slotB (strLit "name") (dataPd (strVB (strLit "")) bFalse bFalse bTrue),
     slotB (strLit "call") (dataPd (refVB (il functionCallIndex)) bTrue bFalse bTrue),
+    slotB (strLit "bind") (dataPd (refVB (il functionBindIndex)) bTrue bFalse bTrue),
     slotB (strLit "apply") (dataPd (refVB (il functionApplyIndex)) bTrue bFalse bTrue),
     slotB (wkBytes "hasInstance") (dataPd (refVB (il hasInstanceIndex)) bFalse bFalse bFalse)]) .callOnly)
 
@@ -484,13 +526,16 @@ def intrinsicPrototypes : List B :=
     objB (il 1) (refVB (il objectProtoIndex)) bTrue (slotsB [lengthSlot fZeroB,
       slotB (strLit "constructor") (dataPd (refVB (il arrayCtorIndex)) bTrue bFalse bTrue),
       slotB (strLit "flat") (dataPd (refVB (il arrayFlatIndex)) bTrue bFalse bTrue),
+      slotB (strLit "pop") (dataPd (refVB (il arrayPopIndex)) bTrue bFalse bTrue),
+      slotB (strLit "shift") (dataPd (refVB (il arrayShiftIndex)) bTrue bFalse bTrue),
+      slotB (strLit "unshift") (dataPd (refVB (il arrayUnshiftIndex)) bTrue bFalse bTrue),
       slotB (strLit "values") (dataPd (refVB (il arrayValuesIndex)) bTrue bFalse bTrue),
       slotB (wkBytes "iterator") (dataPd (refVB (il arrayValuesIndex)) bTrue bFalse bTrue)]),
     functionPrototype,
     emptyObject (refVB (il objectProtoIndex)), emptyObject (refVB (il objectProtoIndex)),
     emptyObject (refVB (il objectProtoIndex)), emptyObject (refVB (il objectProtoIndex)) ] ++
     realmObjects stringCtorIndex arrayCtorIndex functionCtorIndex reflectIndex ++ regexIntrinsics ++ wellKnownObjects ++
-    [builtinFn "get [Symbol.species]" 0, builtinFn "get description" 0] ++ descriptorIntrinsics objectValuesIndex ++ errorIntrinsics ++
+    [builtinFn "get [Symbol.species]" 0, builtinFn "get description" 0] ++ descriptorIntrinsics objectValuesIndex objectGetProtoIndex objectSetProtoIndex objectKeysIndex ++ errorIntrinsics ++
     [builtinFn "get source" 0,
       objB (il 0) (refVB (il objectProtoIndex)) bTrue (slotsB [
         slotB (strLit "next") (dataPd (refVB (il regexpIteratorNextIndex)) bTrue bFalse bTrue)]),
@@ -511,10 +556,12 @@ def intrinsicPrototypes : List B :=
       builtinFn "next" 0, builtinFn "next" 1, builtinFn "throw" 1, builtinFn "return" 1, builtinFn "call" 1,
       builtinFn "apply" 2,
       builtinCtor "Function" 1 [slotB (strLit "prototype") (dataPd (refVB (il functionProtoIndex)) bFalse bFalse bFalse)],
-      reflectObject, builtinFn "apply" 3] ++ reflectMethods.map (fun spec => builtinFn spec.1 spec.2)
+      reflectObject, builtinFn "apply" 3] ++ reflectMethods.map (fun spec => builtinFn spec.1 spec.2) ++
+    [builtinFn "bind" 1, builtinFn "construct" 2, builtinFn "getPrototypeOf" 1, builtinFn "setPrototypeOf" 2,
+      builtinFn "keys" 1, builtinFn "pop" 0, builtinFn "shift" 0, builtinFn "unshift" 1]
 
 #guard regexIntrinsics.length == firstWellKnown - 11
-#guard intrinsicPrototypes.length == (reflectMethodIndex reflectMethods.length).toNat
+#guard intrinsicPrototypes.length == arrayUnshiftIndex.toNat + 1
 
 def startDef : DefDecl :=
   { params := 0, ty := heapTy
@@ -616,9 +663,9 @@ def arrayFromDef : DefDecl :=
 def getPrototypeOfDef : DefDecl :=
   def2 .int heapTy vTy fun id h =>
     letB (objAt id h) fun o =>
-      -- Only Function.prototype itself inherits directly from Object.prototype.
+      -- BoundFunctionCreate copies a known target prototype, including Object.prototype.
       -- An unsupported callable (e.g. a generator) carries no parent evidence.
-      iteB (band (ieq (classOf o) (il 2)) (band (bnot (ieq id (il functionProtoIndex)))
+      iteB (band (ieq (classOf o) (il 2)) (band (bnot (bor (ieq id (il functionProtoIndex)) (isBound o)))
         (refCase (protoOf o) (fun p => ieq p (il objectProtoIndex)) bFalse)))
         (failB vTy "js.refused.function-property") (protoOf o)
 
@@ -649,10 +696,15 @@ def preventExtensionsDef : DefDecl :=
 /-- Class 2 holds callable objects. Missing slots for unrepresented built-ins
 cannot be reported as absent, including through aliases and computed keys.
 Own slots (for example a class's real prototype) still win. -/
-private def missingFunctionMember (o key : B) (ty : Ty) (fallback : B) : B :=
+private def hiddenPrototype (id o key : B) : B :=
+  band (ieq (classOf o) (il 2))
+    (band (call2 "js.lib.bytesEq" key (strLit "prototype"))
+      (bnot (bor (ieq id (il functionProtoIndex)) (isBound o))))
+
+private def missingFunctionMember (id o key : B) (ty : Ty) (fallback : B) : B :=
   iteB (ieq (classOf o) (il 2))
-    (iteB (["prototype", "bind", "caller", "arguments", "constructor", "toString"].foldr
-      (fun name rest => bor (call2 "js.lib.bytesEq" key (strLit name)) rest) bFalse)
+    (iteB (["caller", "arguments", "constructor", "toString"].foldr
+      (fun name rest => bor (call2 "js.lib.bytesEq" key (strLit name)) rest) (hiddenPrototype id o key))
       (failB ty "js.refused.function-property") fallback) fallback
 
 /-- The prototypes model identity and ancestry only. Missing built-in
@@ -677,7 +729,7 @@ Use the same private key encoding as the symbol heap. -/
 private def arrayMemberDef : DefDecl :=
   def1 .bytes .bool fun key =>
     let names := ["at", "concat", "copyWithin", "fill", "find", "findIndex",
-      "findLast", "findLastIndex", "lastIndexOf", "pop", "push", "reverse", "shift", "unshift",
+      "findLast", "findLastIndex", "lastIndexOf", "push", "reverse",
       "slice", "sort", "splice", "includes", "indexOf", "join", "keys", "entries",
       "forEach", "filter", "flatMap", "map", "every", "some", "reduce", "reduceRight",
       "toReversed", "toSorted", "toSpliced", "with", "toLocaleString", "toString"]
@@ -715,7 +767,7 @@ private def realmMemberDef : DefDecl :=
     iteB (ieq id (il reflectIndex)) (named reflectMethodNames) <|
     let ctor := [functionCtorIndex, symbolFnIndex, stringCtorIndex, objectCtorIndex, arrayCtorIndex, regexpCtorIndex].foldr
       (fun i rest => bor (ieq id (il i)) rest) bFalse
-    iteB (band ctor (named ["call", "apply"])) bTrue <|
+    iteB (band ctor (named ["call", "apply", "bind"])) bTrue <|
     iteB (ieq id (il functionCtorIndex)) (named ["prototype", "name", "length"]) <|
     iteB (ieq id (il symbolFnIndex)) (named (["for","keyFor","prototype","name","length"] ++ wellKnownNames)) <|
     iteB (ieq id (il iteratorProtoIndex))
@@ -724,7 +776,7 @@ private def realmMemberDef : DefDecl :=
     iteB (ieq id (il stringCtorIndex)) (named ["prototype","name","length"]) <|
     iteB (ieq id (il arrayCtorIndex)) (bor (named ["prototype","name","length","isArray"])
         (bor (call2 "js.lib.bytesEq" key (wkBytes "species")) (call2 "js.lib.bytesEq" key (wkBytes "hasInstance")))) <|
-    iteB (ieq id (il objectCtorIndex)) (named ["defineProperty","getOwnPropertyDescriptor","hasOwn","values","prototype","name","length"]) <|
+    iteB (ieq id (il objectCtorIndex)) (named ["defineProperty","getOwnPropertyDescriptor","hasOwn","values","keys","getPrototypeOf","setPrototypeOf","prototype","name","length"]) <|
     iteB (ieq id (il symbolProtoIndex)) (bnot (bor (named ["valueOf","toString"])
       (bor (call2 "js.lib.bytesEq" key (wkBytes "toPrimitive")) (call2 "js.lib.bytesEq" key (wkBytes "toStringTag"))))) <|
     iteB (ieq id (il regexpCtorIndex)) (bor (named ["prototype","name","length"])
@@ -753,7 +805,7 @@ def getOwnDef : DefDecl :=
     letB (slotsOf (objAt id h)) fun slots =>
       letB (call3 "js.heap.find" slots key (il 0)) fun idx =>
         iteB (ilt idx (il 0))
-          (iteB (band (ieq (classOf (objAt id h)) (il 2)) (call2 "js.lib.bytesEq" key (strLit "prototype")))
+          (iteB (hiddenPrototype id (objAt id h) key)
             (failB pdTy "js.refused.function-property") pdNone)
           (slotPd slots idx))
 
@@ -939,7 +991,7 @@ def hasOwnDef : DefDecl :=
                   (iteB (band (ieq (classOf obj) (il 2))
                     (bor (call2 "js.lib.bytesEq" key lengthKey)
                          (call2 "js.lib.bytesEq" key (strLit "name"))))
-                    refused (missingFunctionMember obj key vTy fV))))] refused))
+                    refused (missingFunctionMember id obj key vTy fV))))] refused))
 
 /-- `[[HasProperty]]`. -/
 def hasPropertyDef : DefDecl :=
@@ -950,7 +1002,7 @@ def hasPropertyDef : DefDecl :=
     iteB (bor (implicitMember id key) (implicitArrayMember id key)) bTrue <|
     letB (objAt id h) fun o =>
       iteB (ile (il 0) (findOwnSlot o key)) bTrue
-        (missingFunctionMember o key .bool
+        (missingFunctionMember id o key .bool
           (refCase (call2 "js.heap.getPrototypeOfOrd" id h) (fun p => callN "js.heap.hasProperty" [p, key, h]) bFalse)))
 
 /-- `[[Get]]` (`OrdinaryGet`): `get id key receiver call heap`. -/
@@ -962,7 +1014,7 @@ def getDef : DefDecl :=
       letB (slotsOf o) fun slots =>
         letB (findOwnSlot o key) fun idx =>
           iteB (ilt idx (il 0))
-            (missingFunctionMember o key resTy
+            (missingFunctionMember id o key resTy
               (refCase (call2 "js.heap.getPrototypeOfOrd" id h) (fun p => callN "js.heap.get" [p, key, rcv, call, h]) (resB undefB h)))
             (withPd (slotPd slots idx) fun ds =>
               iteB (fld ds 4)
@@ -1092,7 +1144,7 @@ def deleteDef : DefDecl :=
         -- when the prototype value itself is unsupported.
         let absent := iteB (band (call2 "js.lib.bytesEq" key (strLit "prototype"))
             (ile (il 0) (call3 "js.heap.find" (slotsOf o) ordinaryFnKey (il 0))))
-          (resB fV h) (missingFunctionMember o key resTy (resB tV h))
+          (resB fV h) (missingFunctionMember id o key resTy (resB tV h))
         iteB (ilt idx (il 0)) absent
           (iteB (pdField (slotPd (slotsOf o) idx) 11)
             (resB tV (setObjAt id (withSlots o (removeSlot (slotsOf o) key)) h))
@@ -1139,7 +1191,8 @@ def ownKeysDef : DefDecl :=
       (failB vTy "js.refused.error-property") <|
     iteB (ieq id (il objectProtoIndex)) (failB vTy "js.refused.object-prototype-property") <|
     iteB (ieq id (il arrayProtoIndex)) (failB vTy "js.refused.array-prototype-property") <|
-    iteB (ieq (classOf (objAt id h)) (il 2)) (failB vTy "js.refused.function-property") <|
+    iteB (band (ieq (classOf (objAt id h)) (il 2)) (bnot (isBound (objAt id h))))
+      (failB vTy "js.refused.function-property") <|
     letB (slotsOf (objAt id h)) fun slots =>
       let stringKey (key : B) := ieq (imod (primB .bytesLen [key]) (il 2)) (il 0)
       letB (arrFoldB slotTy (.array vTy) slots (call3 "js.heap.idxKeys" slots (il (-1)) (arrEmptyB vTy))

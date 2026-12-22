@@ -40,7 +40,7 @@ def checkedSnapshot (t : Tree) (r : Run) (vs : Std.HashMap Nat Census.Verdict :=
   -- JsCensus supplies the concrete heap bootstrap and dispatch table for
   -- this program. Remove only the corresponding library defaults, before
   -- checking uniqueness of all generated, translated and library entries.
-  let slots := ["js.heap.start","js.heap.invoke","js.heap.invokeH","js.heap.constructH"]
+  let slots := ["js.heap.start","js.heap.invoke","js.heap.invokeH","js.heap.construct", "js.heap.constructH"]
   let lib := libraryDefs.filter fun (id,_) => !(slots.contains id && r.extra.any (·.1 == id))
   let types := [(valueId, valueDecl), (propId, propDecl)] ++ JsHeap.types ++ JsRegex.types
   let entries : List (ObjId × SemObject) := (hostEff, .effect ⟨valueTy, valueTy⟩) ::

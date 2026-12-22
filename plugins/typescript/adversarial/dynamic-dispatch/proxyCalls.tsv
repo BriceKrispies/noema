@@ -1,0 +1,17 @@
+missingForwards	src/proxyCalls.ts:missingForwards
+nullForwardsWithReceiver	src/proxyCalls.ts:nullForwardsWithReceiver
+shallowTrapArray	src/proxyCalls.ts:shallowTrapArray
+freshArrayEachCall	src/proxyCalls.ts:freshArrayEachCall
+inheritedGetterAndTrap	src/proxyCalls.ts:inheritedGetterAndTrap
+getterFallsThroughOnNewHeap	src/proxyCalls.ts:getterFallsThroughOnNewHeap
+getterThrowsIdentity	src/proxyCalls.ts:getterThrowsIdentity
+argumentThrowsBeforeLookup	src/proxyCalls.ts:argumentThrowsBeforeLookup
+trapThrowsIdentity	src/proxyCalls.ts:trapThrowsIdentity
+trapReplacedDuringArguments	src/proxyCalls.ts:trapReplacedDuringArguments
+changingCalleeDoesNotChangeTrapTarget	src/proxyCalls.ts:changingCalleeDoesNotChangeTrapTarget
+nestedTarget	src/proxyCalls.ts:nestedTarget
+nestedTrap	src/proxyCalls.ts:nestedTrap
+nonCallableTrap	src/proxyCalls.ts:nonCallableTrap
+nonCallableTargetSkipsTrap	src/proxyCalls.ts:nonCallableTargetSkipsTrap
+proxyInterceptsUnimplementedMatcher	src/proxyCalls.ts:proxyInterceptsUnimplementedMatcher
+reflectApplyCopiesArgumentList	src/proxyCalls.ts:reflectApplyCopiesArgumentList
