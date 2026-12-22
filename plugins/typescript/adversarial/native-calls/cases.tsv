@@ -114,3 +114,4 @@ earlierThrow	src/stateBarrier.ts:earlierThrow
 liveCall	src/stateReader.ts:liveCall
 fromA	src/stateCycleA.ts:fromA
 fromB	src/stateCycleB.ts:fromB
+collectionPrototypeSwap	src/objectDispatch.ts:collectionPrototypeSwap

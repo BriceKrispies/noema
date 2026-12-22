@@ -28,7 +28,8 @@ import NoemaShell.Computation
     noema-ts numbers FIXTURE     the JavaScript number and string fixture checked against the kernel's binary64 model
     noema-ts js-census EXPORT PROJECT OUT.tsv
                                  the JavaScript layer-3 census of the checked program; the l2.up rows go to OUT.tsv
-    noema-ts js-agree EXPORT PROJECT CASES EXPECTED
+    noema-ts js-agree EXPORT PROJECT CASES EXPECTED [--locked-realm]
+      --locked-realm requires a host witness of frozen standard intrinsics on every module entry.
     noema-ts js-regex CASES EXPECTED PFX  (regex.cases.tsv: the RegExp agreement, WG-6621; PREFIX regex or mut)
                                  per-function agreement: the reference machine against the expectations (WG-6576)
     noema-ts js-literals NODE.tsv the numeric literal bits of Node against the translation's decimal reading
@@ -898,14 +899,26 @@ def main (args : List String) : IO UInt32 := NoemaShell.Telemetry.withSwitch arg
           return []
         IO.println (Noema.Json.J.obj ([("id",.str c.id),("key",.str c.key),("outcome",.str result)] ++ extra)).render
       return 0
-  | ["js-agree", exp, proj, cases, expected] =>
+  | ["js-agree", exp, proj, cases, expected] | ["js-agree", exp, proj, cases, expected, "--locked-realm"] =>
     match ← loadTree exp proj with
     | .error e =>
       IO.eprintln s!"JS-AGREE-FAIL {e}"
       pure 1
     | .ok t =>
-      let defs := defsOf (← TsTel.runTimed t)
+      let t := { t with lockedRealm := args.length == 6 }
+      let result ← TsTel.runTimed t
+      let defs := defsOf result
       let P := program defs
+      if t.lockedRealm then
+        let problems := untyped P defs
+        if !problems.isEmpty then
+          for l in problems do IO.eprintln l
+          return 1
+        if !sameRun result (runFresh t) then
+          IO.eprintln "JS-AGREE-FAIL locked realm reference translation differs"
+          return 1
+        let ok := (result.rows.filter fun p => p.2.isOk).length
+        IO.println s!"CONDITIONAL {TypeScriptPlugin.JsHost.lockedContract} host-relative={ok} refused={result.rows.length - ok}"
       let lines := caseLines (← IO.FS.readFile cases)
       match parseExpected lines (← IO.FS.readFile expected) with
       | .error e => IO.eprintln s!"JS-AGREE-FAIL {e}"; pure 1

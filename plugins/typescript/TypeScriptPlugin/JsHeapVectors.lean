@@ -326,8 +326,8 @@ def literals : B :=
   matchesKey bytes == "true" && matchesKey (bytes.push 255) == "false" &&
     (List.range n).all fun i => matchesKey (bytes.set! i 127) == "false"
 
--- The five intrinsic prototypes precede both fresh, distinct allocations.
-#guard run literals == "[#5,#6,9,2,6,8,7,true,false,[0,1,length]]"
+-- Intrinsic prototypes precede both fresh, distinct allocations.
+#guard run literals == s!"[#{intrinsicPrototypes.length},#{intrinsicPrototypes.length + 1},9,2,6,8,7,true,false,[0,1,length]]"
 
 def writeThroughValue : B :=
   resCase (callN "js.heap.putV" [numI 1, strLit "a", numI 9, startH]) fun r _ => r

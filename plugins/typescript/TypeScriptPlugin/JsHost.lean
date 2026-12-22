@@ -147,7 +147,13 @@ private def unwrapUse : Nat → Tree → NodeRec → NodeRec
     | some p => if realmWrapper p.kind then unwrapUse fuel t p else n
     | none => n
 
-private def checkedConstructors := ["Object", "Function", "String", "RegExp", "WeakMap", "WeakSet", "Array", "Set"]
+/-- The caller guarantees immutable standard global bindings, constructors
+and prototypes for these built-ins for the entire evaluation and call.
+This only discharges the possibility of replacement. Receiver, symbol,
+origin, dispatch, heap and argument checks remain mandatory. -/
+def lockedContract := "noema.locked-intrinsics.v1"
+
+private def checkedConstructors := ["Object", "Function", "String", "RegExp", "WeakMap", "WeakSet", "Array", "Set", "Symbol"]
 
 private abbrev Hazards := Std.HashSet (Nat × String)
 private abbrev Edges := Std.HashMap Nat (List Nat)
@@ -216,13 +222,9 @@ private def reflectsRealm (t : Tree) (n : NodeRec) (name : String) : Bool := Id.
     return exposed t.nodes.size t p true
   if name == "constructor" || name == "__proto__" then return exposed t.nodes.size t n true
   if name.isEmpty && n.kind == "ElementAccessExpression" then
-    let [recv, key] := (t.children n.id).filter (·.kind != "QuestionDotToken") | return true
-    if (t.typeOf? key).any (fun ty => ty.flags != 0 && ty.flags &&& (8 ||| 256) == ty.flags) then return false
-    -- A dynamic reference to an untyped or erased receiver may be an
-    -- alias of a constructor, including a computed Symbol.match access.
-    if realmWrapper recv.kind || (t.typeOf? recv).all (fun ty =>
-        ty.flags &&& (1 ||| 2 ||| 262144 ||| 1048576 ||| 2097152) != 0) then
-      return exposed t.nodes.size t n true
+    -- A computed key can name an inherited constructor even on a
+    -- strongly typed receiver. A type assertion is no runtime proof.
+    return exposed t.nodes.size t n true
   return false
 
 private def unstableBindings (t : Tree) : Hazards := Id.run do
@@ -238,13 +240,36 @@ private def unstableBindings (t : Tree) : Hazards := Id.run do
   let mut aliases : Std.HashSet Nat := {}
   let mut uses : Array NodeRec := #[]
   for n in t.nodes do
-    if t.stringPrototypeExposure n then unstable := unstable.insert (n.file, "String")
+    -- Only uncertain computed lookups and unresolved dynamic imports can
+    -- use the locked-host guarantee. Keep explicit writes and named escapes
+    -- as hazards even in that environment.
+    let indirect := n.kind == "ElementAccessExpression" &&
+      (t.children n.id).getLast?.any (fun key => (t.literal? key.id).isNone)
+    if t.stringPrototypeExposure n && !(t.lockedRealm && indirect) then
+      unstable := unstable.insert (n.file, "String")
+    -- Reflect.get can extract an inherited constructor without spelling
+    -- a direct access. Handle the member, an alias of get, and aliases
+    -- of the Reflect object (including destructuring).
+    if n.kind == "Identifier" && t.symName n.sym == "Reflect" &&
+        (t.origins.get? n.sym).any ecmaOrigin then
+      let base := unwrapUse t.nodes.size t n
+      if let some parent := t.node? base.parent then
+        if ["PropertyAccessExpression", "ElementAccessExpression"].contains parent.kind then
+          if let some key := (t.children parent.id).getLast? then
+            let method := if parent.kind == "PropertyAccessExpression" then t.nameOf key
+              else ((t.literal? key.id).map unitsStr).getD ""
+            if method == "get" || method.isEmpty then
+              let indirectGet := method == "get" && (t.node? parent.parent).any fun call =>
+                call.kind == "CallExpression" && (t.childIds call.id)[0]? == some parent.id &&
+                  ((t.children call.id)[2]?).any (fun k => (t.literal? k.id).isNone)
+              if !(t.lockedRealm && indirectGet) then unstable := exposeRealm unstable n.file
+        else if exposed t.nodes.size t base true then unstable := exposeRealm unstable n.file
     if n.kind == "ImportKeyword" then
       if let some p := t.node? n.parent then
         if p.kind == "CallExpression" then
           if let some target := t.targetOf.get? p.id then
             dynamic := (n.file, target) :: dynamic
-          else unstable := exposeRealm unstable n.file
+          else if !t.lockedRealm then unstable := exposeRealm unstable n.file
     -- An inherited constructor can be extracted without ever naming the
     -- library binding. Its static type cannot prove which realm object
     -- was returned, particularly after casts and prototype changes.
@@ -252,7 +277,7 @@ private def unstableBindings (t : Tree) : Hazards := Id.run do
       if let some key := (t.children n.id).getLast? then
         let nm := if n.kind == "PropertyAccessExpression" then t.nameOf key
           else ((t.literal? key.id).map unitsStr).getD ""
-        if reflectsRealm t n nm then unstable := exposeRealm unstable n.file
+        if reflectsRealm t n nm && !(t.lockedRealm && indirect) then unstable := exposeRealm unstable n.file
         if nm == "exec" && propertyWrite t.nodes.size t n then unstable := unstable.insert (n.file, "RegExp")
     if n.kind == "BindingElement" then
       if let some key := (t.children n.id).head? then
@@ -371,10 +396,14 @@ library operation into a generic host call just because of its receiver. -/
 private def globalObjectReceiver (t : Tree) (b : Boundary) (n : NodeRec) : Bool := Id.run do
   unless globalObject t n do return false
   let mut base := n
+  let mut asserted := false
   for _ in [:t.nodes.size] do
     let some p := t.node? base.parent | return false
-    if realmWrapper p.kind then base := p
+    if realmWrapper p.kind then
+      if p.kind == "AsExpression" || p.kind == "TypeAssertionExpression" then asserted := true
+      base := p
     else if p.kind == "PropertyAccessExpression" || p.kind == "ElementAccessExpression" then
+      if asserted then return false
       let [o, member] := (t.children p.id).filter (·.kind != "QuestionDotToken") | return false
       if p.kind == "ElementAccessExpression" then
         unless ["StringLiteral", "NoSubstitutionTemplateLiteral"].contains member.kind &&

@@ -38,7 +38,6 @@ collectionBrandCall	src/objectDispatch.ts:collectionBrandCall
 collectionPrototypeSize	src/objectDispatch.ts:collectionPrototypeSize
 collectionPrototypeCall	src/objectDispatch.ts:collectionPrototypeCall
 readEarlyClass	src/objectDispatchEarly.ts:readEarlyClass
-collectionPrototypeSwap	src/objectDispatch.ts:collectionPrototypeSwap
 appendFrozenArgument	src/expressionAttacks.ts:appendFrozenArgument
 deletedPush	src/expressionAttacks.ts:deletedPush
 brokenLink	src/stateLink.ts:brokenLink

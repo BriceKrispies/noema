@@ -507,6 +507,22 @@ def reflGetProto : DefDecl :=
   defN [vTy, heapTy] resTy (args2 fun t h =>
     refCase t (fun id => resB (callN "js.heap.getPrototypeOf" [id, h]) h) (nonObj "getPrototypeOf" h))
 
+/-- Preserve the boolean completion and the live heap, including a rejected
+cycle or a non-extensible receiver. Symbols are primitive despite their heap
+identity. Never mutate a synthetic intrinsic prototype or invent identity
+for a host value. -/
+def reflSetProto : DefDecl :=
+  defN [vTy, vTy, heapTy] resTy (args3 fun target proto h =>
+    let unsupported := failB resTy "js.refused.reflect-prototype"
+    refCase target (fun id =>
+      let apply := callN "js.heap.setPrototypeOf" [id, proto, h]
+      iteB (ilt id (il intrinsicPrototypes.length)) unsupported
+        (iteB (ieq (classOf (objAt id h)) (il 5)) (nonObj "setPrototypeOf" h)
+          (valueCase proto [
+            (1, 0, fun _ => apply),
+            (13, 1, fun fs => iteB (ieq (classOf (objAt (fst fs) h)) (il 5)) unsupported apply)]
+            unsupported))) unsupported)
+
 /-! ### The dispatch of the internal methods -/
 
 /-- `js.exotic.<name>`: by class, a proxy, a typed array or an array buffer (the listed ones), else the ordinary body. -/
@@ -528,7 +544,7 @@ def defs : List (DefId × DefDecl) :=
     ("js.typed.define", tyDefine), ("js.typed.keysGo", keysGo), ("js.typed.ownKeys", tyOwnKeys), ("js.buf.get", bufGet),
     ("js.typed.make", taMake), ("js.typed.bufMake", bufMake), ("js.typed.fresh", taFresh), ("js.typed.fillGo", fillGo),
     ("js.typed.new", taNew), ("js.reflect.get", reflGet), ("js.exotic.getElemH", getElemH), ("js.reflect.set", reflSet), ("js.reflect.has", reflHas),
-    ("js.reflect.delete", reflDelete), ("js.reflect.ownKeys", reflOwnKeys), ("js.reflect.getPrototypeOf", reflGetProto), ("js.buf.new", bufNew), ("js.typed.isView", isView), ("js.typed.isBuffer", isBuffer),
+    ("js.reflect.delete", reflDelete), ("js.reflect.ownKeys", reflOwnKeys), ("js.reflect.getPrototypeOf", reflGetProto), ("js.reflect.setPrototypeOf", reflSetProto), ("js.buf.new", bufNew), ("js.typed.isView", isView), ("js.typed.isBuffer", isBuffer),
     ("js.exotic.getOwn", exoticDispatch "getOwn" [.int, .bytes, heapTy] pdTy 0 [(8, "js.proxy.getOwn"), (9, "js.typed.getOwn")]),
     ("js.exotic.defineOwn", exoticDispatch "defineOwn" [.int, .bytes, pdTy, heapTy] resTy 0 [(8, "js.proxy.define"), (9, "js.typed.define")]),
     ("js.exotic.hasProperty", exoticDispatch "hasProperty" [.int, .bytes, heapTy] .bool 0 [(8, "js.proxy.has"), (9, "js.typed.has")]),

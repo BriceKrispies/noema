@@ -2139,7 +2139,10 @@ def ambientObjCall (c : Ctx) (env : Env) (n : NodeRec) : Bool :=
   | callee :: _ =>
     callee.kind == "PropertyAccessExpression" &&
       (match c.t.children callee.id with
-       | [o, _] => o.kind == "Identifier" && (lookupVar env o.sym).isNone && isAmbient c.t o
+       -- Registry operations on Symbol are heap operations. The pure
+       -- ambient dispatch cannot preserve their identity across calls.
+       | [o, _] => o.kind == "Identifier" && (lookupVar env o.sym).isNone && isAmbient c.t o &&
+           !isSymbolIdent c env o
        | _ => false)
   | _ => false
 
@@ -2414,11 +2417,16 @@ def asStr (e : Expr) (sh : Sh) (node : Nat) : TM Expr :=
   | _ => refuse "js.refused.string-method-receiver" node
 
 /-- The parse of a regular-expression literal argument: its refusal, by name, at the literal. -/
-def regexOf (c : Ctx) (p : NodeRec) : TM JsRegex.Parsed :=
+def regexOf (c : Ctx) (p : NodeRec) (stringMethod := false) : TM JsRegex.Parsed :=
   match c.t.literal? p.id with
   | some u =>
     match JsRegex.parseLiteral (u.toList.map (·.toNat)) with
-    | .ok r => pure r
+    | .ok r => do
+      -- All literal operations observe RegExp dispatch, including test,
+      -- split without captures and the string replacement fast path.
+      if c.hostB.unstableAt p.file "RegExp" then refuse "js.refused.regexp-prototype" p.id
+      if stringMethod && c.hostB.unstableAt p.file "String" then refuse "js.refused.string-prototype" p.id
+      pure r
     | .error e => refuse e p.id
   | none => refuse "js.refused.regexp-text" p.id
 
@@ -2476,8 +2484,6 @@ def regexHeapResult (c : Ctx) (env : Env) (n o m : NodeRec) (rx : JsRegex.Parsed
     (t.origins.get? m.sym).any JsHost.ecmaOrigin do refuse "js.refused.regexp-dispatch" n.id
   if o.kind != "RegularExpressionLiteral" then
     unless t.primitiveString (castFreeF 64 t o) do refuse "js.refused.regexp-dispatch" n.id
-    if c.hostB.unstableAt n.file "String" then refuse "js.refused.string-prototype" n.id
-  if c.hostB.unstableAt n.file "RegExp" then refuse "js.refused.regexp-prototype" n.id
   if !split && rx.named then refuse "js.refused.regexp-named-result" n.id
   if !c.heap || c.pure then refuse "js.refused.regexp-result-position" n.id
   let hv ← heapVar env
@@ -4574,7 +4580,7 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
           | "replace", [p, r] =>
             if p.kind != "RegularExpressionLiteral" then refuse "js.refused.method-replace" n.id
             else do
-              let rx ← regexOf c p
+              let rx ← regexOf c p true
               let s ← asStr re rsh o.id
               if r.kind == "StringLiteral" || r.kind == "NoSubstitutionTemplateLiteral" then do
                 let some u := t.literal? r.id | refuse "js.refused.literal-text" r.id
@@ -4588,13 +4594,13 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
           | "search", [p] =>
             if p.kind != "RegularExpressionLiteral" then refuse "js.refused.method-search" n.id
             else do
-              let rx ← regexOf c p
+              let rx ← regexOf c p true
               let s ← asStr re rsh o.id
               done (ofInt (libAppN "js.regex.search" [s, rx.node.encode, boolLit rx.sticky])) .num
           | "match", [p] =>
             if p.kind != "RegularExpressionLiteral" then refuse "js.refused.method-match" n.id
             else do
-              let rx ← regexOf c p
+              let rx ← regexOf c p true
               if rx.global then do
                 let s ← asStr re rsh o.id
                 done (libAppN "js.regex.matchAll" [s, rx.node.encode, boolLit rx.sticky]) .val
@@ -4617,7 +4623,7 @@ def methodCall (fuel : Nat) (c : Ctx) (env : Env) (n o m : NodeRec) (args : List
           | "endsWith", [a] => do done (libApp2 "js.lib.endsWith" (← asStr re rsh o.id) (← strArg a)) .bool
           | "split", [a] =>
             if a.kind == "RegularExpressionLiteral" then do
-              let rx ← regexOf c a
+              let rx ← regexOf c a true
               if rx.groups > 0 then regexHeapResult c env n o m rx (← asStr re rsh o.id) true
               else do
                 let s ← asStr re rsh o.id
@@ -7538,7 +7544,8 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                 | some (owner, mem) => dynamicMethod sup owner mem true
                 | none => refuse "js.refused.super-member" n.id
               else if isSymbolIdent c env o then
-                if key != "for" || args.length != 1 then refuse "js.refused.builtin-symbol" n.id
+                if key != "for" || args.length != 1 || !JsHost.stableIntrinsic c.hostB t o "Symbol" then
+                  refuse "js.refused.builtin-symbol" n.id
                 else
                   effList fuel c env pairs fun envA => do
                     let es ← syms.mapM fun s => slotE envA s n.id
@@ -7704,7 +7711,7 @@ def callEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : E
                   else callRef
             | _ => refuse "js.refused.call-expression" n.id
           else if isSymbolIdent c env callee then
-            if args.length > 1 then refuse "js.refused.builtin-symbol" n.id
+            if args.length > 1 || !JsHost.stableIntrinsic c.hostB t callee "Symbol" then refuse "js.refused.builtin-symbol" n.id
             else
               effList fuel c env pairs fun envA => do
                 let es ← syms.mapM fun s => slotE envA s n.id
@@ -7976,7 +7983,7 @@ def builtinNewEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) 
         | [] => refuse "js.refused.new-expression" n.id
   termination_by structural fuel
 
-/-- `Reflect.get/set/has/deleteProperty/ownKeys/getPrototypeOf` and `ArrayBuffer.isView` (WG-6642): the arguments in order, then
+/-- `Reflect.get/set/has/deleteProperty/ownKeys/getPrototypeOf/setPrototypeOf` and `ArrayBuffer.isView` (WG-6642): the arguments in order, then
 the library call. The other `Reflect` functions are refused by name. -/
 def builtinCallEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat) (k : Env → TM Expr) : TM Expr :=
   match fuel with
@@ -7993,9 +8000,9 @@ def builtinCallEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat)
           let ok := if !isReflect then na == 1
             else match name with
               | "get" => na == 2 || na == 3 | "set" => na == 3 || na == 4
-              | "has" | "deleteProperty" => na == 2 | "ownKeys" | "getPrototypeOf" => na == 1 | _ => false
+              | "has" | "deleteProperty" | "setPrototypeOf" => na == 2 | "ownKeys" | "getPrototypeOf" => na == 1 | _ => false
           if c.pure then refuse "js.refused.callback-effect" n.id
-          else if isReflect && !["get", "set", "has", "deleteProperty", "ownKeys", "getPrototypeOf"].contains name then
+          else if isReflect && !["get", "set", "has", "deleteProperty", "ownKeys", "getPrototypeOf", "setPrototypeOf"].contains name then
             refuse ("js.refused.reflect-" ++ kebab name) n.id
           else if !ok then refuse "js.refused.call-arity" n.id
           else
@@ -8013,6 +8020,7 @@ def builtinCallEff (fuel : Nat) (c : Ctx) (env : Env) (n : NodeRec) (dest : Nat)
                   | "has" => libApp3 "js.reflect.has" (a 0) (a 1) hv
                   | "deleteProperty" => libApp3 "js.reflect.delete" (a 0) (a 1) hv
                   | "ownKeys" => libApp2 "js.reflect.ownKeys" (a 0) hv
+                  | "setPrototypeOf" => libApp3 "js.reflect.setPrototypeOf" (a 0) (a 1) hv
                   | _ => libApp2 "js.reflect.getPrototypeOf" (a 0) hv
               checkThenRes c envA raw n.id fun envB => do
                 let body ← k ((dest, Sh.val) :: envB)

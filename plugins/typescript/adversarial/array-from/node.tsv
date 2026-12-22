@@ -5,3 +5,4 @@ shallow	bool:1
 ordered	bool:1
 once	bool:1
 shadowed	bool:1
+livePrototype	bool:1

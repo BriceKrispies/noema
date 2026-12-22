@@ -531,7 +531,8 @@ function wrapperSource(source) {
 
 // Native edits supply the compiler's exact source -> product mapping. Keep the
 // original layout convention only for legacy coverage runs without a map.
-const emitted = mode === "call" && process.argv[6] ? new Map(JSON.parse(readFileSync(process.argv[6], "utf8"))) : null;
+const lockedRealm = mode === "call" && process.argv[6] === "--locked-realm";
+const emitted = mode === "call" && !lockedRealm && process.argv[6] ? new Map(JSON.parse(readFileSync(process.argv[6], "utf8"))) : null;
 async function resolve(dist, key) {
   const colon = key.lastIndexOf(":");
   const source = key.slice(0, colon);
@@ -676,6 +677,22 @@ if (mode === "closed") {
   Symbol[Symbol.for("noema.moduleURL")] = (meta, path) => {
     Object.defineProperty(meta, "url", { configurable: true, enumerable: true, get: () => request("moduleURL", [path]) });
   };
+  // A separate reference process checks the conditional execution
+  // contract. Never freeze the ordinary oracle or change its tape.
+  if (lockedRealm) {
+    const roots = ["Object", "Function", "String", "RegExp", "WeakMap", "WeakSet", "Array", "Set", "Symbol"];
+    for (const name of roots) {
+      const ctor = nativeGlobal[name];
+      Object.freeze(ctor.prototype);
+      Object.freeze(ctor);
+      Object.defineProperty(nativeGlobal, name, { value: ctor, writable: false, configurable: false });
+    }
+    for (const value of [[], "", new Set()]) {
+      const proto = Object.getPrototypeOf(value[Symbol.iterator]());
+      Object.freeze(proto);
+      Object.freeze(Object.getPrototypeOf(proto));
+    }
+  }
   // every module of a case's graph carries the case in its URL, so each case evaluates its modules afresh
   registerHooks({
     resolve(spec, context, nextResolve) {

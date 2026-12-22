@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One round of the TypeScript coverage loop (corpus/web, or PROJECT): the scoreboard of what the ingestor still refuses.
-#   TSLIB=<dir of the pinned typescript lib> scripts/ts-coverage.sh OUT [--record]
+#   TSLIB=<dir of the pinned typescript lib> scripts/ts-coverage.sh OUT [--record|--locked-realm]
 # OUT must not exist. Steps, every program under the sandbox (8 GB cap, wall limit):
 #   1. the checker export of the project (plugins/typescript/export/tsexport.cjs)
 #   2. the TypeScript census (noema-ts census): node kinds by class, refusals by the layer-3 name
@@ -54,14 +54,62 @@ node_sbx --grant-r "$(win "$OUT")" --grant-r "$(win plugins/typescript/agreement
 call_err_before=$(wc -c < "$OUT/node.stderr")
 node_sbx --grant-r "$(win "$OUT")" --grant-r "$(win plugins/typescript/agreement)" --grant-r "$(win "$(dirname "$CASES")")" --grant-r "$WP" --grant-w "$(win "$OUT")" --mem 8000000000 --cpu 600000 --wall 300000 -- \
   --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --preserve-symlinks --preserve-symlinks-main "$(win plugins/typescript/agreement/driver.mjs)" call "$(win "$OUT/webdist-inst")" "$(win "$CASES")" "$(win "$OUT/host-boundary.txt")" > "$OUT/web.node.fresh.tsv"
+if [ "$RECORD" = --locked-realm ]; then
+  # Require the ordinary, unmodified Node oracle AND a separate process
+  # enforcing the contract, with identical observations including effects.
+  node_sbx --grant-r "$(win "$OUT")" --grant-r "$(win plugins/typescript/agreement)" --grant-r "$(win "$(dirname "$CASES")")" --grant-r "$WP" --grant-w "$(win "$OUT")" --mem 8000000000 --cpu 600000 --wall 300000 -- \
+  --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --preserve-symlinks --preserve-symlinks-main "$(win plugins/typescript/agreement/driver.mjs)" call "$(win "$OUT/webdist-inst")" "$(win "$CASES")" "$(win "$OUT/host-boundary.txt")" --locked-realm > "$OUT/locked.node.tsv"
+  diff -u "$OUT/web.node.fresh.tsv" "$OUT/locked.node.tsv"
+fi
 # the recorded answers must be answer lines only: any stderr from the answer run fails this run
 if [ "$(wc -c < "$OUT/node.stderr")" != "$call_err_before" ]; then
   echo "node wrote to stderr during the agreement call; see $OUT/node.stderr" >&2; FAILED=1
 fi
 if [ -f "$REC" ] && diff -q <(tr -d '\r' < "$REC") "$OUT/web.node.fresh.tsv" > /dev/null; then nodecmp="node fresh = recorded"; else nodecmp="node fresh DIFFERS from recorded (run with --record after adding cases)"; fi
+if [ "$RECORD" = --locked-realm ]; then
+  # Keep js-census strict. Only this separate execution consumes witnesses.
+  # Derive expected logs independently from the ordinary Node observations.
+  python - "$CASES" "$OUT" <<'PY'
+from pathlib import Path
+import sys
+cases, out = map(Path, sys.argv[1:])
+witness = "str:" + "noema.locked-intrinsics.v1".encode("utf-16-be").hex()
+request = "[intrinsic,str:," + witness + "]"
+ordinary = iter((out/"web.node.fresh.tsv").read_text(encoding="utf8").splitlines())
+with (out/"guarded.tsv").open("w", encoding="utf8") as f, (out/"guarded.expected").open("w", encoding="utf8") as g:
+    negative = None
+    for line in cases.read_text(encoding="utf8").splitlines():
+        fields = line.split("\t")
+        row = next(ordinary).split("\t")
+        if fields[0] != row[0]: raise ValueError("case order")
+        if not fields[1].startswith("lib:"):
+            for j in range(2, len(fields)):
+                if fields[j].startswith("host:"):
+                    fields[j] = "host:" + witness + "|" + fields[j][5:]
+                    break
+            else:
+                fields.append("host:" + witness)
+            row[2:] = [request + (";" + row[2] if len(row) == 3 else "")]
+            if negative is None:
+                negative = fields[:2]
+        print(*fields, sep="\t", file=f)
+        print(*row, sep="\t", file=g)
+if next(ordinary,None) is not None or negative is None: raise ValueError("missing module evidence")
+(out/"wrong.tsv").write_text("\t".join(negative+["host:undef"])+"\n",encoding="utf8")
+(out/"wrong.expected").write_text(negative[0]+"\tfail:js.refused.intrinsic-provider\t"+request+"\n",encoding="utf8")
+PY
+  for proof in wrong guarded; do
+    bash $S noema-ts --ro "$OUT" --ro "$PROJECT" -- js-agree "$WO/web.tsx1" "$WP" \
+      "$WO/$proof.tsv" "$WO/$proof.expected" --locked-realm | quiet > "$OUT/$proof.txt"
+  done
+  grep -Fx "AGREE 1 of 1 cases; disagreements 0" "$OUT/wrong.txt"
+  cp "$OUT/guarded.txt" "$OUT/agree.txt"
+  grep '^CONDITIONAL ' "$OUT/agree.txt"
+else
 bash $S noema-ts --ro "$OUT" --ro "$PROJECT" --ro "$(dirname "$CASES")" -- js-agree "$WO/web.tsx1" "$WP" \
   "$(cygpath -m "$(cd "$(dirname "$CASES")" && pwd)")/$(basename "$CASES")" "$WO/web.node.fresh.tsv" | quiet > "$OUT/agree.txt"
 
+fi
 # js-agree is also a reporting command. Require one complete positive
 # comparison per requested entry even when the command exits successfully.
 case_count=$(awk 'NF && $1 !~ /^#/ {n++} END {print n+0}' "$CASES")

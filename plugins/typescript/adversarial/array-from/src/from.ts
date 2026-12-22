@@ -75,3 +75,12 @@ export function swappedPrototype() {
   Reflect.setPrototypeOf(values, null);
   return Array.from(values)[0];
 }
+
+export function livePrototype() {
+  const v = {tag: 1};
+  const base = {tag: 2};
+  if (!Reflect.setPrototypeOf(v, base) || Reflect.getPrototypeOf(v) !== base) return false;
+  if (Reflect.setPrototypeOf(base, v)) return false;
+  Object.freeze(v);
+  return Reflect.setPrototypeOf(v, base) && !Reflect.setPrototypeOf(v, null);
+}

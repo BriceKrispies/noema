@@ -5,3 +5,4 @@ shallow	src/from.ts:shallow
 ordered	src/from.ts:ordered
 once	src/from.ts:once
 shadowed	src/from.ts:shadowed
+livePrototype	src/from.ts:livePrototype

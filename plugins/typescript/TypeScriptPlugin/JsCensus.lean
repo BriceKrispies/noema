@@ -1445,7 +1445,7 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
           if cellDs.any (·.1.id == p.1.id) || JsClasses.isAmbient t p.1 then none
           else some (rank p.1.file, p.1.start, p.1.file, none)
         | .ok _ => none)
-    if !tb.anyUsable && cl.isEmpty && tb.cells.isEmpty && tb.functions.isEmpty && allPieces.isEmpty && t.intrinsics.isEmpty && unlinked.isEmpty then ([], [])
+    if !tb.anyUsable && cl.isEmpty && tb.cells.isEmpty && tb.functions.isEmpty && allPieces.isEmpty && t.intrinsics.isEmpty && !t.lockedRealm && unlinked.isEmpty then ([], [])
     else
       -- the static initialisers that were translated, in the order the classes are defined and in source order within one
       -- (WG-6636: and the initialisers of the module cells and the top-level statements, all in module evaluation order).
@@ -1499,6 +1499,7 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
             let deps := (t.intrinsics.filter (fun p => inClosure p.1)).mergeSort
               (fun a b => eRank a.1 ≤ eRank b.1)
             let contracts := deps.map fun (file, name) => ((t.files[file - 1]?).map (·.path) |>.getD #[], name)
+            let contracts := if t.lockedRealm then (#[], JsHost.lockedContract) :: contracts else contracts
             let stop := ps.findIdx fun p => p.2.2.2.isNone
             let barrier := ps[stop]?.map fun p => (f, "evaluation", p.2.2.1, p.2.1, stop)
             ((key, JsClasses.evalChain (ps.toList.map (·.2.2.2)) contracts), barrier)
@@ -1506,7 +1507,7 @@ def runM {m : Type → Type} [Monad m] (P : Probe m) (t : Tree) (a : TreeAnalysi
       -- The legacy host-free bootstrap has no channel for a barrier,
       -- intrinsic request or host effect. Never construct a partial heap.
       let globalStart : DefDecl :=
-        if !unlinked.isEmpty || !t.intrinsics.isEmpty || inits.length != allPieces.length then
+        if t.lockedRealm || !unlinked.isEmpty || !t.intrinsics.isEmpty || inits.length != allPieces.length then
           { params := 0, ty := JsHeap.heapTy, body := .fail JsHeap.heapTy "js.refused.module-evaluation-refused" }
         else JsClasses.startChain inits
       ([("js.heap.start0", JsClasses.startWith t tb (functionLength t)), ("js.heap.start", globalStart),
@@ -1897,7 +1898,7 @@ def report (path : String) (t : Tree) (rows : List (Construct × Except Refusal 
   -- type has the host effect); a host-relative construct is exact only given the host's answers, never counted as exact
   let hostRel (p : Construct × Except Refusal DefDecl) : Bool :=
     match p.2 with | .ok d => JsHost.performsHost d.ty | .error _ => false
-  let nHost := (rows.filter hostRel).length
+  let nHost := if t.lockedRealm then okc rows else (rows.filter hostRel).length
   let evidence := s!"EVIDENCE exact={okc rows - nHost} host-relative={nHost} refused={rows.length - okc rows}"
   let perConstruct := rows.map fun (p : Construct × Except Refusal DefDecl) =>
     match p.2 with
@@ -2006,9 +2007,9 @@ private def checkModuleFunctions : Bool := Id.run do
   let fs := moduleFunctions t (declIndex t) (constructs t)
   unless fs == #[(impl, "pick")] do return false
   let tb : JsClasses.Table :=
-    { cells := #[{ decl := 10, idx := 5, file := 1, hasInit := false }], functions := fs }
+    { cells := #[{ decl := 10, idx := JsHeap.intrinsicPrototypes.length, file := 1, hasInit := false }], functions := fs }
   return [tb, tb.withIndex t].all fun table =>
-    table.functionIndex? 4 == some 6 && table.functionIndex? 2 == none
+    table.functionIndex? 4 == some (JsHeap.intrinsicPrototypes.length + 1) && table.functionIndex? 2 == none
 
 #guard checkModuleFunctions
 

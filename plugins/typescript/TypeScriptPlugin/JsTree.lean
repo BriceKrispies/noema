@@ -96,6 +96,9 @@ structure TreeIndexes (source : TreeSource) where
   semantics : Option (Thunk Noema.Query.SemanticIndex) := none
 
 structure Tree extends TreeSource where
+  /-- An execution contract, never inferred from source or accepted from an export.
+  Each module entry must obtain a witness from the host before evaluation. -/
+  lockedRealm : Bool := false
   copyChildren : Bool := false
   indexes : TreeIndexes toTreeSource
 
