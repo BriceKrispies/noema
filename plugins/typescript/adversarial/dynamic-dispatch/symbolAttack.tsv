@@ -1,0 +1,10 @@
+symbol-distinct-keys	src/symbolAttack.ts:distinctKeys
+symbol-registry-well-known	src/symbolAttack.ts:registryAndWellKnown
+symbol-mutable-global	src/symbolAttack.ts:mutableGlobal
+symbol-binding-before-argument	src/symbolAttack.ts:bindingBeforeArgument
+symbol-method-before-argument	src/symbolAttack.ts:methodBeforeArgument
+symbol-registry-accessor	src/symbolAttack.ts:registryAccessor
+symbol-argument-throws	src/symbolAttack.ts:symbolArgumentThrows
+symbol-not-constructible	src/symbolAttack.ts:symbolIsNotConstructible
+symbol-primitive-visibility	src/symbolAttack.ts:symbolPrimitiveVisibility
+symbol-description-getter	src/symbolAttack.ts:descriptionGetter
